@@ -131,8 +131,11 @@ export async function callChat(args) {
   return r
 }
 
-/** The summariser, for consolidation. Returns the JSON text. */
-export function summariserFor(env) {
+/**
+ * One summary call, raw: { content, usage, model } like a chat reply, so the
+ * spend meter can price it (worker/guard/meter.js).
+ */
+export function summaryCall(env) {
   return async ({ system, messages, schema }) => {
     const model = env?.MEMORY_MODEL || MEMORY_MODEL
     const res = await fetch(API, {
@@ -146,8 +149,24 @@ export function summariserFor(env) {
         messages,
       }),
     })
-    if (!res.ok) throw new Error(`summarise ${res.status}`)
+    if (!res.ok) return { error: `summarise ${res.status}`, status: res.status }
     const j = await res.json()
-    return (j.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')
+    return { content: j.content ?? [], usage: j.usage, model: j.model ?? model }
+  }
+}
+
+/**
+ * The summariser, for consolidation. Returns the JSON text.
+ *
+ * `wrap` takes the raw call and returns another with the same shape. The
+ * Durable Object passes the spend meter here (agent/visitorMemory.js), so a
+ * summary reserves and settles like every chat call does.
+ */
+export function summariserFor(env, wrap = (call) => call, call = summaryCall(env)) {
+  const run = wrap(call)
+  return async (args) => {
+    const r = await run(args)
+    if (r?.error) throw new Error(String(r.error))
+    return (r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')
   }
 }

@@ -51,12 +51,21 @@ export function ledgerClient(env, storage) {
  */
 export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}, onSpend }) {
   return async (args) => {
+    /* The kill switch var, here as well as at the routes, so a model call
+     * that does not come through a route (the visit summariser) obeys it. */
+    if (cfg.killSwitch) {
+      logEvent(env, ctx, { type: 'kill', ...meta })
+      return { error: CAP_LINES.kill, status: 503, capped: 'kill', retryAfter: 3600 }
+    }
     if (!ledger) {
       logEvent(env, ctx, { type: 'guard_error', what: 'no_ledger', ...meta })
       return { error: CAP_LINES.ledger, status: 503 }
     }
     const chars = JSON.stringify([args.staticSystem ?? args.system, args.memoryBlock, args.messages, args.tools]).length
-    const est = estimateUsd(model, { chars, maxTokens: cfg.caps.maxOutputTokens })
+    /* The brain routes per turn (models.js routeTurn), so the model this
+     * call will use is the one in its args when there is one. */
+    const callModel = args.model || model
+    const est = estimateUsd(callModel, { chars, maxTokens: cfg.caps.maxOutputTokens })
     let r
     try {
       r = await ledger.reserve({ usd: est, dailyUsd: cfg.dailyUsd, monthlyUsd: cfg.monthlyUsd, ttlMs: cfg.caps.reservationTtlMs })
@@ -78,7 +87,8 @@ export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}
     }
     /* An API error is not billed. A reply is billed by its usage, priced at
      * the model the API says actually ran (a fallback can change it). */
-    const usd = reply?.error ? 0 : costOf(reply?.model || model, reply?.usage)
+    const usd = reply?.error ? 0
+      : Number.isFinite(reply?.cost) ? reply.cost : costOf(reply?.model || callModel, reply?.usage)
     await ledger.settle({ id: r.id, usd }).catch(() => {})
     onSpend?.(usd)
     return reply

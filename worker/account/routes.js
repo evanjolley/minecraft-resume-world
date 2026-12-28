@@ -3,6 +3,7 @@ import { registerOptions, registerVerify, loginOptions, loginVerify } from './pa
 import { handleProfile } from './profile.js'
 import { handleWorld } from '../world/sync.js'
 import { handleForget } from './forget.js'
+import { handleAdopt } from './adopt.js'
 import { requestOriginOk } from './rp.js'
 
 /*
@@ -18,6 +19,7 @@ const ROUTES = {
   '/api/session': { POST: handleSession },
   '/api/session/logout': { POST: handleLogout },
   '/api/account/forget': { POST: handleForget },
+  '/api/account/memory/adopt': { POST: handleAdopt },
   '/api/profile': { GET: handleProfile, PUT: handleProfile },
   '/api/world': { GET: handleWorld, PUT: handleWorld },
   '/api/auth/passkey/register/options': { POST: registerOptions },

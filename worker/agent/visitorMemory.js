@@ -25,10 +25,30 @@
  */
 import { MemoryStore, doSql } from './memory.js'
 import { consolidatePending } from './consolidate.js'
-import { summariserFor } from './upstream.js'
+import { summariserFor, MEMORY_MODEL } from './upstream.js'
 import { mockSummariser } from './mock.js'
+import { meteredUpstream, ledgerClient } from '../guard/meter.js'
+import { guardConfig } from '../guard/config.js'
 
-const METHODS = new Set(['begin', 'commit', 'release', 'remember', 'forget', 'snapshot', 'render', 'standing'])
+const METHODS = new Set(['begin', 'commit', 'release', 'remember', 'forget', 'snapshot', 'render', 'standing', 'export', 'import'])
+
+/*
+ * THE SUMMARISER, METERED. One model call per ended visit, from the alarm,
+ * with no request around it. It goes through the same meter as chat (the
+ * kill switch, the daily and monthly caps, the ledger) so the spend ledger
+ * sees every dollar. The mock goes through it too, at zero cost, so a local
+ * run exercises the wiring.
+ */
+export function meteredSummariser(env, ctx) {
+  const mock = env?.AGENT_MOCK_MODEL === '1' && !env?.ANTHROPIC_API_KEY
+  if (!mock && !env?.ANTHROPIC_API_KEY) return null
+  const wrap = (inner) => meteredUpstream({
+    env, ctx, inner, ledger: ledgerClient(env), model: env?.MEMORY_MODEL || MEMORY_MODEL,
+    cfg: guardConfig(env), meta: { channel: 'summary' },
+  })
+  const mockCall = async (a) => ({ content: [{ type: 'text', text: await mockSummariser(a) }], usage: { input_tokens: 0, output_tokens: 0 }, model: 'mock' })
+  return mock ? summariserFor(env, wrap, mockCall) : summariserFor(env, wrap)
+}
 
 export class VisitorMemory {
   constructor(state, env) {
@@ -45,8 +65,10 @@ export class VisitorMemory {
     let out
     if (method === 'snapshot' || method === 'render') out = this.store[method](now)
     else if (method === 'forget' || method === 'release') out = this.store[method]()
+    else if (method === 'export') out = this.store.exportAll()
+    else if (method === 'import') out = this.store.importAll(args.dump, now)
     else out = this.store[method]({ now, ...args })
-    if (method === 'commit' || method === 'forget') await this.schedule(now)
+    if (method === 'commit' || method === 'forget' || method === 'import') await this.schedule(now)
     return Response.json(out ?? null)
   }
 
@@ -65,8 +87,7 @@ export class VisitorMemory {
       await this.state.storage.deleteAll()
       return
     }
-    const summarise = this.env?.AGENT_MOCK_MODEL === '1' ? mockSummariser
-      : this.env?.ANTHROPIC_API_KEY ? summariserFor(this.env) : null
+    const summarise = meteredSummariser(this.env, this.state)
     await consolidatePending(this.store, summarise ?? (async () => { throw new Error('no key') }), now)
     await this.schedule(now)
   }
@@ -92,5 +113,8 @@ export function memoryClient(stub) {
     forget: call('forget'),
     snapshot: call('snapshot'),
     standing: call('standing'),
+    /* Moving a guest's memory to an account (worker/account/adopt.js). */
+    export: call('export'),
+    import: call('import'),
   }
 }

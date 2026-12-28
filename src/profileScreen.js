@@ -220,6 +220,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
   }
 
   async function loadAccountWorld() {
+    pendingLocal = null
     busy(true)
     await clearLocal()
     location.reload()
@@ -236,11 +237,43 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
       return
     }
     await writeLocal({ save, syncedRev: res.data.rev, dirty: false, owner: account.state.visitor })
+    pendingLocal = null
+    // What AI Evan knows about the guest goes with the world. Best effort:
+    // a failure leaves it under the guest id, where it expires on its own.
+    await account.adoptGuestMemory?.().catch(() => {})
     // The guest's name, if the account never had one.
     const name = roster.displayNameOf(localId)
     if (!account.state.nickname && name && name !== 'Guest') await account.saveNickname(name)
     location.reload()
   }
+
+  /*
+   * NEITHER: Escape, or the menu closing, while the choice is up. The sign-in
+   * is undone (back to the guest session from before it) and saving resumes,
+   * so the guest world on screen is still the one that gets saved. Without
+   * this the visitor stayed signed in with saving paused, and the next
+   * reload loaded the account world over the guest's.
+   */
+  async function cancelChoice() {
+    if (!pendingLocal) return
+    pendingLocal = null
+    $('profile-choice').classList.add('hidden')
+    const res = await account.cancelSignIn?.()
+    busy(false)
+    if (!res?.ok) {
+      // Could not get the guest session back: stay paused rather than save
+      // the guest world under the account, and say so.
+      error.textContent = 'Sign-in was cancelled. Reload to keep playing this world.'
+      return
+    }
+    persist?.resume()
+    say('Sign-in cancelled.')
+    render()
+  }
+
+  $('profile-choice').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelChoice() }
+  })
 
   $('profile-choice-account').addEventListener('click', () => loadAccountWorld())
   $('profile-choice-local').addEventListener('click', () => keepThisWorld(pendingLocal, pendingRev))
@@ -337,6 +370,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     input.select()
   }
   const close = () => {
+    if (pendingLocal) cancelChoice()
     confirm.classList.add('hidden')
     $('profile-choice').classList.add('hidden')
     panel.classList.add('hidden')

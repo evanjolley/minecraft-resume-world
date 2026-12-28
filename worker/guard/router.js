@@ -1,7 +1,7 @@
 import { guardedEvan } from './evan.js'
 import { handleApi } from './api.js'
 import { handleAdmin } from './admin.js'
-import { guardClientConfig, handleTicket } from './session.js'
+import { guardClientConfig, handleTicket } from './ticketRoute.js'
 import { logEvent } from './abuse.js'
 import { say, json } from './http.js'
 

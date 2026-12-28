@@ -444,6 +444,92 @@ export class MemoryStore {
     for (const t of ['meta', 'facts', 'visits', 'messages', 'usage']) this.sql.run(`DELETE FROM ${t}`)
   }
 
+  /* ---- moving a guest's memory to an account ---- */
+
+  /*
+   * EXPORT AND IMPORT, for the two-worlds choice (docs/ACCOUNTS.md). A guest
+   * on a second device signs in to an account that already has a world and
+   * picks This World: the guest's world moves to the account, and so does
+   * what AI Evan knows about them. Called only by worker/account/adopt.js,
+   * which proves the caller holds both sessions.
+   *
+   * A MERGE, NOT A REPLACE. The account may have its own conversations from
+   * another device, and the world choice is about blocks, not about what
+   * Evan remembers. So:
+   *   facts      added, deduplicated by text
+   *   visits     appended with their messages, in their original order, so
+   *              the guest's latest visit becomes the current one (it is the
+   *              conversation that just happened on this screen)
+   *   usage      summed per day, so a fresh guest cannot be used to reset the
+   *              account's daily token budget
+   *   standing   the stricter of the two, so moving memory cannot launder a
+   *              warning or undo him leaving
+   *   meta       chapters seen unioned, counts summed, first/last seen widened,
+   *              the account's name kept if it has one; the frozen memory
+   *              block is dropped so the next turn rebuilds it
+   */
+  exportAll() {
+    return {
+      v: 1,
+      meta: this.sql.all('SELECT k, v FROM meta'),
+      facts: this.sql.all('SELECT kind, text, created_at, updated_at FROM facts ORDER BY id'),
+      visits: this.sql.all('SELECT id, started_at, last_at, turns, title, summary, consolidated FROM visits ORDER BY id'),
+      messages: this.sql.all('SELECT visit_id, role, content, at FROM messages ORDER BY id'),
+      usage: this.sql.all('SELECT day, input, output, cache_read, calls FROM usage'),
+      standing: this.standingRow(),
+    }
+  }
+
+  importAll(dump, now = Date.now()) {
+    if (!dump || dump.v !== 1) return { ok: false }
+    const meta = new Map((dump.meta ?? []).map((r) => [r.k, r.v]))
+    const have = new Set(this.facts().map((f) => f.text.toLowerCase()))
+    for (const f of dump.facts ?? []) {
+      if (!FACT_KINDS.has(f.kind) || have.has(String(f.text).toLowerCase())) continue
+      have.add(String(f.text).toLowerCase())
+      this.sql.run('INSERT INTO facts (kind, text, created_at, updated_at) VALUES (?, ?, ?, ?)', f.kind, String(f.text), f.created_at ?? now, f.updated_at ?? now)
+    }
+    let visits = 0
+    for (const v of dump.visits ?? []) {
+      this.sql.run('INSERT INTO visits (started_at, last_at, turns, title, summary, consolidated) VALUES (?, ?, ?, ?, ?, ?)',
+        v.started_at, v.last_at, v.turns ?? 0, v.title ?? null, v.summary ?? null, v.consolidated ? 1 : 0)
+      const id = this.sql.all('SELECT MAX(id) AS id FROM visits')[0].id
+      for (const m of (dump.messages ?? []).filter((x) => x.visit_id === v.id)) {
+        this.sql.run('INSERT INTO messages (visit_id, role, content, at) VALUES (?, ?, ?, ?)', id, m.role, m.content, m.at)
+      }
+      visits++
+    }
+    for (const u of dump.usage ?? []) {
+      this.sql.run(`INSERT INTO usage (day, input, output, cache_read, calls) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(day) DO UPDATE SET input = input + excluded.input, output = output + excluded.output,
+        cache_read = cache_read + excluded.cache_read, calls = calls + excluded.calls`,
+      u.day, u.input ?? 0, u.output ?? 0, u.cache_read ?? 0, u.calls ?? 0)
+    }
+    const theirs = dump.standing
+    if (theirs && (theirs.state === STANDING.warned || theirs.state === STANDING.left)) {
+      const mine = this.standingRow()
+      const rank = { [STANDING.warned]: 1, [STANDING.left]: 2 }
+      if (!mine || rank[theirs.state] > (rank[mine.state] ?? 0)
+        || (theirs.state === mine.state && (theirs.until > mine.until || theirs.account))) {
+        this.sql.run(`INSERT INTO standing (id, state, at, until, account, kind) VALUES (1, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET state = excluded.state, at = excluded.at, until = excluded.until,
+          account = MAX(account, excluded.account), kind = excluded.kind`,
+        theirs.state, theirs.at, theirs.until, theirs.account ? 1 : 0, theirs.kind ?? null)
+      }
+    }
+    const seen = new Set([...this.getJson('chapters_seen', []), ...(() => { try { return JSON.parse(meta.get('chapters_seen') ?? '[]') } catch { return [] } })()])
+    this.set('chapters_seen', JSON.stringify(CHAPTER_IDS.filter((c) => seen.has(c))))
+    this.set('visits', Number(this.get('visits') ?? 0) + Number(meta.get('visits') ?? 0))
+    const first = [this.get('first_seen'), meta.get('first_seen')].filter(Boolean).map(Number)
+    if (first.length) this.set('first_seen', Math.min(...first))
+    const last = [this.get('last_seen'), meta.get('last_seen')].filter(Boolean).map(Number)
+    if (last.length) this.set('last_seen', Math.max(...last))
+    if (!this.get('name') && meta.get('name')) this.set('name', meta.get('name'))
+    this.set('block_text', null)
+    this.set('block_visit', null)
+    return { ok: true, visits, facts: (dump.facts ?? []).length }
+  }
+
   /* ---- standing: none -> warned -> left (worker/agent/conduct.js) ---- */
 
   standingRow() {

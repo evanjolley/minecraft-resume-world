@@ -34,6 +34,7 @@ const SCHEMA = `
     id TEXT PRIMARY KEY, public_key TEXT NOT NULL,
     sign_count INTEGER NOT NULL, created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS used_challenges (c TEXT PRIMARY KEY, exp INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS session_gen (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
 `
 
 /**
@@ -158,8 +159,25 @@ export class VisitorStore {
   }
 
   /** "Forget me": every row this visitor has, passkeys included. */
+  /*
+   * THE SESSION GENERATION (worker/account/session.js, REVOCATION). Its own
+   * table so forget() can wipe everything else and keep it: if it went back
+   * to 0 with the rest, every token from before Forget me would be valid
+   * again.
+   */
+  sessionGen() {
+    return this.sql.exec('SELECT n FROM session_gen WHERE id = 1').toArray()[0]?.n ?? 0
+  }
+
+  bumpSessionGen() {
+    const n = this.sessionGen() + 1
+    this.sql.exec('INSERT INTO session_gen (id, n) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET n = excluded.n', n)
+    return n
+  }
+
   forget() {
     for (const table of ['kv', 'worlds', 'credentials', 'used_challenges']) this.sql.exec(`DELETE FROM ${table}`)
+    this.bumpSessionGen()
     return { forgotten: true }
   }
 }
