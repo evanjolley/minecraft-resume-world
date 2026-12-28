@@ -243,3 +243,48 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
   await waitTicks(page, 8)
   await shot(page, 'block-facing-ring')
 })
+
+test('unoriented cubes draw a turned-back top that keeps tint and animation', async ({ page }) => {
+  await page.waitForFunction(() => !!window.noa, null, { timeout: 30_000 })
+  const info = await page.evaluate(async () => {
+    const { BLOCK_TYPES, faceMaterials, ATLAS_PAGES } = await import('/src/blocks.js')
+    const { atlasLayout } = await import('/src/terrainAnimation.js')
+    const up = (k) => faceMaterials(BLOCK_TYPES.find(b => b.key === k))[2]
+    // Every full cube (no shape, not a fluid, not invisible) draws its top
+    // through a turned copy: none left drawing vanilla's frame turned 180.
+    const plainTops = BLOCK_TYPES
+      .filter(b => !b.shape && !b.fluid && !b.invisible && !b.cross && faceMaterials(b)[2])
+      .filter(b => !/__o[a-d]{2}$/.test(faceMaterials(b)[2]) && b.id < 6000 && !b.faces)
+      .map(b => b.key)
+    const anims = atlasLayout().flatMap(p => p.anims).map(a => a.name)
+    // Mean colour of a texture as served.
+    const mean = async (name) => {
+      const img = new Image(); img.src = `/textures/${name}.png`; await img.decode()
+      const c = document.createElement('canvas'); c.width = c.height = 16
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0)
+      const d = g.getImageData(0, 0, 16, 16).data
+      const s = [0, 0, 0]; let n = 0
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++ }
+      return s.map(v => Math.round(v / n))
+    }
+    return {
+      tops: ['stone', 'white_wool', 'planks', 'grass_block', 'oak_leaves', 'magma_block', 'sea_lantern', 'prismarine']
+        .filter(k => BLOCK_TYPES.some(b => b.key === k)).map(up),
+      plainTops,
+      anims,
+      onPage: ATLAS_PAGES.some(p => p.names.includes('grass_block_top__obd')),
+      grass: await mean('grass_block_top__obd'),
+      grassBase: await mean('grass_block_top'),
+      leaves: await mean('oak_leaves__obd'),
+    }
+  })
+  expect(info.tops.length).toBeGreaterThanOrEqual(5)
+  for (const t of info.tops) expect(t).toMatch(/__obd$/)
+  expect(info.plainTops).toEqual([])
+  for (const a of ['magma__obd', 'sea_lantern__obd', 'prismarine__obd']) expect(info.anims).toContain(a)
+  expect(info.onPage).toBe(true)
+  // Tint survives the copy: green, and the same mean as the plain texture.
+  expect(info.grass[1]).toBeGreaterThan(info.grass[0])
+  expect(info.grass).toEqual(info.grassBase)
+  expect(info.leaves[1]).toBeGreaterThan(info.leaves[2])
+})
