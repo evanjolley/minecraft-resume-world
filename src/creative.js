@@ -296,8 +296,8 @@ const RULES = [
     'natural_blocks', 'the mineral storage blocks sit with their ores in Natural Blocks'],
   [/_(log|wood|stem|hyphae|leaves)$|^(stripped_)?bamboo_block$/, 'natural_blocks',
     'logs, the bark-on-six-sides `_wood` forms, their stripped variants and leaves'],
-  [/^(grass|podzol|mycelium|dirt|coarse_dirt|rooted_dirt|mud|clay|gravel|sand|red_sand|snow_block|ice|packed_ice|blue_ice|moss_block|terracotta)$/,
-    'natural_blocks', 'the surface materials, plus plain undyed terracotta (a badlands block)'],
+  [/^(grass|podzol|mycelium|dirt|coarse_dirt|rooted_dirt|farmland|mud|clay|gravel|sand|red_sand|snow_block|ice|packed_ice|blue_ice|moss_block|terracotta)$/,
+    'natural_blocks', 'the surface materials (vanilla lists farmland after rooted dirt), plus plain undyed terracotta (a badlands block)'],
   // The two nylia are Natural for the same reason grass is: they are a
   // surface that spreads, not a thing anybody crafts.
   [/nylium$/, 'natural_blocks', 'crimson and warped nylium generate in the nether forests'],

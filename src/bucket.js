@@ -1,6 +1,6 @@
 import { BLOCK_TYPES } from './blocks.js'
 import { itemId } from './items.js'
-import { MC, isCrouching } from './physics.js'
+import { MC, currentEyeHeight } from './physics.js'
 
 /*
  * Buckets: the only way a fluid ever moves by hand.
@@ -115,10 +115,10 @@ const RAY_STEP = 1 / 16
  */
 export function bucketRay(noa, stopAtSource) {
   const p = noa.ents.getPositionData(noa.playerEntity).position
-  /* Sneaking lowers the camera, and a bucket aimed from a sneaking player has
-   * to start where the camera is or it disagrees with the crosshair by a
-   * third of a block. physics.js owns both numbers. */
-  const eye = [p[0], p[1] + (isCrouching() ? MC.SNEAK_EYE_HEIGHT : MC.EYE_HEIGHT), p[2]]
+  /* Sneaking (1.27) and swimming or crawling (0.4) lower the camera, and a
+   * bucket ray has to start where the camera is or it disagrees with the
+   * crosshair. physics.js owns the eased eye height the camera uses. */
+  const eye = [p[0], p[1] + currentEyeHeight(), p[2]]
 
   /* noa's heading gives forward = (sin h, cos h) and its pitch is positive
    * looking DOWN, which is why y is negated. Same conversion as itemEntity's

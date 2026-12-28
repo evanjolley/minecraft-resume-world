@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  SURFACE_Y, HEADING, aim, getBlock, setBlock, waitTicks, useGamemode, targetedBlock,
+  SURFACE_Y, SPAWN, HEADING, aim, getBlock, setBlock, waitTicks, useGamemode, targetedBlock,
   holdMouse,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
@@ -49,10 +49,11 @@ import { shot } from './helpers/shots.js'
 
 /** The rig 13-drops.spec.js established: a lone block at eye level, two and a
  *  half blocks east, aimed at flat. Outside pickup reach, inside dig reach. */
-const TARGET = [-3, SURFACE_Y + 1, 0]
+const RIG_Z = Math.floor(SPAWN[2])   // the hub spawn row, as in 13-drops
+const TARGET = [-3, SURFACE_Y + 1, RIG_Z]
 /** The cell the ray passes through last before it stops -- the face clicked,
  *  and where a poured source lands. */
-const FACE = [-2, SURFACE_Y + 1, 0]
+const FACE = [-2, SURFACE_Y + 1, RIG_Z]
 
 /*
  * Block ids, duplicated from src/blocks.js on purpose. Same bargain as ID in
@@ -95,7 +96,19 @@ const clearFloor = (page) => page.evaluate(() => { window.game.drops.list.length
 
 /** Aim flat at TARGET, having put `id` there. */
 async function aimAt(page, terrain, id) {
-  await terrain.keep([-6, SURFACE_Y, -2], [0, SURFACE_Y + 3, 2])
+  /* The world is the hub (resetWorld puts you at SPAWN), so the rig sits on
+   * the spawn row and lays its own stone floor and clears its own air rather
+   * than trusting the hub's paving and decoration around it. */
+  const min = [-6, SURFACE_Y, RIG_Z - 2], max = [0, SURFACE_Y + 3, RIG_Z + 2]
+  await terrain.keep(min, max)
+  await page.evaluate(([min, max, floorId]) => {
+    for (let x = min[0]; x <= max[0]; x++) {
+      for (let z = min[2]; z <= max[2]; z++) {
+        window.noa.setBlock(floorId, x, min[1], z)
+        for (let y = min[1] + 1; y <= max[1]; y++) window.noa.setBlock(0, x, y, z)
+      }
+    }
+  }, [min, max, ID.stone])
   await setBlock(page, id, ...TARGET)
   await aim(page, { heading: HEADING.eastMinusX, pitch: 0 })
 }
@@ -252,7 +265,7 @@ test.describe('buckets', () => {
  * ------------------------------------------------------------------ */
 
 /** A furnace out of everyone's way, with three slots filled. */
-const FPOS = [-3, SURFACE_Y + 1, 0]
+const FPOS = TARGET
 
 const fill3 = (page, pos) => page.evaluate(([p]) => {
   const f = window.game.inventory.furnaces.at(p, 'furnace')
