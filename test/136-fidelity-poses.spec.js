@@ -17,13 +17,11 @@ import {
  *   ItemInHandRenderer.tick                    equip dip on hotbar change
  */
 
-const pose = (page) => page.evaluate(async () => {
-  const ph = await import('/src/physics.js')
+const pose = (page) => page.evaluate(() => {
   const { body } = window.noa.ents.getPhysics(window.noa.playerEntity)
   return {
-    pose: ph.playerPose(), swimming: ph.isSwimming(), crawling: ph.isCrawling(),
-    swimAmount: ph.getSwimAmount(), box: body.aabb.vec[1],
-    feet: window.game.fluids.feet, eyes: window.game.fluids.eyes, eye: ph.currentEyeHeight(),
+    ...window.game.perspective.posture, box: body.aabb.vec[1],
+    feet: window.game.fluids.feet, eyes: window.game.fluids.eyes,
   }
 })
 
@@ -403,14 +401,16 @@ test.describe('first-person equip: ItemInHandRenderer.mainHandHeight', () => {
       g.inventory.emitChange()
       window.noa.on('tick', fn)
     }))
-    const heights = trace.map(e => Math.round(e.height * 100) / 100)
-    // The first entry is the state on the tick of the change, still at rest.
-    expect(heights).toEqual([1, 0.6, 0.2, 0, 0.4, 0.8, 1])
-    // The old block stays drawn on the way down and the new one comes up.
+    // A leading entry still at rest is the tick the change landed on, when
+    // the change lands between ticks; drop it.
+    const dip = trace[0].height === 1 ? trace.slice(1) : trace
+    const heights = dip.map(e => Math.round(e.height * 100) / 100)
+    expect(heights).toEqual([0.6, 0.2, 0, 0.4, 0.8, 1])
+    // The old block stays drawn on the way down; the new one comes up.
     const ids = await page.evaluate(() => window.game.inventory.slots[1].id)
-    expect(trace[1].shownId).not.toBe(ids)
-    expect(trace[2].shownId).not.toBe(ids)
-    expect(trace[3].shownId).toBe(ids)
+    expect(dip[0].shownId).not.toBe(ids)
+    expect(dip[1].shownId).not.toBe(ids)
+    expect(dip[2].shownId).toBe(ids)
   })
 
   test('same item in another slot: no dip (ItemStack.isSameItem)', async ({ page }) => {

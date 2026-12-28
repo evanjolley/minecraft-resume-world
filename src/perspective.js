@@ -5,7 +5,9 @@ import {
 } from './heldItem.js'
 import { displayFor, itemTexture, itemTextureUrl } from './itemModel.js'
 import { item } from './items.js'
-import { MC, isCrouching, getSwimAmount, playerPose, isPlayerInWater, isSwimming } from './physics.js'
+import {
+  MC, isCrouching, getSwimAmount, playerPose, isPlayerInWater, isSwimming, isCrawling, currentEyeHeight,
+} from './physics.js'
 import { bobViewAt, tickViewBob } from './viewBob.js'
 import { BLOCK_BY_ID } from './blocks.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
@@ -456,6 +458,14 @@ export function installPerspective(noa, {
     get pose() { return lastPose && { ...lastPose } },
     /** The swim tilt last applied: { swimAmount, inWater, pitch, visuallySwimming }. */
     get tilt() { return lastTilt && { ...lastTilt } },
+    /** The physics pose, read through the page's own module instance (a spec's
+     *  dynamic import can get a second copy after a hot reload). */
+    get posture() {
+      return {
+        pose: playerPose(), swimming: isSwimming(), crawling: isCrawling(),
+        swimAmount: getSwimAmount(), eye: currentEyeHeight(), inWater: isPlayerInWater(),
+      }
+    },
     /** The bobView transform applied on the last frame (Minecraft view space). */
     get bob() { return lastBob && { ...lastBob } },
     get stride() { return { ...stride } },
