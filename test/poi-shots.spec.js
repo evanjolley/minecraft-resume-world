@@ -45,7 +45,7 @@ async function go(page, id) {
 }
 
 test.describe('POI photographs', () => {
-  test.describe.configure({ timeout: 300_000 })
+  test.describe.configure({ timeout: 900_000 })
   test.afterEach(async ({ page }) => {
     await page.evaluate(() => { window.noa.ents.getPhysics(window.noa.playerEntity).body.gravityMultiplier = 1 })
   })
@@ -67,8 +67,8 @@ test.describe('POI photographs', () => {
   test('patronus-sf', async ({ page }) => {
     test.skip(!!ONLY && ONLY !== 'sf')
     await go(page, 'patronus-sf')
-    await frame(page, 'sf-spawn', 'patronus-sf', [30, 0, 22], { heading: 2.0, pitch: -0.45 })
-    await frame(page, 'sf-market', 'patronus-sf', [40, 2, 78], { heading: 2.6, pitch: -0.55 })
+    await frame(page, 'sf-spawn', 'patronus-sf', [30, 0, 22], { heading: 1.23, pitch: -0.35 })
+    await frame(page, 'sf-market', 'patronus-sf', [55, 2, 70], { heading: 2.31, pitch: -0.45 })
     await frame(page, 'sf-plaza', 'patronus-sf', [44, 3, 46], { heading: 2.3, pitch: 0.3 })
     await frame(page, 'sf-above', 'patronus-sf', [0, 95, 125], { heading: 2.5, pitch: 0.6 })
     await frame(page, 'sf-lobby', 'patronus-sf', [98, 1, 55], { heading: -2.3, pitch: 0.05 })
