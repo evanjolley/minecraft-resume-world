@@ -8,6 +8,8 @@ Read CLAUDE.md and docs/STATUS.md for orientation only. This file overrides ever
 - Backend on the Cloudflare Worker + Durable Objects, extremely efficient: streaming, prompt caching, model routing (fast cheap model by default, escalate to a stronger one only when the turn needs it). First token under 2s (currently ~8s).
 - Recall: retrieval over the full corpus plus per-visitor memory. Build an eval set of 50+ questions from the corpus, including traps where the true answer is unknown. Iterate until he answers correctly, says he doesn't know instead of inventing, and sounds like Evan.
 - A mind of his own in the world, built like Voyager/Mindcraft: an LLM chooses goals every few seconds (guide the visitor, lead them somewhere, wander, inspect a build, react to what they do, give them space), and deterministic code carries them out (pathfinding, jumping, parkour, teleporting with them). Never a plain follow bot.
+- Every reply AI Evan sends (chat, API, in-world lines) must pass Evan's declauding skill (~/.claude/skills/declauding, linter scripts/declaude_lint.py): rules in the prompt, a runtime check that repairs flagged replies, and zero linter findings in the eval.
+- Models sit behind one provider-agnostic interface (Anthropic direct, OpenRouter, Workers AI). Chat defaults to Claude; cheap high-volume calls like movement goals use the cheapest model that passes evals. Routing is chosen from an eval quality-vs-cost table.
 - Early on he tells visitors that their own agents can skip the UI and talk to him through evanjolley.com. Build and document a clean HTTP API for that, with its own auth and quotas. Evan builds the MCP/CLI wrapper himself.
 
 ## 2. Security, rate limiting, spend caps (best in class, real engineering)
@@ -35,6 +37,6 @@ Read CLAUDE.md and docs/STATUS.md for orientation only. This file overrides ever
 - Budgets: boot under 4s, 60fps on a real GPU at the hub and every POI.
 
 ## Done when
-The full test suite is green, the AI Evan recall and red-team evals pass, every fidelity checklist item is closed, every POI is built with research notes, docs/QUESTIONS-FOR-EVAN.md exists, docs/STATUS.md is current, and world.evanjolley.com serves the build.
+The full test suite is green, the AI Evan recall, red-team and declauding evals pass, every fidelity checklist item is closed, every POI is built with research notes, docs/QUESTIONS-FOR-EVAN.md exists, docs/STATUS.md is current, and world.evanjolley.com serves the build.
 
 Work in parallel subagents in worktrees, time-boxed with visible progress. Keep STATUS.md updated as you go. Worktrees do not see uncommitted files, so commit this file first or pass its contents to subagents.
