@@ -102,9 +102,9 @@ test('connected and carpet blocks render and are targetable', async ({ page }) =
 })
 
 /* ---- fidelity audit part 2 ---- */
-const PALE_OAK_FENCE = 1048
-const CRIMSON_FENCE = 1064
-const WHITE_STAINED_PANE = 1112
+const PALE_OAK_FENCE = 2050
+const CRIMSON_FENCE = 2066
+const WHITE_STAINED_PANE = 2114
 const SANDSTONE_SLAB = 968
 const QUARTZ_STAIRS = 990
 
@@ -165,7 +165,7 @@ test('pane edges use glass_pane_top; stained panes blend; multi-texture slabs ca
   await shot(page, 'connected-blocks-2')
 })
 
-const COBBLESTONE_WALL = 1368 // state 0; canonical item is +32
+const COBBLESTONE_WALL = 2370 // state 0; canonical item is +32
 const WALL_POST = 32, WALL_TALL = 16
 
 test('walls connect, drop the post on a straight run, rise under a cube, and cannot be jumped', async ({ page }) => {

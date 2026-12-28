@@ -2002,6 +2002,153 @@ TARGET_BOXES[PLANT_SHAPES.lilyPad] = [[1 / 16, 0, 1 / 16, 15 / 16, 1.5 / 16, 15 
  * next rotated shape to land in this file gets a stack trace instead of a
  * hitbox glued to a wall.
  */
+/* ------------------------------------------------------------------ *
+ * Blocks part 3: ladders, snow layers, pressure plates, buttons, fence
+ * gates, trapdoors, rails and crops. Geometry from the 1.21.8 jar's
+ * models/block (ladder, snow_height*, pressure_plate_up, button,
+ * template_fence_gate(_open), template_trapdoor_*, rail_flat, crop) and
+ * the matching blockstates.
+ *
+ * Boxes are written in vanilla pixels for facing SOUTH (+z here) and turned
+ * with turnBox for the other three. Vanilla's x runs east and this world's
+ * runs west (see FACINGS), so the numbers are mirrored in x; every shape in
+ * this section is symmetric in x, so the mirror draws the same pixels.
+ * ------------------------------------------------------------------ */
+const OPPOSITE = { north: 'south', south: 'north', east: 'west', west: 'east' }
+
+/** A pixel box [x0,y0,z0,x1,y1,z1] (0..16) turned from facing south to `facing`, in 0..1 units. */
+export function turnBox(box, facing) {
+  const [x0, y0, z0, x1, y1, z1] = box.slice(0, 6).map(px)
+  const turn = {
+    south: (x, z) => [x, z],
+    north: (x, z) => [1 - x, 1 - z],
+    west: (x, z) => [z, 1 - x],
+    east: (x, z) => [1 - z, x],
+  }[facing]
+  const [ax, az] = turn(x0, z0), [bx, bz] = turn(x1, z1)
+  const out = [Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz)]
+  if (box[6]) out.push(box[6])
+  return out
+}
+
+/*
+ * LADDER. models/block/ladder.json is one plane at z = 15.2 for facing
+ * north, i.e. 0.8 px off the wall it hangs on; LadderBlock's shape is the
+ * 3 px slab against that wall (NORTH_AABB = box(0, 0, 13, 16, 16, 16)). The
+ * plane is the mesh; the slab is collision and the outline. Facing south
+ * hangs on the north wall, which is z = 0..3 in the south frame.
+ */
+export const LADDER_FACINGS = SIGN_FACINGS
+export const ladderShapeKey = (facing) => `ladder_${facing}`
+for (const f of LADDER_FACINGS) {
+  SHAPE_BOXES[ladderShapeKey(f)] = [turnBox([0, 0, 0.8, 16, 16, 0.8], f)]
+  COLLISION_BOXES[ladderShapeKey(f)] = [turnBox([0, 0, 0, 16, 16, 3], f)]
+  TARGET_BOXES[ladderShapeKey(f)] = COLLISION_BOXES[ladderShapeKey(f)]
+}
+
+/*
+ * SNOW LAYERS. snow_height<2n>.json: from [0,0,0] to [16,2n,16]; the
+ * 8-layer state is the snow block model. SnowLayerBlock's collision is one
+ * layer LOWER than the model (layers 1 has none), which is why you sink
+ * into fresh snow.
+ */
+export const snowShapeKey = (layers) => `snow_${layers}`
+for (let n = 1; n <= 8; n++) {
+  SHAPE_BOXES[snowShapeKey(n)] = [[0, 0, 0, 1, (2 * n) / 16, 1]]
+  COLLISION_BOXES[snowShapeKey(n)] = n === 1 ? [] : [[0, 0, 0, 1, (2 * (n - 1)) / 16, 1]]
+}
+
+/* PRESSURE PLATE. pressure_plate_up.json: [1,0,1]..[15,1,15]. noCollission. */
+SHAPE_BOXES.pressure_plate = [[px(1), 0, px(1), px(15), px(1), px(15)]]
+
+/*
+ * BUTTONS. button.json: [5,0,6]..[11,2,10] on the floor; the blockstate
+ * turns it x=90 onto a wall (2 px deep against the wall, y 6..10) and x=180
+ * onto the ceiling. Floor and ceiling keep the long side across the player's
+ * facing, so there are two of each (north/south and east/west).
+ */
+export const BUTTON_STATES = [
+  ...SIGN_FACINGS.map(f => ['wall', f]),
+  ['floor', 'south'], ['floor', 'east'], ['ceiling', 'south'], ['ceiling', 'east'],
+]
+export const buttonShapeKey = (face, facing) => `button_${face}_${facing}`
+for (const [face, f] of BUTTON_STATES) {
+  const box = face === 'wall' ? [5, 6, 0, 11, 10, 2]
+    : face === 'floor' ? [5, 0, 6, 11, 2, 10] : [5, 14, 6, 11, 16, 10]
+  SHAPE_BOXES[buttonShapeKey(face, f)] = [turnBox(box, f)]
+}
+
+/*
+ * FENCE GATES. template_fence_gate.json for facing south: two posts at the
+ * ends (y 5..16), two inner posts and four rails, all in z 7..9. Open
+ * (template_fence_gate_open.json) swings the two leaves to z 9..15, toward
+ * the facing. FenceGateBlock's closed collision is 24 px tall across
+ * z 6..10 and an open gate has none. The in_wall variant (3 px lower next
+ * to a wall) is not modelled.
+ */
+const GATE_CLOSED = [
+  [0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [6, 6, 7, 8, 15, 9], [8, 6, 7, 10, 15, 9],
+  [2, 6, 7, 6, 9, 9], [2, 12, 7, 6, 15, 9], [10, 6, 7, 14, 9, 9], [10, 12, 7, 14, 15, 9],
+]
+const GATE_OPEN = [
+  [0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [0, 6, 13, 2, 15, 15], [14, 6, 13, 16, 15, 15],
+  [0, 6, 9, 2, 9, 13], [0, 12, 9, 2, 15, 13], [14, 6, 9, 16, 9, 13], [14, 12, 9, 16, 15, 13],
+]
+export const gateShapeKey = (facing, open) => `fence_gate_${facing}_${open ? 'open' : 'closed'}`
+for (const f of SIGN_FACINGS) {
+  SHAPE_BOXES[gateShapeKey(f, false)] = GATE_CLOSED.map(b => turnBox(b, f))
+  SHAPE_BOXES[gateShapeKey(f, true)] = GATE_OPEN.map(b => turnBox(b, f))
+  COLLISION_BOXES[gateShapeKey(f, false)] = [turnBox([0, 0, 6, 16, 24, 10], f)]
+  COLLISION_BOXES[gateShapeKey(f, true)] = []
+}
+
+/*
+ * TRAPDOORS. template_trapdoor_bottom/top/open: a 3 px slab on the floor,
+ * under the ceiling, or (open) against the wall OPPOSITE its facing
+ * (oak_trapdoor.json: facing=north,open=true is the open model at y=0,
+ * [0,0,13]..[16,16,16], the south side). 16 states: facing x half x open.
+ */
+export const TRAPDOOR_STATES = SIGN_FACINGS.flatMap(f =>
+  ['bottom', 'top'].flatMap(h => [false, true].map(o => [f, h, o])))
+export const trapdoorShapeKey = (f, half, open) => `trapdoor_${f}_${half}${open ? '_open' : ''}`
+for (const [f, half, open] of TRAPDOOR_STATES) {
+  SHAPE_BOXES[trapdoorShapeKey(f, half, open)] = open
+    ? [turnBox([0, 0, 0, 16, 16, 3], f)]
+    : [half === 'top' ? [0, px(13), 0, 1, 1, 1] : [0, 0, 0, 1, px(3), 1]]
+}
+
+/*
+ * RAILS. rail_flat.json: one plane at y = 1 px, up and down faces. The
+ * north_south state draws the texture as is; east_west is the same model at
+ * y = 90, which here is a 90 degree turn of the up face's UVs. Slopes and
+ * curves are not modelled. noCollission.
+ */
+SHAPE_BOXES.rail_north_south = [[0, px(1), 0, 1, px(1), 1]]
+SHAPE_BOXES.rail_east_west = [[0, px(1), 0, 1, px(1), 1, null, { up: 90, down: 90 }]]
+TARGET_BOXES.rail_north_south = [[0, 0, 0, 1, px(2), 1]]
+TARGET_BOXES.rail_east_west = TARGET_BOXES.rail_north_south
+
+/*
+ * CROPS. crop.json: four planes at x = 4, x = 12, z = 4, z = 12 running
+ * y -1..15, the hash-sign wheat silhouette. Built at y 0..16 so the UVs are
+ * the whole sprite and dropped 1 px by the translate, as vanilla's -1 does.
+ * CropBlock's outline grows with age (2 px per stage); one 0..8 px outline
+ * per stage pair is close enough to aim at and is what TARGET_BOXES says.
+ */
+export const CROP_SHAPE = 'crop'
+SHAPE_BOXES[CROP_SHAPE] = [
+  [px(4), 0, 0, px(4), 1, 1], [px(12), 0, 0, px(12), 1, 1],
+  [0, 0, px(4), 1, 1, px(4)], [0, 0, px(12), 1, 1, px(12)],
+]
+SHAPE_ROTATION[CROP_SHAPE] = { axis: 1, deg: 0, origin: [0.5, 0, 0.5], translate: [0, -px(1), 0] }
+TARGET_BOXES[CROP_SHAPE] = [[0, 0, 0, 1, px(8), 1]]
+
+for (const key of [
+
+  'pressure_plate', ...BUTTON_STATES.map(([a, b]) => buttonShapeKey(a, b)),
+  'rail_north_south', 'rail_east_west', CROP_SHAPE,
+]) PASS_THROUGH_SHAPES.add(key)
+
 for (const key of Object.keys(SHAPE_ROTATION)) {
   if (!TARGET_BOXES[key]) {
     throw new Error(`rotated shape "${key}" must declare TARGET_BOXES, or its hitbox is a lie`)

@@ -1,4 +1,4 @@
-import { BLOCK_TYPES, BLOCK_BY_ID, BAMBOO_BLOCK_ID } from './blocks.js'
+import { BLOCK_TYPES, BLOCK_BY_ID, BAMBOO_BLOCK_ID, LADDER_ID } from './blocks.js'
 import { MC } from './physics.js'
 import { POTION_ITEMS } from './potions.js'
 
@@ -189,7 +189,10 @@ const UNPLACEABLE = [
   // `from: 'block'` because that is where vanilla keeps its art too:
   // models/item/ladder.json is an `item/generated` whose layer0 is
   // `block/ladder`. There is no textures/item/ladder.png in the game.
-  { key: 'ladder', name: 'Ladder', from: 'block' },
+  // PLACEABLE since blocks part 3, and still here so no item after it
+  // renumbers: it places blocks.js's LADDER_ID, whose four facings are all
+  // orientation variants and so have no block item of their own.
+  { key: 'ladder', name: 'Ladder', from: 'block', places: LADDER_ID, flat: true },
 ]
 
 /*
@@ -873,6 +876,10 @@ const DROP_RULES = [
     'a fence or iron bars drop the mask-0 item blocks.js points every connection mask at'],
   [/^(\w+_stained_)?glass_pane(_\d+)?$/, NOTHING, 'a glass pane, clear or stained, shatters like glass without silk touch'],
   [/_carpet$/, self, 'a carpet drops itself'],
+  [/^ladder_(north|south|east|west)$/, [[one('ladder')]], 'a ladder drops the Ladder item from any facing'],
+  [/^snow(_[2-8])?$/, NOTHING, 'snow layers drop snowballs in vanilla (with a shovel); no snowball item here'],
+  [/_pressure_plate$|_button(_\w+)?$|_fence_gate(_\w+)?$|_trapdoor(_\w+)?$|^rail(_east_west)?$/, self,
+    'plates, buttons, gates, trapdoors and rails drop the canonical item blocks.js points every state at'],
   [/_wall(_\d+)?$/, self, 'a wall drops the canonical wall item blocks.js points every state at'],
   [/^tinted_glass$/, self, 'the one glass that survives being broken -- vanilla exception, not an oversight'],
   /*
