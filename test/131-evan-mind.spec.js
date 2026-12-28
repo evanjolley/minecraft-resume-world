@@ -4,7 +4,7 @@ import { ID, settleOnGround } from './helpers/world.js'
 import { findRoute } from '../src/evanMind/nav.js'
 import { localPlan, shouldThink, signature, remotePlanner, THINK_EVERY_MS } from '../src/evanMind/planner.js'
 import { validateGoal, GOAL_NAMES } from '../src/evanMind/goalMenu.js'
-import { handleGoal, goalBody, MAX_SUMMARY_BYTES } from '../worker/agent/goals.js'
+import { handleGoal, goalRequest, checkSchema, GOAL_MODEL, MAX_SUMMARY_BYTES } from '../worker/agent/goals.js'
 
 /*
  * AI EVAN'S MIND (src/evanMind): navigation on hand-drawn grids, the goal
@@ -139,36 +139,32 @@ test('remote planner backs off after a 429 and makes no call while backed off', 
  * ------------------------------------------------------------------ */
 
 const post = (body) => new Request('https://x/api/evan/goal', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) })
+const says = (text) => async () => ({ content: [{ type: 'text', text }], usage: { input_tokens: 900, output_tokens: 20 }, model: 'm' })
 
-test('/api/evan/goal: forced tool call, validated answer, cached system prompt', async () => {
+test('/api/evan/goal: model from config (Workers AI by default), strict JSON parsed and validated', async () => {
   let sent
-  const fetch = async (url, init) => {
-    sent = JSON.parse(init.body)
-    return new Response(JSON.stringify({
-      content: [{ type: 'tool_use', name: 'choose_goal', id: 't1', input: { goal: 'guide_to', poi: 'ch1', reason: 'asked' } }],
-      usage: { input_tokens: 900, output_tokens: 20 },
-    }))
-  }
-  const res = await handleGoal(post({ summary: summary() }), { ANTHROPIC_API_KEY: 'k' }, { fetch })
+  const chat = async (req) => { sent = req; return says('```json\n{"goal":"guide_to","poi":"ch1","reason":"asked"}\n```')() }
+  const res = await handleGoal(post({ summary: summary() }), {}, { chat })
   expect(res.status).toBe(200)
   expect(await res.json()).toMatchObject({ goal: 'guide_to', args: { poi: 'ch1' } })
-  expect(sent.model).toBe('claude-haiku-5-5')
-  expect(sent.tool_choice).toEqual({ type: 'tool', name: 'choose_goal' })
-  expect(sent.system[0].cache_control).toEqual({ type: 'ephemeral' })
-  expect(goalBody(summary(), {}).max_tokens).toBeLessThanOrEqual(200)
+  expect(sent.model).toBe(GOAL_MODEL)
+  expect(GOAL_MODEL.startsWith('cf:')).toBe(true)
+  expect(sent.maxTokens).toBeLessThanOrEqual(200)
+  expect(goalRequest(summary(), { GOAL_MODEL: 'or:google/gemini-2.5-flash-lite' }).model).toBe('or:google/gemini-2.5-flash-lite')
 })
 
-test('/api/evan/goal: invented POI, no key, oversize body and upstream 429 all fall back', async () => {
-  const bad = async () => new Response(JSON.stringify({
-    content: [{ type: 'tool_use', name: 'choose_goal', id: 't', input: { goal: 'guide_to', poi: 'the moon' } }],
-  }))
-  expect((await handleGoal(post({ summary: summary() }), { ANTHROPIC_API_KEY: 'k' }, { fetch: bad })).status).toBe(502)
-  expect((await handleGoal(post({ summary: summary() }), {})).status).toBe(503)
-  expect((await handleGoal(post('x'.repeat(MAX_SUMMARY_BYTES + 1)), { ANTHROPIC_API_KEY: 'k' })).status).toBe(413)
-  const limited = async () => new Response('slow down', { status: 429 })
-  const r = await handleGoal(post({ summary: summary() }), { ANTHROPIC_API_KEY: 'k' }, { fetch: limited })
+test('/api/evan/goal: invented POI, extra keys, prose, oversize body and upstream 429 all fall back', async () => {
+  const env = {}
+  expect((await handleGoal(post({ summary: summary() }), env, { chat: says('{"goal":"guide_to","poi":"the moon"}') })).status).toBe(502)
+  expect((await handleGoal(post({ summary: summary() }), env, { chat: says('{"goal":"wait","say":"hi"}') })).status).toBe(502)
+  expect((await handleGoal(post({ summary: summary() }), env, { chat: says('I think he should wait.') })).status).toBe(502)
+  expect((await handleGoal(post('x'.repeat(MAX_SUMMARY_BYTES + 1)), env)).status).toBe(413)
+  const r = await handleGoal(post({ summary: summary() }), env, { chat: async () => ({ error: 'slow down', status: 429 }) })
   expect(r.status).toBe(429)
   expect(r.headers.get('retry-after')).toBe('30')
+  expect((await r.json()).fallback).toBe('local')
+  expect(checkSchema({ goal: 'wait' })).toBe(true)
+  expect(checkSchema({ goal: 'emote', emote: 'dab' })).toBe(false)
 })
 
 /* ------------------------------------------------------------------ *

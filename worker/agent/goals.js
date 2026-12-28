@@ -2,8 +2,8 @@
  * POST /api/evan/goal: AI Evan's goal layer on the server.
  *
  * The browser sends a compact world summary (src/evanMind/index.js
- * summarize()); a cheap model picks ONE goal from the typed menu by calling a
- * forced tool, and the browser's behaviour layer carries it out. No speech,
+ * summarize()); a cheap model picks ONE goal from the typed menu as strict
+ * JSON, and the browser's behaviour layer carries it out. No speech,
  * no corpus, no memory: a goal is a direction to walk in, so nothing private
  * can leak through it, and the reply is re-validated against the menu.
  *
@@ -12,18 +12,45 @@
  * own beyond hard size caps. On any failure it answers a status the client
  * treats as "use your local rules" (src/evanMind/planner.js backs off).
  *
- * Self-contained on purpose (own fetch, own headers) so it does not depend on
- * the shape of upstream.js, which another agent owns.
+ * THE MODEL IS CONFIG, not code. env.GOAL_MODEL names it in models.js's
+ * provider syntax; the default is a small Workers AI model (same Worker, no
+ * extra network hop, inside the free neuron allowance), with cheap
+ * OpenRouter models and Haiku as drop-in alternatives:
+ *
+ *   GOAL_MODEL=cf:@cf/meta/llama-3.1-8b-instruct-fast   (default)
+ *   GOAL_MODEL=or:google/gemini-2.5-flash-lite
+ *   GOAL_MODEL=claude-haiku-5-5
+ *
+ * Output is STRICT JSON text, not a tool call, because tool calling is not
+ * uniform across Workers AI models and JSON text is. The reply is parsed,
+ * checked against GOAL_SCHEMA and re-validated against the menu; anything
+ * else is a 502 with fallback: 'local' and the browser uses its rules.
+ * Keys come from env vars and bindings only.
  */
 
 import { GOALS, GOAL_NAMES, EMOTES, validateGoal } from '../../src/evanMind/goalMenu.js'
+import { chat as defaultChat } from './models.js'
 
-export const GOAL_MODEL = 'claude-haiku-5-5'
-const API = 'https://api.anthropic.com/v1/messages'
+export const GOAL_MODEL = 'cf:@cf/meta/llama-3.1-8b-instruct-fast'
+export const GOAL_MODEL_ALTERNATIVES = ['or:google/gemini-2.5-flash-lite', 'or:meta-llama/llama-3.1-8b-instruct', 'claude-haiku-5-5']
 export const MAX_SUMMARY_BYTES = 4096
-const MAX_TOKENS = 150
+const MAX_TOKENS = 120
 
-/* Static, so it caches: the menu is the whole system prompt. */
+/** The one shape a reply may have. Checked by checkSchema before validateGoal. */
+export const GOAL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['goal'],
+  properties: {
+    goal: { type: 'string', enum: GOAL_NAMES },
+    poi: { type: 'string' },
+    feature: { type: 'string' },
+    emote: { type: 'string', enum: EMOTES },
+    reason: { type: 'string' },
+  },
+}
+
+/* Static, so providers that cache prefixes can cache it. */
 export const GOAL_SYSTEM = [
   'You are the goal planner for AI Evan, a character standing in a Minecraft world built as his resume.',
   'A visitor is exploring. Every few seconds you pick what Evan does next with his body. You never speak.',
@@ -35,22 +62,28 @@ export const GOAL_SYSTEM = [
   '',
   'Goals:',
   ...GOAL_NAMES.map((g) => `- ${g}(${GOALS[g].args.join(', ')}): ${GOALS[g].about}`),
+  '',
+  'Reply with ONE JSON object and nothing else, matching this JSON schema:',
+  JSON.stringify(GOAL_SCHEMA),
 ].join('\n')
 
-export const CHOOSE_GOAL_TOOL = {
-  name: 'choose_goal',
-  description: 'Pick Evan\'s next goal.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      goal: { type: 'string', enum: GOAL_NAMES },
-      poi: { type: 'string', description: 'a POI id from the summary, when the goal takes one' },
-      feature: { type: 'string' },
-      emote: { type: 'string', enum: EMOTES },
-      reason: { type: 'string', description: 'under 12 words' },
-    },
-    required: ['goal'],
-  },
+/** Strict schema check: right keys, right types, enums respected, nothing extra. */
+export function checkSchema(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return false
+  for (const k of Object.keys(o)) if (!GOAL_SCHEMA.properties[k]) return false
+  if (!GOAL_NAMES.includes(o.goal)) return false
+  for (const k of ['poi', 'feature', 'reason']) if (o[k] != null && typeof o[k] !== 'string') return false
+  if (o.emote != null && !EMOTES.includes(o.emote)) return false
+  return true
+}
+
+/** The first JSON object in a model's text (some models wrap it in a code fence). */
+export function parseGoalText(text) {
+  const t = String(text ?? '').trim()
+  const start = t.indexOf('{')
+  const end = t.lastIndexOf('}')
+  if (start < 0 || end <= start) return null
+  try { return JSON.parse(t.slice(start, end + 1)) } catch { return null }
 }
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
@@ -78,24 +111,23 @@ export function cleanSummary(s) {
   }
 }
 
-/** The request body for one planning call. Exported for tests. */
-export function goalBody(summary, env) {
+/** The chat() arguments for one planning call. Exported for tests. */
+export function goalRequest(summary, env) {
   return {
+    env,
     model: env?.GOAL_MODEL || GOAL_MODEL,
-    max_tokens: MAX_TOKENS,
     system: [{ type: 'text', text: GOAL_SYSTEM, cache_control: { type: 'ephemeral' } }],
-    tools: [CHOOSE_GOAL_TOOL],
-    tool_choice: { type: 'tool', name: 'choose_goal' },
     messages: [{ role: 'user', content: `<summary>${JSON.stringify(summary)}</summary>` }],
+    maxTokens: MAX_TOKENS,
   }
 }
 
 /**
  * @param {Request} request
- * @param {object} env  ANTHROPIC_API_KEY, optional GOAL_MODEL
- * @param {{ fetch?: Function }} [opts]  injected upstream for tests
+ * @param {object} env  GOAL_MODEL, plus whatever that provider needs (AI binding, OPENROUTER_API_KEY, ANTHROPIC_API_KEY)
+ * @param {{ chat?: Function }} [opts]  injected model caller for tests; same shape as models.js chat()
  */
-export async function handleGoal(request, env, { fetch: f = globalThis.fetch } = {}) {
+export async function handleGoal(request, env = {}, { chat = defaultChat } = {}) {
   if (request.method !== 'POST') return json({ error: 'POST only' }, 405)
   const text = await request.text()
   if (text.length > MAX_SUMMARY_BYTES) return json({ error: 'summary too large' }, 413)
@@ -103,31 +135,19 @@ export async function handleGoal(request, env, { fetch: f = globalThis.fetch } =
   try { body = JSON.parse(text) } catch { return json({ error: 'bad json' }, 400) }
   const summary = cleanSummary(body?.summary)
   if (!summary) return json({ error: 'summary required' }, 400)
-  if (!env?.ANTHROPIC_API_KEY) return json({ error: 'no planner', fallback: 'local' }, 503)
+  if (env?.GOAL_PLANNER === 'off') return json({ error: 'planner off', fallback: 'local' }, 503)
 
-  let res
-  try {
-    res = await f(API, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify(goalBody(summary, env)),
-    })
-  } catch {
-    return json({ error: 'upstream unreachable', fallback: 'local' }, 502)
+  const req = goalRequest(summary, env)
+  let r
+  try { r = await chat(req) } catch { r = { error: 'unreachable', status: 502 } }
+  if (!r || r.error) {
+    const status = r?.status === 429 ? 429 : r?.status === 503 ? 503 : 502
+    console.error('goal planner', req.model, r?.status)
+    return json({ error: 'upstream', fallback: 'local' }, status, status === 429 ? { 'retry-after': '30' } : {})
   }
-  if (!res.ok) {
-    console.error('goal planner', res.status)
-    return json({ error: 'upstream', fallback: 'local' }, res.status === 429 ? 429 : 502,
-      res.status === 429 ? { 'retry-after': '30' } : {})
-  }
-  const reply = await res.json().catch(() => null)
-  const call = reply?.content?.find?.((b) => b.type === 'tool_use' && b.name === 'choose_goal')
-  const goal = validateGoal(call?.input ? { goal: call.input.goal, args: call.input, reason: call.input.reason } : null,
-    { poiIds: summary.pois.map((p) => p.id) })
+  const out = parseGoalText((r.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join(''))
+  if (!checkSchema(out)) return json({ error: 'invalid goal', fallback: 'local' }, 502)
+  const goal = validateGoal({ goal: out.goal, args: out, reason: out.reason }, { poiIds: summary.pois.map((p) => p.id) })
   if (!goal) return json({ error: 'invalid goal', fallback: 'local' }, 502)
-  return json({ ...goal, usage: reply.usage ? { in: reply.usage.input_tokens, out: reply.usage.output_tokens } : undefined })
+  return json({ ...goal, model: r.model ?? req.model, usage: r.usage ? { in: r.usage.input_tokens, out: r.usage.output_tokens } : undefined, cost: r.cost ?? null })
 }
