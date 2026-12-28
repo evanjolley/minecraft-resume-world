@@ -23,16 +23,25 @@ const REAL_GPU = !!process.env.NO_GL_FLAGS
 
 const sample = (page) => page.evaluate(() => new Promise((resolve) => {
   const deltas = []
+  /* The CPU cost of a frame too (scene.render), because headless rAF is
+   * capped at 60 Hz: a median of 16.7 ms says "on budget" but not by how
+   * much. */
+  const scene = window.noa.rendering.getScene()
+  const render = scene.render.bind(scene)
+  const cpu = []
+  scene.render = (...a) => { const t = performance.now(); render(...a); cpu.push(performance.now() - t) }
   let last = performance.now()
   const step = (t) => {
     deltas.push(t - last); last = t
     if (deltas.length < 90) requestAnimationFrame(step)
     else {
+      scene.render = render
       deltas.sort((a, b) => a - b)
-      const scene = window.noa.rendering.getScene()
+      cpu.sort((a, b) => a - b)
       resolve({
         frameMs: +deltas[deltas.length >> 1].toFixed(1),
         p90Ms: +deltas[Math.floor(deltas.length * 0.9)].toFixed(1),
+        renderMs: +(cpu[cpu.length >> 1] ?? 0).toFixed(2),
         meshes: scene.meshes.length,
         active: scene.getActiveMeshes().length,
       })
