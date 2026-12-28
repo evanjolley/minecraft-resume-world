@@ -1,6 +1,6 @@
 import { SCALE, px } from './hud.js'
 import { cancelPersistentLock } from './menu.js'
-import { isSignId } from './blocks.js'
+import { isSignId, signNormal } from './blocks.js'
 import { SIGN_LINES, setSignText, signTextAt } from './signText.js'
 
 /*
@@ -157,11 +157,26 @@ export function installSignScreen(noa, { inputLock, requestPointerLock }) {
    */
   const push = () => {
     if (!editing) return
-    const { x, y, z } = editing
-    setSignText(x, y, z, inputs.map(i => i.value))
+    const { x, y, z, side } = editing
+    setSignText(x, y, z, inputs.map(i => i.value), { side, colour: signTextAt(x, y, z, side)?.colour })
   }
 
   for (const line of inputs) line.addEventListener('input', push)
+
+  /*
+   * WHICH SIDE YOU ARE EDITING: SignBlockEntity.isFacingFrontText. The angle
+   * from the sign's centre to the player, within 90 degrees of the board's
+   * rotation, is the front; anything else is the back. Stated as the sign of
+   * a dot product, which is the same half-plane test. Placing a sign always
+   * opens its front: the board turns to face whoever placed it.
+   */
+  const sideFacing = (id, x, y, z) => {
+    const n = signNormal(id)
+    const p = noa.ents.getPosition(noa.playerEntity)
+    if (!n || !p) return 'front'
+    const dot = (p[0] - (x + 0.5)) * n[0] + (p[2] - (z + 0.5)) * n[2]
+    return dot >= 0 ? 'front' : 'back'
+  }
 
   /**
    * Open on a coordinate, if there is really a sign there.
@@ -176,8 +191,9 @@ export function installSignScreen(noa, { inputLock, requestPointerLock }) {
    */
   const open = (x, y, z) => {
     if (editing) return false
-    if (!isSignId(noa.getBlock(x, y, z))) return false
-    editing = { x, y, z }
+    const id = noa.getBlock(x, y, z)
+    if (!isSignId(id)) return false
+    editing = { x, y, z, side: sideFacing(id, x, y, z) }
 
     /*
      * LOCK FIRST. See trap 1 in the header -- everything below this line can
@@ -190,7 +206,7 @@ export function installSignScreen(noa, { inputLock, requestPointerLock }) {
 
     // Whatever the sign already says, which is blank for a sign just placed
     // and is not for one being edited a second time.
-    const existing = signTextAt(x, y, z)
+    const existing = signTextAt(x, y, z, editing.side)
     inputs.forEach((line, i) => { line.value = existing?.lines?.[i] ?? '' })
 
     // Trap 2: kill any retry loop still running from the screen you just
@@ -276,6 +292,8 @@ export function installSignScreen(noa, { inputLock, requestPointerLock }) {
     get isOpen() { return editing !== null },
     /** Which sign is being edited, for the console and the test suite. */
     get editingAt() { return editing ? [editing.x, editing.y, editing.z] : null },
+    /** 'front' or 'back': which face of that sign the screen is writing. */
+    get editingSide() { return editing?.side ?? null },
     /** The four lines as typed, which is what the sign is showing right now. */
     lines: () => inputs.map(i => i.value),
   }

@@ -361,7 +361,7 @@ const readingDirection = (normal) => [-normal[2], 0, normal[0]]
  * Where the text plane sits, in world coordinates: the centre of the four
  * lines, on the face of the board.
  */
-function textAnchor(id, x, y, z) {
+function textAnchor(id, x, y, z, side = 'front') {
   const normal = signNormal(id)
   const G = SIGN_GEOMETRY
   const origin = [x + 0.5, 0, z + 0.5]
@@ -406,6 +406,20 @@ function textAnchor(id, x, y, z) {
     origin[0] = x + 0.5 + normal[0] * out
     origin[2] = z + 0.5 + normal[2] * out
     origin[1] = y + 0.5 + TEXT_OFFSET_Y
+  }
+  if (side === 'back') {
+    /*
+     * THE BACK FACE (SignBlockEntity's backText, 1.20+). The same anchor
+     * stepped back through the board to its other face, and the reader there
+     * looks along +normal, so it is the front's construction with the normal
+     * reversed -- readingDirection does the rest, mirror-safe.
+     */
+    const through = isHangingSign(id) ? 2 / 16 : G.BOARD_THICKNESS / 16
+    const step = through + 2 * TEXT_INSET
+    origin[0] -= normal[0] * step
+    origin[2] -= normal[2] * step
+    const back = [-normal[0], 0, -normal[2]]
+    return { origin, right: readingDirection(back), normal: back }
   }
   return { origin, right: readingDirection(normal), normal }
 }
@@ -512,14 +526,24 @@ const keyOf = (x, y, z) => `${x},${y},${z}`
  *
  * @param {number} x @param {number} y @param {number} z world coordinates
  * @param {string[]} lines up to four
- * @param {{colour?: string}} [opts] CSS colour; vanilla's default is black
+ * @param {{colour?: string, side?: 'front'|'back'}} [opts] CSS colour (vanilla's
+ *   default is black), and which face: every sign has a back since 1.20
  */
 export function setSignText(x, y, z, lines, opts = {}) {
-  const entry = {
+  const face = {
     lines: (Array.isArray(lines) ? lines : [lines]).slice(0, SIGN_LINES),
     colour: opts.colour ?? DEFAULT_COLOUR,
   }
-  texts.set(keyOf(x, y, z), entry)
+  const key = keyOf(x, y, z)
+  const was = texts.get(key)
+  /* Each side is written on its own, as vanilla's two SignText objects are:
+   * writing the back keeps the front, and writing the front keeps the back.
+   * A sign with only back text still has a (blank) front entry, which is
+   * what vanilla has too. */
+  const entry = opts.side === 'back'
+    ? { lines: was?.lines ?? [], colour: was?.colour ?? DEFAULT_COLOUR, back: face }
+    : (was?.back ? { ...face, back: was.back } : face)
+  texts.set(key, entry)
   if (ctx) renderSign(x, y, z, entry)
 }
 
@@ -532,8 +556,9 @@ export function setSignText(x, y, z, lines, opts = {}) {
  * copy, and the caller reads it -- a clone would be honest and would also
  * suggest that writing to it does something, which it does not.
  */
-export function signTextAt(x, y, z) {
-  return texts.get(keyOf(x, y, z))
+export function signTextAt(x, y, z, side = 'front') {
+  const entry = texts.get(keyOf(x, y, z))
+  return side === 'back' ? entry?.back : entry
 }
 
 /** Take the words off, without touching the block. */
@@ -544,7 +569,7 @@ export function clearSignText(x, y, z) {
   disposeSign(key)
 }
 
-/** Every sign's text, as [`x,y,z`, { lines, colour }]. For src/persistence.js. */
+/** Every sign's text, as [`x,y,z`, { lines, colour, back? }]. For src/persistence.js. */
 export const signTextEntries = () => [...texts.entries()]
 
 /** For the spec, which has to assert on a non-empty sample before anything. */
@@ -554,14 +579,17 @@ export function signTextStats() {
     /** One shared atlas, whatever the sign count. */
     textures: ctx ? 1 : 0,
     atlasBytes: ctx ? ATLAS_W * ATLAS_H * 4 : 0,
-    vertices: [...live.values()].reduce((n, s) => n + s.mesh.getTotalVertices(), 0),
+    vertices: [...live.values()].reduce((n, s) =>
+      n + (s.mesh?.getTotalVertices() ?? 0) + (s.back?.getTotalVertices() ?? 0), 0),
+    backs: [...live.values()].filter(s => s.back).length,
   }
 }
 
 function disposeSign(key) {
   const entry = live.get(key)
   if (!entry) return
-  entry.mesh.dispose()
+  entry.mesh?.dispose()
+  entry.back?.dispose()
   live.delete(key)
 }
 
@@ -586,8 +614,8 @@ function materialFor(colour) {
   /*
    * Off, so a sign read from behind shows nothing rather than nothing-shaped
    * geometry, and so winding order cannot silently swallow a glyph. The board
-   * is opaque and occludes the back face anyway; vanilla draws a separate
-   * back text, which is out of scope here and noted in docs/FUTURE.md.
+   * is opaque and occludes the back face anyway. The back TEXT is its own
+   * mesh on the board's other face (textAnchor's 'back').
    */
   mat.backFaceCulling = false
   mat.freeze()
@@ -614,18 +642,23 @@ function renderSign(x, y, z, entry) {
   if (!isSignId(signId)) { pending.add(key); return }
   pending.delete(key)
 
-  const { origin, right } = textAnchor(signId, x, y, z)
-  const data = textVertexData(entry.lines, right)
-  if (data.indices.length === 0) return   // four blank lines is not a mesh
-
-  const mesh = new Mesh(`sign-text-${key}`, ctx.scene)
-  data.applyToMesh(mesh)
-  mesh.material = materialFor(entry.colour)
-  mesh.isPickable = false
-  // Static: noa's octree owns the frustum culling and the origin rebasing,
-  // which is the only reason this can be a plain world-space mesh at all.
-  ctx.noa.rendering.addMeshToScene(mesh, true, origin)
-  live.set(key, { mesh })
+  const meshFor = (side, face) => {
+    if (!face) return null
+    const { origin, right } = textAnchor(signId, x, y, z, side)
+    const data = textVertexData(face.lines, right)
+    if (data.indices.length === 0) return null   // four blank lines is not a mesh
+    const mesh = new Mesh(`sign-text-${key}${side === 'back' ? '-back' : ''}`, ctx.scene)
+    data.applyToMesh(mesh)
+    mesh.material = materialFor(face.colour)
+    mesh.isPickable = false
+    // Static: noa's octree owns the frustum culling and the origin rebasing,
+    // which is the only reason this can be a plain world-space mesh at all.
+    ctx.noa.rendering.addMeshToScene(mesh, true, origin)
+    return mesh
+  }
+  const mesh = meshFor('front', entry)
+  const back = meshFor('back', entry.back)
+  if (mesh || back) live.set(key, { mesh, back })
 }
 
 /**

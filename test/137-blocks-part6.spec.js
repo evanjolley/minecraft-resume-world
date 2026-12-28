@@ -145,6 +145,149 @@ test('signs in every wood and hanging signs place, carry text and render', async
   await shot(page, '137-signs-every-wood')
 })
 
+/*
+ * HANGING SIGN PLACEMENT, vanilla 1.21.8 (HangingSignItem,
+ * CeilingHangingSignBlock, WallHangingSignBlock). `hang` resolves the
+ * canonical with the REAL world around the cell, as the placement seam does,
+ * then writes it so the support sweep runs; `e2e` goes through the seam
+ * itself with the camera and the sneak key.
+ */
+const hang = (page, x, y, z, { heading = 0, pitch = -1.2, normal = [0, -1, 0], sneaking = false } = {}) =>
+  page.evaluate(async ([x, y, z, h, p, n, sn, base]) => {
+    const { placementVariant, BLOCK_BY_ID } = await import('/src/blocks.js')
+    const noa = window.noa
+    const solid = (id) => noa.registry.getBlockSolidity(id)
+    const get = (a, b, c) => noa.getBlock(a, b, c)
+    const ctx = { x, y, z, get, solid, solidAt: (a, b, c) => solid(get(a, b, c)), sneaking: sn }
+    const facing = ['south', 'west', 'north', 'east'][Math.round((((h % 6.2832) + 6.2832) % 6.2832) / (Math.PI / 2)) % 4]
+    const id = placementVariant(base, facing, n, h, p, ctx)
+    noa.withDefaultState(() => noa.setBlock(id, x, y, z))
+    return BLOCK_BY_ID.get(noa.getBlock(x, y, z))?.key ?? 'air'
+  }, [x, y, z, heading, pitch, normal, sneaking, OAK_HANGING_SIGN])
+const fenceId = (page) => idOf(page, 'oak_fence')
+
+test('hanging signs: attached under a non-full block or sneaking, 16 rotations, ceiling support', async ({ page }) => {
+  await pad(page)
+  const y = PY + 2
+  const x = CX - 4, z = CZ - 4
+  // Under a full block, looking up: the four-way (not attached) state, facing back at you.
+  await put(page, ID.stone, x, y + 1, z)
+  expect(await hang(page, x, y, z, { heading: HEADING.southPlusZ })).toBe('oak_hanging_sign')
+  // The same ceiling while sneaking: attached, and the rotation is the sixteenth of yaw + 180.
+  expect(await hang(page, x + 1, y, z, { heading: HEADING.southPlusZ, sneaking: true })).toBe('air')   // no block above it
+  await put(page, ID.stone, x + 1, y + 1, z)
+  expect(await hang(page, x + 1, y, z, { heading: HEADING.southPlusZ, sneaking: true })).toBe('oak_hanging_sign_r8')
+  expect(await hang(page, x + 2, y, z, { heading: Math.PI / 8 })).toBe('air')
+  await put(page, ID.stone, x + 2, y + 1, z)
+  expect(await hang(page, x + 2, y, z, { heading: Math.PI / 8, sneaking: true })).toBe('oak_hanging_sign_r9')
+  // Under a fence post: not a full bottom face, so attached without sneaking,
+  // and the post's centre holds it up.
+  await put(page, await fenceId(page), x + 3, y + 1, z)
+  expect(await hang(page, x + 3, y, z, { heading: HEADING.westPlusX })).toBe('oak_hanging_sign_r12')
+  // Under another hanging sign on the player's axis: not attached (vanilla
+  // lines a chain of them up); across that axis, attached.
+  expect(await hang(page, x, y - 1, z, { heading: HEADING.southPlusZ })).toBe('oak_hanging_sign')
+  expect(await hang(page, x + 3, y - 1, z, { heading: HEADING.southPlusZ })).toBe('oak_hanging_sign_r8')
+
+  // Every wood has 16 attached rotations that are hanging signs with a
+  // sixteenth-turn normal, drop the wood's sign and carry text.
+  const r = await page.evaluate(async () => {
+    const b = await import('/src/blocks.js')
+    const out = []
+    for (const [w, base] of Object.entries(b.ATTACHED_HANGING_BASE)) {
+      for (let s = 0; s < 16; s++) {
+        const d = b.BLOCK_BY_ID.get(base + s)
+        out.push({ w, s, key: d.key, hanging: b.isHangingSign(base + s), drops: d.drops === b.HANGING_SIGN_BASE[w],
+          n: b.signNormal(base + s) })
+      }
+    }
+    return out
+  })
+  expect(r.length).toBe(12 * 16)
+  for (const e of r) {
+    expect(e.key).toBe(`${e.w}_hanging_sign_r${e.s}`)
+    expect(e.hanging && e.drops).toBe(true)
+    expect(e.n[0]).toBeCloseTo(Math.sin(e.s * Math.PI / 8), 6)
+    expect(e.n[2]).toBeCloseTo(Math.cos(e.s * Math.PI / 8), 6)
+  }
+
+  // Support: the fence goes, the sign under it goes.
+  await put(page, ID.air, x + 3, y + 1, z)
+  await waitTicks(page, 2)
+  expect(await keyAt(page, x + 3, y, z)).toBe('air')
+
+  // End to end through the placement seam: looking up, sneaking, at a stone ceiling.
+  await put(page, ID.stone, x + 5, y + 1, z)
+  await look(page, { heading: HEADING.northMinusZ + Math.PI / 8, pitch: -1.3 })
+  await page.evaluate(() => { window.noa.inputs.state.sneak = true })
+  await put(page, OAK_HANGING_SIGN, x + 5, y, z)
+  await page.evaluate(() => { window.noa.inputs.state.sneak = false })
+  expect(await keyAt(page, x + 5, y, z)).toBe('oak_hanging_sign_r1')
+  await page.evaluate(([a, b, c]) => window.game.signs.setSignText(a, b, c, ['', 'Attached', '', '']), [x + 5, y, z])
+  await camera(page, x + 5.5, y - 1, z + 2.2, HEADING.northMinusZ, -0.1)
+  await shot(page, '137-hanging-attached')
+})
+
+test('wall hanging signs need a full face or a wall hanging sign beside them', async ({ page }) => {
+  await pad(page)
+  const y = PY + 2
+  const x = CX + 2, z = CZ - 4
+  // Clicking the north face of a stone (normal 0,0,-1), looking south and a
+  // little west: the board runs square to that face, so it hangs from the
+  // stone at its side.
+  await put(page, ID.stone, x, y, z + 1)
+  const aim = { heading: 0.4, pitch: 0.1, normal: [0, 0, -1] }
+  expect(await hang(page, x, y, z, aim)).toMatch(/^oak_wall_hanging_sign_(east|west)$/)
+  // Nothing beside it (and nothing above to fall back to): it cannot stay.
+  expect(await hang(page, x + 3, y, z, aim)).toBe('air')
+  // A fence post beside it is not a full face.
+  await put(page, await fenceId(page), x + 3, y, z + 1)
+  expect(await hang(page, x + 3, y, z, aim)).toBe('air')
+  // Another wall hanging sign on the same axis beside it carries it, so a
+  // row of them can run off one wall.
+  const first = await keyAt(page, x, y, z)
+  expect(await hang(page, x, y, z - 1, aim)).toBe(first)
+  // Once placed it stays when its wall goes (canSurvive is Block's default).
+  await put(page, ID.air, x, y, z + 1)
+  await waitTicks(page, 2)
+  expect(await keyAt(page, x, y, z)).toBe(first)
+})
+
+test('every sign has a back: text on both faces, and the screen edits the side you stand on', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  const x = CX, z = CZ + 3
+  const hid = await idOf(page, 'oak_hanging_sign_south')
+  await put(page, ID.stone, x + 2, y + 2, z)
+  await put(page, BIRCH_SIGN + 8, x, y, z)        // standing, facing north (-z)
+  await put(page, hid, x + 2, y + 1, z)          // ceiling hanging, facing south
+  const st = await page.evaluate(([x, y, z]) => {
+    const s = window.game.signs
+    s.setSignText(x, y, z, ['', 'Front', '', ''])
+    s.setSignText(x, y, z, ['', 'Back', '', ''], { side: 'back' })
+    s.setSignText(x + 2, y + 1, z, ['', 'Front', '', ''])
+    s.setSignText(x + 2, y + 1, z, ['', 'Back', '', ''], { side: 'back' })
+    return { stats: s.signTextStats(), front: s.signTextAt(x, y, z).lines[1], back: s.signTextAt(x, y, z, 'back').lines[1] }
+  }, [x, y, z])
+  expect(st.front).toBe('Front')
+  expect(st.back).toBe('Back')
+  expect(st.stats.backs).toBeGreaterThanOrEqual(2)
+
+  // The screen: standing behind the standing sign (south of it, +z side) opens its back.
+  await teleport(page, x + 0.5, y, z + 2.5)
+  const opened = await page.evaluate(([x, y, z]) => {
+    const scr = window.game.signScreen ?? null
+    return scr ? { ok: scr.open(x, y, z), side: scr.editingSide, lines: scr.lines() } : null
+  }, [x, y, z])
+  expect(opened, 'window.game.signScreen').not.toBeNull()
+  expect(opened.ok).toBe(true)
+  expect(opened.side).toBe('back')
+  expect(opened.lines[1]).toBe('Back')
+  await page.evaluate(() => window.game.signScreen.close())
+  await camera(page, x + 1.5, y + 0.6, z + 3, HEADING.northMinusZ, 0.05)
+  await shot(page, '137-sign-back-text')
+})
+
 test('banners: 16 colours, standing and wall, flag above the post and below a wall bar', async ({ page }) => {
   await pad(page)
   const y = PY + 1
