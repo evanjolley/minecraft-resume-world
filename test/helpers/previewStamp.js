@@ -10,6 +10,8 @@ import { GROUND_Y } from '../../src/builds/plots.js'
 import * as ch4 from '../../src/builds/ch4-new-york.js'
 import * as ch5 from '../../src/builds/ch5-san-francisco.js'
 import * as ch6 from '../../src/builds/ch6-the-climb.js'
+import * as climb from '../../src/builds/poi/the-climb.js'
+import * as bili from '../../src/builds/poi/bilibili.js'
 import { PREVIEW_AT, PREVIEW_SIZE } from './previewLayout.js'
 /*
  * The game's own island.js and dimensions.js, re-exported for enterPreview.
@@ -26,11 +28,13 @@ import { PREVIEW_AT, PREVIEW_SIZE } from './previewLayout.js'
 export * as island from '../../src/island.js'
 export * as dimensions from '../../src/dimensions.js'
 
-export const BUILDS = { ch4, ch5, ch6 }
+export const BUILDS = { ch4, ch5, ch6, climb, bili }
 
 /** The plot rectangle for one preview build, in patch coordinates. */
 export function previewPlot(id) {
-  const at = PREVIEW_AT[id], { w, d } = BUILDS[id].SIZE
+  const at = PREVIEW_AT[id], b = BUILDS[id]
+  /* Chapter builds export SIZE = { w, d }; POI builds export meta.size. */
+  const { w, d } = b.SIZE ?? { w: b.meta.size.x, d: b.meta.size.z }
   return { id, label: `preview ${id}`, side: at.side, x0: at.x0, x1: at.x0 + w - 1, z0: at.z0, z1: at.z0 + d - 1 }
 }
 

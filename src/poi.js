@@ -71,9 +71,9 @@ export const POIS = [
   },
   {
     id: 'bilibili', name: 'Bilibili', label: 'Shanghai',
-    size: { w: 70, d: 64 }, biome: 'dark_forest',
-    load: () => import('./builds/ch3-bilibili.js'),
-    spawn: { x: 35, z: -8, facing: 0 },
+    size: { w: 90, d: 80 }, biome: 'dark_forest',
+    load: () => import('./builds/poi/bilibili.js'),
+    spawn: { x: 45, z: 62, facing: 180 },
   },
   {
     id: 'nologo-ny', name: 'No Logo', label: '611 Broadway',
@@ -92,8 +92,8 @@ export const POIS = [
   {
     id: 'the-climb', name: 'The Climb', label: 'Parkour',
     size: { w: 74, d: 76 }, biome: 'taiga',
-    load: () => import('./builds/ch6-the-climb.js'),
-    spawn: { x: 37, z: -8, facing: 0 },
+    load: () => import('./builds/poi/the-climb.js'),
+    spawn: { x: 6, z: 2, facing: 0 },
   },
 ]
 
