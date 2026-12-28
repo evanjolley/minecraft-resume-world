@@ -111,7 +111,7 @@ const PLAN = {
     await frame(page, 'nologo-ny', 'ny-office', [45, 16, 30], W, 0.1)
   },
   'patronus-sf': async (page) => {
-    await corners(page, 'patronus-sf', 'sf', { cx: 80, cz: 50, h: 75, out: 30, look: 45 })
+    await corners(page, 'patronus-sf', 'sf', { cx: 80, cz: 50, h: 45, out: 40, look: 40 })
     await frame(page, 'patronus-sf', 'sf-spawn', [30, 0, 22], 1.23, -0.35)
     await frame(page, 'patronus-sf', 'sf-plaza', [44, 3, 46], 2.3, 0.3)
     await frame(page, 'patronus-sf', 'sf-lobby', [98, 1, 55], -2.3, 0.05)
@@ -147,12 +147,12 @@ test.describe('POI visual pass', () => {
     test.setTimeout(300_000)
     await photoMode(page)
     for (const [t, tag] of [[6000, 'day'], [18000, 'night']]) {
-      await command(page, `time set ${t}`)
+      await page.evaluate((t) => window.game.sky.setTime(t), t)
       await hubFrame(page, `hub-${tag}`, [0, 1, 11], N, 0.1)
       await hubFrame(page, `hub-${tag}-aerial`, [0, 28, 34], N, 0.7)
       await hubFrame(page, `hub-${tag}-sign`, [9, 1, 0], W - 0.45, 0.05)
     }
-    await command(page, 'time set 6000')
+    await page.evaluate(() => window.game.sky.setTime(6000))
   })
 
   test.describe.configure({ timeout: 900_000 })

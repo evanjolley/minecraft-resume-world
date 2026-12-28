@@ -158,3 +158,18 @@ Nothing public was found: no address, photos or description of No Logo's Shenzhe
 ## Evan's role here
 
 Product and Growth at No Logo, employee number two, June 2025 to August 2026, in New York. Built growth from zero, onboarded clients, and owned product thinking from day one; $12M GMV. He also spent time in Shenzhen scaling the office from two part-time contractors to twenty full-time. He lived in New York for two years and cycled all over it on Citi Bikes. The company has since wound down its US operations. Client names, margins and factory relationships are off limits.
+
+## Verified (real GPU, 2026-12-28)
+
+Shots: `shots/ny-*.png`, taken with ANGLE Metal by `test/99-poi-verify-shots.spec.js` (four high corners, Broadway arrival, portico, Houston, Mercer, court, office).
+
+Matches the research:
+- Footprint 61 x 39 x 42 at 1:1; Broadway 5 bays, West Houston 7 bays, Mercer 5 bays (`faceOf` / `bayOf` in the build), north lot-line wall in plain brick.
+- Three stages: two-storey limestone arcade with iron spandrels and keystones, fret moulding, four brick storeys with grouped windows under arched heads, terra-cotta entablature, two storeys under tall arches, attic of square windows, then the green copper cornice with a lions' face course and a gap on Mercer.
+- Broadway portico in the centre bay: quartz columns, hood, bronze grille, round clock with the two relief figures.
+- Chamfered Houston corners; Angelika recess and lit marquee at Mercer/Houston; fire escape on Houston bays 2-3; Mercer loading docks; open court with glass galleries; water tank on the roof.
+- Street context: Broadway, Houston with a median, cabs, Citi Bike dock, subway entrance, loft fronts opposite.
+
+Fixed in this pass: no geometry mismatches found. The old shot positions for the Broadway and Houston views had drifted inside neighbouring buildings and now stand in the street.
+
+Intentional simplifications: the chamfers are two blocks on the diagonal rather than three; which floor No Logo had is unknown (one floor in the middle stage is the default).
