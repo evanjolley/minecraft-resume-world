@@ -424,7 +424,10 @@ async function deriveSpellStrip() {
  */
 const SIGN_SPRITE_MASK = { board: [2, 2, 13, 9], post: [7, 11, 3, 5] }
 
-async function deriveSignFromPlanks(planksPng, out) {
+/* The door item (vanilla item/<wood>_door.png): an 8 px wide door, full height. */
+const DOOR_SPRITE_MASK = { door: [4, 0, 8, 16] }
+
+async function deriveSignFromPlanks(planksPng, out, mask = SIGN_SPRITE_MASK) {
   const { data, info } = await sharp(planksPng).ensureAlpha()
     .resize(TILE, TILE, { kernel: 'nearest' })
     .raw().toBuffer({ resolveWithObject: true })
@@ -432,7 +435,7 @@ async function deriveSignFromPlanks(planksPng, out) {
   // sprite has one, so the plank art keeps its own position and grain rather
   // than being stretched into the outline.
   const px = Buffer.alloc(info.width * info.height * 4)
-  for (const [x0, y0, w, h] of Object.values(SIGN_SPRITE_MASK)) {
+  for (const [x0, y0, w, h] of Object.values(mask)) {
     for (let y = y0; y < y0 + h; y++) {
       for (let x = x0; x < x0 + w; x++) {
         const i = (y * info.width + x) * 4
@@ -764,6 +767,14 @@ const CE_SUBSTITUTES = {
     beetroot: sub('egg', [165, 40, 60]),
   })
 }
+
+/*
+ * Blocks part 5. CE has no farmland, rail corner, powered/detector/activator
+ * rails or rotated glazed terracotta: farmland is its dirt darkened, the rail
+ * kinds are the rail substitute tinted gold/grey/red (lit states brighter).
+ * A vanilla build reads the real sprites.
+ */
+CE_SUBSTITUTES.farmland = sub('dirt', [150, 120, 100])
 
 /* ------------------------------------------------------------------ *
  * Pixel plumbing
@@ -1427,6 +1438,17 @@ async function fromCE() {
       mkdirSync(join(OUT, 'item'), { recursive: true })
       return deriveSignFromPlanks(join(CE_SRC, 'block', 'oak_planks.png'),
         join(OUT, 'item', '.tmp-oak_sign.png'))
+    }
+    // Door items: the same derivation in a door's outline, from the
+    // material's own (possibly substituted) CE block art.
+    const door = /^(\w+)_door$/.exec(name)
+    if (door) {
+      const mat = door[1] === 'iron' ? 'iron_block' : `${door[1]}_planks`
+      const ce = join(CE_SRC, 'block', `${mat}.png`)
+      const src = existsSync(ce) ? ce : join(OUT, `${mat}.png`)
+      if (!existsSync(src)) return null
+      mkdirSync(join(OUT, 'item'), { recursive: true })
+      return deriveSignFromPlanks(src, join(OUT, 'item', `.tmp-${name}.png`), DOOR_SPRITE_MASK)
     }
     const s = CE_ITEM_SUBSTITUTES[name]
     if (!s) return null

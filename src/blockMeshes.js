@@ -2140,7 +2140,14 @@ for (const [face, f] of BUTTON_STATES) {
   const box = face === 'wall' ? [5, 6, 0, 11, 10, 2]
     : face === 'floor' ? [5, 0, 6, 11, 2, 10] : [5, 14, 6, 11, 16, 10]
   SHAPE_BOXES[buttonShapeKey(face, f)] = [turnBox(box, f)]
+  // button_pressed.json: 1 px deep instead of 2.
+  const pressed = face === 'wall' ? [5, 6, 0, 11, 10, 1]
+    : face === 'floor' ? [5, 0, 6, 11, 1, 10] : [5, 15, 6, 11, 16, 10]
+  SHAPE_BOXES[`${buttonShapeKey(face, f)}_pressed`] = [turnBox(pressed, f)]
 }
+
+/* pressure_plate_down.json: [1,0,1]..[15,0.5,15]. */
+SHAPE_BOXES.pressure_plate_down = [[px(1), 0, px(1), px(15), px(0.5), px(15)]]
 
 /*
  * FENCE GATES. template_fence_gate.json for facing south: two posts at the
@@ -2164,6 +2171,13 @@ for (const f of SIGN_FACINGS) {
   SHAPE_BOXES[gateShapeKey(f, true)] = GATE_OPEN.map(b => turnBox(b, f))
   COLLISION_BOXES[gateShapeKey(f, false)] = [turnBox([0, 0, 6, 16, 24, 10], f)]
   COLLISION_BOXES[gateShapeKey(f, true)] = []
+  // template_fence_gate_wall(_open): the same model 3 px lower (in_wall);
+  // FenceGateBlock keeps the full collision either way.
+  const lower = (b) => { const t = turnBox(b, f); return [t[0], t[1] - px(3), t[2], t[3], t[4] - px(3), t[5]] }
+  SHAPE_BOXES[`${gateShapeKey(f, false)}_wall`] = GATE_CLOSED.map(lower)
+  SHAPE_BOXES[`${gateShapeKey(f, true)}_wall`] = GATE_OPEN.map(lower)
+  COLLISION_BOXES[`${gateShapeKey(f, false)}_wall`] = COLLISION_BOXES[gateShapeKey(f, false)]
+  COLLISION_BOXES[`${gateShapeKey(f, true)}_wall`] = []
 }
 
 /*
@@ -2206,6 +2220,9 @@ SHAPE_BOXES[CROP_SHAPE] = [
 ]
 SHAPE_ROTATION[CROP_SHAPE] = { axis: 1, deg: 0, origin: [0.5, 0, 0.5], translate: [0, -px(1), 0] }
 TARGET_BOXES[CROP_SHAPE] = [[0, 0, 0, 1, px(8), 1]]
+
+/* FARMLAND. farmland.json: [0,0,0]..[16,15,16]; FarmBlock.SHAPE is the same box. */
+SHAPE_BOXES.farmland = [[0, 0, 0, 1, px(15), 1]]
 
 /* ------------------------------------------------------------------ *
  * Blocks part 4: doors, lanterns, levers. Read against the 1.21.8 jar's
@@ -2315,7 +2332,8 @@ for (const [face, f] of LEVER_POSITIONS) {
 
 for (const key of [
 
-  'pressure_plate', ...BUTTON_STATES.map(([a, b]) => buttonShapeKey(a, b)),
+  'pressure_plate', 'pressure_plate_down', ...BUTTON_STATES.map(([a, b]) => buttonShapeKey(a, b)),
+  ...BUTTON_STATES.map(([a, b]) => `${buttonShapeKey(a, b)}_pressed`),
   'rail_north_south', 'rail_east_west', CROP_SHAPE,
 ]) PASS_THROUGH_SHAPES.add(key)
 
@@ -2587,14 +2605,19 @@ const NEIGHBOURS = [
  * @param {(x: number, y: number, z: number) => void} breakBlock how to take one
  *        off the world so that it DROPS -- the authority's break path
  */
-export function installAttachment(noa, supportOffset, breakBlock) {
-  if (supportOffset.size === 0) return
+export function installAttachment(noa, supportOffset, breakBlock, rules = new Map()) {
+  if (supportOffset.size === 0 && rules.size === 0) return
   const originalSetBlock = noa.setBlock.bind(noa)
   const solid = noa.registry.getBlockSolidity.bind(noa.registry)
+  const get = (x, y, z) => noa.getBlock(x, y, z)
 
   /** Is the block at these coordinates still held up? */
   const supported = (x, y, z) => {
-    const off = supportOffset.get(noa.getBlock(x, y, z))
+    const id = noa.getBlock(x, y, z)
+    // A rule (crop on farmland, cane by water) replaces "solid neighbour".
+    const rule = rules.get(id)
+    if (rule) return rule(get, x, y, z)
+    const off = supportOffset.get(id)
     if (!off) return true
     return solid(noa.getBlock(x + off[0], y + off[1], z + off[2]))
   }
@@ -2618,6 +2641,15 @@ export function installAttachment(noa, supportOffset, breakBlock) {
       if (!supported(x, y, z)) breakBlock(x, y, z)
       for (const [dx, dy, dz] of NEIGHBOURS) {
         if (!supported(x + dx, y + dy, z + dz)) breakBlock(x + dx, y + dy, z + dz)
+      }
+      // A rule block popping can take the one above with it (a cane column
+      // whose bottom goes): walk straight up while the next one fails too.
+      // (The sweep above already took y + 1, so an air cell there is skipped.)
+      for (let yy = y + 1; yy <= y + 32; yy++) {
+        const above = noa.getBlock(x, yy, z)
+        if (above === 0 && yy === y + 1) continue
+        if (!rules.has(above) || supported(x, yy, z)) break
+        breakBlock(x, yy, z)
       }
     } finally {
       sweeping = false
@@ -2648,9 +2680,13 @@ export function connectionMask(noa, connectOf, exclude, x, y, z, info) {
     const [dx, , dz] = FACINGS[dir]
     const n = noa.getBlock(x + dx, y, z + dz)
     const other = connectOf.get(n)
-    const joins = other
-      ? info.accepts.has(other.cls)
-      : n !== 0 && solid(n) && !exclude.has(n)
+    // FenceGateBlock.connectsToDirection: fences and walls join a gate whose
+    // facing is square to the direction they reach it in. Panes do not.
+    const joins = other?.cls === 'gate'
+      ? info.cls !== 'pane' && (FACINGS[other.facing][0] === 0) !== (dx === 0)
+      : other
+        ? info.accepts.has(other.cls)
+        : n !== 0 && solid(n) && !exclude.has(n)
     if (joins) mask |= 1 << bit
   })
   return mask
@@ -2679,6 +2715,15 @@ export function installConnections(noa, connectOf, exclude) {
   const remask = (x, y, z) => {
     const info = connectOf.get(noa.getBlock(x, y, z))
     if (!info) return
+    if (info.cls === 'gate') {
+      // FenceGateBlock in_wall: a wall on either side (square to the facing).
+      const [fx, , fz] = FACINGS[info.facing]
+      const isWall = (dx, dz) => connectOf.get(noa.getBlock(x + dx, y, z + dz))?.cls === 'wall'
+      const inWall = isWall(fz, fx) || isWall(-fz, -fx)
+      const want = (inWall ? info.wallBase : info.normalBase) + info.s
+      if (want !== noa.getBlock(x, y, z)) originalSetBlock(want, x, y, z)
+      return
+    }
     const state = info.cls === 'wall'
       ? wallStateAt(noa, connectOf, exclude, x, y, z, info)
       : connectionMask(noa, connectOf, exclude, x, y, z, info)

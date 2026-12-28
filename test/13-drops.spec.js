@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  ID, SURFACE_Y, HEADING, aim, targetedBlock, getBlock, setBlock,
+  ID, SURFACE_Y, SPAWN, HEADING, aim, targetedBlock, getBlock, setBlock,
   waitTicks, useGamemode, tapKey, measureFps,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
@@ -29,8 +29,17 @@ import { shotRegion } from './helpers/shots.js'
  * lower and a resting drop sits at 135.125, which is what caught this.
  */
 
-/** Eye level, two and a half blocks east: outside pickup reach, inside dig reach. */
-const TARGET = [-3, SURFACE_Y + 1, 0]
+/**
+ * Eye level, two and a half blocks east: outside pickup reach, inside dig reach.
+ *
+ * The world is now the hub (resetWorld puts you at SPAWN, z = 11.5), so the
+ * rig sits on the spawn row, not at z = 0 where it was in the old overworld,
+ * and it lays its own floor and clears its own air instead of trusting the
+ * hub's paving to be flat there.
+ */
+const TARGET = [-3, SURFACE_Y + 1, Math.floor(SPAWN[2])]
+const RIG_MIN = [-4, SURFACE_Y - 1, TARGET[2] - 1]
+const RIG_MAX = [0, SURFACE_Y + 2, TARGET[2] + 1]
 
 
 const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
@@ -73,7 +82,15 @@ async function mineUntilGone(page, pos) {
 
 /** Put a lone block at eye level to the east and aim at it. */
 async function aimAtTarget(page, terrain, id = ID.dirt) {
-  await terrain.keep(TARGET, TARGET)
+  await terrain.keep(RIG_MIN, RIG_MAX)
+  await page.evaluate(([min, max, floorId]) => {
+    for (let x = min[0]; x <= max[0]; x++) {
+      for (let z = min[2]; z <= max[2]; z++) {
+        window.noa.setBlock(floorId, x, min[1], z)
+        for (let y = min[1] + 1; y <= max[1]; y++) window.noa.setBlock(0, x, y, z)
+      }
+    }
+  }, [RIG_MIN, RIG_MAX, ID.stone])
   await setBlock(page, id, ...TARGET)
   await aim(page, { heading: HEADING.eastMinusX, pitch: 0 })
   expect(await targetedBlock(page)).toMatchObject({ position: TARGET })

@@ -259,7 +259,7 @@ const GROUP_RULES = [
   [/^grass$/, 'grass', 'SoundType.GRASS -- the grass BLOCK, and only it'],
   [/^rooted_dirt$/, 'rooted_dirt', 'SoundType.ROOTED_DIRT'],
   // Dirt, podzol, mycelium, clay and gravel are all SoundType.GRAVEL.
-  [/^(dirt|coarse_dirt|podzol|mycelium|clay|gravel)$/, 'gravel', 'SoundType.GRAVEL'],
+  [/^(dirt|coarse_dirt|podzol|mycelium|clay|gravel|farmland)$/, 'gravel', 'SoundType.GRAVEL'],
   [/^(sand|red_sand)$/, 'sand', 'SoundType.SAND'],
   // Concrete powder is SAND; set concrete is STONE, and the rule below it.
   [/_concrete_powder$/, 'sand', 'SoundType.SAND'],
@@ -304,7 +304,7 @@ const GROUP_RULES = [
   [/_carpet$/, 'cloth', 'SoundType.WOOL'],
   [/^ladder_/, 'wood', 'SoundType.LADDER (wood samples)'],
   [/^snow(_[2-8])?$/, 'snow', 'SoundType.SNOW'],
-  [/^(light|heavy)_weighted_pressure_plate$|^iron_trapdoor/, 'metal', 'SoundType.METAL / IRON'],
+  [/^(light|heavy)_weighted_pressure_plate(_pressed)?$|^iron_trapdoor/, 'metal', 'SoundType.METAL / IRON'],
   [/^(stone|polished_blackstone)_(pressure_plate|button)/, 'stone', 'SoundType.STONE'],
   [/^(\w+)_(pressure_plate|button|fence_gate|trapdoor)/, 'wood', 'SoundType.WOOD (nether and bamboo woods have their own sets)'],
   [/^rail(_east_west)?$/, 'metal', 'SoundType.METAL'],

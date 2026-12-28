@@ -196,10 +196,12 @@ const sandstoneSet = (from, prefix, label) => {
   const top = `${prefix}_top`, bottom = `${prefix}_bottom`
   return [
     { id: from, key: prefix, name: label, top, bottom, side: prefix },
+    // chiseled_/cut_sandstone.json are cube_column: the top on both ends
+    // (only plain sandstone has a separate bottom; face audit, part 5).
     { id: from + 1, key: `chiseled_${prefix}`, name: `Chiseled ${label}`,
-      top, bottom, side: `chiseled_${prefix}` },
+      top, bottom: top, side: `chiseled_${prefix}` },
     { id: from + 2, key: `cut_${prefix}`, name: `Cut ${label}`,
-      top, bottom, side: `cut_${prefix}` },
+      top, bottom: top, side: `cut_${prefix}` },
     // Smooth sandstone is the top texture on all six faces -- there is no
     // `smooth_sandstone.png` in the game at all.
     { id: from + 3, key: `smooth_${prefix}`, name: `Smooth ${label}`, all: top },
@@ -319,7 +321,8 @@ const COPPER = [
 
 const QUARTZ_END = [
   { id: 109, key: 'quartz_block', name: 'Block of Quartz',
-    top: 'quartz_block_top', bottom: 'quartz_block_bottom', side: 'quartz_block_side', hardness: T(0.8) },
+    // quartz_block.json is cube_column (end = quartz_block_top on both ends).
+    top: 'quartz_block_top', bottom: 'quartz_block_top', side: 'quartz_block_side', hardness: T(0.8) },
   { id: 110, key: 'chiseled_quartz_block', name: 'Chiseled Quartz Block',
     top: 'chiseled_quartz_block_top', bottom: 'chiseled_quartz_block_top',
     side: 'chiseled_quartz_block', hardness: T(0.8) },
@@ -1946,7 +1949,8 @@ DOOR_WOODS.forEach(([w, W], i) => {
       name: `${W} Door`, all: `${w}_door_${half === 'lower' ? 'bottom' : 'top'}`, alpha: true, cutout: true,
       shape: doorShapeKey(f, open ? `open_${hinge}` : 'closed'),
       hardness: w === 'iron' ? T(5) : T(3, false),
-      ...(s === 0 ? { flatItem: true, flatTexture: `${w}_door_top` } : { drops: base }),
+      // The item is vanilla's item/<wood>_door sprite, not a block face.
+      ...(s === 0 ? { flatItem: true, flatFrom: 'item' } : { drops: base }),
     })
     if (half === 'lower') PART3_SUPPORT.push([base + s, [0, -1, 0]])
   })
@@ -2046,7 +2050,7 @@ NON_CUBE_VARIANTS.set(LEVER_ID + LEVER_CANONICAL, (facing, _h, normal) => {
  * so one id per SPRITE (the ages that share a model are not told apart:
  * nothing here grows them). None is an item: wheat_seeds, carrot, potato
  * and beetroot_seeds place stage 0 (items.js), the vanilla arrangement.
- * Instabreak, need a block below (vanilla wants farmland; no farmland here).
+ * Instabreak; they need farmland below (SUPPORT_RULES, part 5).
  */
 const CROPS = [['wheat', 8], ['carrots', 4], ['potatoes', 4], ['beetroots', 4]]
 export const CROP_ID = {}
@@ -2078,14 +2082,206 @@ SAPLINGS.forEach((w, i) => {
  * SUGAR CANE: tinted_cross in the grass colour. The Sugar Cane ITEM already
  * exists (items.js MATERIALS) and learns to place this, the bamboo
  * arrangement: the block points `drops` at itself so it mints no second
- * item. Not held up by installAttachment, because cane stands on cane and
- * cane is not solid; vanilla's water rule is not modelled.
+ * item. Held up by SUPPORT_RULES (part 5): cane below, or soil below with
+ * water beside the soil, SugarCaneBlock.canSurvive.
  */
 export const SUGAR_CANE_ID = part3Take(1)
 PART3.push({
   id: SUGAR_CANE_ID, key: 'sugar_cane_block', name: 'Sugar Cane', all: 'sugar_cane', alpha: true,
   cutout: true, shape: PLANT_SHAPES.tall, tint: GRASS, hardness: T(0, false), drops: SUGAR_CANE_ID,
 })
+
+/* ------------------------------------------------------------------ *
+ * Blocks part 5. Ids continue from sugar cane (4894 on).
+ * ------------------------------------------------------------------ */
+
+/*
+ * FARMLAND. farmland.json: [0,0,0]..[16,15,16], `farmland` on top and dirt
+ * on the sides and bottom; FarmBlock's shape (collision and outline) is the
+ * same 15 px box. A hoe tills grass, dirt and dirt paths into it (HoeItem
+ * TILLABLES; coarse and rooted dirt become dirt) when the block above is
+ * air and the click is not on the underside. Drops dirt. Moisture and
+ * trampling are not modelled (nothing grows crops here).
+ */
+export const FARMLAND_ID = part3Take(1)
+PART3.push({
+  id: FARMLAND_ID, key: 'farmland', name: 'Farmland', top: 'farmland', side: 'dirt', bottom: 'dirt',
+  shape: 'farmland', hardness: T(0.6, false),
+})
+
+/*
+ * SUPPORT RULES, for the blocks whose "is it held up" is not "the block at
+ * this offset is solid" (installAttachment reads these first).
+ *  - CropBlock.mayPlaceOn: farmland below, or the crop pops (seeds drop).
+ *  - SugarCaneBlock.canSurvive: cane below, or a dirt/sand-family block
+ *    below with water (or frosted ice) beside THAT block on one of its four
+ *    sides. A column pops from the first failing cane upward.
+ */
+export const SUPPORT_RULES = new Map()
+const CANE_SOIL = new Set(['grass', 'dirt', 'coarse_dirt', 'podzol', 'mycelium', 'rooted_dirt', 'mud',
+  'moss_block', 'sand', 'red_sand', 'suspicious_sand', 'farmland'])
+const keyOfId = (id) => BLOCK_BY_ID.get(id)?.key
+const isWaterKey = (k) => k === 'water' || /^water_(\d|falling)$/.test(k ?? '') || k === 'frosted_ice'
+for (const crop of Object.keys(CROP_ID)) {
+  const stages = CROPS.find(([c]) => c === crop)[1]
+  for (let n = 0; n < stages; n++) {
+    SUPPORT_RULES.set(CROP_ID[crop] + n, (get, x, y, z) => get(x, y - 1, z) === FARMLAND_ID)
+  }
+}
+export function sugarCaneSupported(get, x, y, z) {
+  const below = get(x, y - 1, z)
+  if (below === SUGAR_CANE_ID) return true
+  if (!CANE_SOIL.has(keyOfId(below))) return false
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    if (isWaterKey(keyOfId(get(x + dx, y - 1, z + dz)))) return true
+  }
+  return false
+}
+SUPPORT_RULES.set(SUGAR_CANE_ID, sugarCaneSupported)
+
+/** HoeItem.TILLABLES: what each tillable block becomes. */
+const TILLS = { grass: 'farmland', dirt: 'farmland', dirt_path: 'farmland', coarse_dirt: 'dirt', rooted_dirt: 'dirt' }
+
+/**
+ * Right-click with a hoe. Returns true when it tilled. Vanilla also refuses
+ * a click on the underside and anything with a block above it.
+ */
+export function useHoe(noa, id, pos, heldKey, normal = null) {
+  if (!heldKey || !heldKey.endsWith('_hoe')) return false
+  const into = TILLS[keyOfId(id)]
+  if (!into) return false
+  if (normal && normal[1] < 0) return false
+  const [x, y, z] = pos
+  if (noa.getBlock(x, y + 1, z) !== 0 && into === 'farmland') return false
+  const want = BLOCK_TYPES.find(b => b.key === into)
+  noa.setBlock(want.id, x, y, z)
+  return true
+}
+
+/*
+ * PRESSED BUTTONS AND PLATES. One pressed id per button state and per
+ * plate (button_pressed.json 1 px deep, pressure_plate_down.json 0.5 px).
+ * ButtonBlock: right-click presses, and it springs back after
+ * ticksToStayPressed, 30 ticks for wooden buttons and 20 for stone and
+ * polished blackstone (Blocks.woodenButton / stoneButton). Plates press
+ * while the player stands on one (BasePressurePlateBlock.TOUCH_AABB, the
+ * plate's inner 14 px up to 4 px high) and release 20 ticks after the
+ * player leaves (getPressedTime), 10 for the weighted ones. No redstone.
+ */
+export const PRESSED_OF = new Map()
+export const UNPRESSED_OF = new Map()
+export const PRESSED_BUTTON_ID = part3Take(PLATE_SOURCES.length * BUTTON_STATES.length)
+PLATE_SOURCES.forEach(([m, M, tex, hardness], i) => {
+  const base = BUTTON_ID + i * BUTTON_STATES.length
+  BUTTON_STATES.forEach(([face, f], s) => {
+    const id = PRESSED_BUTTON_ID + i * BUTTON_STATES.length + s
+    PRESSED_OF.set(base + s, id)
+    UNPRESSED_OF.set(id, { id: base + s, ticks: i < PLANK_WOODS.length ? 30 : 20, kind: 'button' })
+    PART3.push({
+      id, key: `${m}_button_${face}_${f}_pressed`, name: `${M} Button`, all: tex,
+      shape: `${buttonShapeKey(face, f)}_pressed`, hardness, drops: base + BUTTON_CANONICAL,
+    })
+    PART3_SUPPORT.push([id, face === 'floor' ? [0, -1, 0] : face === 'ceiling' ? [0, 1, 0] : supportOf(f)])
+  })
+})
+const PLATE_ALL = [...PLATE_SOURCES.map(([m, M, tex, h]) => [m, M, tex, h]),
+  ['light_weighted', 'Light Weighted', 'gold_block', T(0.5)],
+  ['heavy_weighted', 'Heavy Weighted', 'iron_block', T(0.5)]]
+export const PRESSED_PLATE_ID = part3Take(PLATE_ALL.length)
+PLATE_ALL.forEach(([m, M, tex, hardness], i) => {
+  const id = PRESSED_PLATE_ID + i
+  PRESSED_OF.set(PRESSURE_PLATE_ID + i, id)
+  UNPRESSED_OF.set(id, { id: PRESSURE_PLATE_ID + i, ticks: m.endsWith('_weighted') ? 10 : 20, kind: 'plate' })
+  PART3.push({
+    id, key: `${m}_pressure_plate_pressed`, name: `${M} Pressure Plate`, all: tex,
+    shape: 'pressure_plate_down', hardness, drops: PRESSURE_PLATE_ID + i,
+  })
+  PART3_SUPPORT.push([id, [0, -1, 0]])
+})
+
+/*
+ * FENCE GATES IN WALLS. The in_wall twin of every gate state (the model
+ * 3 px lower, template_fence_gate_wall*), same state order, so the open
+ * toggle works unchanged. installConnections picks the twin from the side
+ * neighbours and lets fences and walls join a gate square to them; the
+ * CONNECT_OF entries below are what it reads.
+ */
+export const GATE_IN_WALL_ID = part3Take(PLANK_WOODS.length * GATE_STATES.length)
+PLANK_WOODS.forEach(([w, W], i) => {
+  const normalBase = FENCE_GATE_ID + i * GATE_STATES.length
+  const wallBase = GATE_IN_WALL_ID + i * GATE_STATES.length
+  GATE_STATES.forEach(([f, open], s) => {
+    OPENABLE.set(wallBase + s, { kind: 'gate', base: wallBase, facing: f, open })
+    const info = { cls: 'gate', facing: f, normalBase, wallBase, s, accepts: new Set() }
+    CONNECT_OF.set(normalBase + s, info)
+    CONNECT_OF.set(wallBase + s, info)
+    PART3.push({
+      id: wallBase + s, key: `${w}_fence_gate_${f}_${open ? 'open' : 'closed'}_in_wall`,
+      name: `${W} Fence Gate`, all: `${w}_planks`, shape: `${gateShapeKey(f, open)}_wall`, hardness: T(2, false),
+      drops: normalBase + GATE_CANONICAL,
+    })
+  })
+})
+
+/** Press a button (right-click). True when `id` is a button, pressed or not. */
+function pressButton(noa, id, pos) {
+  const pressed = PRESSED_OF.get(id)
+  if (pressed && UNPRESSED_OF.get(pressed).kind === 'button') {
+    noa.setBlock(pressed, ...pos)
+    return true
+  }
+  return UNPRESSED_OF.get(id)?.kind === 'button'
+}
+
+/*
+ * The spring-back clock and the plate sensor, run off noa's tick. Time is
+ * counted in vanilla ticks (50 ms) from the tick's own dt, so a paused or
+ * throttled page does not release a button early.
+ */
+const pressedAt = new Map() // "x,y,z" -> { ticksLeft }
+function installPressing(noa) {
+  const PLATE_IDS = new Set([...PRESSED_OF.entries()].filter(([, p]) => UNPRESSED_OF.get(p).kind === 'plate').map(([u]) => u))
+  noa.on('tick', (dt = 1000 / 30) => {
+    const vt = dt / 50
+    // Plates under the player: TOUCH_AABB is x/z 1..15 px, y 0..4 px.
+    const ent = noa.playerEntity
+    const pd = ent != null && noa.ents.getPositionData(ent)
+    if (pd) {
+      const [px0, py0, pz0] = pd.position
+      const hw = (pd.width ?? 0.6) / 2
+      const by = Math.floor(py0 + 0.01)
+      for (let bx = Math.floor(px0 - hw); bx <= Math.floor(px0 + hw); bx++) {
+        for (let bz = Math.floor(pz0 - hw); bz <= Math.floor(pz0 + hw); bz++) {
+          const id = noa.getBlock(bx, by, bz)
+          const isPlate = PLATE_IDS.has(id) || UNPRESSED_OF.get(id)?.kind === 'plate'
+          if (!isPlate) continue
+          const inside = px0 + hw > bx + 1 / 16 && px0 - hw < bx + 15 / 16 &&
+            pz0 + hw > bz + 1 / 16 && pz0 - hw < bz + 15 / 16 && py0 - by < 0.25
+          if (!inside) continue
+          if (PLATE_IDS.has(id)) noa.setBlock(PRESSED_OF.get(id), bx, by, bz)
+          const u = UNPRESSED_OF.get(noa.getBlock(bx, by, bz))
+          if (u) pressedAt.set(`${bx},${by},${bz}`, { ticksLeft: u.ticks })
+        }
+      }
+    }
+    for (const [k, rec] of pressedAt) {
+      rec.ticksLeft -= vt
+      if (rec.ticksLeft > 0) continue
+      pressedAt.delete(k)
+      const [x, y, z] = k.split(',').map(Number)
+      const u = UNPRESSED_OF.get(noa.getBlock(x, y, z))
+      if (u) noa.setBlock(u.id, x, y, z)
+    }
+  })
+  // A button pressed by any route starts its clock (the plate sensor sets its own).
+  const inner = noa.setBlock.bind(noa)
+  noa.setBlock = (id, x, y, z) => {
+    const r = inner(id, x, y, z)
+    const u = UNPRESSED_OF.get(id)
+    if (u && u.kind === 'button') pressedAt.set(`${x},${y},${z}`, { ticksLeft: u.ticks })
+    return r
+  }
+}
 
 for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
 
@@ -2097,6 +2293,7 @@ for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
  */
 export function usePart3Block(noa, id, pos) {
   if (DOOR_OF.has(id)) return useDoor(noa, id, pos)
+  if (pressButton(noa, id, pos)) return true
   const o = OPENABLE.get(id)
   if (!o) return false
   const [x, y, z] = pos
@@ -2149,11 +2346,44 @@ function installSnowStacking(noa) {
  * Two-block doors. After any write: a lower door keeps an upper half of the
  * same state above it (placed into air, or refused when the space is
  * taken), an upper half keeps the lower in step, and a door half replaced
- * by anything else takes its partner with it. A new door whose left-hand
- * neighbour is the same door hinged left hinges right, so two make a
- * double door (the common case of DoorBlock.getHinge).
+ * by anything else takes its partner with it. A new door picks its hinge
+ * by doorHinge (DoorBlock.getHinge in full).
  */
 const LEFT_OF = { south: 'east', east: 'north', north: 'west', west: 'south' }
+const RIGHT_OF = { south: 'west', west: 'north', north: 'east', east: 'south' }
+
+/*
+ * DoorBlock.getHinge, whole: full-collision cubes on the left (beside the
+ * door and above that) pull the hinge left, on the right push it right;
+ * a lower half of the same door on one side only hinges away from it
+ * (a double door); a tie goes to where the click landed on the block below,
+ * left unless the click was on the right-hand half. `click` is the hit
+ * point's [x, z] inside the cell (vanilla's d0/d1), or null for a command.
+ */
+export function doorHinge(noa, door, x, y, z, click) {
+  const full = (id) => id !== 0 && noa.registry.getBlockSolidity(id)
+  const [lx, , lz] = FACINGS[LEFT_OF[door.facing]]
+  const [rx, , rz] = FACINGS[RIGHT_OF[door.facing]]
+  const left = noa.getBlock(x + lx, y, z + lz)
+  const right = noa.getBlock(x + rx, y, z + rz)
+  const i = (full(left) ? -1 : 0) + (full(noa.getBlock(x + lx, y + 1, z + lz)) ? -1 : 0)
+    + (full(right) ? 1 : 0) + (full(noa.getBlock(x + rx, y + 1, z + rz)) ? 1 : 0)
+  const sameLower = (id) => { const d = DOOR_OF.get(id); return !!d && d.base === door.base && d.half === 'lower' }
+  const leftDoor = sameLower(left)
+  const rightDoor = sameLower(right)
+  if (!((!leftDoor || rightDoor) && i <= 0)) return 'right'
+  if (!((!rightDoor || leftDoor) && i >= 0)) return 'left'
+  if (!click) return 'left'
+  // Vanilla's step and click are in Mojang axes (+x east); this world's +x
+  // is west, so the x step flips sign and the x offset is mirrored in the cell.
+  const [sx, , sz] = FACINGS[door.facing]
+  const j = -sx
+  const k = sz
+  const d0 = 1 - click[0]
+  const d1 = click[1]
+  return (j >= 0 || !(d1 < 0.5)) && (j <= 0 || !(d1 > 0.5)) && (k >= 0 || !(d0 > 0.5)) && (k <= 0 || !(d0 < 0.5))
+    ? 'left' : 'right'
+}
 function installPart4(noa) {
   const inner = noa.setBlock.bind(noa)
   let busy = false
@@ -2168,9 +2398,8 @@ function installPart4(noa) {
       if (now && now.half === 'lower' && !(was && was.base === now.base)) {
         // A fresh door: no room above means no door.
         if (noa.getBlock(x, y + 1, z) !== 0) { inner(before, x, y, z); return result }
-        const [lx, , lz] = FACINGS[LEFT_OF[now.facing]]
-        const n = DOOR_OF.get(noa.getBlock(x + lx, y, z + lz))
-        if (n && n.base === now.base && n.half === 'lower' && n.facing === now.facing && n.hinge === 'left') {
+        const hit = noa.targetedBlock && noa._pickResult?.position
+        if (doorHinge(noa, now, x, y, z, hit ? [hit[0] - x, hit[2] - z] : null) === 'right') {
           inner(doorId(now.base, now.facing, 'right', now.open, 'lower'), x, y, z)
           now = DOOR_OF.get(noa.getBlock(x, y, z))
         }
@@ -2765,6 +2994,7 @@ export function registerBlocks(noa) {
   installPlacementOrientation(noa, NON_CUBE_VARIANTS)
   installSnowStacking(noa)
   installPart4(noa)
+  installPressing(noa)
   installConnections(noa, CONNECT_OF, CONNECT_EXCLUDE)
 
   return ids
