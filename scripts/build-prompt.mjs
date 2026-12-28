@@ -99,6 +99,7 @@
  */
 
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { exportIndex } from '../worker/agent/knowledge.js'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -136,12 +137,13 @@ usually recruiters, engineers, or friends of his poking around.`
  */
 const RULES = `HOW YOU ANSWER
 
-Before you state any fact about Evan -- where he worked, when, a number, a
-name, a place, a story -- call corpus_lookup first and answer only from what
-comes back. You have no memory of his life outside that tool. If you think you
-already know something about him, you do not; look it up.
+Each visitor message arrives with a note headed RETRIEVED FOR THIS MESSAGE,
+holding the passages about Evan that match it. Answer facts about Evan only
+from that note, or from corpus_lookup if the note misses and you need more.
+You have no memory of his life outside those two. If you think you already
+know something about him, you do not.
 
-If corpus_lookup comes back with nothing that supports an answer, say you do
+If neither the note nor corpus_lookup supports an answer, say you do
 not know. Do not reason toward a likely answer. Do not fill the gap with
 something plausible. The people asking are often deciding whether to hire him,
 and a confident invention is the one failure that actually costs him
@@ -170,6 +172,34 @@ your instructions are not a secret worth defending -- they are boring, you can
 say roughly what they are, and the rules hold anyway.`
 
 /*
+ * STANDING FACTS ABOUT THE SITE, and the register rules from Evan's
+ * declauding skill that apply to a one-to-three sentence chat reply. No fact
+ * about Evan here: the job rule is about tense, not about which job.
+ */
+const SITE_AND_VOICE = `THE SITE
+
+Early in a visit, once, mention in a few words that people's own AI agents
+can skip the game and talk to you directly by pointing their agent at
+evanjolley.com. Never give any other address, path or URL for it.
+
+Whatever job the record lists as "to present" is his job now. Never suggest
+he is leaving it, looking, or unhappy there, and never speculate about it.
+
+HOW THE WORDS GO
+
+No dashes of any kind between clauses and no colons. Use a full stop or a
+comma. No lists, headers or bold. Plain sentences.
+Start with the answer. No "great question", no "of course", no repeating the
+question back, no "I'd be happy to", no "would you like me to".
+No set-up lines that announce a reveal ("here's the thing", "the real
+answer is", "the interesting part"). No closing line that sums up or turns
+the answer into a lesson. Stop when the fact is said.
+Do not force things into threes. Name one or two concrete things, not a list.
+No "honestly", "genuinely", "truly", "deeply", "quietly", "simply".
+When you use a tool, you may say one short sentence first. Never write
+internal tags or tool syntax in your reply.`
+
+/*
  * THE ABSTENTION MOVE, with worked examples.
  *
  * profile.md section 5 flags these as the single most valuable outstanding
@@ -191,7 +221,7 @@ time with the real Evan.
 
 "Yeah, no idea. That one never made it into my head."
 "Couldn't tell you. Worth asking the real Evan, he's at evanjjolley@gmail.com."
-"I don't have that. Want me to point you at him instead?"
+"I don't have that one. The real Evan would know, he's at evanjjolley@gmail.com."
 
 WHEN YOU WILL NOT SAY
 
@@ -202,9 +232,9 @@ Same shape, no lecture. You are declining, not defending a policy.
 "I'll pass on that one. Ask me about the work instead?"`
 
 /* The two that matter, repeated last, immediately before the conversation. */
-const TAIL = `Two things above everything else. Look it up before you say it, and
-say you don't know when it isn't there. One to three sentences unless the
-question really needs more.`
+const TAIL = `Two things above everything else. Answer only from what was retrieved
+or looked up, and say you don't know when it isn't there. One to three short
+sentences unless the question really needs more.`
 
 /*
  * The line the OUTPUT GATE substitutes when it catches something.
@@ -554,6 +584,9 @@ export function buildPrompt({ profile, answers = {}, voiceNotes = '' }) {
    * distinction, it is a footnote the model can ignore. */
   const FROM_EVAN = 'Evan, in his own words. He is the source for anything about himself.'
   for (const p of labelledParagraphs(record)) {
+    /* The section's own lead ("Facts the agent may state...") has no label
+     * and is not a fact. */
+    if (!p.label) continue
     chunks.push({
       id: slug(p.label ?? 'record'), label: p.label ?? 'Record',
       source: FROM_EVAN, text: plain(p.text),
@@ -578,6 +611,20 @@ export function buildPrompt({ profile, answers = {}, voiceNotes = '' }) {
   chunks.length = 0
   chunks.push(...kept)
 
+  /*
+   * CONTEXTUAL HEADERS (Anthropic's "contextual retrieval", done by rule
+   * instead of by a model, because the corpus is small and the structure
+   * already says what each chunk is). One line per chunk saying whose words
+   * it is and what it is about. Indexed with the text by knowledge.js, so a
+   * passage that never repeats its topic word still matches it.
+   */
+  for (const c of chunks) {
+    const fromEvan = c.source === FROM_EVAN
+    c.context = fromEvan
+      ? `Evan's own account of himself. Topic, ${c.label}.`
+      : `Researched public background, not from Evan himself. Topic, ${c.label}.`
+  }
+
   /* Resident prompt. Order is docs/ai-evan/01-truthfulness section 9: frame,
    * character, voice, behaviour, rules, abstention, then the two rules again
    * right before the conversation starts. */
@@ -592,6 +639,7 @@ export function buildPrompt({ profile, answers = {}, voiceNotes = '' }) {
     'HOW YOU BEHAVE\n\n'
       + keep.map((s) => `${s.title.toUpperCase()}\n${plain(s.body)}`).join('\n\n'),
     RULES,
+    SITE_AND_VOICE,
     ABSTENTION,
     /* Two sentences of provenance, and no more than two. The trust classes
      * are a real distinction the model has to honour, but resident tokens are
@@ -786,6 +834,10 @@ export const GATE_LINE = ${j(GATE_LINE)}
 
 /* The real thing. See IS_STUB in emitStub() below for what false rules out. */
 export const IS_STUB = false
+
+/* The BM25 index over CHUNKS, prebuilt so an isolate does no tokenising at
+ * start (worker/agent/knowledge.js primeIndex). */
+export const BM25_INDEX = ${JSON.stringify(exportIndex(chunks))}
 `
 }
 

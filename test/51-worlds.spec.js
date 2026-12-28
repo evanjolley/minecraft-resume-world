@@ -102,14 +102,17 @@ test('the registry knows four worlds and the bare superflat is the one you boot 
      * something.
      */
     const names = await page.evaluate(() => window.game.dimensions.names)
-    expect(names).toEqual(['overworld', 'claude-opus-5-1', 'mountains', 'nether'])
+    expect(names.slice(0, 4)).toEqual(['overworld', 'claude-opus-5-1', 'mountains', 'nether'])
+    /* Then one world per POI, from src/poi.js. */
+    expect(names.slice(4).every(n => n.startsWith('poi:'))).toBe(true)
 
     const s = await survey(page)
     expect(s.active).toBe('overworld')
     expect(s.terrain.source).toBe('generated')
     /* 288 x 400 since Sprint 1's survey. It was 256, the same number as
      * `mountains`, which is why the mountain tests below check `source` too. */
-    expect(s.terrain.width).toBe(288)
+    /* The overworld is the spawn hub now: 128 x 128 (src/poi.js HUB). */
+    expect(s.terrain.width).toBe(128)
     /*
      * BOOTING COSTS NO FETCH, which is the reason the imported world is not
      * the default. Only the world you are in has been built; the other two
@@ -221,7 +224,7 @@ test('hopping back and forth does not rebuild anything', async ({ page }) => {
 
   await enter(page, 'overworld')
   await settleChunks(page)
-  expect((await survey(page)).terrain.width).toBe(288)
+  expect((await survey(page)).terrain.width).toBe(128)
 
   /*
    * The second entry must not fetch again. `isLoaded` is what `enter` checks,
@@ -327,7 +330,7 @@ test('/world switches, and it is still operator-only', async ({ page }) => {
    * side.
    */
   await page.evaluate(() => window.game.authority.requestDeop())
-  expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'nick'])
+  expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'hub', 'spawn', 'pois', 'tp', 'nick'])
 
   await grantOp(page)
   const opped = await visibleCommands(page)
@@ -346,7 +349,7 @@ test('/world switches, and it is still operator-only', async ({ page }) => {
   await page.waitForFunction(() => window.game.dimensions.active === 'overworld',
     null, { timeout: 30_000, polling: 100 })
   await settleChunks(page)
-  expect((await survey(page)).terrain.width).toBe(288)
+  expect((await survey(page)).terrain.width).toBe(128)
 })
 
 

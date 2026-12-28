@@ -1,3 +1,4 @@
+import { ticketHeaders, dropTicket } from './evanTicket.js'
 import { isLegalName, MAX_NAME_LENGTH } from './identity.js'
 import { CLIENT_TOOL_DEFS, CHAPTER_IDS } from './evanToolDefs.js'
 
@@ -626,11 +627,15 @@ export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/ev
     else body.toolResults = (last?.content ?? []).filter((b) => b.type === 'tool_result')
     let res
     try {
-      res = await f(url, {
+      /* A chat ticket (src/evanTicket.js) when the deploy requires one; a
+       * 401 asking for one means it expired, so mint a fresh one and retry once. */
+      const send = async () => f(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(await ticketHeaders(body.visitorId, f)) },
         body: JSON.stringify(body),
       })
+      res = await send()
+      if (res.status === 401) { dropTicket(); res = await send() }
     } catch {
       return offline('I lost my connection there. Say that again?')
     }

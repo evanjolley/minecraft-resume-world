@@ -5,6 +5,7 @@ import {
   PAINTING_FACINGS, paintingShapeKey, PAINTING_DEPTH,
   SIGN_SEGMENTS, segmentFromHeading, segmentNormal, signShapeKey,
   BAMBOO_VARIANTS, bambooShapeKey, BAMBOO_SAPLING_SHAPE, PLANT_SHAPES,
+  installConnections,
 } from './blockMeshes.js'
 import { EMISSION } from './blockLight.js'
 
@@ -1613,10 +1614,64 @@ const PLANTS = []
 /** Every plant key, for the generator and the specs. */
 export const PLANT_KEYS = PLANTS.map(p => p.key)
 
+/* ------------------------------------------------------------------ *
+ * Connected blocks: fences, glass panes, iron bars. 16 ids per material,
+ * one per north/south/east/west mask (blockMeshes.js CONNECT_DIRS). Mask 0
+ * is canonical: the plain key, the item, and what every other mask drops.
+ * blockMeshes.js installConnections rewrites the mask when a neighbour
+ * changes. Appended after the plants; ids written out, never renumbered.
+ *
+ * Hardness and tool from vanilla: wooden fences 2.0 (axe, not required),
+ * nether brick fence 2.0 (pickaxe required), glass pane 0.3, iron bars 5.0
+ * (pickaxe required).
+ * ------------------------------------------------------------------ */
+const CONNECTED_FAMILIES = [
+  // [firstId, key, name, texture, hardness, class, accepts]
+  [726, 'oak_fence', 'Oak Fence', 'oak_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [742, 'spruce_fence', 'Spruce Fence', 'spruce_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [758, 'birch_fence', 'Birch Fence', 'birch_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [774, 'jungle_fence', 'Jungle Fence', 'jungle_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [790, 'acacia_fence', 'Acacia Fence', 'acacia_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [806, 'dark_oak_fence', 'Dark Oak Fence', 'dark_oak_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [822, 'mangrove_fence', 'Mangrove Fence', 'mangrove_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [838, 'cherry_fence', 'Cherry Fence', 'cherry_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [854, 'nether_brick_fence', 'Nether Brick Fence', 'nether_bricks', T(2), 'nether_fence', ['nether_fence']],
+  [870, 'glass_pane', 'Glass Pane', 'glass', T(0.3, false), 'pane', ['pane'], { cutout: true }],
+  [886, 'iron_bars', 'Iron Bars', 'iron_bars', T(5), 'pane', ['pane'], { cutout: true }],
+]
+
+/** id -> { cls, base, accepts }, read by installConnections. */
+export const CONNECT_OF = new Map()
+const CONNECTED = CONNECTED_FAMILIES.flatMap(([from, key, name, all, hardness, cls, accepts, extra]) => {
+  const info = { cls, base: from, accepts: new Set(accepts) }
+  const shape = cls === 'pane' ? 'pane' : 'fence'
+  return Array.from({ length: 16 }, (_, mask) => {
+    CONNECT_OF.set(from + mask, info)
+    return {
+      id: from + mask, key: mask === 0 ? key : `${key}_${mask}`, name, all, hardness,
+      shape: `${shape}_${mask}`, ...(extra ?? {}), ...(mask === 0 ? {} : { drops: from }),
+    }
+  })
+})
+
+/** Carpets: block/carpet.json, the wool texture, hardness 0.1, 902..917. */
+const CARPETS = DYES.map(([c, C], i) => ({
+  id: 902 + i, key: `${c}_carpet`, name: `${C} Carpet`, all: `${c}_wool`,
+  shape: 'carpet', hardness: T(0.1, false),
+}))
+
 export const BLOCK_TYPES = normaliseHardness(
   [...CUBES, ...NON_CUBE, ...FLUIDS, ...BARRIER, ...FLUID_FLOW_BLOCKS, ...TORCHES,
     ...SIGNS,
-    ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS])
+    ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS, ...CONNECTED, ...CARPETS])
+
+/*
+ * Full cubes a fence or pane will NOT join, from vanilla's
+ * `Block.isExceptionForConnection`: leaves, barrier, pumpkins, melon.
+ */
+export const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
+  .filter(b => /_leaves$|^(barrier|pumpkin|carved_pumpkin|jack_o_lantern|melon)$/.test(b.key))
+  .map(b => b.id))
 
 // Ids must be contiguous from 1. noa fills any gap with a silently-registered
 // filler block that has no material, which renders as untextured white and is
@@ -2140,6 +2195,7 @@ export function registerBlocks(noa) {
   installThinInstanceUploadFix(noa)
   installNonCubeCollision(noa, shapeById, passThrough)
   installPlacementOrientation(noa, NON_CUBE_VARIANTS)
+  installConnections(noa, CONNECT_OF, CONNECT_EXCLUDE)
 
   return ids
 }

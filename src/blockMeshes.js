@@ -156,6 +156,65 @@ for (const facing of Object.keys(FACINGS)) {
 SHAPE_BOXES.torch = [[7 / 16, 0, 7 / 16, 9 / 16, 10 / 16, 9 / 16]]
 
 /* ------------------------------------------------------------------ *
+ * Connected shapes: fences, panes and iron bars, plus the carpet.
+ *
+ * The fence note at the bottom of this file lists "16 ids per material, one
+ * per connection bitmask" as the first way out and rejects it because a fence
+ * would change id whenever something is built next to it. That is exactly
+ * what vanilla does -- `north/east/south/west` are blockstate properties
+ * written to the save -- and persistence.js catches edits at setBlockID, so a
+ * rewritten neighbour is saved like any other edit. Taken.
+ *
+ * CONNECT_DIRS is the bit order of the mask: bit 0 north, 1 south, 2 east,
+ * 3 west, using FACINGS's offsets so geometry and the neighbour lookup agree.
+ *
+ * Vanilla geometry (block/oak_fence_post.json, oak_fence_side.json,
+ * glass_pane_post.json, glass_pane_side.json, 1.21):
+ *   fence post  [6,0,6]..[10,16,10]
+ *   fence side  two bars [7,12,0]..[9,15,9] and [7,6,0]..[9,9,9]
+ *   pane post   [7,0,7]..[9,16,9]
+ *   pane side   [7,0,0]..[9,16,7]
+ * The arms below stop at the post rather than overlapping it, which draws the
+ * same pixels without z-fighting.
+ *
+ * Deviation, recorded: vanilla's fence COLLISION is 24 px tall so you cannot
+ * jump it. Here collision is the mesh (the invariant above), so a fence is a
+ * 16 px obstacle you can hop. docs/fidelity/CHECKLIST.md carries it.
+ * ------------------------------------------------------------------ */
+export const CONNECT_DIRS = ['north', 'south', 'east', 'west']
+
+/** [lo, hi] of an arm along one axis: toward +1 runs post edge -> 1. */
+const armSpan = (f, lo, hi) => (f > 0 ? [hi, 1] : f < 0 ? [0, lo] : null)
+
+function connectedBoxes(mask, { postLo, postHi, armLo, armHi, bars }) {
+  const boxes = [[postLo, 0, postLo, postHi, 1, postHi]]
+  CONNECT_DIRS.forEach((dir, bit) => {
+    if (!(mask & (1 << bit))) return
+    const [fx, , fz] = FACINGS[dir]
+    const xs = armSpan(fx, postLo, postHi) ?? [armLo, armHi]
+    const zs = armSpan(fz, postLo, postHi) ?? [armLo, armHi]
+    for (const [y0, y1] of bars) boxes.push([xs[0], y0, zs[0], xs[1], y1, zs[1]])
+  })
+  return boxes
+}
+
+const FENCE_GEOMETRY = {
+  postLo: 6 / 16, postHi: 10 / 16, armLo: 7 / 16, armHi: 9 / 16,
+  bars: [[6 / 16, 9 / 16], [12 / 16, 15 / 16]],
+}
+const PANE_GEOMETRY = {
+  postLo: 7 / 16, postHi: 9 / 16, armLo: 7 / 16, armHi: 9 / 16,
+  bars: [[0, 1]],
+}
+for (let mask = 0; mask < 16; mask++) {
+  SHAPE_BOXES[`fence_${mask}`] = connectedBoxes(mask, FENCE_GEOMETRY)
+  SHAPE_BOXES[`pane_${mask}`] = connectedBoxes(mask, PANE_GEOMETRY)
+}
+
+/** block/carpet.json: from [0,0,0] to [16,1,16]. */
+SHAPE_BOXES.carpet = [[0, 0, 0, 1, 1 / 16, 1]]
+
+/* ------------------------------------------------------------------ *
  * Wall torches, and the first shape in this file that is not axis-aligned.
  *
  * A wall torch IS a transform of a floor torch, which is the whole reason
@@ -2076,7 +2135,58 @@ export function installAttachment(noa, supportOffset, breakBlock) {
 }
 
 /* ------------------------------------------------------------------ *
- * Why there are no fences, walls, panes or bars here.
+ * Connections: fences, panes and bars pick their mask from their neighbours.
+ *
+ * `connectOf` maps block id -> { cls, base, accepts }: `base` is the mask-0
+ * id of its material (mask m is base + m), `cls` the connection class it
+ * belongs to, and `accepts` the classes it joins besides full cubes. After
+ * every write, the written cell and its four horizontal neighbours are
+ * re-masked, and a changed mask is written through the INNER setBlock so the
+ * rewrite does not re-enter placement, attachment or drops. persistence.js
+ * hooks setBlockID below all of this, so the new mask is saved.
+ *
+ * Vanilla's `isExceptionForConnection` keeps fences and panes off leaves,
+ * barriers, pumpkins and melons even though those are full cubes; `exclude`
+ * is that list as ids.
+ * ------------------------------------------------------------------ */
+export function connectionMask(noa, connectOf, exclude, x, y, z, info) {
+  const solid = noa.registry.getBlockSolidity.bind(noa.registry)
+  let mask = 0
+  CONNECT_DIRS.forEach((dir, bit) => {
+    const [dx, , dz] = FACINGS[dir]
+    const n = noa.getBlock(x + dx, y, z + dz)
+    const other = connectOf.get(n)
+    const joins = other
+      ? info.accepts.has(other.cls)
+      : n !== 0 && solid(n) && !exclude.has(n)
+    if (joins) mask |= 1 << bit
+  })
+  return mask
+}
+
+export function installConnections(noa, connectOf, exclude) {
+  if (connectOf.size === 0) return
+  const originalSetBlock = noa.setBlock.bind(noa)
+  const remask = (x, y, z) => {
+    const info = connectOf.get(noa.getBlock(x, y, z))
+    if (!info) return
+    const want = info.base + connectionMask(noa, connectOf, exclude, x, y, z, info)
+    if (want !== noa.getBlock(x, y, z)) originalSetBlock(want, x, y, z)
+  }
+  noa.setBlock = (id, x, y, z) => {
+    const result = originalSetBlock(id, x, y, z)
+    remask(x, y, z)
+    for (const dir of CONNECT_DIRS) {
+      const [dx, , dz] = FACINGS[dir]
+      remask(x + dx, y, z + dz)
+    }
+    return result
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Why there are no fences, walls, panes or bars here. (SUPERSEDED for
+ * fences, panes and bars by the connection code above; walls still apply.)
  *
  * Those four connect to their neighbours, and a connection is different
  * GEOMETRY, not a different transform. noa draws every voxel of a block id as
