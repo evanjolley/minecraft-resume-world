@@ -187,3 +187,27 @@ test('fences join a gate square to them; a gate between walls drops 3 px (in_wal
   await put(page, ID.air, CX - 2, y, CZ)
   expect(await keyAt(page, CX - 3, y, CZ)).toBe('oak_fence_gate_south_open')
 })
+
+test('door items are item sprites, and the cube face audit fixes hold', async ({ page }) => {
+  const info = await page.evaluate(async () => {
+    const items = await import('/src/items.js')
+    const { BLOCK_TYPES, faceMaterials } = await import('/src/blocks.js')
+    const def = (k) => BLOCK_TYPES.find(b => b.key === k)
+    const door = items.ITEM_BY_KEY.get('oak_door')
+    return {
+      door: { flat: door.flat, texture: door.texture, from: door.from },
+      // Read against the 1.21.8 jar: cube_column ends for these.
+      faces: ['cut_sandstone', 'chiseled_red_sandstone', 'quartz_block', 'oak_log', 'furnace']
+        .map(k => faceMaterials(def(k))),
+    }
+  })
+  expect(info.door).toEqual({ flat: true, texture: 'oak_door', from: 'item' })
+  const [cut, chis, quartz, log, furnace] = info.faces
+  expect(cut[2]).toBe(cut[3])
+  expect(chis[2]).toBe(chis[3])
+  expect(quartz[2]).toBe('quartz_block_top')
+  expect(quartz[3]).toBe('quartz_block_top')
+  expect(log[2]).toBe('oak_log_top')
+  expect(log[0]).toBe('oak_log')
+  expect(furnace).toContain('furnace_front')
+})

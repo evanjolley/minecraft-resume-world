@@ -196,10 +196,12 @@ const sandstoneSet = (from, prefix, label) => {
   const top = `${prefix}_top`, bottom = `${prefix}_bottom`
   return [
     { id: from, key: prefix, name: label, top, bottom, side: prefix },
+    // chiseled_/cut_sandstone.json are cube_column: the top on both ends
+    // (only plain sandstone has a separate bottom; face audit, part 5).
     { id: from + 1, key: `chiseled_${prefix}`, name: `Chiseled ${label}`,
-      top, bottom, side: `chiseled_${prefix}` },
+      top, bottom: top, side: `chiseled_${prefix}` },
     { id: from + 2, key: `cut_${prefix}`, name: `Cut ${label}`,
-      top, bottom, side: `cut_${prefix}` },
+      top, bottom: top, side: `cut_${prefix}` },
     // Smooth sandstone is the top texture on all six faces -- there is no
     // `smooth_sandstone.png` in the game at all.
     { id: from + 3, key: `smooth_${prefix}`, name: `Smooth ${label}`, all: top },
@@ -319,7 +321,8 @@ const COPPER = [
 
 const QUARTZ_END = [
   { id: 109, key: 'quartz_block', name: 'Block of Quartz',
-    top: 'quartz_block_top', bottom: 'quartz_block_bottom', side: 'quartz_block_side', hardness: T(0.8) },
+    // quartz_block.json is cube_column (end = quartz_block_top on both ends).
+    top: 'quartz_block_top', bottom: 'quartz_block_top', side: 'quartz_block_side', hardness: T(0.8) },
   { id: 110, key: 'chiseled_quartz_block', name: 'Chiseled Quartz Block',
     top: 'chiseled_quartz_block_top', bottom: 'chiseled_quartz_block_top',
     side: 'chiseled_quartz_block', hardness: T(0.8) },
@@ -1946,7 +1949,8 @@ DOOR_WOODS.forEach(([w, W], i) => {
       name: `${W} Door`, all: `${w}_door_${half === 'lower' ? 'bottom' : 'top'}`, alpha: true, cutout: true,
       shape: doorShapeKey(f, open ? `open_${hinge}` : 'closed'),
       hardness: w === 'iron' ? T(5) : T(3, false),
-      ...(s === 0 ? { flatItem: true, flatTexture: `${w}_door_top` } : { drops: base }),
+      // The item is vanilla's item/<wood>_door sprite, not a block face.
+      ...(s === 0 ? { flatItem: true, flatFrom: 'item' } : { drops: base }),
     })
     if (half === 'lower') PART3_SUPPORT.push([base + s, [0, -1, 0]])
   })
