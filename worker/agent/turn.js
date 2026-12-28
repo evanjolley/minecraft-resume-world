@@ -136,6 +136,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         return { status: reply.status ?? 502, reply: say(reply.error) }
       }
       addUsage(usage, reply.usage)
+      logCache(route, reply)
       const content = reply.content ?? []
 
       /*
@@ -270,6 +271,19 @@ function cleanVoice(reply) {
     reply.content.unshift({ type: 'text', text: 'Hm, let me try that again. Ask me one more time?' })
   }
   return reply
+}
+
+/* One line per model call, so cache hits per tier can be read from the
+ * Worker logs: a fast tier that never reads from cache means its shared
+ * prefix fell under the model's minimum or something in it changes per turn
+ * (test/110 checks the layout). */
+function logCache(route, reply) {
+  const u = reply?.usage
+  if (!u) return
+  try {
+    console.log(JSON.stringify({ evt: 'cache', tier: route.tier, model: reply.model || route.model,
+      read: u.cache_read_input_tokens ?? 0, write: u.cache_creation_input_tokens ?? 0, input: u.input_tokens ?? 0 }))
+  } catch { /* logging never breaks a turn */ }
 }
 
 function addUsage(acc, u) {

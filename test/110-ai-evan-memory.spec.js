@@ -382,6 +382,35 @@ test('the newest message carries the second cache breakpoint, on a copy', () => 
   expect(messages.at(-1).content).toBe('tour?')
 })
 
+/*
+ * THE HAIKU CACHE MINIMUM. Haiku 5.5 caches a prefix of 512 tokens or more
+ * (Anthropic prompt caching docs); a shorter one silently never caches. The
+ * shared prefix is tools then system[0]. Sized here at 4 characters a token,
+ * which overstates tokens for this English-and-JSON text, against twice the
+ * minimum, and with the STUB prompt, which is far shorter than the real one.
+ */
+test('the shared cached prefix clears the Haiku minimum, is identical across visitors, and the turn context sits after both breakpoints', () => {
+  const tools = toolsFor(['set_player_name', 'take_to_place', 'walk_to'])
+  const a = chatBody({ env: {}, staticSystem: STATIC_SYSTEM, memoryBlock: 'VISITOR A', messages: [{ role: 'user', content: 'hi' }], tools, context: 'RETRIEVED A' })
+  const b = chatBody({ env: {}, staticSystem: STATIC_SYSTEM, memoryBlock: 'VISITOR B', messages: [{ role: 'user', content: 'yo' }, { role: 'assistant', content: [{ type: 'text', text: 'hey' }] }, { role: 'user', content: 'tour?' }], tools, context: 'RETRIEVED B' })
+  expect(a.model).toBe('claude-haiku-5-5')
+  const prefix = (x) => JSON.stringify([x.tools, x.system[0]])
+  expect(prefix(a)).toBe(prefix(b))
+  expect(prefix(a).length / 4).toBeGreaterThan(2 * 512)
+  /* Exactly two markers: 1h on the shared system block, 5m on the newest
+   * message. None in the tools (the system marker covers them), none on the
+   * memory block or the retrieval note. */
+  const marks = (x) => JSON.stringify(x).match(/"cache_control"/g).length
+  expect(marks(a)).toBe(2)
+  expect(marks(b)).toBe(2)
+  expect(JSON.stringify(a.tools)).not.toContain('cache_control')
+  for (const x of [a, b]) {
+    const last = x.messages.at(-1)
+    expect(last).toEqual({ role: 'system', content: expect.stringMatching(/^RETRIEVED/) })
+    expect(x.messages.at(-2).content.at(-1).cache_control).toEqual({ type: 'ephemeral' })
+  }
+})
+
 test('the Worker entry module exports only things workerd accepts as entrypoints', async () => {
   /*
    * workerd treats every named export of `main` as an entrypoint and refuses
