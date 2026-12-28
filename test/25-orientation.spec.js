@@ -274,4 +274,3 @@ test.describe('world orientation', () => {
       expect(await surfaceY(page, 0, 11)).toBe(SURFACE_Y - 1)
     })
 })
-})
