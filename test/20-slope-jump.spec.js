@@ -34,8 +34,16 @@ const STEP_RUN = 6
 const STEPS = 14
 const FLAT_LEAD = 6         // run-up, so the chain is already at speed
 
-/** The fastest a sprint jump may launch: one boost on top of a steady sprint. */
-const LAUNCH = MC.SPRINT_SPEED + MC.SPRINT_JUMP_BOOST
+/**
+ * The fastest a sprint jump may launch: vanilla's steady CHAIN launch, the
+ * sprint air terminal (0.02548 / 0.09 b/tick) kept x0.91 through the landing
+ * tick, plus one sprint ground acceleration (0.1274) and the 0.2 boost:
+ * 0.585 b/tick, 11.70 b/s. It was a steady sprint plus one boost (9.61)
+ * while the air ran on noa's weak drag and a chain compounded without
+ * bound; physics.js now runs travelInAir's recurrence in the air, so a chain
+ * converges where vanilla's does and this is the ceiling vanilla itself has.
+ */
+const LAUNCH = (0.02548 / 0.09 * 0.91 + 0.1274 + 0.2) * 20
 
 /**
  * A 3-wide stone staircase climbing +X from PAD_X0, with the player on its
@@ -120,7 +128,7 @@ function traceTicks(page, ticks) {
 }
 
 test.describe('sprint-jumping up a slope', () => {
-  test('the boost chain never launches faster than one boost above a sprint',
+  test('the boost chain never launches faster than vanilla's steady chain launch',
     async ({ page }) => {
       const restore = await buildStaircase(page)
       try {

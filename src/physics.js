@@ -280,7 +280,6 @@ const JUMP_IMPULSE = 9.82
  * boost is clamped to. See the long comment at its use site for why a chain
  * of hops needs a ceiling at all.
  */
-const SPRINT_JUMP_LAUNCH = MC.SPRINT_SPEED + MC.SPRINT_JUMP_BOOST
 
 /*
  * Where vanilla's airborne horizontal settles: getFlyingSpeed (0.02, or
@@ -291,6 +290,15 @@ const AIR_WALK_TERMINAL = (0.02 * 0.98 / (1 - MC.AIR_FRICTION)) * MC.TICKS_PER_S
 const AIR_SPRINT_TERMINAL = AIR_WALK_TERMINAL * 1.3
 // One tick of ground acceleration, 0.1 * 0.98 b/tick, per second.
 const GROUND_ACCEL_PER_SEC = 0.1 * 0.98 * MC.TICKS_PER_SECOND
+/*
+ * The ceiling on a sprint-jump launch is now vanilla's own steady CHAIN
+ * launch: the air terminal kept through a landing tick (x0.91), one sprint
+ * ground acceleration and the boost, 11.70 b/s. It was the from-a-run launch
+ * (9.61) while noa's weak air drag let a chain compound; with the airborne
+ * recurrence the chain converges by itself and this only guards pockets.
+ */
+const SPRINT_JUMP_LAUNCH = AIR_SPRINT_TERMINAL * MC.AIR_FRICTION
+  + GROUND_ACCEL_PER_SEC * 1.3 + MC.SPRINT_JUMP_BOOST
 
 /**
  * The maxSpeed that makes noa's movement component SETTLE at `speed`.
@@ -944,6 +952,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
    */
   const launch = [0, 0]
   const boostNow = [0, 0]
+  let prevAirborne = false
   let sinceJump = Infinity
 
   /*
@@ -1335,7 +1344,8 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
 
     if (shiftHeld) preventWalkingOffEdge(noa)
 
-    if (!flight.flying && swim === null && body.atRestY() < 0) {
+    const groundedNow = body.atRestY() < 0
+    if (!flight.flying && swim === null && groundedNow) {
       if (S.jump) sinceJump = 0
       else sinceJump++
       if (sinceJump > 2) {
@@ -1356,18 +1366,32 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
          * the boost. From a standstill that acceleration is most of the
          * launch, so it is added here, capped at the gear's speed.
          */
-        let gx = body.velocity[0] - boostNow[0], gz = body.velocity[2] - boostNow[1]
+        /*
+         * The stored velocity is the last tick's movement times that tick's
+         * friction: 0.546 after a ground tick, 0.91 if you landed this tick.
+         * That second case is why a sprint-jump CHAIN launches harder (about
+         * 11.7 b/s) than a jump from a run (9.6) and averages 7.13 b/s.
+         */
+        const keep = prevAirborne ? MC.AIR_FRICTION : MC.AIR_FRICTION * MC.DEFAULT_FRICTION
+        let gx = (body.velocity[0] - boostNow[0]) * keep
+        let gz = (body.velocity[2] - boostNow[1]) * keep
         if (move.running) {
           const acc = GROUND_ACCEL_PER_SEC * (sneaking ? 0.3 : sprinting ? 1.3 : 1)
           gx += Math.sin(move.heading) * acc
           gz += Math.cos(move.heading) * acc
+        }
+        if (!prevAirborne) {
+          // From the ground, steady state is the gear itself (u*0.546 + a = u).
           const m = Math.hypot(gx, gz), cap = gear
-          if (m > cap) { gx *= cap / m; gz *= cap / m }
+          const raw = Math.hypot(body.velocity[0] - boostNow[0], body.velocity[2] - boostNow[1])
+          const want = Math.min(cap, Math.max(m, raw))
+          if (m > 0) { gx *= want / m; gz *= want / m }
         }
         launch[0] = gx + boostNow[0]
         launch[1] = gz + boostNow[1]
       }
     }
+    prevAirborne = !groundedNow && !flight.flying && swim === null
   })
 
   /*
