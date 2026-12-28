@@ -100,6 +100,8 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, emi
     if (r?.capped) state.capped = { scope: r.capped, retryAfter: r.retryAfter }
     return r
   }
+  upstream.prepare = metered.prepare
+  upstream.discard = metered.discard
 
   /* The stream filter over everything the turn releases. It holds back a
    * window of text so a forbidden string is whole before any of it leaves. */

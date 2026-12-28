@@ -4,7 +4,8 @@ import { routeGuard } from '../worker/guard/router.js'
 import { routeAccount } from '../worker/account/routes.js'
 import { GuardCounter, SpendLedger, AbuseLog, rpc } from '../worker/guard/objects.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
-import { nestedLedger, ledgerClient } from '../worker/guard/meter.js'
+import { nestedLedger, ledgerClient, meteredUpstream } from '../worker/guard/meter.js'
+import { guardConfig } from '../worker/guard/config.js'
 import { Visitor } from '../worker/world/visitor.js'
 import { VisitorMemory } from '../worker/agent/visitorMemory.js'
 import { issueSession, getVisitor } from '../worker/account/session.js'
@@ -541,6 +542,45 @@ test.describe('crash halfway, then retry: every multi-step write converges', () 
     const s = goal.dump().ledger
     expect(Object.keys(s.res)).toEqual([])
     expect(s.daySpent).toBe(0)
+  })
+
+  test('the goal sub-ledger refuses while the global reserve is in flight: the global hold is given back', async () => {
+    const goal = kvStorage({ check: () => {} })
+    const all = kvStorage({ check: () => {} })
+    const nested = nestedLedger(ledgerClient(null, goal), ledgerClient(null, all), { dailyUsd: 0.001, monthlyUsd: 5 })
+    const r = await nested.reserve({ usd: 0.01, dailyUsd: 5, monthlyUsd: 60 })
+    expect(r).toMatchObject({ ok: false, scope: 'daily' })
+    expect(Object.keys(all.dump().ledger.res)).toEqual([])
+    expect(all.dump().ledger.daySpent).toBe(0)
+  })
+
+  test('the early reservation: overlaps the memory read, is swapped when the real call needs more, and is given back when no call happens', async () => {
+    const storage = kvStorage({ check: () => {} })
+    const cfg = guardConfig({})
+    const calls = []
+    const metered = meteredUpstream({
+      env: {}, ctx: null, cfg, model: 'claude-haiku-5-5', ledger: ledgerClient(null, storage),
+      inner: async (a) => { calls.push(Object.keys(storage.dump().ledger.res).length); return { model: 'claude-haiku-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } },
+    })
+    /* Swap: the real history is far past the allowance. */
+    metered.prepare({ staticSystem: 'x', messages: [{ role: 'user', content: 'hi' }], tools: [] }, 0)
+    await metered({ staticSystem: 'x', messages: [{ role: 'user', content: 'y'.repeat(200_000) }], tools: [] })
+    let s = storage.dump().ledger
+    /* The real hold is in place before the model runs (the early one may
+     * still be on its way back). */
+    expect(calls.length).toBe(1)
+    expect(calls[0]).toBeGreaterThanOrEqual(1)
+    expect(Object.keys(s.res)).toEqual([])
+    expect(Object.keys(s.done).length).toBe(2)
+    /* Discard: a turn that never calls the model holds nothing. */
+    metered.prepare({ staticSystem: 'x', messages: [], tools: [] }, 1000)
+    await metered.discard()
+    s = storage.dump().ledger
+    expect(Object.keys(s.res)).toEqual([])
+    expect(s.daySpent).toBeGreaterThan(0)
+    const before = s.daySpent
+    await metered.discard()
+    expect(storage.dump().ledger.daySpent).toBe(before)
   })
 
   test('an abuse-log append crashes between its writes: no gap, no orphan, the retry is seq 1', async () => {
