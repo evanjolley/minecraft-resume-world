@@ -46,7 +46,7 @@ const P = {
   cap: 'smooth_stone_slab',
   floor: 'polished_granite',       // brick-tile floors inside
   wall: 'white_concrete',
-  pave: 'smooth_stone',
+  pave: 'light_gray_concrete',     // recycled-porcelain pavers, light grey
   grid: 'polished_andesite',
   lamp: 'sea_lantern',
   steel: 'polished_deepslate',
@@ -157,7 +157,7 @@ function site(s) {
 function plaza(s) {
   const x0 = 11, x1 = 170, z0 = 87, z1 = YARD_EDGE - 1
   for (let x = x0; x <= x1; x++)
-    for (let z = z0; z <= z1; z++) s.set(x, -1, z, (x % 4 === 0 || z % 4 === 0) ? P.grid : P.pave)
+    for (let z = z0; z <= z1; z++) s.set(x, -1, z, (x % 6 === 0 || z % 6 === 0) ? P.grid : P.pave)
   tanner(s)
   // Ginkgo grove against the building wall (replacing the old bamboo planters).
   for (let x = 74; x <= 116; x += 6) ginkgo(s, x, x < 96 ? 94 : 90)

@@ -58,7 +58,7 @@ const P = {
   floorB: 'light_gray_terracotta',
   commons: 'polished_diorite',
   road: 'gray_concrete',
-  walk: 'smooth_stone',
+  walk: 'light_gray_concrete',
   curb: 'white_concrete',
   dark: 'polished_deepslate',
 }
@@ -181,7 +181,8 @@ function landscape(s) {
   s.rect([lx0 + 6, lz0 + 6], [lx1 - 6, lz1 - 6], -1, 'grass')
   for (let x = lx0 + 6; x <= lx1 - 6; x++) { s.set(x, -1, lz0 + 6, P.curb); s.set(x, -1, lz1 - 6, P.curb) }
   for (let z = lz0 + 6; z <= lz1 - 6; z++) { s.set(lx0 + 6, -1, z, P.curb); s.set(lx1 - 6, -1, z, P.curb) }
-  for (let z = lz0 + 9; z <= lz1 - 9; z += 6) tree(s, (lx0 + lx1) >> 1, z)
+  // island trees kept off the entry axis so the arrival sees the doors
+  for (const z of [lz0 + 9, lz1 - 9]) tree(s, (lx0 + lx1) >> 1, z)
   // entry plaza between the loop and the doors
   s.rect([lx1 + 1, PAV[0] - 2], [FRONT - 1, PAV[1] + 2], -1, P.walk)
   for (let z = PAV[0] - 2; z <= PAV[1] + 2; z += 4) s.set(lx1 + 1, -1, z, 'polished_andesite')
@@ -260,7 +261,7 @@ function gym(s, x0, z0) {
     s.box([x, 11, z0], [x + 2, 12, z0], P.glass)
     s.box([x, 11, z1], [x + 2, 12, z1], P.glass)
   }
-  lights(s, x0, x1, z0, z1, H, 6)
+  lights(s, x0, x1, z0, z1, H, 4)
   // doors on the east end
   s.clear([x0, 0, cz - 1], [x0, 2, cz + 1])
 }
@@ -417,7 +418,8 @@ function pavilion(s) {
     s.clear([xf + 3, 0, dz], [xf + 3, 2, dz + 1])
     s.box([xf, 3, dz], [xf, 3, dz + 1], P.dark)
   }
-  lights(s, xf, xb, z0 + 2, z1 - 2, H - 1, 5)
+  lights(s, xf, xb, z0 + 2, z1 - 2, H - 1, 3)
+  lights(s, xf, xb, z0 + 2, z1 - 2, FLOOR2 - 1, 4)
   // The canopy: a flat slab at y 4 flying 6 out, on two square columns.
   const cx = xf - 6
   s.box([cx, 4, z0 + 2], [xf - 1, 4, z1 - 2], P.soffit)
