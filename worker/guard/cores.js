@@ -22,7 +22,9 @@
  * Rejected: sliding logs (a timestamp per request). Exact, but storage grows
  * with traffic, which is the one thing a limiter under attack must not do.
  */
-export async function counterHit(storage, { windows, now = Date.now(), cost = 1, peek = false }) {
+/* `sticky`: count the request even when denied. Used for the attack budget,
+ * where going over is itself the signal and must keep the visitor over. */
+export async function counterHit(storage, { windows, now = Date.now(), cost = 1, peek = false, sticky = false }) {
   const state = (await storage.get('w')) ?? {}
   let deny = null
   let remaining = Infinity
@@ -38,7 +40,10 @@ export async function counterHit(storage, { windows, now = Date.now(), cost = 1,
     next[key] = { b: bucket, c: cur + cost }
     remaining = Math.min(remaining, n - cur - cost)
   }
-  if (deny) return { ok: false, ...deny }
+  if (deny) {
+    if (sticky && cost > 0) await storage.put('w', next)
+    return { ok: false, ...deny }
+  }
   if (!peek) await storage.put('w', next)
   return { ok: true, remaining: Math.max(0, remaining) }
 }

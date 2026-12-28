@@ -140,6 +140,53 @@ new_sqlite_classes = ["Visitor"]
 # --------------------------------------------------------------------------
 
 # --------------------------------------------------------------------------
+# The guard (worker/guard/, docs/SECURITY.md): limits, spend caps, abuse log.
+#
+#   GUARD_COUNTER  one object PER KEY (visitor, session, IP range, API key):
+#                  exact fixed-window counters, no cross-colo drift.
+#   SPEND_LEDGER   ONE object ("global"): every model call reserves its
+#                  estimated cost here first and settles the real cost after.
+#                  Unbound means no model calls at all (fails closed).
+#   ABUSE_LOG      ONE object ("global"): the last 5,000 guard events, read
+#                  with GET /api/admin/abuse.
+[[durable_objects.bindings]]
+name = "GUARD_COUNTER"
+class_name = "GuardCounter"
+
+[[durable_objects.bindings]]
+name = "SPEND_LEDGER"
+class_name = "SpendLedger"
+
+[[durable_objects.bindings]]
+name = "ABUSE_LOG"
+class_name = "AbuseLog"
+
+# A unique tag, not "v3", so it cannot collide with another branch's next
+# migration. Tags only need to be unique; they apply in file order.
+[[migrations]]
+tag = "guard-v1"
+new_sqlite_classes = ["GuardCounter", "SpendLedger", "AbuseLog"]
+
+# Spend caps and switches. Plain vars: change them in the dashboard without a
+# code deploy. Secrets (set with `npx wrangler@4 secret put <NAME>`):
+#   TURNSTILE_SECRET  Turnstile widget secret. Set => chat tickets required.
+#   ADMIN_TOKEN       32+ chars. Enables /api/admin/*. Unset => 404.
+#   API_KEYS          JSON map of public-API keys (scripts/mint-api-key.mjs).
+#   PROMPT_CANARY     optional; else derived from SESSION_SECRET.
+[vars]
+AI_DAILY_BUDGET_USD = "5"
+AI_MONTHLY_BUDGET_USD = "60"
+# "1" stops every model call; the world keeps working with the offline Evan.
+AI_KILL_SWITCH = "0"
+# Public. Empty means no widget. Set the real invisible-widget site key here
+# once it exists; dev uses Cloudflare's test key via .dev.vars.
+TURNSTILE_SITE_KEY = ""
+# Comma list; empty skips the hostname check.
+TURNSTILE_HOSTNAMES = "world.evanjolley.com,evanjolley.com"
+# "off" requires an API key for /api/v1/ask.
+API_ANON = "on"
+
+# --------------------------------------------------------------------------
 # The custom domain, deliberately NOT configured.
 #
 # A Workers custom domain requires the zone to be on Cloudflare, and

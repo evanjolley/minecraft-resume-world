@@ -34,7 +34,7 @@ export const resetLocalCounters = () => local.clear()
 
 async function hitOne(env, layer, windows, now) {
   const name = `${layer.scope}:${layer.key}`
-  const args = { windows, now, cost: layer.cost ?? 1 }
+  const args = { windows, now, cost: layer.cost ?? 1, sticky: layer.scope === 'attack' }
   if (env?.GUARD_COUNTER) {
     try { return await rpc(env.GUARD_COUNTER, name, 'hit', args) } catch (e) {
       console.error('guard counter', e?.message)
