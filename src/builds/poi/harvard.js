@@ -395,6 +395,12 @@ function lectureHall(s) {
   s.box([cx, 6, cz - 6], [cx, 11, cz + 2], 'white_concrete')
   // stage
   s.box([cx + 1, -1, cz - 9], [cx + 5, -1, cz + 9], 'spruce_planks')
+  // stage lights hung low on rods: the ceiling lamps are 14 up and left the
+  // stage and the front rows black on the real GPU
+  for (let z = cz - 8; z <= cz + 8; z += 4) {
+    for (let y = 9; y < H; y++) s.set(cx + 4, y, z, 'iron_bars')
+    s.set(cx + 4, 8, z, P.lamp)
+  }
   // door from the arcade onto the stage
   s.clear([cx, 0, cz + 7], [cx, 2, cz + 9])
   for (let a = -2; a <= 2; a++) for (let rr = 10; rr <= 26; rr += 8) {

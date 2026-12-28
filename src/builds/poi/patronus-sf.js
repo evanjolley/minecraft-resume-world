@@ -155,8 +155,15 @@ const isChamfer = (x, z) => {
  */
 function tower(s, H) {
   const lobbyTop = 6
+  /*
+   * 38 storey lines, each its own stroke: glass above and below every one,
+   * so none merges into the lobby band (y = lobbyTop) or the crown (H - 2 up).
+   * The old spacing put the first line on y = lobbyTop + 1 and the last on
+   * H - 3, which fused both into the bands and left 35 lines showing.
+   */
   const lines = new Set()
-  for (let i = 0; i < 37; i++) lines.add(lobbyTop + 1 + Math.round((i * (H - lobbyTop - 4)) / 36))
+  const lo = lobbyTop + 2, hi = H - 4
+  for (let i = 0; i < 38; i++) lines.add(lo + Math.round((i * (hi - lo)) / 37))
   for (let z = TZ0; z <= TZ1; z++) {
     for (let x = TX0; x <= TX1; x++) {
       if (!towerEdge(x, z)) continue
