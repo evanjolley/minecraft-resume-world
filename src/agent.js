@@ -185,7 +185,16 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
           text: (t) => { if (!t) return; streamed += t; onEvent({ type: 'delta', text: t }) },
           retract: () => { if (streamed) onEvent({ type: 'retract' }); streamed = '' },
         }
-        const reply = await backend({ system, messages, tools: tools.schemas, stream })
+        let reply
+        try {
+          reply = await backend({ system, messages, tools: tools.schemas, stream })
+        } catch (err) {
+          /* A half-streamed line from a reply that never arrived is taken
+           * back, so the body's line queue (npc.js) is not left waiting on
+           * the rest of it forever. */
+          stream.retract()
+          throw err
+        }
         const content = reply.content ?? []
         messages.push({ role: 'assistant', content })
 
