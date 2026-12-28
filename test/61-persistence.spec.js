@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { BOOT_URL, bootWorld, reloadWorld, waitForWorld, chatCommand, waitTicks } from './helpers/world.js'
+import { HUB } from '../src/poi.js'
 
 /*
  * A WORLD THAT STAYS CHANGED, and the names a visitor may give themselves.
@@ -154,7 +155,7 @@ test.describe('persistence', () => {
       save: { v: 1, updatedAt: Date.now(), state, worlds: { overworld: { gen: 'g1-another-world', edits: [] } } } })
     await reloadWorld(page)
     ;[x, , z] = await page.evaluate(() => window.noa.ents.getPosition(window.noa.playerEntity))
-    expect([x, z]).toEqual([0.5, 0.5])
+    expect([x, z]).toEqual([HUB.spawnX + 0.5, HUB.spawnZ + 0.5])
   })
 })
 
