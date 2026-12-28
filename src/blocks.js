@@ -2687,19 +2687,43 @@ let part6Sounds = null
 export const setPart6Sounds = (s) => { part6Sounds = s }
 const chestAnim = new Map() // "x,y,z" -> +1 opening / -1 closing
 
+/**
+ * The chest at pos and its double-chest partner, ordered as the screen shows
+ * them: the 'pos' half (vanilla's RIGHT, the combiner's FIRST) on top.
+ * Returns null when pos is not a chest.
+ */
+export function chestCells(noa, pos) {
+  const c = CHEST_OF.get(noa.getBlock(...pos))
+  if (!c) return null
+  if (c.kind === 'single') return [pos]
+  const s = CHEST_SIDE[c.facing].map(v => (c.kind === 'pos' ? v : -v))
+  const other = [pos[0] + s[0], pos[1], pos[2] + s[2]]
+  const o = CHEST_OF.get(noa.getBlock(...other))
+  if (!o || o.facing !== c.facing || o.kind === 'single') return [pos]
+  return c.kind === 'pos' ? [pos, other] : [other, pos]
+}
+
+/** Swing the lid(s) of these chest cells open or shut, with vanilla's sounds. */
+export function setChestLid(noa, cells, open) {
+  for (const p of cells) if (CHEST_OF.has(noa.getBlock(...p))) chestAnim.set(p.join(','), open ? 1 : -1)
+  const at = cells[0]
+  if (at) part6Sounds?.play(open ? 'chestOpen' : 'chestClose', null, [at[0] + 0.5, at[1] + 0.5, at[2] + 0.5])
+}
+
+/** Whether an id is any chest state (for the contents' drop hook). */
+export const isChestId = (id) => CHEST_OF.has(id)
+
+/*
+ * Right-click on a chest: a lid toggle on its own, kept for callers without
+ * a chest screen. main.js now opens the 27/54-slot screen instead, which
+ * opens the lid and shuts it again when the screen closes.
+ */
 export function useChest(noa, id, pos) {
-  const c = CHEST_OF.get(id)
-  if (!c) return false
+  if (!CHEST_OF.has(id)) return false
   const k = pos.join(',')
+  const c = CHEST_OF.get(id)
   const opening = chestAnim.has(k) ? chestAnim.get(k) === -1 : c.stage === 0
-  const cells = [pos]
-  if (c.kind !== 'single') {
-    const s = CHEST_SIDE[c.facing].map(v => (c.kind === 'pos' ? v : -v))
-    const other = [pos[0] + s[0], pos[1], pos[2] + s[2]]
-    if (CHEST_OF.get(noa.getBlock(...other))?.facing === c.facing) cells.push(other)
-  }
-  for (const p of cells) chestAnim.set(p.join(','), opening ? 1 : -1)
-  part6Sounds?.play(opening ? 'chestOpen' : 'chestClose', null, [pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5])
+  setChestLid(noa, chestCells(noa, pos) ?? [pos], opening)
   return true
 }
 

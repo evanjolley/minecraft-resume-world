@@ -184,7 +184,7 @@
     /* Two container screens share every rule: the inventory (2x2 crafting,
        armor, offhand) and the crafting table (3x3). Only the background
        sprite and the slot positions differ, both set from inventory.js. */
-    #inventory, #crafting, #creative, #furnace { position: absolute; inset: 0; display: grid; place-content: center;
+    #inventory, #crafting, #creative, #furnace, #chest { position: absolute; inset: 0; display: grid; place-content: center;
       background: rgba(0,0,0,0.55); z-index: 20; }
     /* The sprite leaves the player-preview window transparent, which showed
        the page's black through it. Minecraft's panel grey sits behind so it
@@ -258,7 +258,7 @@
        creative picker above: gui/container/furnace.png is in the vanilla jar
        and the CE pack has no furnace GUI at all, and CE is what a deploy
        ships. Same palette, same 2px-per-GUI-pixel bevels. */
-    #furnace-panel { position: relative; background: #c6c6c6; image-rendering: pixelated;
+    #furnace-panel, #chest-panel { position: relative; background: #c6c6c6; image-rendering: pixelated;
       box-shadow: inset 4px 4px 0 #ffffff, inset -4px -4px 0 #555555,
                   0 0 0 2px #000000; }
     /* The title is centred, which is AbstractFurnaceScreen's own
@@ -612,6 +612,10 @@
        keep changing while you watch it. -->
   <div id="furnace" class="hidden">
     <div id="furnace-panel"></div>
+  </div>
+  <!-- A chest, single (27) or double (54). -->
+  <div id="chest" class="hidden">
+    <div id="chest-panel"></div>
   </div>
   <!-- The creative item picker. A fourth screen, not a mode of the first. -->
   <div id="creative" class="hidden">

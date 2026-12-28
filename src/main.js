@@ -1,6 +1,7 @@
 import { Engine } from 'noa-engine'
 
-import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, SUPPORT_RULES, usePart3Block, useHoe, useChest, setPart6Sounds } from './blocks.js'
+import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, SUPPORT_RULES, usePart3Block, useHoe, chestCells, setChestLid, isChestId, setPart6Sounds } from './blocks.js'
+import { chestView, installChestDrops } from './chests.js'
 import {
   installAttachment, shapeBoxesFor, targetShapeBoxesFor,
 } from './blockMeshes.js'
@@ -622,8 +623,8 @@ const interaction = installInteraction(noa, inventory,
       || useTravelSign(pos)
       // Fence gates and wooden trapdoors open and close (blocks.js part 3).
       || (authority.caps().mayBuild && usePart3Block(noa, id, pos))
-      // A chest's lid opens and closes (blocks.js part 6).
-      || (authority.caps().mayBuild && useChest(noa, id, pos))
+      // A chest opens its 27 or 54 slots, and its lid with them.
+      || openChest(id, pos)
       // A hoe tills grass and dirt into farmland (HoeItem.useOn).
       || (authority.caps().mayBuild && useHoe(noa, id, pos,
         itemDef(inventory.selectedStack()?.id)?.key, noa.targetedBlock?.normal))
@@ -672,6 +673,26 @@ installHotbarControls(noa, inventory, inputLock)
 // `gamemode` decides which screen E opens: the survival inventory or the
 // creative item picker. See playerScreen() in inventory.js.
 const inventoryScreen = installInventoryScreen(noa, inventory, inputLock, gamemode)
+
+/*
+ * Right-click on a chest (ChestBlock.useWithoutItem). Resolves the double
+ * chest here because that needs blocks.js and inventory.js stays free of it.
+ * A solid block above the chest keeps it shut, vanilla's isChestBlockedAt
+ * (cats left out). No build permission asked: opening is not building, and
+ * adventure mode opens chests in vanilla.
+ */
+function openChest(id, pos) {
+  if (!isChestId(id)) return false
+  const cells = chestCells(noa, pos)
+  if (cells.some(([x, y, z]) => noa.registry.getBlockOpacity(noa.getBlock(x, y + 1, z)))) return true
+  const view = chestView(...cells.map((p) => inventory.chests.at(p)))
+  view.onClose = () => setChestLid(noa, cells, false)
+  setChestLid(noa, cells, true)
+  inventoryScreen.openChest(view)
+  return true
+}
+/** For the console and the test suite: the right-click path minus the aiming. */
+inventoryScreen.openChestAt = (pos) => openChest(noa.getBlock(...pos), pos)
 // The name is passed as a thunk, not a string: it changes while the page is
 // open, and the death screen has to say whatever you are called NOW.
 installRespawn(noa, survival, inputLock, {
@@ -752,6 +773,7 @@ const potions = installPotions(noa, {
   swirl: effectSwirl,
 })
 installFurnaceDrops(inventory.furnaces, authority, drops.popResource)
+installChestDrops(inventory.chests, authority, drops.popResource, isChestId)
 
 /*
  * Passive mobs: cows, pigs, sheep and chickens (src/mobs.js), and eating the

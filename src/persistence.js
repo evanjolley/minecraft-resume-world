@@ -333,6 +333,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
         if (signTextAt(e.x, e.y, e.z) && !baselineSigns.has(pos)) clearSignText(e.x, e.y, e.z)
         if (paintingEntries().some(([k]) => k === pos)) clearPainting(e.x, e.y, e.z)
         furnaces?.forget([e.x, e.y, e.z])
+        chests?.forget([e.x, e.y, e.z])
         dropped++
         dirty = true
         changedSinceSync = true
@@ -373,6 +374,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
    * dropped because the landscape moved (see the header) is dropped with it.
    */
   let furnaces = null
+  let chests = null
   let baselineSigns = new Map()
   let baselinePaintings = new Set()
   const savedTiles = new Map(Object.entries(loaded?.save?.worlds ?? {})
@@ -420,7 +422,13 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       if (!f.slots.some(Boolean) && f.burn <= 0) continue
       ovens.push([...parsePos(pos), f.kind, f.slots.map(stackOut), f.burn, f.burnTotal, f.cook, f.cookTotal])
     }
-    return { signs, paintings, furnaces: ovens, cleared }
+    // Chests: [x, y, z, [27 stacks]], only the ones holding something.
+    const boxes = []
+    for (const { pos, c } of chests?.all() ?? []) {
+      if (!c.slots.some(Boolean)) continue
+      boxes.push([...parsePos(pos), c.slots.map(stackOut)])
+    }
+    return { signs, paintings, furnaces: ovens, chests: boxes, cleared }
   }
 
   function restoreTiles(dim) {
@@ -449,6 +457,13 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       f.slots = (slots ?? []).slice(0, 3).map(stackIn)
       while (f.slots.length < 3) f.slots.push(null)
       Object.assign(f, { burn: burn ?? 0, burnTotal: burnTotal ?? 0, cook: cook ?? 0, cookTotal: cookTotal ?? f.cookTotal })
+      n++
+    }
+    for (const [x, y, z, slots] of t.chests ?? []) {
+      if (!chests) break
+      if (!edited(dim, posKey(x, y, z)) && !String(keyOf.get(getVoxelID(x, y, z, ids)) ?? '').startsWith('chest')) continue
+      const c = chests.at([x, y, z])
+      c.slots = Array.from({ length: c.slots.length }, (_, i) => stackIn(slots?.[i] ?? null))
       n++
     }
     return n
@@ -523,6 +538,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
    */
   function attach({ inventory, sky, authority, dimensions, teleport, spawn, playerEntity, camera }) {
     furnaces = inventory.furnaces ?? null
+    chests = inventory.chests ?? null
     // What the builds wrote, before the visitor or the save touches anything.
     captureBaseline()
     if (enabled) restoreTiles(currentDimension())
