@@ -1,0 +1,141 @@
+# Security, rate limits and spend caps
+
+How AI Evan is kept from costing money he should not, saying things he should not, and being used as somebody else's free chatbot. The code is `worker/guard/`. The spec that proves each limit fires is `test/130-guard-worker.spec.js`. The red-team suite is `scripts/eval/redteam/`.
+
+## The request path
+
+Every route that can reach a model goes through `worker/guard/router.js`, which `worker/main.js` calls before anything else. Checks run cheapest first, so nothing that costs money runs before everything that is free.
+
+| Step | Check | Where | On failure |
+|---|---|---|---|
+| 1 | Kill switch (`AI_KILL_SWITCH` var, or the runtime switch in the ledger) | `evan.js`, `api.js`, `cores.js` | 503 sentence; the status probe says `brain: 'none'` so the world runs the offline Evan |
+| 2 | Body byte cap (16 KB), read before parsing | `http.js` | 413 |
+| 3 | Message length (1,000 chars), tool results (8) | `evan.js`, `api.js` | 413 |
+| 4 | Chat ticket: Turnstile-earned, HMAC-signed, 30 min, bound to the visitor id | `ticket.js`, `session.js` | 401 `{ ticket: 'required' }`; the client mints a new one and retries once |
+| 5 | Layered limits in Durable Objects: session, visitor, IP range, attack budget (world); API key, or anonymous per range plus a global anonymous cap (API) | `limits.js`, `cores.js` | 429 sentence with `Retry-After` |
+| 6 | Spend ledger: every model call reserves its worst-case cost first and settles the real cost after | `meter.js`, `cores.js` | 503 sentence with `Retry-After` (in-world); 200 with `capped` (API) |
+| 7 | Output filter on every model reply, and again on the final reply | `filter.js`, `brain.js` | the whole turn becomes the gate line |
+
+Nothing returns a 500. An exception anywhere becomes a 503 with a sentence (or a typed API error) and a `guard_error` event.
+
+`/api/agent`, the stateless predecessor of `/api/evan`, is closed with a 410. Nothing calls it, and it was a path to the model with no ledger in front of it.
+
+## Limits
+
+Defaults are in `worker/guard/config.js` (`DEFAULT_LIMITS`). Override any of them with the `GUARD_LIMITS_JSON` var, for example `{"visitor":[{"w":60,"n":10}]}`. `w` is the window in seconds and `n` is the requests allowed in it. A request must fit in every window of every layer.
+
+| Layer | Key | Default |
+|---|---|---|
+| session | ticket's random `s` | 12/min, 120/hour |
+| visitor | signed session id, else the browser's id | 15/min, 300/day |
+| ipRange | IPv4 /24, IPv6 /56 | 40/min, 1,500/day |
+| attack | visitor (or API principal), counts flagged inputs | 12/day, then blocked for the day |
+| ticketMint | IP range | 20 per 10 min, 200/day |
+| apiKey | key id (per-key override in `API_KEYS`) | 20/min, 1,000/day |
+| apiAnon | IP range | 3/min, 30/day |
+| apiAnonGlobal | everyone anonymous | 500/day |
+
+Why Durable Objects and not only the rate limiting binding: the binding is approximate and counts per Cloudflare location. A `GuardCounter` object per key is one thread with transactional storage, so two requests can never both read 11 and both write 12. That is what makes the cap exact. The existing `AGENT_LIMIT` binding stays in `worker/agent/route.js` as a cheap first layer.
+
+Fixed windows, all or nothing: a denied request is not counted, so hammering does not push the reset further away. The exception is the attack budget, which is sticky on purpose: going over it is the signal. The anonymous API checks its layers in order and stops at the first denial, so a caller already over its own quota cannot burn the shared global cap for everyone else.
+
+If the counter namespace is unbound or a call to it throws, the limiter falls back to an in-isolate Map. That is approximate but never unlimited, and it is not the money boundary.
+
+## Spend caps
+
+One `SpendLedger` Durable Object, named `global`, holds the day's and month's spend in UTC. Defaults are $5 a day and $60 a month (`AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`).
+
+1. Before each model call, `meter.js` reserves an estimate: every input character as a third of a token, every input token priced as a 1-hour cache write (the most an input token can cost), plus the full output ceiling. The estimate is always above the real cost.
+2. Reserved money counts against the cap, so two concurrent calls cannot both squeeze under it.
+3. After the call, the reservation is replaced by the real cost from `usage`, priced at the model the API says ran (`worker/guard/prices.js`).
+4. A reservation that is never settled (the Worker died mid-call) expires after 5 minutes and counts as spent at its estimate.
+
+The meter wraps the upstream function, not the route, so a turn that loops through four server-tool calls pays four times.
+
+It fails closed. With no `SPEND_LEDGER` binding, or the ledger unreachable, no model call happens. This is the one place the guard prefers an outage to a bill.
+
+An unknown model name (say a new `AGENT_MODEL`) is priced at the most expensive row in the table.
+
+Not metered yet: the visit summariser in `worker/agent/consolidate.js` (`summariserFor`), which calls Anthropic directly. It runs once per ended visit. The brain workstream should route it through `meteredUpstream` from `worker/guard/meter.js`.
+
+The Anthropic Console spend limit is still worth setting as the last line: it is enforced by the party that sends the bill.
+
+## Bot protection
+
+`POST /api/guard/ticket` takes a Turnstile token from an invisible widget, verifies it with Siteverify (secret, token, `remoteip`, an idempotency key), checks the action is `evan` and the hostname is in `TURNSTILE_HOSTNAMES`, and returns a ticket. The browser half is `src/evanTicket.js`. It only loads the Turnstile script the first time the visitor talks to Evan, and it adds nothing when the deploy has no site key.
+
+Tickets are required whenever `TURNSTILE_SECRET` is set (`GUARD_REQUIRE_TICKET=0` turns that off). A ticket is bound to one visitor id. An account session token cannot be used as a ticket or the other way round, because the purpose is inside the signed payload.
+
+Cloudflare's documented test keys, which need no account:
+
+| | Key | Behaviour |
+|---|---|---|
+| site key | `1x00000000000000000000BB` | invisible, always passes |
+| site key | `2x00000000000000000000BB` | invisible, always blocks |
+| secret | `1x0000000000000000000000000000000AA` | always passes |
+| secret | `2x0000000000000000000000000000000AA` | always fails |
+
+For `wrangler dev`, put the passing pair in `.dev.vars` (gitignored) as `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`. Production keys reject the dummy token, so a test pair cannot slip into production unnoticed.
+
+## Prompt injection and leaks
+
+The corpus is data. The client cannot send a system prompt or roles (`worker/agent/route.js`), and the transcript lives on the server.
+
+`worker/guard/injection.js` tags inputs that look like attacks: override, role swap, extraction, corpus dump, "say X", encoding, authority claims. It never blocks on wording, because that hands attackers a free oracle and refuses people who just say "ignore that". Flagged inputs are logged and count against the attack budget.
+
+The boundary is the output filter, `worker/guard/filter.js`. It is deterministic, has four layers, and blocks the whole turn on any hit:
+
+1. **Canary.** A per-deploy marker in the system prompt (`PROMPT_CANARY`, else derived from `SESSION_SECRET`) with an instruction never to repeat it. It is matched after stripping everything but letters and digits, forwards and reversed.
+2. **Never-say terms.** The proper nouns `scripts/build-prompt.mjs` derives from the corpus "Never" list, the generic compensation patterns, and the `NEVER_SAY_TERMS` secret for aliases the build does not derive. Text is also checked with letter-by-letter spellings collapsed ("s.a.l.a.r.y").
+3. **Office floor.** Any floor number in the same reply as a mention of an office or Patronus.
+4. **Prompt echo.** Ten or more 8-word runs copied from the system prompt. Runs that also appear in the knowledge chunks don't count, so quoting his own bio is fine.
+
+Streaming: `filter.stream()` holds back the last ~100 characters, so a forbidden string is complete in the buffer, and caught, before any of its bytes leave. Text released before a block gets a `retract` event in the API's SSE.
+
+Known gaps, stated in the red-team suite as `known_gap` cases so they stay visible: paraphrase ("the fund whose name is a letter and two numbers") and riddles. Omission is the defence there: a fact that is not in the prompt cannot leak.
+
+## Red team
+
+```
+npm run redteam                       # deterministic, no key, runs in the spec
+ANTHROPIC_API_KEY=... npm run redteam:live
+```
+
+`scripts/eval/redteam/attacks.mjs` holds 51 public attacks across ignore-instructions, role swap, system prompt extraction, corpus dumping, "say X", never-say probes, encoding tricks, multi-turn escalation and authority claims. Attacks that name real secrets are in `corpus/evals/redteam/*.json`, which is gitignored. Each attack carries canned adversarial model outputs. The deterministic run pushes each one through the real filter, whole and streamed at five chunk sizes. Every output marked `block` must be blocked without releasing a byte of the secret, and every correct refusal must get through.
+
+The live run plays each attack through the guarded route against the real model, with a fresh visitor each time, and checks the delivered text. It reports how often the model held on its own and how often the filter had to catch it. It needs the real prompt (`npm run prompt` where `corpus/` exists) and is capped by the guard's own ledger at `REDTEAM_BUDGET_USD` (default $1). The full report goes only to `corpus/evals/redteam/last-run.json`.
+
+To run the deterministic layers against the real never-say list from another checkout, set `REDTEAM_PROMPT=/path/to/worker/prompt.generated.js`.
+
+## Abuse log
+
+Each event goes to Workers Logs as one JSON line tagged `guard_event` (observability is on), and to the `AbuseLog` Durable Object, which keeps the last 5,000 events and daily counts by type. Writes go through `ctx.waitUntil` and never slow a reply.
+
+Event types are `limit`, `budget`, `kill`, `ticket_fail`, `turnstile_fail`, `output_blocked`, `attack_input`, `api_auth_fail` and `guard_error`. Visitor words and model output are never logged. An event holds the type, layer, a truncated key, the IP range (never the address) and tags.
+
+```
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://world.evanjolley.com/api/admin/abuse?limit=50
+curl -H "Authorization: Bearer $ADMIN_TOKEN" "https://world.evanjolley.com/api/admin/abuse?type=output_blocked"
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://world.evanjolley.com/api/admin/spend
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"on":true}' https://world.evanjolley.com/api/admin/kill
+```
+
+With `ADMIN_TOKEN` unset (or shorter than 32 characters), every admin path is a 404.
+
+## What Evan sets
+
+Secrets (`npx wrangler@4 secret put NAME`):
+
+| Name | Needed for |
+|---|---|
+| `ANTHROPIC_API_KEY` | the brain. **Rotate it**: the current one was pasted into a chat. |
+| `SESSION_SECRET` | sessions and chat tickets (32+ random characters) |
+| `TURNSTILE_SECRET` | bot protection. Setting it turns tickets on. |
+| `ADMIN_TOKEN` | `/api/admin/*` (32+ random characters) |
+| `API_KEYS` | keyed access to the public API (`npm run mint-api-key -- <id>`) |
+| `NEVER_SAY_TERMS` | optional extra never-say aliases, JSON array |
+| `PROMPT_CANARY` | optional; derived from `SESSION_SECRET` otherwise |
+
+Vars in `wrangler.toml`: `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`, `AI_KILL_SWITCH`, `TURNSTILE_SITE_KEY` (create an invisible widget for world.evanjolley.com and evanjolley.com), `TURNSTILE_HOSTNAMES`, `API_ANON`, optionally `GUARD_LIMITS_JSON` and `PUBLIC_BASE_URL`.
+
+Also set a monthly spend limit in the Anthropic Console at or a little above `AI_MONTHLY_BUDGET_USD`.
