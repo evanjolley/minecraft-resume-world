@@ -3237,6 +3237,9 @@ function installAlphaPageMaterials(noa) {
 
 }
 
+/** Stands in for a shaped block's mesh until registerBlocks' accessor builds it. */
+const LAZY_MESH = Object.freeze({ lazy: true })
+
 export function registerBlocks(noa) {
   const slot = new Map()
   ATLAS_PAGES.forEach((p, pageIndex) => {
@@ -3312,10 +3315,43 @@ export function registerBlocks(noa) {
         opaque: false,
         // `cutout` is opt-in per block and the cache keys on it, so asking for
         // one here cannot turn the 280 slab and stair materials transparent.
-        blockMesh: buildShapeMesh(
-          scene, def.key, boxes,
-          materialFor(names, { cutout: def.cutout === true, translucent: def.translucent === true }),
-          SHAPE_ROTATION[def.shape] ?? null, columns),
+        // A placeholder; the real mesh is built on first use, see below.
+        blockMesh: LAZY_MESH,
+      })
+      /*
+       * BUILT LAZILY, ON FIRST USE, and this is what boots WebKit.
+       *
+       * Each template mesh owns five GL buffers (positions, normals, uvs,
+       * indices, plus Babylon's own), and part 6 took the shaped ids into the
+       * thousands. Building every one at registration created ~18,000 GL
+       * buffers before the first chunk, and WebKit's GPU process loses the
+       * context at about that count -- after which every canvas readback
+       * fails too (the getImageData error in signText.js was the symptom,
+       * not the cause). Chromium tolerates it, so only webkit failed.
+       *
+       * noa reads `_blockMeshLookup[id]` in exactly one place,
+       * objectMesher's getManager, the first time a chunk holds that id. So
+       * an accessor on that slot builds the mesh the first time it is asked
+       * for and then replaces itself with the plain value. A world only ever
+       * shows a few hundred of the shaped ids, so most are never built.
+       *
+       * Road not taken: sharing one mesh between ids with the same shape and
+       * material. It helps less (most variants differ in geometry) and noa
+       * already dedupes managers by geometry, not by building.
+       */
+      const lookup = noa.registry._blockMeshLookup
+      const id = def.id
+      const build = () => buildShapeMesh(
+        scene, def.key, boxes,
+        materialFor(names, { cutout: def.cutout === true, translucent: def.translucent === true }),
+        SHAPE_ROTATION[def.shape] ?? null, columns)
+      Object.defineProperty(lookup, id, {
+        configurable: true, enumerable: true,
+        get() {
+          const mesh = build()
+          Object.defineProperty(lookup, id, { value: mesh, writable: true, configurable: true, enumerable: true })
+          return mesh
+        },
       })
       continue
     }
