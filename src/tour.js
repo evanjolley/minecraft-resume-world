@@ -141,21 +141,32 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
       await pois.teleportPlayer(placeId)
       travelled = true
     }
+    /* A moment for the new world to settle: the trip swaps noa's world, and
+     * noa drops the old chunks on its own tick (npc.js relocate has the
+     * story). npc.js also moves him on that tick, to the same offset from
+     * the new spawn he keeps everywhere, which is usually beside them already.
+     * A build's named places are read from its module once the visitor is
+     * there (hubPois.js); the module was just loaded for the trip, so after
+     * this wait they are in the list. */
+    if (travelled) { pois.get(placeId); await sleep(600); place = pois.get(placeId) ?? place }
     /* He comes along: put him beside them, the way a friend who typed the
      * same /tp would land. Also when he wandered off at this place. */
-    if (travelled || gap() > WAIT_RADIUS) joinVisitor()
-
-    /* A build's named places are read from its module once the visitor is
-     * there (hubPois.js), and the module was just loaded for the trip, so
-     * one tick later they are in the list. */
-    if (travelled) { pois.get(placeId); await sleep(50); place = pois.get(placeId) ?? place }
+    if (gap() > WAIT_RADIUS) { joinVisitor(); await sleep(100) }
 
     const features = place.features ?? []
     const base = {
       place: placeId, label: place.label, chapter: PLACE_CHAPTER[placeId] ?? null,
       travelled, features: features.map((f) => f.id),
     }
-    const feature = featureId ? features.find((f) => f.id === featureId) : features[0]
+    /* Not told which: the one nearest where they stand, so the first stop at
+     * a place is a short walk to something, not a trek across the plot. */
+    const nearest = () => {
+      const [vx, , vz] = visitor()
+      let best = null
+      for (const f of features) if (!best || Math.hypot(f.x - vx, f.z - vz) < Math.hypot(best.x - vx, best.z - vz)) best = f
+      return best
+    }
+    const feature = featureId ? features.find((f) => f.id === featureId) : nearest()
     if (featureId && !feature) {
       throw new Error(`${place.label} has no feature called ${featureId}; known: ${base.features.join(', ')}`)
     }
