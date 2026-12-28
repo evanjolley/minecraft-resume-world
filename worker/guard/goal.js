@@ -1,5 +1,5 @@
 import { requestVisitorId } from '../account/session.js'
-import { handleGoal, GOAL_MODEL } from '../agent/goals.js'
+import { handleGoal, GOAL_MODEL, GOAL_SCHEMA } from '../agent/goals.js'
 import { chat } from '../agent/models.js'
 import { guardConfig } from './config.js'
 import { clientIp, ipRange } from './ip.js'
@@ -69,7 +69,8 @@ export async function guardedGoal(request, env, ctx, deps = {}) {
     meta,
   })
   const call = async (a) => {
-    const r = await metered(a)
+    /* The planner's schema rides along so Workers AI decodes to it. */
+    const r = await metered({ ...a, jsonSchema: a.jsonSchema ?? GOAL_SCHEMA })
     if (r?.capped) capped = r
     return r
   }
