@@ -242,7 +242,7 @@ test('end to end with memory: the server holds the conversation and records the 
     const res = await handleEvan(new Request('http://localhost:5173/api/evan', {
       method: 'POST', body: req.postData(), headers: { 'content-type': 'application/json' },
     }), {}, { memory, upstream: mockUpstream, chunks: [] })
-    await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
+    await route.fulfill({ status: res.status, contentType: res.headers.get('content-type') ?? 'application/json', body: await res.text() })
   })
   try {
     await page.evaluate(() => window.game.useBrain('evan'))

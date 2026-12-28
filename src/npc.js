@@ -496,8 +496,77 @@ export function installNPC(noa, {
     }
   }
 
+  /*
+   * A STREAMED REPLY IS ONE GROWING LINE. The words arrive a sentence at a
+   * time (agent.js `delta`); he still "types" them, at the same 35 ms a
+   * character, but into a line that is already on screen, so the first word
+   * shows as soon as it exists instead of after the whole reply plus a typing
+   * delay. A backlog is caught up so no line takes longer than TYPING.maxMs to
+   * finish behind the text that is already here. Lines split exactly as
+   * say() splits them (chatParts), so a long reply still becomes several
+   * chat lines, each growing in turn.
+   *
+   * `stream_end` carries the authoritative text (the server's final reply);
+   * `retract` takes every line of this stream back out.
+   */
+  let live = null // { target, shown, lines: [chat entries], timer, done }
+  const STEP_MS = TYPING.msPerChar
+  const paintLive = (l) => {
+    const parts = chatParts(l.target.slice(0, l.shown))
+    for (let i = 0; i < parts.length; i++) {
+      if (!l.lines[i]) l.lines[i] = chat.addMessage({ text: parts[i], from: entry })
+      else l.lines[i].setText?.(parts[i])
+    }
+    while (l.lines.length > parts.length) l.lines.pop().remove?.()
+  }
+  const pump = (l) => {
+    l.timer = null
+    if (live !== l && !l.done) return
+    const backlog = l.target.length - l.shown
+    if (backlog <= 0) {
+      if (l.done) { typingUntil = performance.now(); if (live === l) live = null }
+      return
+    }
+    const step = TYPING_OFF ? backlog : Math.max(1, Math.ceil(backlog * STEP_MS / TYPING.maxMs))
+    l.shown += step
+    /* Whole words on screen: run on to the end of the word being typed. */
+    while (l.shown < l.target.length && !/\s/.test(l.target[l.shown])) l.shown++
+    paintLive(l)
+    l.timer = setTimeout(() => pump(l), STEP_MS * step)
+  }
+  const kick = (l) => {
+    if (l.timer) return
+    const wait = TYPING_OFF ? 0 : Math.max(0, typingUntil + TYPING.gapMs - performance.now())
+    l.timer = setTimeout(() => pump(l), typingUntil > performance.now() ? wait : 0)
+  }
+  const streamDelta = (text) => {
+    if (!live) live = { target: '', shown: 0, lines: [], timer: null, done: false }
+    /* Sentences from the server can arrive without the space between them. */
+    if (/[.!?]$/.test(live.target) && /^[A-Z"'(]/.test(text)) live.target += ' '
+    live.target += text
+    kick(live)
+  }
+  const streamRetract = () => {
+    const l = live
+    if (!l) return
+    clearTimeout(l.timer)
+    for (const line of l.lines) line.remove?.()
+    live = null
+  }
+  const streamEnd = (text) => {
+    const l = live
+    if (!l) { if (text) say(text); return }
+    l.target = String(text ?? l.target)
+    l.shown = Math.min(l.shown, l.target.length)
+    l.done = true
+    live = null
+    kick(l)
+  }
   const handle = (ev) => {
     if (ev.type === 'say') say(ev.text)
+    else if (ev.type === 'delta') streamDelta(ev.text)
+    else if (ev.type === 'retract') streamRetract()
+    else if (ev.type === 'stream_end') streamEnd(ev.text)
     // Tool calls are not shown to the player -- Minecraft has no UI for "the
     // NPC is thinking" and inventing one is the latency problem in
     // docs/FUTURE.md section 2, not this slice. They go to the console so the
