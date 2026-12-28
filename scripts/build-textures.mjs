@@ -1094,7 +1094,7 @@ async function decodeAll(dir, allowSubstitutes) {
    * base art stays untouched for anything else that reads it.
    */
   for (const [name, r] of DERIVED) {
-    if (r.orient) { raw.set(name, orient(raw.get(r.base), r.orient)); continue }
+    if (r.orient) continue // after the recipe loop, so the copy carries its base's tint
     const buf = Buffer.from(raw.get(r.base))
     stripe(buf, raw.get(r.stripe.from), r.stripe.x0, r.stripe.x1)
     raw.set(name, buf)
@@ -1122,6 +1122,13 @@ async function decodeAll(dir, allowSubstitutes) {
     }
   }
   /*
+   * Turned copies for oriented cube faces, made from the FINISHED base: biome
+   * tint, forced alpha and overlay are already in it, so a turned grass top
+   * or leaf is the same green as the plain one. Derived names have no recipe
+   * of their own beyond `orient`, so nothing tints them twice.
+   */
+  for (const [name, r] of DERIVED) if (r.orient) raw.set(name, orient(raw.get(r.base), r.orient))
+  /*
    * Animation frames, stashed on the Map the callers already pass around.
    *
    * A property on `raw` rather than a second return value because both source
@@ -1147,6 +1154,12 @@ async function decodeAll(dir, allowSubstitutes) {
       if (recipe.alpha !== undefined) setAlpha(buf, recipe.alpha)
     }
     frames.set(name, bufs)
+  }
+
+  // Turned copies of animated faces (magma, sea lantern, prismarine tops):
+  // every frame turned the way the still copy is.
+  for (const [name, r] of DERIVED) {
+    if (r.orient && frames.has(r.base)) frames.set(name, frames.get(r.base).map(b => orient(b, r.orient)))
   }
 
   /*
@@ -1249,7 +1262,10 @@ async function writeTextures(raw) {
   // One file per material. Only blockIcon.js reads these -- terrain uses the
   // atlases -- but the inventory icons are plain CSS background-images, and
   // slicing an atlas in CSS would mean hardcoding every material's row.
-  await pooled(MATERIALS, 16, async (name) => {
+  // Plus the bases of turned copies: a grass top drawn on terrain is
+  // `grass_block_top__obd`, but the inventory icon still asks for the base.
+  const bases = DERIVED.filter(([, r]) => r.orient).map(([, r]) => r.base)
+  await pooled([...new Set([...MATERIALS, ...bases])], 16, async (name) => {
     await toPng(raw.get(name), TILE, TILE).toFile(join(OUT, `${name}.png`))
   })
 
@@ -1535,10 +1551,14 @@ async function fromCE() {
 async function fromVanilla() {
   const versions = join(homedir(), 'Library', 'Application Support', 'minecraft', 'versions')
   if (!existsSync(versions)) throw new Error(`no Minecraft install found at ${versions}`)
-  // Prefer the highest numeric release; snapshots sort oddly so they're skipped.
-  const picked = readdirSync(versions)
+  // The fidelity audit is against 1.21.8, so that jar wins when installed
+  // (26.x moved the sun/moon art and broke this build); `--mc=<version>`
+  // overrides. Otherwise the highest numeric release; snapshots are skipped.
+  const releases = readdirSync(versions)
     .filter(v => /^\d+\.\d+(\.\d+)?$/.test(v) && existsSync(join(versions, v, `${v}.jar`)))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  const want = arg('mc', '1.21.8')
+  const picked = releases.includes(want) ? want : releases.pop()
   if (!picked) throw new Error('no release jar found (only snapshots?)')
 
   const jar = join(versions, picked, `${picked}.jar`)

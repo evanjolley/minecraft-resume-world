@@ -17,6 +17,7 @@ import { generateSpace } from './terrain.js'
 import { stamper } from './stamp.js'
 import { setSignText } from '../signText.js'
 import { hash } from './noise.js'
+import { GLYPHS } from './font.js'
 import { HUB, POIS, POI_GROUND_Y, visitedPois } from '../poi.js'
 
 /** World key "x,y,z" -> POI id, for every travel sign. Read by src/travel.js. */
@@ -32,6 +33,16 @@ export function travelSignLines(poi, visited = visitedPois().includes(poi.id)) {
 }
 
 const R_PLAZA = 18
+
+/** The block letter and concrete colour over each POI's travel sign. */
+export const HUB_MARKS = {
+  omaha: { letter: 'O', colour: 'blue' },
+  harvard: { letter: 'H', colour: 'red' },
+  bilibili: { letter: 'B', colour: 'light_blue' },
+  'nologo-ny': { letter: 'N', colour: 'black' },
+  'patronus-sf': { letter: 'P', colour: 'purple' },
+  'the-climb': { letter: 'C', colour: 'orange' },
+}
 
 /*
  * Where travel signs stand, in the order POIs fill them: up the left side
@@ -125,7 +136,9 @@ export function hubPatch() {
   }
 
   /* The travel signs: a short stone-brick wall per POI, lit from above, with
-   * a wall sign on the fountain side. */
+   * a wall sign on the fountain side, and a block letter on the wall in the
+   * POI's colour so the ring reads from the fountain (a sign's text only
+   * reads at a few blocks). One 3x5 glyph exactly as wide as the wall. */
   POIS.forEach((poi, i) => {
     const { x, z, facing } = SLOTS[i]
     const [bx, bz] = BACK[facing]
@@ -136,6 +149,20 @@ export function hubPatch() {
       const px = wx + along[0] * k, pz = wz + along[1] * k
       s.pillar(px, pz, 0, 2, k === 0 ? 'chiseled_stone_bricks' : 'stone_bricks')
       s.set(px, 3, pz, k === 0 ? 'sea_lantern' : 'stone_brick_slab')
+    }
+    const mark = HUB_MARKS[poi.id] ?? { letter: poi.name[0].toUpperCase(), colour: 'white' }
+    const glyph = GLYPHS[mark.letter]
+    /* Seen from the fountain the viewer looks along BACK, and their right
+     * is (bz, -bx) in noa's left-handed frame. Checked by screenshot from
+     * the fountain toward all four walls (B, N, P, C are the asymmetric
+     * ones). Column 0 is the viewer's left. */
+    const right = [bz, -bx]
+    for (const k of [-1, 1]) s.set(wx + along[0] * k, 3, wz + along[1] * k, 'stone_bricks')
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 3; c++) {
+        if (glyph[r][c] !== '#') continue
+        s.set(wx + right[0] * (c - 1), 8 - r, wz + right[1] * (c - 1), `${mark.colour}_concrete`)
+      }
     }
     s.set(x, 1, z, `oak_wall_sign_${facing}`)
     const at = s.toWorld(x, 1, z)

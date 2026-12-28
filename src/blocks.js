@@ -823,6 +823,18 @@ for (const [key, sides] of Object.entries(TABLE_FACES)) {
   const b = CUBE_BY_KEY.get(key)
   b.faces = orientCube({ up: b.top, down: b.bottom, ...sides })
 }
+/*
+ * Every other full cube (stone, wool, planks, grass, leaves, magma...): no
+ * blockstate turn, but noa's up frame is vanilla's turned 180, so the top is
+ * a copy turned back too. The build makes the copy from the finished base
+ * texture, so biome tint and animation frames come along (build-textures.mjs).
+ */
+for (const b of CUBES) {
+  if (b.faces || b.invisible) continue
+  const [west, east, up, down, south, north] = faceMaterials(b)
+  if (!up) continue
+  b.faces = orientCube({ west, east, up, down, south, north })
+}
 
 /*
  * `[firstId, keyPrefix, sourceBlockKey, label]`. The stride is ten and the
@@ -3129,7 +3141,7 @@ const opaqueNames = [], cutoutNames = [], blendNames = []
       if (seen.has(m)) continue
       seen.add(m)
       const bucket = !needsAlpha.has(m) ? opaqueNames
-        : TRANSLUCENT.has(m) ? blendNames : cutoutNames
+        : TRANSLUCENT.has(m.replace(/__o[a-d]{2}$/, '')) ? blendNames : cutoutNames
       bucket.push(m)
     }
   }

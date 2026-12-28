@@ -2740,15 +2740,27 @@ function halfFromTarget(normal, hitY) {
  */
 export function installPlacementOrientation(noa, variantOf) {
   const originalSetBlock = noa.setBlock.bind(noa)
+  /*
+   * Command writes skip the hook. Vanilla's /setblock and /fill parse a
+   * BlockStateArgument, so `/fill ... oak_log` is axis=y and `stone_stairs`
+   * is facing=north, half=bottom whatever the camera is doing; the canonical
+   * id here IS that default state. A flag rather than a second entry point
+   * because the other setBlock wrappers (attachment, signs) must still run.
+   */
+  let defaultState = false
+  noa.withDefaultState = (fn) => {
+    const was = defaultState
+    defaultState = true
+    try { return fn() } finally { defaultState = was }
+  }
 
   noa.setBlock = (id, x, y, z) => {
     const resolve = variantOf.get(id)
-    if (!resolve) return originalSetBlock(id, x, y, z)
+    if (!resolve || defaultState) return originalSetBlock(id, x, y, z)
 
     const target = noa.targetedBlock
-    // No target means this came from a command, not a click. Face the way the
-    // player is looking and put it in the bottom half, which is what vanilla's
-    // /setblock defaults to.
+    // No target and not a command: a scripted placement. Face the way the
+    // player is looking and put it in the bottom half.
     const normal = target ? target.normal : [0, 1, 0]
     // `_pickResult.position` is the precise hit point from the pick that
     // produced `targetedBlock` this tick -- the sub-voxel detail that

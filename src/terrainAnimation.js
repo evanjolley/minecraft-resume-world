@@ -145,6 +145,9 @@ export const STANDALONE = {
   lava_flow: { pairedWith: 'lava_still', frames: 16, frametime: 3, order: null, interpolate: false },
 }
 
+/** The texture a turned copy (`<tex>__o<code>`, src/cubeFacing.js) was made from. */
+export const orientedBase = (name) => name.replace(/__o[a-d]{2}$/, '')
+
 /** One Minecraft tick, in milliseconds. */
 export const TICK_MS = 50
 
@@ -185,7 +188,9 @@ export function atlasLayout(pages = ATLAS_PAGES) {
     let next = page.names.length
     const anims = []
     for (const [i, name] of page.names.entries()) {
-      const anim = ANIMATIONS[name]
+      // A turned copy of an animated face (`magma__obd`, cubeFacing.js) plays
+      // its base's animation; the build turns every frame the same way.
+      const anim = ANIMATIONS[name] ?? ANIMATIONS[orientedBase(name)]
       if (!anim) continue
       anims.push({ name, index: i, base: next, ...anim })
       for (let f = 0; f < anim.frames; f++) extra.push({ name, frame: f })

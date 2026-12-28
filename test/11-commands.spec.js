@@ -22,7 +22,6 @@ const REFUSED = 'Unknown or incomplete command, see below for error'
  */
 const OP_COMMANDS = [
   '/gamemode creative',
-  '/time set night',
   '/tp 5 200 5',
   '/give planks 5',
   '/setblock 4 200 4 stone',
@@ -65,7 +64,7 @@ test.describe('the command line', () => {
     // same predicate, so the two can never disagree.
     // /nick is open to everyone (src/profileScreen.js): it only renames you.
     // Travel is open to everyone too (src/travel.js): /hub, /spawn, /pois, /tp <place>.
-    expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'hub', 'spawn', 'pois', 'tp', 'nick'])
+    expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'time', 'hub', 'spawn', 'pois', 'tp', 'nick'])
   })
 
   test('/kill is open to everyone and kills only the caller', async ({ page }) => {
@@ -86,6 +85,29 @@ test.describe('the command line', () => {
     expect(await page.evaluate(() => window.game.survival.dead)).toBe(true)
     await expect(page.locator('#death')).toBeVisible()
   })
+})
+
+test('/time works without OP: set with names and numbers, add, query, and autocomplete', async ({ page }) => {
+  expect(await isOperator(page)).toBe(false)
+  expect(systemIn(await chatCommand(page, '/time set 6000'))).toEqual(['Set the time to 6000'])
+  expect(systemIn(await chatCommand(page, '/time set noon'))).toEqual(['Set the time to 6000'])
+  expect(systemIn(await chatCommand(page, '/time set 0.5d'))).toEqual(['Set the time to 12000'])
+  await chatCommand(page, '/time set 1000')
+  const added = Number(systemIn(await chatCommand(page, '/time add 100'))[0].match(/(\d+)/)[1])
+  expect(added).toBeGreaterThanOrEqual(1100)
+  expect(added).toBeLessThan(1300)
+  expect(systemIn(await chatCommand(page, '/time query day'))[0]).toMatch(/^The time is \d+$/)
+  expect(errorsIn(await chatCommand(page, '/time set soon'))).toEqual(['Invalid time: soon'])
+  // Autocomplete: the verb, then set's names and query's kinds.
+  await page.keyboard.press('Slash')
+  await page.keyboard.type('time ')
+  expect(await page.evaluate(() => window.game.chat.suggestions)).toEqual(['set', 'add', 'query'])
+  await page.keyboard.type('set ')
+  expect(await page.evaluate(() => window.game.chat.suggestions)).toEqual(['day', 'noon', 'night', 'midnight'])
+  await page.keyboard.type('mi')
+  await page.keyboard.press('Tab')
+  expect(await page.inputValue('#chat-input')).toBe('/time set midnight')
+  await page.keyboard.press('Escape')
 })
 
 test.describe('operator authentication', () => {
