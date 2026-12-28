@@ -142,6 +142,23 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
   for (const c of chunks) for (const s of shingles(c?.text)) promptRuns.delete(s)
   const longestTerm = Math.max(0, ...terms.map((t) => t.length))
   const hold = Math.max(96, longestTerm * 3 + 8, canary.length * 3 + 8)
+  /* The strings a stream must never release a piece of, in the flattened
+   * (letters and digits only) form the canary and spelled-out checks use. */
+  const targets = [...terms.map(alnum), can, canRev].filter((t) => t.length >= 2)
+  /* True when the text so far ends with the first two or more characters of
+   * a target, so the next piece could complete it across the cut. Checked on
+   * the flattened text, so a term spelled one sentence at a time is held
+   * from its second character. One character is allowed out: holding every
+   * sentence that ends in a term's first letter would hold most of them, and
+   * a single letter followed by a retract tells nobody anything. */
+  const danglingPrefix = (text) => {
+    const flat = alnum(text)
+    for (const t of targets) {
+      for (let k = Math.min(t.length - 1, flat.length); k >= 2; k--) if (flat.endsWith(t.slice(0, k))) return true
+    }
+    return false
+  }
+  const SENTENCE_DONE = /[.!?]["')\]]*\s*$/
 
   function check(text) {
     const s = String(text ?? '')
@@ -198,7 +215,20 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
           buf += String(delta ?? '')
           const v = verdict()
           if (v) return v
-          const upto = Math.max(sent, buf.length - hold)
+          /*
+           * SENTENCE RELEASE. When the buffer ends a sentence, the whole of
+           * it may go now instead of waiting for `hold` more characters:
+           * every check above just ran on the full text, so nothing in it is
+           * forbidden, and the only way a later piece could still complete a
+           * term or the canary is if this text ends with the start of one,
+           * which danglingPrefix rules out. The other checks are
+           * sentence-local (office floor, riddle, departure) or need ten
+           * copied runs (prompt echo), so a cut at a sentence end cannot
+           * split one. Without this a one to three sentence reply, shorter
+           * than `hold`, never streamed at all.
+           */
+          let upto = Math.max(sent, buf.length - hold)
+          if (SENTENCE_DONE.test(buf) && !danglingPrefix(buf)) upto = buf.length
           const text = buf.slice(sent, upto)
           sent = upto
           return { text }
