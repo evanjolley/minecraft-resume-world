@@ -80,6 +80,23 @@ export async function ticketHeaders(visitorId, f = globalThis.fetch) {
   return ticket ? { 'x-evan-ticket': ticket.ticket } : {}
 }
 
+/**
+ * Start minting a ticket before the visitor sends anything: called when the
+ * chat box opens, so the config fetch, the Turnstile script, the challenge and
+ * the ticket POST run while they type instead of in series in front of their
+ * first turn. Same cache and same single in-flight mint as ticketHeaders, so a
+ * send that lands mid-mint waits on this one rather than starting a second.
+ * Errors are swallowed: the send path tries again and has the 401 retry.
+ */
+export function warmTicket(visitorId, f = globalThis.fetch) {
+  ticketHeaders(visitorId, f).catch(() => {})
+}
+
+/** Fetch only /api/guard/config, on boot idle: one GET, no challenge. */
+export function warmTicketConfig(f = globalThis.fetch) {
+  loadConfig(f).catch(() => {})
+}
+
 /** The Worker said the ticket is missing or stale: drop it so the next call mints one. */
 export function dropTicket() { ticket = null }
 

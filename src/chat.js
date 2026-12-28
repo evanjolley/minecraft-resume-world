@@ -125,6 +125,8 @@ export function installChat(noa, {
    */
   speaker = () => ({ name: 'Player' }),
   send = null,
+  /* Called each time the chat bar opens: main.js warms the chat ticket here. */
+  onOpen = null,
 } = {}) {
 
   const root = document.getElementById('chat')
@@ -378,6 +380,7 @@ export function installChat(noa, {
 
     if (open) {
       inputLock.lock('chat')
+      onOpen?.()
       input.value = prefill
       historyPos = -1
       draft = ''

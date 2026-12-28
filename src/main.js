@@ -78,7 +78,7 @@ import { createEvanMind } from './evanMind/index.js'
 import { createPoiDirectory, registerPoiProvider } from './evanMind/poi.js'
 import { hubPoiProvider } from './evanMind/hubPois.js'
 import { createMotor } from './evanMind/motor.js'
-import { heldTicketHeaders } from './evanTicket.js'
+import { heldTicketHeaders, warmTicket, warmTicketConfig } from './evanTicket.js'
 import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
@@ -902,6 +902,7 @@ const chat = installChat(noa, {
   // again on close. requestLockPersistently is menu.js's workaround for the
   // browser cooldown that follows an Escape -- reused rather than reinvented.
   requestPointerLock: () => requestLockPersistently(noa),
+  onOpen: () => warmChat(),
 })
 
 /*
@@ -1064,10 +1065,17 @@ const brainName = (name) => (BRAINS[name] ? name : 'stub')
 const askedBrain = new URLSearchParams(location.search).get('brain')
 const BOOT_BRAIN = BRAINS[askedBrain] ? askedBrain : apiEnabled() ? 'evan' : 'stub'
 let brain = BRAINS[BOOT_BRAIN]()
+let brainIs = BOOT_BRAIN
 let brainChosen = false
 let bootCheck = Promise.resolve()
 /** Switch brains at runtime, from the console or a spec: game.useBrain('evan'). */
-const useBrain = (name) => { brainChosen = true; brain = BRAINS[brainName(name)]() }
+const useBrain = (name) => { brainChosen = true; brainIs = brainName(name); brain = BRAINS[brainIs]() }
+/*
+ * Mint the chat ticket while the visitor types, not after they press Enter
+ * (evanTicket.js warmTicket). Only for the real brain: the stub never sends
+ * one, and a visitor who never opens chat never pops a challenge.
+ */
+const warmChat = () => { if (brainIs === 'evan') warmTicket(visitorId()) }
 
 /*
  * EVAN LEAVES THE GAME. worker/agent/conduct.js has the rule: one friendly
@@ -1087,9 +1095,10 @@ const evanLeaves = () => {
 }
 const checkEvanAtBoot = () => evanStatus({ visitorId }).then((st) => {
   if (st.brain === 'none') {
-    if (!brainChosen) brain = BRAINS.stub()
+    if (!brainChosen) { brain = BRAINS.stub(); brainIs = 'stub' }
     return
   }
+  if (brainIs === 'evan') (globalThis.requestIdleCallback ?? setTimeout)(() => warmTicketConfig())
   if (st.evan === 'left') evanLeaves()
 })
 
