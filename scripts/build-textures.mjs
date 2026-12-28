@@ -776,6 +776,15 @@ const CE_SUBSTITUTES = {
  */
 CE_SUBSTITUTES.farmland = sub('dirt', [150, 120, 100])
 
+/*
+ * Oriented cubes (src/cubeFacing.js). CE has no vertical dispenser/dropper
+ * front, no observer back and no third cartography side: the nearest CE art.
+ */
+CE_SUBSTITUTES.dispenser_front_vertical = sub('dispenser_front')
+CE_SUBSTITUTES.dropper_front_vertical = sub('dropper_front')
+CE_SUBSTITUTES.observer_back = sub('observer_side', [200, 170, 170])
+CE_SUBSTITUTES.cartography_table_side2 = sub('cartography_table_side1')
+
 /* ------------------------------------------------------------------ *
  * Pixel plumbing
  * ------------------------------------------------------------------ */
@@ -996,7 +1005,7 @@ async function pooled(items, limit, fn) {
 const DERIVED = Object.entries(MATERIAL_RECIPES).filter(([, r]) => r.base)
 
 /** The materials a derived recipe reads, which DO have to exist as files. */
-const derivedSources = () => DERIVED.flatMap(([, r]) => [r.base, r.stripe.from])
+const derivedSources = () => DERIVED.flatMap(([, r]) => (r.stripe ? [r.base, r.stripe.from] : [r.base]))
 
 /** Copy columns x0..x1 of `src` into `dst`, full height. Both 16x16 RGBA. */
 function stripe(dst, src, x0, x1) {
@@ -1006,6 +1015,23 @@ function stripe(dst, src, x0, x1) {
       src.copy(dst, i, i, i + 4)
     }
   }
+}
+
+/*
+ * `orient`: a turned or flipped copy for an oriented cube face (src/cubeFacing.js).
+ * Two letters say where the source's columns and rows run in the drawn frame:
+ * a = along columns, b = against them, c = along rows, d = against rows.
+ */
+function orient(src, code) {
+  const dst = Buffer.alloc(src.length)
+  const at = (ch, c, r) => (ch === 'a' ? c : ch === 'b' ? TILE - 1 - c : ch === 'c' ? r : TILE - 1 - r)
+  for (let r = 0; r < TILE; r++) {
+    for (let c = 0; c < TILE; c++) {
+      const s = (at(code[1], c, r) * TILE + at(code[0], c, r)) * 4
+      src.copy(dst, (r * TILE + c) * 4, s, s + 4)
+    }
+  }
+  return dst
 }
 
 /**
@@ -1060,6 +1086,7 @@ async function decodeAll(dir, allowSubstitutes) {
    * base art stays untouched for anything else that reads it.
    */
   for (const [name, r] of DERIVED) {
+    if (r.orient) { raw.set(name, orient(raw.get(r.base), r.orient)); continue }
     const buf = Buffer.from(raw.get(r.base))
     stripe(buf, raw.get(r.stripe.from), r.stripe.x0, r.stripe.x1)
     raw.set(name, buf)

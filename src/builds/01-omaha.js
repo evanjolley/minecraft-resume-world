@@ -201,7 +201,7 @@ function houseGroundFloor(h, W, D) {
 
   // Kitchen, north wall: counter, a furnace that is the cooker, a barrel.
   h.box([7, 0, 1], [12, 0, 1], 'polished_andesite')
-  h.set(9, 0, 1, 'furnace')
+  h.set(9, 0, 1, 'furnace_south')
   h.set(12, 0, 1, 'barrel')
   h.set(7, 0, 1, 'crafting_table')
 
@@ -329,7 +329,7 @@ function garage(g) {
   shack.clear([2, 1, 1], [2, 1, 1])
   shack.set(1, 1, 1, 'torch')
   shack.set(0, 1, 2, 'crafting_table')
-  shack.set(1, 1, 2, 'furnace')
+  shack.set(1, 1, 2, 'furnace_south')
 
   g.pillar(1, D + 1, 0, 0, 'hay_block')
   g.pillar(2, D + 1, 0, 1, 'hay_block')

@@ -515,7 +515,7 @@ function cafeInside(c, W, D) {
   c.box([3, 0, 1], [3, 0, D - 1], 'polished_andesite')     // the counter
   c.set(3, 1, 2, 'brown_terracotta')                       // the urn
   c.set(4, 0, 1, 'barrel')
-  c.set(4, 0, D - 1, 'blast_furnace')                      // the roaster
+  c.set(4, 0, D - 1, 'blast_furnace_south')                      // the roaster
   c.set(2, 0, 1, 'spruce_planks')
   c.set(2, 0, 3, 'spruce_planks')
 
@@ -725,7 +725,7 @@ function gable(h, W, D, trim) {
  *  nothing else, which is as much as a voxel bedroom can honestly claim. */
 function livedIn(h, W, D) {
   h.box([W - 1, 0, 1], [W - 1, 0, 4], 'polished_andesite')
-  h.set(W - 1, 0, 2, 'furnace')
+  h.set(W - 1, 0, 2, 'furnace_south')
   h.set(W - 1, 0, 4, 'barrel')
   h.set(W - 2, 0, 6, 'crafting_table')
   h.box([4, 0, 6], [6, 0, 6], 'red_concrete')              // the couch
