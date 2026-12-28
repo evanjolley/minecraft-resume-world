@@ -16,7 +16,9 @@ const KEY = 'mc-options-v1'
 export const DEFAULTS = {
   fov: 70,               // degrees, slider 30..110
   renderDistance: 8,     // vanilla chunks (16 blocks), slider 2..32
-  guiScale: 0,           // 0 = Auto, else 1..4
+  // 0 = Auto, else 1..4. Vanilla's default is Auto; this stays at 2, the
+  // scale every HUD layout spec was written against (recorded deviation).
+  guiScale: 2,
   sensitivity: 0.5,      // vanilla mouseSensitivity, 0..1, shown as 0..200%
   invertMouse: false,
   viewBobbing: true,

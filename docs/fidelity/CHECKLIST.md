@@ -69,39 +69,71 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 
 ## Sounds
 
+Ground truth: sounds.json in asset index 26 (1.21.8) and the playSound
+arguments of each caller. Evidence for every row is test/131-ui-fidelity
+("sound mix against vanilla") unless named otherwise.
+
 | Event | Vanilla | Here | Status |
 |---|---|---|---|
-| step | SoundType volume * 0.15, pitch | 0.34 (lifted, ratios kept), pitch per group | CLOSED, recorded deviation in sounds.js MIX note; test/12-sounds |
-| break / place | (v+1)/2, pitch * 0.8 | 0.8, 0.8 | CLOSED, test/12-sounds |
-| hit (mining tick) | (v+1)/8, pitch * 0.5 | 0.22, 0.5 | CLOSED, test/12-sounds |
-| fall / land | v * 0.5, pitch * 0.75 | 0.55, 0.75 | CLOSED, test/12-sounds |
-| METAL pitch 1.5 (iron block, now iron bars) | yes | yes | CLOSED, test/12-sounds |
-| UI click on button release | ui.button.click | yes | CLOSED, test/12-sounds |
-| player hurt and death share damage/hit1-3 | yes | yes | CLOSED, test/12-sounds |
-| water enter, swim, underwater ambience | yes | wired; free set lacks samples | CLOSED with the gap recorded, test/28-underwater |
-| eat, drink | entity.generic.eat / drink | free set lacks drink sample | OPEN |
-| ambient cave, music | | not implemented | OPEN |
+| step | Entity.playStepSound, v * 0.15, SoundType pitch, no random | same; the old 0.34 lift is gone | CLOSED, test/131, test/12-sounds |
+| break / place | (v+1)/2, pitch * 0.8 | same | CLOSED, test/131, test/12-sounds |
+| hit (mining tick) | (v+1)/8, pitch * 0.5, every 4 ticks | same | CLOSED, test/131, test/12-sounds |
+| fall / land | v * 0.5, pitch * 0.75 | same | CLOSED, test/131, test/12-sounds |
+| SoundType volumes | GRASS (1.0, 1.0), packed mud (0.3, 0.95), METAL pitch 1.5 | grass was 0.6, now 1.0 | CLOSED, test/131 |
+| Per-event pitch randomisation | getVoicePitch (r-r)*0.2+1 on entity voices; block events none | `vary` on hurt, eat, mobs, splash; none on block events | CLOSED, test/131 |
+| UI click | forUI, volume 0.25 | 0.25 (was lifted to 0.35) | CLOSED, test/12-sounds, test/131 |
+| hurt / death | entity.player.hurt, damage/hit1-3 | same set | CLOSED, test/12-sounds |
+| fall small / big | > 4 damage is big_fall | same; both at 0.7 so a damaging fall does not clip (recorded mix deviation in sounds.js) | CLOSED, test/12-sounds |
+| splash / swim / underwater | entity.generic.splash, player.swim, ambient.underwater.* | wired; free set lacks samples, synthesised bed | CLOSED with the gap recorded, test/28-underwater |
+| eat | entity.generic.eat, vol 0.5 or 1.0, every 4 ticks after 7, plus one on completion | food.js chews on the same tick schedule | CLOSED, test/131 (7 chews for a 32-tick bite) |
+| burp | entity.player.burp 0.5, pitch r*0.1+0.9 | on completion | CLOSED, test/131 |
+| drink | entity.generic.drink 0.5, r*0.1+0.9 | potions.js; vanilla set ships random/drink, free set silent | CLOSED, test/92-potions, gap recorded |
+| ambient.cave mood | BiomeAmbientSoundsHandler: sample within 8, sky>0 drains j/15*0.001, else +(1-block)/6000, play at 1.0 offset 2, reset | same accumulator on 50 ms game ticks; 23 cave samples in the vanilla build, silent in the free build | CLOSED, test/131 |
+| Doors, trapdoors, fence gates | vol 1.0 x 0.9, pitch r*0.1+0.9 | MIX doorOpen/Close etc, callable by vanilla name (`sounds.play('block.wooden_door.open', null, pos)`) | CLOSED, test/131; blocks themselves are the blocks agent's |
+| Chest | 0.5, r*0.1+0.9 | chestOpen/Close | CLOSED, test/131 |
+| Button, lever, pressure plate | 0.3 at 0.6/0.5 (button, lever), 0.8/0.7 (plate) | same | CLOSED, test/131 |
+| Volume categories | SoundSource sliders | master node plus per-category gain at play time; rain scales by weather | CLOSED, test/131 |
+| Music | music.game | not implemented: no CC0 music, and vanilla's is not redistributable | CLOSED as recorded deviation (the Music slider stores a value with nothing behind it) |
 
 ## Menus
 
+Geometry is in GUI pixels at the base scale of 2 and measured back from the
+rendered DOM by dividing by the button height (20). Screenshots in
+test/screenshots/ui-*.png.
+
 | Screen | Status |
 |---|---|
-| Pause: Back to Game (wide), paired link rows, Save and Quit to Title (wide). Vanilla's Advancements/Statistics/Feedback/Player Reporting are replaced with resume links, layout kept | CLOSED, test/09-menus ("the menu screens render"), test/37-menu-cursor |
+| Pause: Back to Game 204, three pairs of 98 with 8 between and 4 down, Save and Quit 204, grid at a quarter of the free height, title y 40, blurred dark background. Options... sits in vanilla's slot (left of the third pair); the other halves are resume links | CLOSED, test/131 ("the pause grid"), test/09-menus |
 | Pause does not stop the world clock, holds input | CLOSED, test/09-menus |
-| Options and Controls | CLOSED for presence, test/09-menus; full option list OPEN |
+| Options: FOV slider and Difficulty on top, 2 x 150 grid of the 1.21 entries, Done 200 | CLOSED, test/131 |
+| FOV slider drives the camera's vertical FOV (30..110, Normal at 70) | CLOSED, test/131 |
+| Video Settings: render distance (2..32 vanilla chunks, mapped to 32-block noa chunks), GUI scale (Auto = largest fitting 320x240), view bobbing, fullscreen live; graphics, smooth lighting etc. shown disabled | CLOSED, test/131. Default render distance 8 (vanilla 12) recorded deviation for the chunk budget |
+| View bobbing | hand bob only: this world has no camera bob, so OFF stops the hand bob | CLOSED as recorded deviation |
+| Controls > Mouse Settings: sensitivity on vanilla's (s*0.6+0.2)^3 curve normalised at 100%, invert mouse | CLOSED, test/131 |
+| Controls > Key Binds: vanilla categories and order; noa-routed actions (move, jump, sneak, sprint, attack, use, pick, inventory) rebind and Reset; keys listened for directly (Q, 1-9, T, /, F3, F5) are shown greyed | CLOSED, test/131; the greyed ones recorded |
+| Music & Sounds: Master full width, then the nine SoundSource sliders | CLOSED, test/131 |
+| Escape inside Options steps back one screen | CLOSED, test/131 |
+| Option widgets: slider and disabled buttons drawn from the button sprite with a filter, as public/ui has no widget/slider sprite | CLOSED as recorded deviation |
 | Inventory screen: 36 slots, character, split stack, Escape closes | CLOSED, test/05-inventory, test/50-inventory-escape |
-| Chat: 10 s fade with the last 1 s fading, history, T and / open | CLOSED, test/59-chat-lock-handoff, chat.js FADE_TICKS |
-| Chat tab-completion UI | OPEN, owned with /tp autocomplete work |
-| Death screen | CLOSED, test/08-death, test/33-death-cursor |
+| Chat: 10 s fade with the last 1 s fading, 0.5 line background, input box 0.5 | CLOSED, test/59-chat-lock-handoff, chat.js FADE_TICKS |
+| Chat tab-completion visuals: #chat-suggestions box 0xD0000000, 12 px rows, selected 0xFFFF00, others 0xAAAAAA (index.html) | CLOSED for styles; the list itself is filled by the /tp autocomplete work |
+| Death screen: 0x60500000 to 0xA0803030 gradient, title at 2x at y 60, message 85, Score 100 in yellow, Respawn and Title Screen 200 wide at h/4+72 and +96 | CLOSED, test/131, test/08-death, test/33-death-cursor. Title Screen is disabled (there is none) and the 20-tick button delay is not reproduced, recorded |
+| Title screen panorama | not applicable: there is no title screen, the world boots straight in | CLOSED as recorded deviation |
 
 ## HUD
 
 | Element | Status |
 |---|---|
 | Hotbar 9 slots, held item name above bar and moves up for armour | CLOSED, test/04-hud |
-| Hearts: 10, half hearts, empty from the right, damage flash 3 pulses over 20 ticks, tremble under 2 hearts | CLOSED, test/04-hud, test/26-heart-animation |
-| Hunger 10 icons | CLOSED, test/04-hud |
+| Held item name: toolHighlightTimer 40 ticks, alpha timer*256/10 (solid 1.5 s, fades 0.5 s), re-shown only when the item or name changes | CLOSED, test/131 |
+| Hearts: 10, half hearts, damage flash 3 pulses over 20 ticks, tremble under 2 hearts | CLOSED, test/04-hud, test/26-heart-animation |
+| Hearts: regeneration bob (index tick % 25 up 2 px) | CLOSED, test/131 |
+| Hearts: poisoned and withered | CLOSED, test/131; recoloured plain sprites since public/ui lacks the variant sprites, recorded |
+| Hunger 10 icons; shake when saturation is 0 (tick % (food*3+1)); Hunger effect green icons (recoloured) | CLOSED, test/04-hud, test/131 |
 | XP bar, armour bar, air bubbles | CLOSED, test/04-hud, test/28-underwater |
-| Crosshair difference blend | CLOSED, index.html `mix-blend-mode: difference`; test/04-hud "HUD strip" shot |
-| F3 debug screen | CLOSED, test/23-debug-screen |
-| Action bar, titles | OPEN, not found in hud.js |
+| XP number 0x80FF20 with a 1 px black outline on four sides | CLOSED, index.html #xp-level, test/04-hud strip shot |
+| Crosshair 15 x 15 GUI px, difference blend | CLOSED, test/131 |
+| Action bar: y h-68, 60 ticks, fades the last 20 | CLOSED, test/131 |
+| Titles: 4x title at -10, 2x subtitle at 5, fade 10/70/20, `/title` clear, reset, title, subtitle, actionbar, times (ticks or 1s / 1d units), JSON text with colour | CLOSED, test/131 |
+| GUI scale: --gui-zoom on HUD, effects, crosshair, titles, pause, options and death; Auto as Window.calculateScale | CLOSED, test/131. Default is 2, not vanilla's Auto (Auto is 3 at 1280x720 and every HUD spec was written at 2); chat and the container screens keep the fixed scale of 2. Both recorded |
+| F3 debug screen | CLOSED, test/23-debug-screen (not changed this pass) |

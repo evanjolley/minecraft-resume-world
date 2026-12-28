@@ -428,7 +428,7 @@ test.describe('sounds', () => {
      * but this test says menu.js still puts that class on what it builds.
      */
     await page.evaluate(() => window.game.menu.open())
-    const button = page.getByRole('button', { name: 'Controls' })
+    const button = page.getByRole('button', { name: 'Options...' })
     await expect(button).toBeVisible()
 
     await audio.clear()
@@ -438,7 +438,6 @@ test.describe('sounds', () => {
     expect(click, 'a pause-menu button was silent').toBeTruthy()
     expect(click.gain).toBeCloseTo(UI_GAIN, 5)
 
-    await page.locator('#controls-close').click()
     await page.evaluate(() => window.game.menu.close())
   })
 
@@ -454,7 +453,7 @@ test.describe('sounds', () => {
      * both, and could not tell the two wirings apart.
      */
     await page.evaluate(() => window.game.menu.open())
-    const box = await page.getByRole('button', { name: 'Controls' }).boundingBox()
+    const box = await page.getByRole('button', { name: 'Options...' }).boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
 
     await audio.clear()
@@ -465,7 +464,6 @@ test.describe('sounds', () => {
     expect(onPress, 'nothing played until the button came back up')
       .toContain('random/click_stereo')
 
-    await page.locator('#controls-close').click()
     await page.evaluate(() => window.game.menu.close())
   })
 })

@@ -419,7 +419,10 @@
     #options .keybind-row .mc-button { width: auto; }
 
     /* GUI Scale reaches the HUD, chat, effects and container screens too. */
-    #hud, #effects, #chat { zoom: var(--gui-zoom); }
+    /* Chat keeps its own fixed scale for now: #chat-bar's geometry is
+       computed against the window in chat.js, and zooming one without the
+       other misaligns them. */
+    #hud, #effects { zoom: var(--gui-zoom); }
 
     /* ---------------- chat ----------------
        Sizes and offsets come from chat.js in Minecraft GUI pixels, like the
@@ -448,6 +451,18 @@
     /* Mid-string the cursor becomes a thin bar instead of an underscore. */
     #chat-caret.bar { color: transparent; text-shadow: none; background: #d0d0d0;
       width: var(--caret-w); height: var(--caret-h); top: var(--caret-top); }
+    /* Tab-completion list, CommandSuggestions.SuggestionsList: a
+       0xD0000000 box drawn above the input at the word being completed,
+       one 12-pixel row per suggestion (10 at most, then scroll), the
+       selected one 0xFFFF00 and the rest 0xAAAAAA, with the usage hint
+       line in grey when there is nothing to complete. Styles only: the
+       completion logic that fills it lives with the command code. */
+    #chat-suggestions { position: absolute; z-index: 8; background: rgba(0, 0, 0, 0.816);
+      padding: 0 2px; pointer-events: auto; font-size: 18px; }
+    #chat-suggestions .suggestion { height: 24px; line-height: 24px; color: #aaaaaa;
+      white-space: pre; text-shadow: 2px 2px 0 #2a2a2a; cursor: pointer; }
+    #chat-suggestions .suggestion.selected { color: #ffff00; text-shadow: 2px 2px 0 #3f3f00; }
+    #chat-suggestions .usage { color: #aaaaaa; }
     body.inv-open #chat, body.menu-open #chat,
     body.inv-open #chat-bar, body.menu-open #chat-bar { display: none; }
 
