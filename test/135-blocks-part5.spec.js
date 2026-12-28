@@ -203,9 +203,19 @@ test('door items are item sprites, and the cube face audit fixes hold', async ({
   })
   expect(info.door).toEqual({ flat: true, texture: 'oak_door', from: 'item' })
   const [cut, chis, quartz, log, furnace] = info.faces
-  expect(cut[2]).toBe(cut[3])
-  expect(chis[2]).toBe(chis[3])
-  expect(quartz[2]).toBe('quartz_block_top')
+  /*
+   * Same TEXTURE on both ends, compared by base name. Since the oriented-cube
+   * work (src/cubeFacing.js, test/136) the up face of a cube_column carries a
+   * turned copy, `sandstone_top__obd`, to undo noa's up-face frame -- the
+   * oak_log line below asserts exactly that -- and the down face does not.
+   * The audit fix this guards is "the ends are the top texture, not the
+   * side", which the base names still say.
+   */
+  const base = (name) => name.replace(/__[a-z]+$/, '')
+  expect(base(cut[2])).toBe(base(cut[3]))
+  expect(base(chis[2])).toBe(base(chis[3]))
+  expect(base(cut[2])).toMatch(/_top$/)
+  expect(base(quartz[2])).toBe('quartz_block_top')
   expect(quartz[3]).toBe('quartz_block_top')
   // Turned 180 to undo noa's up-face frame (src/cubeFacing.js, test/136).
   expect(log[2]).toBe('oak_log_top__obd')
