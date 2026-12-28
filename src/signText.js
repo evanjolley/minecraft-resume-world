@@ -4,7 +4,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { SIGN_GEOMETRY } from './blockMeshes.js'
-import { isSignId, isWallSign, signNormal } from './blocks.js'
+import { isSignId, isWallSign, isHangingSign, signNormal } from './blocks.js'
 
 /*
  * SIGN TEXT, and the whole file is an answer to one constraint.
@@ -366,7 +366,17 @@ function textAnchor(id, x, y, z) {
   const G = SIGN_GEOMETRY
   const origin = [x + 0.5, 0, z + 0.5]
 
-  if (isWallSign(id)) {
+  if (isHangingSign(id)) {
+    /*
+     * A HANGING sign (blocks part 6): the 14x10 board runs y 0..10 px,
+     * centred in its cell, 2 px thick. HangingSignRenderer's text sits on
+     * the board's centre; the font scale is the standing sign's here.
+     */
+    const out = 1 / 16 + TEXT_INSET
+    origin[0] = x + 0.5 + normal[0] * out
+    origin[2] = z + 0.5 + normal[2] * out
+    origin[1] = y + 5 / 16
+  } else if (isWallSign(id)) {
     /*
      * A WALL sign is still one of four, and it has to be: it hangs on a block
      * face, and a block has four vertical faces. So this branch keeps the

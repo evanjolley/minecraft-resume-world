@@ -426,6 +426,8 @@ const SIGN_SPRITE_MASK = { board: [2, 2, 13, 9], post: [7, 11, 3, 5] }
 
 /* The door item (vanilla item/<wood>_door.png): an 8 px wide door, full height. */
 const DOOR_SPRITE_MASK = { door: [4, 0, 8, 16] }
+/* The hanging sign item (vanilla item/<wood>_hanging_sign.png): two chains over a 14x10 board. */
+const HANGING_SIGN_SPRITE_MASK = { chainL: [3, 1, 2, 4], chainR: [11, 1, 2, 4], board: [1, 5, 14, 10] }
 
 async function deriveSignFromPlanks(planksPng, out, mask = SIGN_SPRITE_MASK) {
   const { data, info } = await sharp(planksPng).ensureAlpha()
@@ -775,6 +777,12 @@ const CE_SUBSTITUTES = {
  * A vanilla build reads the real sprites.
  */
 CE_SUBSTITUTES.farmland = sub('dirt', [150, 120, 100])
+// Blocks part 6: the rail kinds CE lacks, made the way its rail is (the ladder,
+// tinted; a CE curve reads straight). A vanilla build reads the real sprites.
+CE_SUBSTITUTES.rail_corner = sub('ladder', [190, 190, 190])
+CE_SUBSTITUTES.powered_rail = sub('ladder', [240, 200, 90])
+CE_SUBSTITUTES.detector_rail = sub('ladder', [190, 160, 150])
+CE_SUBSTITUTES.activator_rail = sub('ladder', [220, 130, 110])
 
 /* ------------------------------------------------------------------ *
  * Pixel plumbing
@@ -1434,10 +1442,20 @@ async function fromCE() {
     if (existsSync(direct)) return direct
     // See deriveSignFromPlanks: CE has no sign art anywhere, so the outline
     // is vanilla's and the pixels are CE's own planks.
-    if (name === 'oak_sign') {
+    // Every wood's sign and hanging sign (blocks part 6): planks or the
+    // stripped log, from CE or its already-built substitute.
+    const sign = /^(\w+?)_(hanging_)?sign$/.exec(name)
+    if (sign) {
+      const [, w, hanging] = sign
+      const mat = !hanging ? `${w}_planks`
+        : w === 'crimson' || w === 'warped' ? `stripped_${w}_stem`
+          : w === 'bamboo' ? 'stripped_bamboo_block' : `stripped_${w}_log`
+      const ce = join(CE_SRC, 'block', `${mat}.png`)
+      const src = existsSync(ce) ? ce : join(OUT, `${mat}.png`)
+      if (!existsSync(src)) return null
       mkdirSync(join(OUT, 'item'), { recursive: true })
-      return deriveSignFromPlanks(join(CE_SRC, 'block', 'oak_planks.png'),
-        join(OUT, 'item', '.tmp-oak_sign.png'))
+      return deriveSignFromPlanks(src, join(OUT, 'item', `.tmp-${name}.png`),
+        hanging ? HANGING_SIGN_SPRITE_MASK : SIGN_SPRITE_MASK)
     }
     // Door items: the same derivation in a door's outline, from the
     // material's own (possibly substituted) CE block art.
