@@ -40,6 +40,8 @@ export const MC = {
 
   GRAVITY: 32,
   JUMP_APEX: 1.2522,
+  // travelInAir's per-tick vertical retention; terminal 0.08*0.98/0.02 = 3.92 b/tick.
+  VERTICAL_AIR_RETENTION: 0.98,
 
   WALK_SPEED: 4.317,
   SPRINT_SPEED: 5.612,
@@ -266,7 +268,8 @@ export const MC = {
 }
 
 // Calibrated, not derived. See the comment at its use site.
-const JUMP_IMPULSE = 9.585
+// 9.585 before the 0.98 vertical air drag went in; re-calibrated with it on.
+const JUMP_IMPULSE = 9.82
 
 /*
  * The fastest a sprint jump can launch you: a steady sprint plus one boost.
@@ -712,7 +715,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
    * fitted backwards from Minecraft and are not to be disturbed. So they are
    * MULTIPLIERS applied on top of whatever the tick below decided, and nothing
    * in the table changes: MC.WALK_SPEED is still 4.317 and JUMP_IMPULSE is
-   * still the browser-calibrated 9.585, and Speed I is 4.317 * 1.2.
+   * still the browser-calibrated 9.82, and Speed I is 4.317 * 1.2.
    *
    * A NULL-OBJECT DEFAULT, not an optional chain at four call sites. Physics
    * is installed long before effects.js exists -- main.js builds the movement
@@ -873,6 +876,33 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      * sprint gear change has to land on the tick it happens.
      */
     flight.tick(dt, S, flySpeed * speedEffect)
+
+    /*
+     * VERTICAL AIR DRAG, LivingEntity.travelInAir's `d0 * 0.98F`:
+     *
+     *   v.y = (v.y - 0.08) * 0.98        every tick you are airborne
+     *
+     * which is what gives Minecraft a terminal velocity at all (3.92 b/tick,
+     * 78.4 b/s) and makes a long fall SLOWER than free fall: 13.25 blocks
+     * after one second, 48.2 after two. Without it this fell 16 and 64 --
+     * a third too fast by the time fall damage matters. Resampled to noa's
+     * tick length as 0.98^(ticks). Not while flying or in a fluid, which
+     * replace the vertical model outright, and not under Levitation, which
+     * drives vy itself. The jump impulse below is calibrated WITH this on.
+     */
+    if (!flight.flying && swim === null && effects.levitationSpeed(noa.playerEntity) === 0
+        && body.atRestY() >= 0) {
+      /*
+       * noa ALREADY drags every axis by (1 - airDrag * dt / mass) per step --
+       * 0.1/s, a third of a percent a tick -- so that much of vanilla's 0.98
+       * is divided back out rather than applied twice. Measured without this:
+       * 2 s into a fall at 39.98 b/s against vanilla's 43.46.
+       */
+      const secs = dt / 1000
+      const noaDrag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
+      const already = Math.max(1 - (noaDrag * secs) / body.mass, 1e-3)
+      body.velocity[1] *= MC.VERTICAL_AIR_RETENTION ** (secs * MC.TICKS_PER_SECOND) / already
+    }
 
     /*
      * Ice, slime and soul sand. The lookup misses for every ordinary block,
