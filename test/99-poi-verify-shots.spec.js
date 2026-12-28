@@ -1,0 +1,170 @@
+/*
+ * POI VISUAL PASS: every POI from four corners plus its named close-ups,
+ * on the real GPU (run with NO_GL_FLAGS=1). Frames go to docs/pois/shots/
+ * (or OUT_DIR). Pick one POI with POI=<id>. Evidence, not assertions.
+ *
+ *   WORLD_PORT=5225 NO_GL_FLAGS=1 POI=harvard npx playwright test \
+ *     -c test/playwright.config.js --project=chromium test/99-poi-verify-shots.spec.js
+ */
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { test, expect } from './fixtures.js'
+import { waitTicks, waitFrames, look, leaveWorld } from './helpers/world.js'
+import { POI_BY_ID, poiGeometry, POI_GROUND_Y } from '../src/poi.js'
+
+const SHOTS = process.env.OUT_DIR
+  ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'pois', 'shots')
+const ONLY = process.env.POI ?? ''
+
+/** heading: 0 looks +z, PI looks -z, PI/2 looks +x; pitch > 0 looks down. */
+const N = Math.PI, S = 0, E = -Math.PI / 2, W = Math.PI / 2
+
+function toWorld(id, lx, ly, lz) {
+  const g = poiGeometry(POI_BY_ID[id])
+  return [g.plot.x0 + lx - g.originX, POI_GROUND_Y + ly, g.plot.z0 + lz - g.originZ]
+}
+
+async function frame(page, id, name, [lx, ly, lz], heading, pitch = 0) {
+  const [x, y, z] = toWorld(id, lx + 0.5, ly, lz + 0.5)
+  await page.evaluate(([x, y, z]) => {
+    const noa = window.noa
+    const body = noa.ents.getPhysics(noa.playerEntity).body
+    body.gravityMultiplier = 0
+    noa.ents.setPosition(noa.playerEntity, [x, y, z])
+    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
+  }, [x, y, z])
+  await look(page, { heading, pitch })
+  await page.waitForTimeout(Number(process.env.SETTLE ?? 3000))
+  await waitFrames(page, 10)
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+}
+
+/** Four high corner views aimed at the plot's centre. */
+async function corners(page, id, prefix, { cx, cz, h, out = 25, look: aim = 0 }) {
+  const { w, d } = POI_BY_ID[id].size
+  const pts = [['ne', -out, -out], ['nw', w + out, -out], ['sw', w + out, d + out], ['se', -out, d + out]]
+  for (const [tag, x, z] of pts) {
+    const dx = cx - x, dz = cz - z
+    const dist = Math.hypot(dx, dz)
+    await frame(page, id, `${prefix}-corner-${tag}`, [x, h, z], Math.atan2(dx, dz), Math.atan2(h - aim, dist))
+  }
+}
+
+/** Photo mode: no hand, no HUD, a longer view so far corners are drawn. */
+async function photoMode(page) {
+  await page.addStyleTag({ content: '#hud, #crosshair { display: none !important }' })
+  await page.evaluate(() => {
+    const noa = window.noa
+    noa.world.setAddRemoveDistance([7, 4], [9, 5])
+    const scene = noa.rendering.getScene()
+    if (!window.__photoMode) {
+      window.__photoMode = true
+      scene.onBeforeRenderObservable.add(() => {
+        scene.getTransformNodeByName('viewmodel')?.setEnabled(false); scene.getTransformNodeByName('fp-arm-root')?.setEnabled(false)
+      })
+    }
+  })
+}
+
+async function go(page, id) {
+  await page.evaluate(() => window.game.chat?.close?.())
+  await page.keyboard.press('Slash')
+  await page.keyboard.type(`tp ${id}`)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => page.evaluate(() => window.game.travel.currentPlace()), { timeout: 20000 }).toBe(id)
+  await waitTicks(page, 30)
+  await photoMode(page)
+}
+
+const PLAN = {
+  omaha: async (page) => {
+    await corners(page, 'omaha', 'omaha', { cx: 100, cz: 120, h: 60, out: 10 })
+    await frame(page, 'omaha', 'omaha-arrival', [5, 1, 122], W, -0.12)
+    await frame(page, 'omaha', 'omaha-canopy', [30, 1, 125], W, -0.25)
+    await frame(page, 'omaha', 'omaha-commons', [47, 1, 120], W, -0.15)
+    await frame(page, 'omaha', 'omaha-gym', [80, 8, 26], S + 0.3, 0.35)
+    await frame(page, 'omaha', 'omaha-stadium', [40, 12, 196], W + 0.5, 0.2)
+  },
+  harvard: async (page) => {
+    await corners(page, 'harvard', 'harvard', { cx: 100, cz: 90, h: 55, out: 10 })
+    await frame(page, 'harvard', 'harvard-arrival', [93, 1, 152], N, -0.12)
+    await frame(page, 'harvard', 'harvard-from-oxford', [3, 2, 120], N + 0.6, -0.3)
+    await frame(page, 'harvard', 'harvard-arcade', [120, 1, 92], N, -0.05)
+    await frame(page, 'harvard', 'harvard-cabot', [44, 2, 76], W, 0.05)
+    await frame(page, 'harvard', 'harvard-trusses', [150, 30, 46], -Math.PI / 2, 0.6)
+    await frame(page, 'harvard', 'harvard-lecture-hall', [128, 1, 52], W, -0.1)
+  },
+  bilibili: async (page) => {
+    await corners(page, 'bilibili', 'bilibili', { cx: 45, cz: 40, h: 35, out: 15 })
+    await frame(page, 'bilibili', 'bilibili-arrival', [50, 1.6, 66], Math.PI + 0.3, -0.2)
+    await frame(page, 'bilibili', 'bilibili-studio', [44, 9.5, 20], N, -0.1)
+    await frame(page, 'bilibili', 'bilibili-chart', [44, 6, 50], S, -0.1)
+  },
+  'nologo-ny': async (page) => {
+    await corners(page, 'nologo-ny', 'ny', { cx: 58, cz: 40, h: 45, out: 15, look: 15 })
+    await frame(page, 'nologo-ny', 'ny-spawn', [10, 1, 31], W, -0.35)
+    await frame(page, 'nologo-ny', 'ny-portico', [24, 1, 31], W, -0.2)
+    await frame(page, 'nologo-ny', 'ny-houston', [63, 1, 74], N, -0.45)
+    await frame(page, 'nologo-ny', 'ny-mercer', [104, 1, 18], E + 0.35, -0.4)
+    await frame(page, 'nologo-ny', 'ny-angelika', [104, 2, 62], -2.4, -0.15)
+    await frame(page, 'nologo-ny', 'ny-court', [65, 24, 30], S, 0.2)
+    await frame(page, 'nologo-ny', 'ny-office', [45, 16, 30], W, 0.1)
+  },
+  'patronus-sf': async (page) => {
+    await corners(page, 'patronus-sf', 'sf', { cx: 80, cz: 50, h: 45, out: 40, look: 40 })
+    await frame(page, 'patronus-sf', 'sf-spawn', [30, 0, 22], 1.23, -0.35)
+    await frame(page, 'patronus-sf', 'sf-plaza', [44, 3, 46], 2.3, 0.3)
+    await frame(page, 'patronus-sf', 'sf-lobby', [98, 1, 55], -2.3, 0.05)
+    await frame(page, 'patronus-sf', 'sf-face', [86, 30, -40], S, -0.35)
+  },
+}
+
+async function hubFrame(page, name, [x, y, z], heading, pitch = 0) {
+  await page.evaluate(([x, y, z]) => {
+    const noa = window.noa
+    const body = noa.ents.getPhysics(noa.playerEntity).body
+    body.gravityMultiplier = 0
+    noa.ents.setPosition(noa.playerEntity, [x, y, z])
+    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
+  }, [x + 0.5, 136 + y, z + 0.5])
+  await look(page, { heading, pitch })
+  await page.waitForTimeout(2500)
+  await waitFrames(page, 10)
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+}
+
+async function command(page, text) {
+  await page.evaluate(() => window.game.chat?.close?.())
+  await page.keyboard.press('Slash')
+  await page.keyboard.type(text)
+  await page.keyboard.press('Enter')
+  await waitTicks(page, 10)
+}
+
+test.describe('POI visual pass', () => {
+  test('hub', async ({ page }) => {
+    test.skip(!!ONLY && ONLY !== 'hub')
+    test.setTimeout(300_000)
+    await photoMode(page)
+    for (const [t, tag] of [[6000, 'day'], [18000, 'night']]) {
+      await page.evaluate((t) => window.game.sky.setTime(t), t)
+      await hubFrame(page, `hub-${tag}`, [0, 1, 11], N, 0.1)
+      await hubFrame(page, `hub-${tag}-aerial`, [0, 28, 34], N, 0.7)
+      await hubFrame(page, `hub-${tag}-sign`, [9, 1, 0], W - 0.45, 0.05)
+    }
+    await page.evaluate(() => window.game.sky.setTime(6000))
+  })
+
+  test.describe.configure({ timeout: 900_000 })
+  test.afterEach(async ({ page }) => {
+    await page.evaluate(() => { window.noa.ents.getPhysics(window.noa.playerEntity).body.gravityMultiplier = 1 })
+    await leaveWorld(page)
+  })
+  for (const id of Object.keys(PLAN)) {
+    test(id, async ({ page }) => {
+      test.skip(!!ONLY && ONLY !== id)
+      await go(page, id)
+      await PLAN[id](page)
+    })
+  }
+})

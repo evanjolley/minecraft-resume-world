@@ -146,7 +146,12 @@ export function hubPatch() {
   /* The plaque by spawn: what this place is and that AI Evan is here. */
   const plaque = (x, z, lines) => {
     s.pillar(x, z - 1, 0, 1, 'stone_bricks')
-    s.set(x, 2, z - 1, 'stone_brick_slab')
+    /* A lantern on top: at night these four were the darkest signs in the
+     * hub (nothing within reach lit them), and they are the first read. A
+     * full block under it, because a lantern needs centre support and a
+     * bottom slab's top face is half a block down. */
+    s.set(x, 2, z - 1, 'chiseled_stone_bricks')
+    s.set(x, 3, z - 1, 'lantern')
     s.set(x, 1, z, 'oak_wall_sign_south')
     setSignText(...s.toWorld(x, 1, z), lines)
   }

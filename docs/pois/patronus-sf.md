@@ -141,3 +141,19 @@ Default modern SF startup floor, about 30 x 24, ceiling 3 clear:
 ## Evan's role here
 
 Member of Technical Staff, Growth at Patronus AI since September 2026; the first growth hire. He lives in San Francisco now, after two years in New York, and wants an SF equivalent of the Citi Bike riding he did in New York and is looking forward to hiking. Patronus's roadmap is confidential.
+
+## Verified (real GPU, 2026-12-28)
+
+Shots: `shots/sf-*.png`, taken with ANGLE Metal by `test/99-poi-verify-shots.spec.js` (four corners, spawn, plaza, lobby, the north face). No shot is taken inside the office.
+
+Matches the research:
+- Tower 34 x 34 on plan with solid granite chamfered corners, a granite pier every third cell running plaza to parapet, glass set back behind them and backed black, so the shaft reads as dark vertical strokes.
+- Plaza with the two-tier octagonal BART cut, trees and granite steps; Market Street with the F-line car; flatiron lot at Market, Post and Montgomery; neighbouring towers.
+- Lobby: quartz floor with granite border, oak slats behind a blackstone desk, feature tree, four elevator cars with no numbers, no directory and one button.
+
+Fixed in this pass:
+- Storey lines: the old spacing put the first line next to the lobby band and the last next to the crown, so they fused and 35 showed. Now 38 lines each stand alone with glass above and below.
+
+Never shown: which floor the office is on. The office is a sealed room reached by a link from a numberless car; lit windows are scattered at random across the whole shaft. No floor numbers anywhere.
+
+Intentional simplifications: height compressed (161 m drawn in 88 blocks), which puts the crown at cloud level.

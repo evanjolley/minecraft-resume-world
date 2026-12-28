@@ -169,3 +169,18 @@ One small vignette on the approach, not a second building: a short stretch of Ol
 ## Evan's role here
 
 He grew up in Omaha and went to Millard North High (Millard Public Schools all the way through). He was headed to the University of Nebraska until the summer before senior year, when a Boys Nation counsellor talked him into applying to Harvard. First business in high school was a pet-sitting company to raise $3k for a soccer trip to Italy. Nothing else about what the school was like for him is in the corpus.
+
+## Verified (real GPU, 2026-12-28)
+
+Shots: `shots/omaha-*.png`, taken with ANGLE Metal by `test/99-poi-verify-shots.spec.js` (four high corners, arrival, canopy, commons, gym, stadium).
+
+Matches the research:
+- Entry faces east onto S. 144th St.; the visitor arrives on the street looking west at it.
+- 2016 entry pavilion with the flat canopy on two square columns, two-storey glass commons behind it, brick piers framing the glazing.
+- The connector at the waist joins the north block and the south wing; both wings are two storeys, brick base under tan precast with ribbon windows, dead-flat roofline with rooftop units.
+- Gym with bleachers and a natatorium (pool with lane lines) behind the north wing, auditorium further back, turf stadium to the south, no parking lot.
+
+Fixed in this pass:
+- The gym photographed black: its lamps were flush in a 14-high ceiling, which leaves block light 1 on the floor. Gym and natatorium lights now hang low on rods.
+
+Intentional simplifications: the south tail is a shell; interiors past the commons are defaults (no public floor plan).

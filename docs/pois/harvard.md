@@ -175,3 +175,20 @@ The building was renamed **Zimmer Hall** in June 2026 per Wikipedia. Evan knew i
 ## Evan's role here
 
 He studied Applied Mathematics with Computer Science as the area of application at Harvard and graduated in December 2024 (minor in Spanish). The Science Center houses the maths department and the big intro lecture halls, which is presumably why it was chosen, but nothing in the corpus says what he did in this building specifically. His Perplexity student-tier and campus ambassador work happened while he was a student.
+
+## Verified (real GPU, 2026-12-28)
+
+Shots: `shots/harvard-*.png`, taken with ANGLE Metal by `test/99-poi-verify-shots.spec.js` (four high corners, arrival at the Yard gate, Oxford St., arcade, Cabot, lecture-hall interior, trusses from above).
+
+Matches the research:
+- Stepped "bellows" profile: tall slab of 9 storeys by Oxford St., the courtyard ring's north bar at 8, then terraces at 6 and 4 stepping west, with planters on the lips.
+- Semicircular lecture section at the west end with nine steel trusses radiating from the centre of the semicircle; one raked hall inside.
+- Sert facade vocabulary: aggregate panels, white fins, syncopated 2/1/2/2/1 window bays, red door frames.
+- Glass-roofed arcade through the building, rooftop observatory domes, open courtyard with ginkgos.
+- Plaza: paved grid, Tanner Fountain's boulder ring, ginkgo grove against the wall, benches and food trucks, the Yard fence and Holworthy beyond, Memorial Hall to the west.
+- Cabot Science Library under the south bar: ramp up to the projection screen, red and blue diner booths on the courtyard glass, seven glass study rooms.
+
+Fixed in this pass:
+- The lecture stage and front rows were black (ceiling lamps 14 up). Stage lights now hang low on rods.
+
+Intentional simplifications: axis-aligned instead of the real 15 degree skew; one lecture hall instead of four or five; signed "Science Center", not Zimmer Hall.
