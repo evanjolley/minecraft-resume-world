@@ -42,7 +42,7 @@ export { previewWorldXYZ }
  * @param page   a booted Playwright page
  * @param spawn  plot-local [id, x, z] to arrive at
  */
-export async function enterPreview(page, spawn = ['ch4', -6, 6]) {
+export async function enterPreview(page, spawn = ['climb', 8, 12]) {
   const [sx, , sz] = previewWorldXYZ(spawn[0], spawn[1], 0, spawn[2])
   const res = await page.evaluate(async ([name, size, ox, oz, sx, sz]) => {
     /* island and dims through previewStamp.js, never by their own URL:
