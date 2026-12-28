@@ -565,6 +565,9 @@ export function installSky(noa) {
    * get this wrong.
    */
   let skyless = null
+  /* () => [r, g, b] while the camera is under water, else null. Set by
+   * main.js from underwater.js; see setUnderwaterFog. */
+  let underwaterFog = () => null
 
   /* Weather, as pushed in by weather.js. Owned there, applied here. */
   let rainLevel = 0
@@ -679,8 +682,9 @@ export function installSky(noa) {
      * sky. Nothing simulates cloud COVER -- this is the whole of it.
      */
     const celestialAlpha = 1 - rainLevel
-    sun.mat.alpha = celestialAlpha
-    moon.mat.alpha = celestialAlpha
+    const wet = underwaterFog()
+    sun.mat.alpha = wet ? 0 : celestialAlpha
+    moon.mat.alpha = wet ? 0 : celestialAlpha
 
     /*
      * The zenith color is also what clearColor holds. The dome covers the
@@ -698,6 +702,21 @@ export function installSky(noa) {
       stars: starBrightness(angle, rainLevel),
     })
     scene_.clearColor.set(sky[0], sky[1], sky[2], 1)
+    /*
+     * UNDER WATER THE SKY IS FOG. Vanilla still draws the sky with the eyes in
+     * water, but through the water fog, whose end (96 blocks at most, 24 on
+     * entry) is far short of the sky's distance, so every sky pixel comes out
+     * as the fog colour; FogRenderer clears to that colour too. The dome here
+     * is unfogged by design (applyFog = false: it is the background, not a
+     * thing at a distance), so the honest equivalent is to put the dome,
+     * stars, sun and moon away and clear to the fog colour. Without this the
+     * translucent water surface showed the sky straight through from below,
+     * brighter with the vanilla water texture, whose alpha is lower.
+     */
+    if (wet) {
+      dome.setEnabled(false)
+      scene_.clearColor.set(wet[0], wet[1], wet[2], 1)
+    }
 
     /*
      * Level.getSkyDarken: 0.2 at night, 1 at noon, and rain and thunder each
@@ -835,6 +854,11 @@ export function installSky(noa) {
       }
     },
     get skyless() { return skyless },
+
+    /** Hand the sky a source for "the camera is under water, in this fog
+     *  colour" (`() => [r, g, b] | null`). A getter rather than a push on
+     *  entry and exit so the sky tick reads it at its own rate. */
+    setUnderwaterFog(fn) { underwaterFog = fn ?? (() => null) },
 
     /**
      * Weather, pushed in by weather.js. Levels are 0..1 and already ramped --
