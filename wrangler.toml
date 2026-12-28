@@ -123,10 +123,13 @@ new_sqlite_classes = ["VisitorMemory"]
 #   SESSION_SECRET   32+ random characters. Signs every session token. With it
 #                    unset the site still works: everyone is a local guest and
 #                    the sign-in button is hidden.
-# Optional vars, once the domain is final (passkeys are bound to it):
-#   PASSKEY_RP_ID    e.g. world.evanjolley.com   (defaults to the request host)
-#   PASSKEY_ORIGIN   e.g. https://world.evanjolley.com
-#   LOGIN            "off" hides sign-in while the domain is still moving
+# Optional vars (docs/ACCOUNTS.md, worker/account/rp.js):
+#   PASSKEY_RP_ID    default evanjolley.com, so passkeys survive the move from
+#                    world.evanjolley.com to the apex. Other hosts (localhost,
+#                    workers.dev) fall back to their own hostname.
+#   PASSKEY_ORIGINS  comma list, default
+#                    https://world.evanjolley.com,https://evanjolley.com
+#   LOGIN            "off" hides sign-in
 [[durable_objects.bindings]]
 name = "VISITOR"
 class_name = "Visitor"

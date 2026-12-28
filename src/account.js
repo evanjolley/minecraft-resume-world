@@ -29,8 +29,15 @@ import { checkNickname } from './nickname.js'
 const TOKEN_KEY = 'world:v1:session'
 const ACCOUNT_KEY = 'world:v1:account'
 
-export const apiEnabled = () =>
-  !!(import.meta.env?.PROD || import.meta.env?.VITE_WORLD_API === '1')
+/*
+ * `localStorage['world:api'] = '1'` turns the API on in `vite dev` too, for
+ * the browser specs that answer /api/* with page.route instead of running a
+ * Worker (test/61). Harmless anywhere: a production build already calls it.
+ */
+export const apiEnabled = () => {
+  if (import.meta.env?.PROD || import.meta.env?.VITE_WORLD_API === '1') return true
+  try { return globalThis.localStorage?.getItem('world:api') === '1' } catch { return false }
+}
 
 /* ---- WebAuthn wire format: the server speaks base64url, the browser ArrayBuffers ---- */
 
