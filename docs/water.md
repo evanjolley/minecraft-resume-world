@@ -466,8 +466,8 @@ frozen `StandardMaterial` with no texture, which cannot carry
 camera-parented overlay plane at `z = 0.1` puts a second transparent surface in
 the scene that must draw *after* everything. Set `renderingGroupId` on it, or
 `alphaIndex`, and do not rely on distance sorting -- it is parented to the
-camera, so its distance is constant and the sort is a coin flip. The existing
-`preview-clouds-under.png` shows clouds already sit in that pass; check the
+camera, so its distance is constant and the sort is a coin flip. Clouds
+already sit in that pass (an old root screenshot showed it); check the
 overlay draws over them.
 
 **The atlas index is per-vertex, not per-material.** Written out in section 3
