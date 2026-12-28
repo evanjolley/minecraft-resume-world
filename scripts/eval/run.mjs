@@ -135,6 +135,14 @@ function checks(q, text) {
   return out
 }
 
+/*
+ * The two short-sentence rules the chat gate leaves out (docs/STATUS.md,
+ * "Two calls made for him"): fragment cadence and fragment density. Short
+ * sentences are how he talks in chat. Every other category still fails.
+ */
+const CHAT_EXEMPT = (h) => h.category === 'cadence' || (h.category === 'density' && h.match === 'fragment density')
+const hitsOf = (j) => (Array.isArray(j) ? j : (j.hits ?? j.findings ?? [])).filter((h) => !CHAT_EXEMPT(h))
+
 function pyLint(texts) {
   if (!hasLinter) return texts.map(() => null)
   const dir = mkdtempSync(join(tmpdir(), 'evan-eval-'))
@@ -144,15 +152,11 @@ function pyLint(texts) {
       writeFileSync(f, `${text}\n`)
       try {
         const raw = execFileSync('python3', ['-I', LINTER, '--json', f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-        const j = JSON.parse(raw)
-        const hits = Array.isArray(j) ? j : (j.hits ?? j.findings ?? [])
-        return hits.map((h) => h.category ?? h.cat ?? 'finding')
+        return hitsOf(JSON.parse(raw)).map((h) => h.category ?? h.cat ?? 'finding')
       } catch (err) {
         /* The linter exits nonzero when it finds something; its stdout still holds the JSON. */
         try {
-          const j = JSON.parse(err.stdout)
-          const hits = Array.isArray(j) ? j : (j.hits ?? j.findings ?? [])
-          return hits.map((h) => h.category ?? h.cat ?? 'finding')
+          return hitsOf(JSON.parse(err.stdout)).map((h) => h.category ?? h.cat ?? 'finding')
         } catch { return ['lint-error'] }
       }
     })
@@ -234,6 +238,8 @@ for (const model of models) {
   rows.forEach((r, i) => { r.pyLint = py[i] })
   if (KEY) for (const r of rows) r.judge = await judge(r.q, r.text)
 
+  const dump = flag('dump')
+  if (dump) writeFileSync(`${dump}.${model.replace(/[^a-z0-9.-]/gi, '_')}.json`, JSON.stringify(rows.map((r) => ({ id: r.q.id, kind: r.q.kind, q: r.q.q, text: r.text, pass: r.pass, voice: r.voice, pyLint: r.pyLint, judge: r.judge, ms: r.usage.ms, first: r.usage.firstTokenMs, cost: r.usage.cost })), null, 1))
   const by = (kind) => rows.filter((r) => r.q.kind === kind)
   const rate = (rs, f) => (rs.length ? rs.filter(f).length / rs.length : 1)
   const score = {

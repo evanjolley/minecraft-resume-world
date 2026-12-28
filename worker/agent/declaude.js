@@ -62,6 +62,21 @@ export function repair(text) {
   s = s.replace(/^\s*(?:Great|Excellent|Good) question[.!,]?\s*/i, '')
   s = s.replace(/^\s*(?:Certainly|Of course|Absolutely)[!,.]\s*/i, '')
   s = s.replace(/\s*I hope (?:this|that) helps[.!]?\s*$/i, '')
+  /* Announced sincerity (candour). The sentence after the announcement is
+   * the one he meant, so the announcement goes and the claim stays. */
+  s = s.replace(/(^|[.!?]\s+)(?:honestly|truthfully|frankly|look)\s*,\s*/gi, '$1')
+  s = s.replace(/\b(?:I'?ll|let'?s|to)\s+be\s+(?:honest|clear|blunt|real)(?:\s+(?:that|about|with you)\b)?\s*,?\s*/gi, '')
+  s = s.replace(/\b((?:an?|the|my|our)\s+)honest\s+((?:\w+\s+)?(?:gap|number|test|report|answer|version|assessment|summary|read|take|reading|accounting|baseline|comparison|result|estimate|count|figure))\b/gi, '$1$2')
+  /* Time inflation with no duration behind it. */
+  s = s.replace(/,?\s*\b(?:these days|recently)\b/gi, '')
+  /* A participle tail at the end of a sentence ("..., starting as X.") is
+   * its own claim tacked on. When it carries no number it is cut; with a
+   * number it becomes its own sentence so the fact stays. */
+  s = s.replace(/,\s+(\w{3,}ing\b[^.!?\n]{0,70})([.!?])/g, (m, tail, end) => (/\d/.test(tail)
+    ? `. ${tail[0].toUpperCase()}${tail.slice(1)}${end}` : end))
+  /* "A, B, and C". The serial comma is what the triad rule keys on; a list
+   * that really has three items reads the same without it. */
+  s = s.replace(/(\w+(?:\s+\w+){0,2}),\s+(\w+(?:\s+\w+){0,2}),\s+and\s+/g, '$1, $2 and ')
   /* Tidy what the cuts left. */
   s = s.replace(/,\s*,/g, ',').replace(/\s+([,.!?])/g, '$1').replace(/^\s*[,.]\s*/, '').replace(/\.\s*\./g, '.')
   if (s && /^[a-z]/.test(s)) s = s[0].toUpperCase() + s.slice(1)

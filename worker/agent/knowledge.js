@@ -56,6 +56,8 @@ const SYNONYMS = {
   china: 'bilibili shenzhen', channel: 'bilibili channel',
   marketing: 'growth marketing discipline', business: 'business pettsitting',
   religious: 'religion lutheran', religion: 'lutheran', politics: 'independent',
+  siblings: 'brother sister', sibling: 'brother sister', brothers: 'brother', sisters: 'sister', family: 'brother sister father',
+  dad: 'father', father: 'father', mom: 'mother', parents: 'father',
   visit: 'visitors', visitors: 'visitors stories coffee',
 }
 
