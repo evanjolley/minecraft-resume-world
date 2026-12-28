@@ -183,6 +183,14 @@ const RULES = [
   [/^milk_bucket$/, 'food_and_drinks',
     'the milk bucket is Foods in vanilla, which is why the bucket rule below spells '
     + 'out its three buckets by name instead of matching a `_bucket` suffix'],
+  // Blocks part 4. Vanilla: seeds, carrot, potato and saplings in Natural
+  // Blocks; beetroot food; doors, lanterns and soul torches in Building /
+  // Functional; the lever in Redstone.
+  [/^(wheat_seeds|beetroot_seeds|\w+_sapling)$/, 'natural_blocks', 'vanilla lists seeds and saplings in Natural Blocks'],
+  [/^(carrot|potato|beetroot)$/, 'food_and_drinks', 'Food & Drinks, as in vanilla'],
+  [/_door$/, 'building_blocks', 'vanilla lists doors in Building Blocks beside the trapdoors and gates'],
+  [/^(soul_)?lantern$|^soul_torch$/, 'functional_blocks', 'Functional Blocks, beside the torch'],
+  [/^lever$/, 'redstone_blocks', 'Redstone Blocks, as in vanilla'],
   [/^glass_bottle$/, 'ingredients',
     'Ingredients: the empty bottle is a brewing input, not a drink. It is what a '
     + 'drunk potion hands back'],
@@ -210,9 +218,8 @@ const RULES = [
    *
    * Sugar cane stays, unchanged, because nothing about it changed.
    */
-  [/^sugar_cane$/, 'ingredients',
-    'vanilla has this as a Natural Block because it IS one there; here it is an '
-    + 'item with no block, and an item in a block tab would be a lie about what it places'],
+  [/^sugar_cane$/, 'natural_blocks',
+    'vanilla has this as a Natural Block because it IS one; since blocks part 4 it places the cane here too'],
   [/^bamboo$/, 'natural_blocks',
     'bamboo generates in jungles and is vanilla\'s own Natural Blocks entry for it'],
   /*
@@ -247,9 +254,12 @@ const RULES = [
     + 'block now and places one; the ladder is still unplaceable (no block mesh, '
     + 'see items.js), and the tab is about what the thing IS either way'],
 
-  [/_fence$|^iron_bars$/, 'building_blocks',
+  [/_pressure_plate$|_button$|_fence_gate$|_trapdoor$|^rail$/, 'redstone_blocks',
+    'Redstone Blocks: vanilla lists plates, buttons, gates, trapdoors and rails there'],
+  [/^snow$/, 'natural_blocks', 'Natural Blocks: vanilla lists the snow layer beside the snow block'],
+  [/_fence$|^iron_bars$|_wall$/, 'building_blocks',
     'Building Blocks: vanilla lists every fence and iron bars with their material family'],
-  [/^glass_pane$/, 'colored_blocks',
+  [/^(\w+_stained_)?glass_pane$/, 'colored_blocks',
     'vanilla files the plain glass pane beside stained glass in Colored Blocks'],
 
   /* ---- colour, before the material rules: a `blue_concrete` is colour

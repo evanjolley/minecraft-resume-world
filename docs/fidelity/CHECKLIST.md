@@ -23,38 +23,45 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Sand, red sand, gravel, clay, sandstone families | yes | sandstone top/bottom/side; smooth = top on all faces | CLOSED, test/13-drops (gravel flint roll) |
 | Logs, wood, stripped, planks: oak, spruce, birch, jungle, acacia, dark oak, mangrove, cherry, pale oak, crimson, warped, bamboo | yes | log top/side | CLOSED, test/13-drops, test/12-sounds |
 | Leaves (8 overworld + pale oak), with FOLIAGE/SPRUCE/BIRCH tints | yes | cutout; drops sticks 2% | CLOSED, test/86-leaves |
-| Wool, concrete, concrete powder, terracotta, glazed terracotta, stained glass (16 colours) | yes | glazed terracotta does not rotate per face (noa has no per-face UV rotation) | CLOSED, recorded deviation in blocks.js TERRACOTTA note |
+| Wool, concrete, concrete powder, terracotta, stained glass (16 colours) | yes | single texture | CLOSED, test/13-drops |
+| Glazed terracotta per-face rotation and facing | partial | vanilla template_glazed_terracotta rotates north 90, south 270, east 180 and the blockstate turns the model by facing; noa's terrain mesher has one fixed UV frame per face, so this needs rotated texture copies (a `rotate` recipe in build-textures) plus 4 facing ids per colour. The mesher side (box[7] per-face UV rotation in buildShapeMesh) is in; the cube path is not | OPEN |
 | Glass, tinted glass | yes | alpha page; glass drops nothing | CLOSED, test/13-drops |
 | Slabs and stairs (28 families) | yes | 10 ids per family, placement picks state | CLOSED, test/17-non-cube |
-| Slabs/stairs for pale oak, crimson, warped, bamboo, sandstone, quartz, granite/diorite/andesite (unpolished), tuff, blackstone | no | single-texture rule in nonCubeSet blocks the multi-texture ones | OPEN |
+| Slabs/stairs for pale oak, crimson, warped, bamboo, bamboo mosaic, sandstone, red sandstone, quartz, granite/diorite/andesite (unpolished), tuff, blackstone | yes, part 2 | ids 918..997 and 2000..2049 (moved out of the item range, see the id row). Per-face texture slots (blockMeshes.js FACES note): up=top, down=bottom, sides=side, as block/slab.json and block/stairs.json; quartz stairs use quartz_block_top underneath per quartz_stairs.json | CLOSED, test/130-connected-blocks (material carries top/bottom/side), screenshot connected-blocks-2 |
 | Fences (8 overworld woods + nether brick) | yes, new | 16 ids per material, mask re-computed on neighbour writes; vanilla post [6..10] and bars y 6-9, 12-15; wooden and nether brick do not join; leaves, pumpkins, melon, barrier excluded | CLOSED, test/130-connected-blocks |
-| Fence collision height | deviation | vanilla collision is 24 px (unjumpable); here collision equals the 16 px mesh | CLOSED as recorded deviation (blockMeshes.js connected-shapes note) |
-| Glass pane, iron bars | yes, new | pane post [7..9], full-height arms; panes join bars and cubes. Edge faces use the glass slice, not `glass_pane_top` | CLOSED, test/130-connected-blocks; edge texture recorded deviation |
-| Stained glass panes | no | needs translucent (not cutout) non-cube material | OPEN |
-| Pale oak, crimson, warped, bamboo fences | no | ids not allocated | OPEN |
-| Walls (cobblestone etc.), fence gates | no | walls need tall/low side states on top of the mask | OPEN |
+| Fence and wall collision height | yes | COLLISION_BOXES: makeShapes(2,2,24,0,24) for fences, (4,3,24,0,24) for walls; mesh and targeting unchanged | CLOSED, test/130-connected-blocks (player lands at +1.5 on both) |
+| Glass pane, iron bars | yes | pane post [7..9], full-height arms; panes join bars, walls and cubes. `#edge` (glass_pane_top) on top, bottom and arm ends, `#pane` on the wide faces, per template_glass_pane_*.json. CE has no glass_pane_top art and substitutes glass | CLOSED, test/130-connected-blocks |
+| Stained glass panes (16) | yes, part 2 | ids 2114..2369; blended material (`translucent`), edge `<colour>_stained_glass_pane_top` | CLOSED, test/130-connected-blocks |
+| Pale oak, crimson, warped, bamboo fences | yes, part 2 | ids 2050..2113, all in #wooden_fences so they join each other. Bamboo uses the standard fence model in bamboo planks, not vanilla's bamboo_fence model and textures (deviation) | CLOSED, test/130-connected-blocks |
+| Walls (25 materials) | yes, part 2 | ids 2370..3969, 64 states (mask + 16 tall + 32 post). template_wall_post/side/side_tall geometry; post dropped on straight runs unless a wall post is above; join walls, panes, bars, cubes, not fences. Simplification: one tall flag for all four sides (exact for air or a cube above) | CLOSED, test/130-connected-blocks |
+| Fence gates (12 woods) | yes, part 3 | ids 4110..4205, 4 facings x closed/open; template_fence_gate(_open) geometry, open leaves swing toward the facing; facing is the player's on placement; right-click toggles and turns a gate opened from its far side (FenceGateBlock.useWithoutItem); closed collision 24 px over z 6..10, open none. Not modelled: in_wall (3 px lower beside walls), fences joining gates | CLOSED, test/133-blocks-part3 |
 | Carpets (16) | yes, new | block/carpet.json 1 px slab with the wool texture, hardness 0.1, wool sound | CLOSED, test/130-connected-blocks |
-| Doors, trapdoors | no | need open/closed interaction state and two-block doors | OPEN |
-| Ladders | no | item exists, unplaceable (items.js UNPLACEABLE) | OPEN |
+| Trapdoors (12 woods + iron) | yes, parts 3 and 4 | ids 4206..4349 (part 3) and 4768..4831 (mangrove, cherry, pale oak, bamboo, part 4), facing x half x open; template_trapdoor_bottom/top/open; side click faces the clicked face and splits on hit height, top/bottom click faces away from the player; wooden ones toggle on right-click, iron does not. CE substitutes planks for trapdoor art; the four new woods reuse their planks' own substitute so nothing chains | CLOSED, test/133-blocks-part3, test/134-blocks-part4 |
+| Doors (12 woods + iron) | yes, part 4 | ids 4352..4767, 32 states (facing x hinge x open x half). door_bottom/top_left/right(_open) are one 3 px slab turned by oak_door.json: closed on the edge the player placed from, open along the hinge side; collision is the slab. Facing from the player; the upper half is placed with the lower and refused when the space above is taken; either half takes the other with it; right-click on either half opens both; iron does not open by hand; a door whose left neighbour is the same door hinged left hinges right (double doors). Not modelled: the full DoorBlock.getHinge neighbour-solidity rule, redstone. Item is a flat sprite of `<wood>_door_top` (vanilla has item/<wood>_door.png) | CLOSED, test/134-blocks-part4 |
+| Ladders | yes, part 3 | ids 3970..3973 (4 facings, all orientation variants; the Ladder item keeps item id 1033 and `places` 3970). ladder.json plane 0.8 px off the wall, LadderBlock 3 px collision and outline, hangs on the block behind it (installAttachment), `climbable: true` and `CLIMBABLE` exported for physics.js | CLOSED, test/133-blocks-part3 |
 | Torches (floor + wall) | yes | single element per template_torch.json, wall tilt 22.5 deg, light 14 | CLOSED, test/66-torch, test/77-torch-flame |
-| Lanterns, soul torches, soul lanterns | no | lantern model has per-face UVs this mesher does not support | OPEN |
+| Lanterns, soul torches, soul lanterns | yes, part 4 | ids 4832..4840. The mesher now reads vanilla's explicit per-face `uv` (box[8]) and per-element `rotation` (box[9]); template_lantern / template_hanging_lantern with their packed-sheet UVs and the 45 degree chain planes; hanging when placed on an underside; LanternBlock shape for collision and outline; light 15 / soul 10. Soul torch reuses the torch's five shapes, light 10 | CLOSED, test/134-blocks-part4 |
 | Glowstone, sea lantern, froglights, shroomlight, redstone lamp | yes | emission from blockLight.js | CLOSED, test/56-block-light, test/58-glowstone-radial |
 | Signs, standing and wall (oak) | yes | 16 rotations + 4 wall facings, text editor | CLOSED, test/76-signs, test/82-sign-rotation, test/83-sign-edit |
 | Signs in other woods, hanging signs | no | | OPEN |
 | Banners | no | | OPEN |
 | Flowers, short/tall grass, ferns, dead bush, mushrooms, lily pad, double plants | yes | cross models, grass tint | CLOSED, test/86-leaves, test/91-biomes |
-| Crops (wheat etc.), saplings, sugar cane | no | | OPEN |
+| Crops (wheat, carrots, potatoes, beetroots), saplings, sugar cane | yes, part 4 | ids 4865..4893. crop.json planes, one id per sprite (wheat 8, the others 4; ages sharing a sprite are not told apart, nothing grows them). Crop blocks are not items: wheat_seeds, carrot, potato and beetroot_seeds (new items, appended so no id moves) place stage 0; the existing Sugar Cane item places the cane (bamboo's arrangement, block key `sugar_cane_block`). Drops per loot_table/blocks/*.json without fortune. 8 saplings as cross models. Deviations: crops need any block below, not farmland (none exists); sugar cane is not held up (cane is not solid) and has no water rule | CLOSED, test/134-blocks-part4 |
 | Bamboo | yes | | CLOSED, test/94-bamboo |
 | Water, lava (+ flow levels) | yes | water tint 0x3F76E4 | CLOSED, test/19-fluids, test/41-fluid-flow, test/46-water-look |
 | Bookshelf, crafting table, furnace family, barrel, loom, smithing etc. | yes | front faces | CLOSED, test/42-furnace, test/13-drops (bookshelf 3 books) |
 | Beds, chests | no | entity-rendered in vanilla | OPEN |
-| Buttons, levers, pressure plates, rails | no | | OPEN |
+| Pressure plates (12 woods, stone, polished blackstone, light and heavy weighted) | yes, part 3 | ids 3982..3997, pressure_plate_up [1,0,1]..[15,1,15], no collision, needs a block below. No powered state | CLOSED, test/133-blocks-part3 |
+| Buttons (12 woods, stone, polished blackstone) | yes, part 3 | ids 3998..4109, 8 states (4 walls, floor and ceiling x 2 axes); button.json [5,0,6]..[11,2,10] turned onto walls/ceiling per blockstate; no collision; needs its support. No pressed state | CLOSED, test/133-blocks-part3 |
+| Rails | partial, part 3 | ids 4350..4351, rail_flat north_south and east_west (up-face UV turned 90). Curves, slopes, powered/detector/activator rails not modelled. CE substitutes the ladder art | CLOSED for flat rails, test/133-blocks-part3; curves/slopes and other rail types OPEN |
+| Levers | yes, part 4 | ids 4841..4864, 12 positions (4 walls, floor x4, ceiling x4) x off/on per lever.json/lever_on.json and the lever blockstate; cobblestone base plus the handle as a per-box rotated element leaning 45 degrees one way or the other; wall click hangs it, floor/ceiling take the player's facing; right-click toggles; needs its support; no collision. No redstone output | CLOSED, test/134-blocks-part4 |
 | Snow block | yes | drops nothing (no snowball item) | CLOSED, test/13-drops |
-| Snow layers | no | | OPEN |
+| Snow layers | yes, part 3 | ids 3974..3981, snow_height<2n> models, collision one layer lower (1 layer has none), snow on the top of a layer adds one; drops nothing (no snowball item) | CLOSED, test/133-blocks-part3 |
 | Paintings | yes | block, not entity | CLOSED, test/87-paintings |
 | Sound group mapping for every registered block | yes | rule table, unmapped list must be empty | CLOSED, `unmappedBlocks()` empty, test/12-sounds |
 | Drop mapping for every registered block | yes | rule table, unmapped list must be empty | CLOSED, `unmappedDrops()` empty, test/13-drops |
 | Creative tab for every item | yes | | CLOSED, `uncategorisedItems()` empty |
+| Block ids never collide with item ids | yes | part 2 had run block ids through 1000+, the item range (ITEM_BASE 1000), so 17 items shared a block id (stick = granite stairs). blocks.js now reserves 998..1999 and part 2 ids from granite slabs on moved up by 1002 | CLOSED, items 0 duplicate ids (checked in node); test/130 and test/17 on the new ids |
 
 ## Textures
 
@@ -65,7 +72,8 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Non-cube textures were upside down (invertY) | CLOSED, fixed earlier, test/66-torch |
 | Fence, pane, bars, carpet faces sample the right slice of planks, glass, iron_bars, wool | CLOSED, screenshot test/screenshots/connected-blocks.png |
 | Animated strips (magma, water, lava, sea lantern) | CLOSED, test/39-animated-textures |
-| Full face-by-face comparison of every block against the vanilla backup library | OPEN, not done in this pass |
+| Non-cube per-face texture slots (vanilla `#top/#bottom/#side/#edge`) | CLOSED, blockMeshes.js slot note; test/130-connected-blocks |
+| Full face-by-face comparison of every block against vanilla models | OPEN. Done for slabs, stairs, panes, walls, and the part 3 families (ladder, snow, plates, buttons, gates, trapdoors, flat rails), read against the 1.21.8 jar's models/block and blockstates. Not yet done for the cube families' per-face assignments (logs, furnace fronts, etc.). The vanilla backup library has no models; ground truth is the 1.21.8 jar's models/block, read in place |
 
 ## Sounds
 
@@ -108,7 +116,7 @@ test/screenshots/ui-*.png.
 | Options: FOV slider and Difficulty on top, 2 x 150 grid of the 1.21 entries, Done 200 | CLOSED, test/131 |
 | FOV slider drives the camera's vertical FOV (30..110, Normal at 70) | CLOSED, test/131 |
 | Video Settings: render distance (2..32 vanilla chunks, mapped to 32-block noa chunks), GUI scale (Auto = largest fitting 320x240), view bobbing, fullscreen live; graphics, smooth lighting etc. shown disabled | CLOSED, test/131. Default render distance 8 (vanilla 12) recorded deviation for the chunk budget |
-| View bobbing | hand bob only: this world has no camera bob, so OFF stops the hand bob | CLOSED as recorded deviation |
+| View bobbing | hand bob only: this world has no camera bob, so OFF stops the hand bob | OPEN: the toggle should drive the camera bob once it exists |
 | Controls > Mouse Settings: sensitivity on vanilla's (s*0.6+0.2)^3 curve normalised at 100%, invert mouse | CLOSED, test/131 |
 | Controls > Key Binds: vanilla categories and order; noa-routed actions (move, jump, sneak, sprint, attack, use, pick, inventory) rebind and Reset; keys listened for directly (Q, 1-9, T, /, F3, F5) are shown greyed | CLOSED, test/131; the greyed ones recorded |
 | Music & Sounds: Master full width, then the nine SoundSource sliders | CLOSED, test/131 |
@@ -163,9 +171,9 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | Air drag horizontal | 0.91/tick (MC src `travelInAir`) | noa airDrag plus sprint-jump clamp (see physics.js) | CLOSED | 24-air-control; 20-slope-jump |
 | Air control | 0.02 vs 0.1/tick = 1:5 (MC src `getFlyingSpeed`) | airMoveMult 0.2, measured ratio 0.2000 | CLOSED | 24-air-control "steering in the air is one fifth" |
 | Ice / packed / blue ice | friction 0.98 / 0.98 / 0.989 (MC src `Blocks`) | SURFACE_PHYSICS table, exact recurrence | CLOSED | 32-slipperiness ice tests |
-| Slime block slipperiness | friction 0.8 (MC src) | 0.8 in SURFACE_PHYSICS | CLOSED | 32-slipperiness (table + ice recurrence); slime bounce is not modelled, see note 1 |
+| Slime block | friction 0.8; stepOn x(0.4 + abs(vy)*0.2) when abs(vy) < 0.1 and not sneaking; bounce reverses vy; fallOn 0 damage unless sneaking (MC src `SlimeBlock`) | all four, walk 1.1666 b/s | CLOSED (fixed this pass) | 32-slipperiness slime 1.1666; 133-fidelity-blocks-movement "slime bounces..." |
 | Soul sand | speedFactor 0.4 (MC src `Blocks.SOUL_SAND`) | 0.4 | CLOSED | 32-slipperiness / 34-nether |
-| Honey, cobweb, ladder, vine, scaffolding | honey 0.4 speed + 0.5 jump; cobweb 0.25x0.05x0.25 stuck; climb 0.15 b/tick, 0.2 up when pushing (MC src `onClimbable`, `makeStuckInBlock`) | blocks do not exist in this world | CLOSED (not reachable) | 131-fidelity-movement "no climbable or cobweb block exists without its movement model" fails the day one is added |
+| Honey, cobweb, ladder, vine, scaffolding, hay | climb: x,z clamp 0.15, y >= -0.15, 0.2 when pushing or jumping -> 2.352 b/s up, 3.0 down, sneak holds, fall resets (`handleOnClimbable`); cobweb 0.25x0.05x0.25 (`makeStuckInBlock`), berry bush 0.8x0.75x0.8; honey jumpFactor 0.5, side slide -0.05/tick (`HoneyBlock`), fallOn 0.2; hay fallOn 0.2 | src/blockMovement.js by key or a def field (`climbable`), applied in physics.js `createBlockMoves`; ladder/cobweb/honey blocks themselves come from the blocks pass | CLOSED (fixed this pass) | 133-fidelity-blocks-movement climb 2.42 up / 3.0 down / sneak hold, cobweb fall and walk, honey slide 1.0; 131 "every climbable, sticky or bouncy block has its movement model" |
 | Jump velocity / apex | 0.42 b/tick, apex 1.2522 (MCPK) | impulse 9.82 calibrated, apex measured 1.2542 | CLOSED | 02-physics "a jump peaks at Minecraft height" |
 | Hold-to-jump-higher, air jumps | none (MC src `jumpFromGround` single impulse) | jumpForce 0, airJumps 0 | CLOSED | 02-physics "holding jump...", "airJumps is 0" |
 | Sprint-jump boost | +0.2 b/tick along body yaw (MC src `jumpFromGround`) | +4 b/s along look | CLOSED | 02-physics "sprint-jumping is faster"; 24-air-control "goes where you LOOK"; 03 "boost lands on every hop" |
@@ -173,12 +181,12 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | Step height | 0.6 (MC src `maxUpStep`) | autostep off; slabs/stairs stepped by shape solver | CLOSED | 17-non-cube "walks up onto a slab", "a full cube is still not steppable" |
 | Gravity | 0.08 b/tick^2 = 32 b/s^2 | 32 | CLOSED | 02-physics apex; 131 fall |
 | Vertical air drag, terminal velocity | `(v - 0.08) * 0.98` per tick, terminal 3.92 b/tick (78.4 b/s); 13.25 blocks at 1 s, 48.16 at 2 s, 43.46 b/s at 2 s (MC src `travelInAir`) | was free fall (64 b/s at 2 s); now 0.98/tick net of noa's own drag: 43.60 b/s and 50.65 blocks at 2 s | CLOSED (fixed this pass) | 131-fidelity-movement "a long fall follows vanilla gravity AND its 0.98 vertical drag" |
-| Fall damage | `ceil(fallDistance - safe_fall_distance(3))` (MC src `calculateFallDamage`) | `floor(fallen - 3)` | CLOSED (with known 1-point divergence, note 2) | 08-death "a survivable fall costs nothing and a long one costs half a heart per block" |
+| Fall damage | `ceil((fallDistance - safe_fall_distance(3)) * blockMultiplier)` (MC src `calculateFallDamage`, `Block.fallOn`) | same | CLOSED (fixed this pass) | 08-death 3.0 free, 3.4 costs 1, 10.5 costs 8; 11-commands fallDamage |
 | Water movement | gravity 0.005 (/16 under 1.21's `getEffectiveGravity` 0.08/16 sinking), retention 0.8, swim up 0.04 (MC src `travelInFluid`, `jumpInLiquid`) | WATER_GRAVITY 2, retention-derived drag, SWIM_UP 16 | CLOSED | 19-fluids "you sink at...", "holding jump swims up", "swimming forward is less than half walking speed"; 30-water-entry |
 | Lava movement | retention 0.5, gravity /4 | LAVA_* | CLOSED | 19-fluids "lava is four times as thick as water"; 30-water-entry lava |
 | Fluid jump threshold | 0.4 (MC src `getFluidJumpThreshold`) | 0.4 | CLOSED | 75-water-jump |
 | Sneak in water sinks | `goDownInWater` 0.04/tick | SINK_DOWN_ACCEL 16 | CLOSED | 30-water-entry "holding sneak sinks you nine times faster" |
-| Sprint-swimming / swim pose / crawl, 0.4 eye | swimming pose, 0.9 retention -> 3.918 b/s, eye 0.4 (MC src `updateSwimming`, `Pose.SWIMMING`) | not implemented; sprint in water gives the 2 b/s plain swim | CLOSED as divergence (note 3) | 19-fluids "swimming forward is less than half walking speed" pins the current model |
+| Sprint-swimming / swim pose / crawl, 0.4 eye | swimming pose, 0.9 retention -> 3.918 b/s, eye 0.4 (MC src `updateSwimming`, `Pose.SWIMMING`) | not implemented; sprint in water gives the 2 b/s plain swim | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | 19-fluids "swimming forward is less than half walking speed" pins the current model |
 | Creative flight speed | flyingSpeed 0.05 -> 10.89 b/s, sprint x2 -> 21.78 (MC src `Abilities`) | 10.89 / 21.78 | CLOSED | 10-gamemode "flight runs at Minecraft's speed, and sprinting doubles it" |
 | Flight vertical speed and decay | 0.15/tick vs 0.6 retention -> 7.5 b/s; horizontal 0.91 (MC src `Player.travel`) | FLY_VERTICAL 7.5, FLY_RETENTION 0.91, 0.6 | CLOSED | 33-flight-decay |
 | Flight toggle | double-tap jump within 7 ticks; landing clears flying | 350 ms; landing clears | CLOSED | 10-gamemode "double-tapping jump...", "landing ends creative flight" |
@@ -187,8 +195,8 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | FOV sprint | `getFieldOfViewModifier`: (1.3 + 1) / 2 = x1.15 -> 80.5 deg | was x1.1 (77 deg); now x1.15 | CLOSED (fixed this pass) | 03 "holding ctrl ... kicks FOV to 80.5" |
 | FOV flying / sprint-flying | flying x1.1 (77), sprint-flying x1.265 (88.55); eased 0.5/tick | was unchanged while flying; now both, ease 13.9/s | CLOSED (fixed this pass) | 130-fidelity-animation "FOV: x1.1 flying, x1.265 sprint-flying" |
 | Eye height standing / sneaking | 1.62 / 1.27 (MC src `Player` dimensions) | 1.62 / 1.27, eased | CLOSED | 03 "the eye drops 1.62 -> 1.27 and returns" |
-| Eye height swimming | 0.4 | no swim pose (note 3) | CLOSED as divergence | as above |
-| View bobbing (camera) | `GameRenderer.bobView`: translate sin(walkDist*PI)*bob*0.5, -abs(cos)*bob, roll/pitch 3 deg / 5 deg | applied to the held viewmodel only, distance-driven | CLOSED as divergence (note 4) | 29-first-person-arm screenshots; 15-held-item first person chain |
+| Eye height swimming | 0.4 | no swim pose (note 3) | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | as above |
+| View bobbing (camera) | `GameRenderer.bobView`: translate sin(walkDist*PI)*bob*0.5, -abs(cos)*bob, roll/pitch 3 deg / 5 deg | applied to the held viewmodel only, distance-driven | OPEN: camera bobView not applied yet | 29-first-person-arm screenshots; 15-held-item first person chain |
 
 ## Animation
 
@@ -202,22 +210,22 @@ Owner: physics agent. Files: `src/playerModel.js`, `src/perspective.js`, `src/sw
 | Idle arm sway | `AnimationUtils.bobModelPart`: zRot += m(cos(age*0.09)*0.05+0.05), xRot += m sin(age*0.067)*0.05, m = +1 right / -1 left | was missing; now exact | CLOSED (fixed this pass) | 130 "the arms only breathe" checks both formulas live |
 | Arm holding an item | `ArmPose.ITEM`: xRot = xRot*0.5 - PI/10 | was missing (arm hung, full swing); now exact | CLOSED (fixed this pass) | 130 "holding an item raises the arm 18 degrees" |
 | Attack swing (third person) | `setupAttackAnimation`: body yRot sin(sqrt(t)*2PI)*0.2, quartic ease, 1.2 reach, aim -(headX-0.7)*0.75, zRot -0.4 | transcribed verbatim | CLOSED | 15-held-item "third person matches the Minecraft chain" + screenshots mid-swing |
-| Swing duration | 6 ticks (`getCurrentSwingDuration`) | 1/3.2 s = 6.25 ticks | CLOSED (0.25 tick, recorded) | swing.js rate 3.2/s; 29 "the punch still follows the vanilla swing" |
+| Swing duration | 6 ticks (`getCurrentSwingDuration`) | 6 ticks (SWING_TICKS, 20/6 per s) | CLOSED (fixed this pass) | swing.js; 29 "the punch still follows the vanilla swing" |
 | First-person arm and item swing | `renderPlayerArm` / `applyItemArmAttackTransform` chains | transcribed | CLOSED | 29-first-person-arm "matches the Minecraft chain, corner for corner"; 15 "first person matches the Minecraft chain" |
-| First-person equip animation | `equippedProgress` dips 0.6 on item change | not modelled | CLOSED as divergence (note 5) | 15-held-item pins rest pose |
+| First-person equip animation | `equippedProgress` dips 0.6 on item change | not modelled | OPEN: equippedProgress dip not animated yet | 15-held-item pins rest pose |
 | Sneak pose | body xRot 0.5, arms +0.4, legs z+4 y+0.2, head y+4.2, body/arms y+3.2 | identical | CLOSED | 03 "the crouched player model reads as crouched" |
 | Crouch pose while flying | `updatePlayerPose`: CROUCHING only if `!abilities.flying` | was crouching whenever Shift was held, so descending flight hunched the model; now standing | CLOSED (fixed this pass) | 130 "descending with Shift does not crouch the model" |
 | Creative flying pose | no special pose; the walk cycle runs off horizontal travel (amp clamps to 1) | same, with the cadence fix the legs no longer windmill at 43 rad/s sprint-flying (old distance*2) | CLOSED | 130 "strafing turns the torso..." asserts amp 1 in flight |
 | Body yaw follow | `LivingEntity.tick` + `tickHeadTurn`: body lerps 0.3/tick toward travel (flipped past 95 deg), head clamped 75, pulled back 0.2/tick past 50 | was snapping toward camera heading when moving; now the vanilla rule | CLOSED (fixed this pass) | 130 "strafing turns the torso into the strafe" |
 | Head pitch / yaw | head xRot = pitch, yRot = yaw - body | same | CLOSED | 25-orientation; 03 crouch screenshot |
-| Swimming / crawling pose | `swimAmount` lerp of arms and body | no swim pose (Movement note 3) | CLOSED as divergence | 19-fluids pins current model |
+| Swimming / crawling pose | `swimAmount` lerp of arms and body | no swim pose (Movement note 3) | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | 19-fluids pins current model |
 | F5 perspectives | first, third back, third front at 4 blocks | same | CLOSED | 10-gamemode "the player model is not drawn" (spectator), 15 "from behind" screenshots |
 | Elytra | not needed | n/a | CLOSED (out of scope) | none |
 
 ### Notes
 
-1. Slime bounce (`Block.updateEntityAfterFallOn` reversing vy) and honey wall-slide are not modelled. Slime blocks are only reachable through the creative picker.
-2. Fall damage uses `floor`, vanilla uses `ceil`, so a fall of 3.4 blocks costs 0 here and 1 in vanilla; whole-block drops agree. `src/survival.js` belongs to another pass and 08-death pins the current numbers, so this pass records the gap rather than changing it.
+1. Slime bounce and honey slide are modelled as of the movement-ui pass (src/blockMovement.js).
+2. Fall damage now uses `ceil` like vanilla.
 3. Sprint-swimming and the swimming pose need a pose state machine and a 0.6-tall hitbox. This world's water is lakes and moats, so it is left as a recorded divergence.
 4. Vanilla bobs the CAMERA (`bobView`); here only the viewmodel bobs. Moving the camera interacts with noa's camera-target follow and the third-person rig.
 5. The first-person equip dip on hotbar change is not animated.

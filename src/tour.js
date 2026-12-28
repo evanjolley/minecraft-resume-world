@@ -1,6 +1,13 @@
 /*
- * THE GUIDED TOUR: where the plots are, how to get there, and how to lead a
- * visitor along the way.
+ * THE GUIDED TOUR: take the visitor to a place, and lead them around it.
+ *
+ * The world is hub and spoke (src/poi.js): every place in Evan's life is its
+ * own small world, reached the way /tp reaches it. So a tour stop is a trip
+ * plus a walk. He travels with the visitor to the place, then walks them up
+ * to one of its features (a build's meta.places, or the sides of the plot,
+ * from src/evanMind/hubPois.js), waiting when they fall behind.
+ *
+ * The walk is the old plot tour's A*, kept below.
  *
  * docs/FUTURE.md settled the navigation question before anything was built:
  * "Leading a visitor from one build to another over a voxel grid is A*, with
@@ -26,35 +33,8 @@
  * Rejected: a navmesh or a precomputed road graph. The landscape agent can
  * move every plot and re-cut the path in a commit, and a baked graph would
  * be one more thing to regenerate. A* over the live voxels needs nothing
- * regenerated, ever, and the plot entrances are derived from CHAPTERS.
+ * regenerated, ever, and the features come from the builds.
  */
-
-/* ------------------------------------------------------------------ *
- * Where the plots are
- * ------------------------------------------------------------------ */
-
-/**
- * One stop per chapter: a point just INSIDE the plot, on the side the path
- * runs past, level with the spur src/builds/path.js draws to it (z0 + 6).
- *
- * Derived, never copied: if the layout moves a plot, the tour follows it.
- *
- * @param {Array} chapters   CHAPTERS from src/builds/plots.js
- * @param {(px:number, py:number, pz:number) => number[]} toWorld  toLandWorld
- */
-export function plotStops(chapters, toWorld) {
-  const out = {}
-  for (const c of chapters) {
-    /* LEFT is the low-x side, so its entrance is on its high-x edge; see the
-     * same note in spurCurves (src/builds/path.js). */
-    const lowX = c.side === 'LEFT'
-    const px = lowX ? c.x1 - 3 : c.x0 + 3
-    const pz = c.z0 + 6
-    const [x, , z] = toWorld(px, 0, pz)
-    out[c.id] = { id: c.id, n: c.n, label: c.label, x: x + 0.5, z: z + 0.5 }
-  }
-  return out
-}
 
 /* ------------------------------------------------------------------ *
  * A*
@@ -67,6 +47,7 @@ export function plotStops(chapters, toWorld) {
  * water, no jumps), because a visitor being led has to be able to follow.
  */
 import { findRoute, standable } from './evanMind/nav.js'
+import { PLACE_CHAPTER } from './evanToolDefs.js'
 
 export { standable }
 
@@ -117,19 +98,21 @@ export const WAIT_RADIUS = 9
 export const GIVE_UP_MS = 45_000
 
 /**
- * The tour guide. Plans a route and walks it, checkpoint by checkpoint,
- * pausing whenever the visitor is too far behind.
+ * The tour guide. Travels with the visitor to a place, then plans a route
+ * to one of its features and walks it, checkpoint by checkpoint, pausing
+ * whenever the visitor is too far behind.
  *
  * @param {object} a
  * @param {object} a.npc                { position, walkTo([x,z], opts) }
  * @param {() => number[]} a.visitor    visitor's position
- * @param {() => object|null} a.stops   plotStops(...) for the current world, or null
+ * @param {object} a.pois               evanMind/poi.js directory (get, poiAt, canTeleport, teleportPlayer)
+ * @param {() => void} a.joinVisitor    put him down beside the visitor (evanMind joinPlayer)
  * @param {Function} a.solidAt
  * @param {Function} [a.fluidAt]
  * @param {(ms:number) => Promise} [a.sleep]
  * @param {() => number} [a.clock]
  */
-export function createGuide({ npc, visitor, stops, solidAt, fluidAt, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => performance.now() }) {
+export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, fluidAt, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => performance.now() }) {
   const gap = () => {
     const [ax, , az] = visitor()
     const [bx, , bz] = npc.position
@@ -145,22 +128,60 @@ export function createGuide({ npc, visitor, stops, solidAt, fluidAt, sleep = (ms
     return true
   }
 
-  /** @returns {Promise<object>} the walk_to_plot tool result */
-  async function leadTo(chapter) {
-    const table = stops()
-    if (!table) throw new Error('there are no chapter plots in this world -- the tour is in the overworld')
-    const stop = table[chapter]
-    if (!stop) throw new Error(`no plot called ${chapter}; known: ${Object.keys(table).join(', ')}`)
+  /** @returns {Promise<object>} the take_to_place tool result */
+  async function leadTo(placeId, featureId = null) {
+    let place = pois.get(placeId)
+    if (!place) throw new Error(`no place called ${placeId}; known: ${pois.list().map((p) => p.id).join(', ')}`)
 
-    const path = findPath({ from: npc.position, to: [stop.x, stop.z], solidAt, fluidAt })
-    /* No route is an answer, not a crash: the model gets it as is_error and
-     * can say so, or offer the next chapter instead. */
-    if (!path) throw new Error(`no walkable route to ${stop.label} from here`)
+    /* 1. The trip. Only when the visitor is somewhere else: a second stop at
+     * the same place is a walk, not a teleport back to its entrance. */
+    let travelled = false
+    if (pois.poiAt(visitor())?.id !== placeId) {
+      if (!pois.canTeleport) throw new Error(`cannot travel to ${place.label} from here`)
+      await pois.teleportPlayer(placeId)
+      travelled = true
+    }
+    /* A moment for the new world to settle: the trip swaps noa's world, and
+     * noa drops the old chunks on its own tick (npc.js relocate has the
+     * story). npc.js also moves him on that tick, to the same offset from
+     * the new spawn he keeps everywhere, which is usually beside them already.
+     * A build's named places are read from its module once the visitor is
+     * there (hubPois.js); the module was just loaded for the trip, so after
+     * this wait they are in the list. */
+    if (travelled) { pois.get(placeId); await sleep(600); place = pois.get(placeId) ?? place }
+    /* He comes along: put him beside them, the way a friend who typed the
+     * same /tp would land. Also when he wandered off at this place. */
+    if (gap() > WAIT_RADIUS) { joinVisitor(); await sleep(100) }
 
+    const features = place.features ?? []
+    const base = {
+      place: placeId, label: place.label, chapter: PLACE_CHAPTER[placeId] ?? null,
+      travelled, features: features.map((f) => f.id),
+    }
+    /* Not told which: the one nearest where they stand, so the first stop at
+     * a place is a short walk to something, not a trek across the plot. */
+    const nearest = () => {
+      const [vx, , vz] = visitor()
+      let best = null
+      for (const f of features) if (!best || Math.hypot(f.x - vx, f.z - vz) < Math.hypot(best.x - vx, best.z - vz)) best = f
+      return best
+    }
+    const feature = featureId ? features.find((f) => f.id === featureId) : nearest()
+    if (featureId && !feature) {
+      throw new Error(`${place.label} has no feature called ${featureId}; known: ${base.features.join(', ')}`)
+    }
+    if (!feature) return { arrived: true, ...base, visitorWithYou: gap() <= WAIT_RADIUS }
+
+    /* 2. The walk. No route is not a failure of the trip: they are at the
+     * place, he just cannot reach that spot, and the model can pick another. */
+    const path = findPath({ from: npc.position, to: [feature.x, feature.z], solidAt, fluidAt })
+    if (!path) {
+      return { arrived: true, ...base, feature: feature.id, walked: false, note: `no walkable route to ${feature.label}`, visitorWithYou: gap() <= WAIT_RADIUS }
+    }
     const points = waypoints(path)
     for (let i = 0; i < points.length; i++) {
       if (!(await waitForVisitor())) {
-        return { arrived: false, chapter, label: stop.label, visitorWithYou: false, reason: 'the visitor stopped following' }
+        return { arrived: false, ...base, feature: feature.id, visitorWithYou: false, reason: 'the visitor stopped following' }
       }
       const [x, , z] = points[i]
       const last = i === points.length - 1
@@ -169,7 +190,7 @@ export function createGuide({ npc, visitor, stops, solidAt, fluidAt, sleep = (ms
       await npc.walkTo([x + 0.5, z + 0.5], { radius: last ? 0.5 : 1.2 })
     }
     const withYou = gap() <= WAIT_RADIUS || (await waitForVisitor())
-    return { arrived: true, chapter, label: stop.label, visitorWithYou: withYou, steps: path.length }
+    return { arrived: true, ...base, feature: feature.id, featureLabel: feature.label, walked: true, visitorWithYou: withYou }
   }
 
   return { leadTo }

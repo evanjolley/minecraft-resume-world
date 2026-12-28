@@ -5,7 +5,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { trackEntityLight } from './entityLight.js'
 import { itemId, item } from './items.js'
-import { MC } from './physics.js'
+import { MC, landSpeed } from './physics.js'
 import { MOB_LOOT } from './mobLoot.js'
 
 /*
@@ -388,7 +388,7 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     mob.body = body
     const playerMove = noa.ents.getMovement(noa.playerEntity)
     noa.ents.addComponent(mob.entity, noa.ents.names.movement, {
-      maxSpeed: groundSpeed(sp.speed),
+      maxSpeed: landSpeed(noa, body, playerMove, groundSpeed(sp.speed)),
       moveForce: playerMove.moveForce,
       responsiveness: playerMove.responsiveness,
       standingFriction: playerMove.standingFriction,
@@ -543,7 +543,7 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
       return
     }
     move.heading = heading
-    move.maxSpeed = groundSpeed(sp.speed, speedMod)
+    move.maxSpeed = landSpeed(noa, mob.body, move, groundSpeed(sp.speed, speedMod))
     move.running = true
     move.jumping = grounded && hopAhead(here, heading)
     if (dist < mob.goal.best - 0.05) { mob.goal.best = dist; mob.goal.stalled = 0 } else mob.goal.stalled += secs

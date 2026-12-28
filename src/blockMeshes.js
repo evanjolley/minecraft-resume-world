@@ -49,6 +49,7 @@
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js'
 import { installShapeTargeting } from './targeting.js'
 
 /* ------------------------------------------------------------------ *
@@ -177,10 +178,21 @@ SHAPE_BOXES.torch = [[7 / 16, 0, 7 / 16, 9 / 16, 10 / 16, 9 / 16]]
  * The arms below stop at the post rather than overlapping it, which draws the
  * same pixels without z-fighting.
  *
- * Deviation, recorded: vanilla's fence COLLISION is 24 px tall so you cannot
- * jump it. Here collision is the mesh (the invariant above), so a fence is a
- * 16 px obstacle you can hop. docs/fidelity/CHECKLIST.md carries it.
+ * Vanilla's fence COLLISION is 24 px tall so you cannot jump it
+ * (CrossCollisionBlock.makeShapes(2, 2, 24, 0, 24) for FenceBlock: a 4 px
+ * post and 4 px arms, both 0..24). That is COLLISION_BOXES below: the one
+ * deliberate exception to "collision is the mesh", declared per shape the way
+ * vanilla declares getCollisionShape separately from the model.
  * ------------------------------------------------------------------ */
+
+/**
+ * Shapes whose collision is NOT their mesh, keyed like SHAPE_BOXES. Vanilla's
+ * getCollisionShape overrides: fences, walls and closed fence gates are
+ * 1.5 blocks tall so a player cannot jump them. Targeting and the mesh still
+ * use SHAPE_BOXES.
+ */
+export const COLLISION_BOXES = {}
+const TALL = 1.5
 export const CONNECT_DIRS = ['north', 'south', 'east', 'west']
 
 /** [lo, hi] of an arm along one axis: toward +1 runs post edge -> 1. */
@@ -206,9 +218,75 @@ const PANE_GEOMETRY = {
   postLo: 7 / 16, postHi: 9 / 16, armLo: 7 / 16, armHi: 9 / 16,
   bars: [[0, 1]],
 }
+/*
+ * Pane faces: vanilla's template_glass_pane_post/side put `#pane` (glass) on
+ * the two wide faces and `#edge` (glass_pane_top) on the top, the bottom and
+ * the narrow faces. For an arm running along z the wide faces are east/west;
+ * for one along x they are north/south; the post is 2x2 and all edge but
+ * where an arm leaves it, which faceIsInterior already drops.
+ */
+const EDGE_POST = { up: 'edge', down: 'edge' }
+const EDGE_Z_ARM = { up: 'edge', down: 'edge', north: 'edge', south: 'edge' }
+const EDGE_X_ARM = { up: 'edge', down: 'edge', east: 'edge', west: 'edge' }
+function paneBoxes(mask) {
+  return connectedBoxes(mask, PANE_GEOMETRY).map((b, i) => {
+    // The post: edge strip top and bottom; its free sides are vanilla's
+    // `noside` models, which are the glass.
+    if (i === 0) return [...b, EDGE_POST]
+    const alongZ = b[0] === PANE_GEOMETRY.armLo && b[3] === PANE_GEOMETRY.armHi
+    return [...b, alongZ ? EDGE_Z_ARM : EDGE_X_ARM]
+  })
+}
+/* Fence collision: CrossCollisionBlock.makeShapes(2, 2, 24, 0, 24). */
+const FENCE_COLLISION = { postLo: 6 / 16, postHi: 10 / 16, armLo: 6 / 16, armHi: 10 / 16, bars: [[0, TALL]] }
 for (let mask = 0; mask < 16; mask++) {
   SHAPE_BOXES[`fence_${mask}`] = connectedBoxes(mask, FENCE_GEOMETRY)
-  SHAPE_BOXES[`pane_${mask}`] = connectedBoxes(mask, PANE_GEOMETRY)
+  COLLISION_BOXES[`fence_${mask}`] = connectedBoxes(mask, FENCE_COLLISION)
+    .map((b, i) => (i === 0 ? [b[0], 0, b[2], b[3], TALL, b[5]] : b))
+  SHAPE_BOXES[`pane_${mask}`] = paneBoxes(mask)
+}
+
+/*
+ * Walls (template_wall_post / _side / _side_tall, 1.21):
+ *   post       [4,0,4]..[12,16,12]
+ *   low side   [5,0,0]..[11,14,8]
+ *   tall side  [5,0,0]..[11,16,8]
+ * State = mask + 16 * tall + 32 * post, 64 ids per material. A side runs from
+ * the cell edge to the post, or to the centre when there is no post (vanilla's
+ * sides reach 8 and overlap; stopping short draws the same pixels).
+ *
+ * SIMPLIFICATION, recorded: vanilla picks low/tall PER SIDE from the shape of
+ * the block above that side. Here one flag covers all four sides, which is
+ * exact for the two cases that occur in builds (air above: all low; a full
+ * cube or a wall above: all tall).
+ *
+ * Collision: CrossCollisionBlock-style makeShapes(4, 3, 24, 0, 24) for
+ * WallBlock, i.e. post 4..12 and 6 px arms 5..11, all 24 px tall.
+ */
+export const WALL_STATES = 64
+export const wallState = (mask, tall, post) => mask + (tall ? 16 : 0) + (post ? 32 : 0)
+function wallBoxes(state, { lo, hi, armLo, armHi, low, top }) {
+  const mask = state & 15, tall = state & 16, post = state & 32
+  const boxes = post ? [[lo, 0, lo, hi, top, hi]] : []
+  const yTop = tall ? top : low
+  const inner0 = post ? lo : 0.5, inner1 = post ? hi : 0.5
+  CONNECT_DIRS.forEach((dir, bit) => {
+    if (!(mask & (1 << bit))) return
+    const [fx, , fz] = FACINGS[dir]
+    const xs = fx > 0 ? [inner1, 1] : fx < 0 ? [0, inner0] : [armLo, armHi]
+    const zs = fz > 0 ? [inner1, 1] : fz < 0 ? [0, inner0] : [armLo, armHi]
+    boxes.push([xs[0], 0, zs[0], xs[1], yTop, zs[1]])
+  })
+  // A wall state with nothing in it (no post, no sides) cannot be reached by
+  // the state rule, but give it the post so it is never an empty mesh.
+  if (boxes.length === 0) boxes.push([lo, 0, lo, hi, top, hi])
+  return boxes
+}
+for (let st = 0; st < WALL_STATES; st++) {
+  SHAPE_BOXES[`wall_${st}`] = wallBoxes(st,
+    { lo: 4 / 16, hi: 12 / 16, armLo: 5 / 16, armHi: 11 / 16, low: 14 / 16, top: 1 })
+  COLLISION_BOXES[`wall_${st}`] = wallBoxes(st,
+    { lo: 4 / 16, hi: 12 / 16, armLo: 5 / 16, armHi: 11 / 16, low: TALL, top: TALL })
 }
 
 /** block/carpet.json: from [0,0,0] to [16,1,16]. */
@@ -935,13 +1013,46 @@ export function facingFromNormal(normal) {
  * suite. Not worth it until something in the atlas is actually handed.
  */
 const FACES = [
-  { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },   // +x  west
-  { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },   // -x  east
-  { n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },   // +y  top
-  { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },   // -y  bottom
-  { n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },    // +z  south
-  { n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] },  // -z  north
+  { name: 'west', n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },   // +x  west
+  { name: 'east', n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },   // -x  east
+  { name: 'up', n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },     // +y  top
+  { name: 'down', n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },   // -y  bottom
+  { name: 'south', n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },   // +z  south
+  { name: 'north', n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] }, // -z  north
 ]
+
+/*
+ * PER-FACE TEXTURE SLOTS, the vanilla model's `#top` / `#side` / `#edge`.
+ *
+ * A box may carry a 7th element, `{ up, down, north, south, east, west }`,
+ * naming a texture SLOT per face; absent faces fall back to `top` for up,
+ * `bottom` for down and `side` for the four sides. A block definition then
+ * fills the slots with texture names (`def.top`, `def.tex.edge`, or `def.all`
+ * for every slot). One slot name is the whole single-texture case, so the 280
+ * slabs and stairs that only ever had `all` build exactly as before.
+ *
+ * More than one texture on one shape is done with ONE material holding the
+ * textures side by side (createMaterialCache's composite strip) and the UVs
+ * squeezed into each texture's column. Rejected: a MultiMaterial with
+ * sub-meshes, which objectMesher's thin-instance managers do not split by.
+ */
+export const defaultSlot = (face) => (face === 'up' ? 'top' : face === 'down' ? 'bottom' : 'side')
+export const slotOfFace = (box, face) => box[6]?.[face] ?? defaultSlot(face)
+
+/** Every slot name a box list uses, in first-seen order. */
+export function shapeSlots(boxes) {
+  const out = []
+  for (const box of boxes) {
+    for (const f of FACES) {
+      const s = slotOfFace(box, f.name)
+      if (!out.includes(s)) out.push(s)
+    }
+  }
+  return out
+}
+
+/* Inset of a composite column's UV edge, so NEAREST never samples the next texture. */
+const COLUMN_INSET = 1 / 4096
 
 const axisOf = (vec) => (vec[0] ? 0 : vec[1] ? 1 : 2)
 
@@ -989,10 +1100,14 @@ function faceIsInterior(box, face, others) {
  * would silently collapse into one manager and one of them would render as the
  * other. That rules out `mesh.clone()` for, say, the four facings of a stair.
  */
-export function buildShapeMesh(scene, name, boxes, material, rotation = null) {
+export function buildShapeMesh(scene, name, boxes, material, rotation = null, columns = null) {
   const positions = [], normals = [], uvs = [], indices = []
+  // `columns`: slot name -> column index, plus `.count`, for a composite
+  // texture (see the slot note above FACES). Null is a single texture.
+  const columnOf = (box, face) => (columns ? columns.index[slotOfFace(box, face.name)] ?? 0 : 0)
 
   for (const box of boxes) {
+    const boxFirst = positions.length
     for (const face of FACES) {
       if (faceIsInterior(box, face, boxes)) continue
       /*
@@ -1034,6 +1149,8 @@ export function buildShapeMesh(scene, name, boxes, material, rotation = null) {
       ]
 
       const first = positions.length / 3
+      const col = columnOf(box, face)
+      const uvRot = box[7]?.[face.name] ?? 0
       for (const [uc, vc] of corners) {
         const p = []
         p[a] = plane
@@ -1041,9 +1158,44 @@ export function buildShapeMesh(scene, name, boxes, material, rotation = null) {
         p[va] = vc
         positions.push(p[0] - 0.5, p[1], p[2] - 0.5)
         normals.push(face.n[0], face.n[1], face.n[2])
-        uvs.push(coordAlong(p, face.u), coordAlong(p, face.v))
+        let tu = coordAlong(p, face.u), tv = coordAlong(p, face.v)
+        // Vanilla's per-face `rotation`, clockwise in 90 degree steps, applied
+        // about the texture centre (box[7] = { face: degrees }).
+        /*
+         * Vanilla's explicit per-face `uv` (box[8] = { face: [u0,v0,u1,v1] },
+         * in pixels, v down the image), for models whose faces are cut
+         * from a packed sheet rather than from where the box sits: the
+         * lantern, the lever handle. Corner k of the quad takes the matching
+         * corner of the rectangle; u0 > u1 mirrors, as in vanilla.
+         */
+        const uvBox = box[8]?.[face.name]
+        if (uvBox) {
+          const k = corners.findIndex(c => c[0] === uc && c[1] === vc)
+          const fu = k === 0 || k === 3 ? 1 : 0, fv = k >= 2 ? 1 : 0
+          tu = (uvBox[0] + fu * (uvBox[2] - uvBox[0])) / 16
+          tv = 1 - (uvBox[3] + fv * (uvBox[1] - uvBox[3])) / 16
+        }
+        for (let r = 0; r < uvRot; r += 90) [tu, tv] = [1 - tv, tu]
+        if (columns) {
+          tu = Math.min(Math.max(tu, COLUMN_INSET), 1 - COLUMN_INSET)
+          tu = (col + tu) / columns.count
+        }
+        uvs.push(tu, tv)
       }
       indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
+    }
+    /*
+     * A per-box rotation (box[9] = { axis, deg, origin }), vanilla's element
+     * `rotation`, for models where one element is turned and the rest are
+     * not: the lever's handle, the lantern's chain. Same maths as the
+     * whole-shape rotation below, applied to this box's vertices only. A
+     * shape using it must not collide as its boxes (declare COLLISION_BOXES
+     * or make it pass-through) and must declare TARGET_BOXES.
+     */
+    if (box[9]) {
+      const pos = positions.slice(boxFirst), nor = normals.slice(boxFirst)
+      rotateVertices(pos, nor, box[9])
+      for (let i = 0; i < pos.length; i++) { positions[boxFirst + i] = pos[i]; normals[boxFirst + i] = nor[i] }
     }
   }
 
@@ -1183,8 +1335,12 @@ export function createMaterialCache(noa) {
   // paths agree about where textures live.
   const path = noa.registry._texturePath ?? '/textures/'
   const cache = new Map()
-  return (textureName, { cutout = false } = {}) => {
-    const key = cutout ? `${textureName}|cutout` : textureName
+  return (textureName, { cutout = false, translucent = false } = {}) => {
+    if (Array.isArray(textureName)) {
+      if (textureName.length === 1) textureName = textureName[0]
+      else return compositeMaterial(noa, scene, path, cache, textureName, cutout, translucent)
+    }
+    const key = `${textureName}${cutout ? '|cutout' : ''}${translucent ? '|blend' : ''}`
     let mat = cache.get(key)
     if (mat) return mat
     mat = noa.rendering.makeStandardMaterial(`noncube-${key}`)
@@ -1217,10 +1373,52 @@ export function createMaterialCache(noa) {
       tex.hasAlpha = true
       mat.backFaceCulling = false
     }
+    // TRANSLUCENT is the third kind: stained glass panes, whose alpha is
+    // fractional and has to blend (vanilla's TRANSLUCENT pipeline).
+    if (translucent) {
+      tex.hasAlpha = true
+      mat.useAlphaFromDiffuseTexture = true
+    }
     mat.freeze()
     cache.set(key, mat)
     return mat
   }
+}
+
+/**
+ * Several 16x16 textures side by side in one canvas-backed texture, for a
+ * shape whose faces use more than one (a sandstone stair's top, bottom and
+ * side; a pane's glass and its edge strip). The canvas fills in once every
+ * image has loaded; until then the material draws nothing, for a frame.
+ */
+function compositeMaterial(noa, scene, path, cache, names, cutout, translucent = false) {
+  const key = `${names.join('+')}${cutout ? '|cutout' : ''}${translucent ? '|blend' : ''}`
+  let mat = cache.get(key)
+  if (mat) return mat
+  mat = noa.rendering.makeStandardMaterial(`noncube-${key}`)
+  const tex = new DynamicTexture(`composite-${key}`, { width: 16 * names.length, height: 16 },
+    scene, false, Texture.NEAREST_SAMPLINGMODE)
+  tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE
+  const ctx = tex.getContext()
+  ctx.imageSmoothingEnabled = false
+  let pending = names.length
+  names.forEach((n, i) => {
+    const img = new Image()
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, 16, 16, i * 16, 0, 16, 16)
+      if (--pending === 0) tex.update(true)
+    }
+    img.onerror = () => { if (--pending === 0) tex.update(true) }
+    img.src = `${path}${n}.png`
+  })
+  tex.hasAlpha = true
+  mat.diffuseTexture = tex
+  // Alpha TEST either way: the composite canvas always has an alpha channel,
+  // and opaque art simply never falls under the cutoff.
+  if (cutout) mat.backFaceCulling = false
+  if (translucent) mat.useAlphaFromDiffuseTexture = true
+  cache.set(key, mat)
+  return mat
 }
 
 /**
@@ -1468,6 +1666,28 @@ function fitsAt(noa, boxes, base, max, y) {
 }
 
 /**
+ * Would this body fit where its feet are if it were `height` tall?
+ *
+ * Vanilla's canPlayerFitWithinBlocksAndEntitiesWhen, which decides whether a
+ * crouching player may stand up. It has to see slabs and stairs as well as
+ * cubes, because a 1.5-block gap only exists under a slab.
+ *
+ * The box is deflated by EPS on every side: a body resting on a floor or
+ * pressed against a wall touches it, and touching is not overlapping.
+ */
+export function bodyFitsHeight(noa, body, height) {
+  const { base, max } = body.aabb
+  const lo = [base[0] + EPS, base[1] + EPS, base[2] + EPS]
+  const hi = [max[0] - EPS, base[1] + height - EPS, max[2] - EPS]
+  // One voxel lower than the feet, like resolveBody, for boxes taller than 1.
+  const from = [Math.floor(lo[0]), Math.floor(lo[1]) - 1, Math.floor(lo[2])]
+  // A spectator's noclip swaps testSolid out, and shapes must not block one.
+  const boxes = shapeLookup && noa.physics.testSolid === solidTestSeen
+    ? collectBoxes(noa, shapeLookup, from, hi.map(Math.floor), []) : []
+  return fitsAt(noa, boxes, lo, hi, lo[1])
+}
+
+/**
  * The top of the sub-box the body is standing on, or null.
  *
  * "Standing on" is a box whose top is exactly underfoot, which is the one
@@ -1511,6 +1731,9 @@ function resolveBody(noa, shapeById, body, prevBase, scratch) {
     Math.floor(Math.max(max[1], prevBase[1] + box.vec[1]) - EPS),
     Math.floor(Math.max(max[2], prevBase[2] + box.vec[2]) - EPS),
   ]
+  // One voxel lower than the feet: a fence or wall collides 1.5 blocks tall,
+  // so the box holding you up can live two voxels below your head.
+  lo[1] -= 1
   const boxes = collectBoxes(noa, shapeById, lo, hi, scratch)
   if (boxes.length === 0) return null
 
@@ -1647,6 +1870,8 @@ function applyStandingFriction(body, dvFromGravity) {
  * see a staircase as empty air and fall straight through it.
  */
 let shapeLookup = []
+/** The solidity test in force when nobody is noclipping. */
+let solidTestSeen = null
 
 /**
  * The sub-boxes a block id COLLIDES as: undefined for cubes, for air, and for
@@ -1829,6 +2054,271 @@ TARGET_BOXES[PLANT_SHAPES.lilyPad] = [[1 / 16, 0, 1 / 16, 15 / 16, 1.5 / 16, 15 
  * next rotated shape to land in this file gets a stack trace instead of a
  * hitbox glued to a wall.
  */
+/* ------------------------------------------------------------------ *
+ * Blocks part 3: ladders, snow layers, pressure plates, buttons, fence
+ * gates, trapdoors, rails and crops. Geometry from the 1.21.8 jar's
+ * models/block (ladder, snow_height*, pressure_plate_up, button,
+ * template_fence_gate(_open), template_trapdoor_*, rail_flat, crop) and
+ * the matching blockstates.
+ *
+ * Boxes are written in vanilla pixels for facing SOUTH (+z here) and turned
+ * with turnBox for the other three. Vanilla's x runs east and this world's
+ * runs west (see FACINGS), so the numbers are mirrored in x; every shape in
+ * this section is symmetric in x, so the mirror draws the same pixels.
+ * ------------------------------------------------------------------ */
+const OPPOSITE = { north: 'south', south: 'north', east: 'west', west: 'east' }
+
+/** A pixel box [x0,y0,z0,x1,y1,z1] (0..16) turned from facing south to `facing`, in 0..1 units. */
+export function turnBox(box, facing) {
+  const [x0, y0, z0, x1, y1, z1] = box.slice(0, 6).map(px)
+  const turn = {
+    south: (x, z) => [x, z],
+    north: (x, z) => [1 - x, 1 - z],
+    west: (x, z) => [z, 1 - x],
+    east: (x, z) => [1 - z, x],
+  }[facing]
+  const [ax, az] = turn(x0, z0), [bx, bz] = turn(x1, z1)
+  const out = [Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz)]
+  // Per-face extras (slots, UV rotation, explicit UVs) follow their face round.
+  const rename = TURN_FACES[facing]
+  if (box.slice(6, 9).some(Boolean)) {
+    for (let i = 6; i <= 8; i++) {
+      out.push(box[i] ? Object.fromEntries(Object.entries(box[i]).map(([f, v]) => [rename[f] ?? f, v])) : null)
+    }
+  }
+  return out
+}
+const TURN_FACES = {
+  south: {},
+  north: { north: 'south', south: 'north', east: 'west', west: 'east' },
+  east: { south: 'east', north: 'west', west: 'south', east: 'north' },
+  west: { south: 'west', north: 'east', west: 'north', east: 'south' },
+}
+
+/*
+ * LADDER. models/block/ladder.json is one plane at z = 15.2 for facing
+ * north, i.e. 0.8 px off the wall it hangs on; LadderBlock's shape is the
+ * 3 px slab against that wall (NORTH_AABB = box(0, 0, 13, 16, 16, 16)). The
+ * plane is the mesh; the slab is collision and the outline. Facing south
+ * hangs on the north wall, which is z = 0..3 in the south frame.
+ */
+export const LADDER_FACINGS = SIGN_FACINGS
+export const ladderShapeKey = (facing) => `ladder_${facing}`
+for (const f of LADDER_FACINGS) {
+  SHAPE_BOXES[ladderShapeKey(f)] = [turnBox([0, 0, 0.8, 16, 16, 0.8], f)]
+  COLLISION_BOXES[ladderShapeKey(f)] = [turnBox([0, 0, 0, 16, 16, 3], f)]
+  TARGET_BOXES[ladderShapeKey(f)] = COLLISION_BOXES[ladderShapeKey(f)]
+}
+
+/*
+ * SNOW LAYERS. snow_height<2n>.json: from [0,0,0] to [16,2n,16]; the
+ * 8-layer state is the snow block model. SnowLayerBlock's collision is one
+ * layer LOWER than the model (layers 1 has none), which is why you sink
+ * into fresh snow.
+ */
+export const snowShapeKey = (layers) => `snow_${layers}`
+for (let n = 1; n <= 8; n++) {
+  SHAPE_BOXES[snowShapeKey(n)] = [[0, 0, 0, 1, (2 * n) / 16, 1]]
+  COLLISION_BOXES[snowShapeKey(n)] = n === 1 ? [] : [[0, 0, 0, 1, (2 * (n - 1)) / 16, 1]]
+}
+
+/* PRESSURE PLATE. pressure_plate_up.json: [1,0,1]..[15,1,15]. noCollission. */
+SHAPE_BOXES.pressure_plate = [[px(1), 0, px(1), px(15), px(1), px(15)]]
+
+/*
+ * BUTTONS. button.json: [5,0,6]..[11,2,10] on the floor; the blockstate
+ * turns it x=90 onto a wall (2 px deep against the wall, y 6..10) and x=180
+ * onto the ceiling. Floor and ceiling keep the long side across the player's
+ * facing, so there are two of each (north/south and east/west).
+ */
+export const BUTTON_STATES = [
+  ...SIGN_FACINGS.map(f => ['wall', f]),
+  ['floor', 'south'], ['floor', 'east'], ['ceiling', 'south'], ['ceiling', 'east'],
+]
+export const buttonShapeKey = (face, facing) => `button_${face}_${facing}`
+for (const [face, f] of BUTTON_STATES) {
+  const box = face === 'wall' ? [5, 6, 0, 11, 10, 2]
+    : face === 'floor' ? [5, 0, 6, 11, 2, 10] : [5, 14, 6, 11, 16, 10]
+  SHAPE_BOXES[buttonShapeKey(face, f)] = [turnBox(box, f)]
+}
+
+/*
+ * FENCE GATES. template_fence_gate.json for facing south: two posts at the
+ * ends (y 5..16), two inner posts and four rails, all in z 7..9. Open
+ * (template_fence_gate_open.json) swings the two leaves to z 9..15, toward
+ * the facing. FenceGateBlock's closed collision is 24 px tall across
+ * z 6..10 and an open gate has none. The in_wall variant (3 px lower next
+ * to a wall) is not modelled.
+ */
+const GATE_CLOSED = [
+  [0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [6, 6, 7, 8, 15, 9], [8, 6, 7, 10, 15, 9],
+  [2, 6, 7, 6, 9, 9], [2, 12, 7, 6, 15, 9], [10, 6, 7, 14, 9, 9], [10, 12, 7, 14, 15, 9],
+]
+const GATE_OPEN = [
+  [0, 5, 7, 2, 16, 9], [14, 5, 7, 16, 16, 9], [0, 6, 13, 2, 15, 15], [14, 6, 13, 16, 15, 15],
+  [0, 6, 9, 2, 9, 13], [0, 12, 9, 2, 15, 13], [14, 6, 9, 16, 9, 13], [14, 12, 9, 16, 15, 13],
+]
+export const gateShapeKey = (facing, open) => `fence_gate_${facing}_${open ? 'open' : 'closed'}`
+for (const f of SIGN_FACINGS) {
+  SHAPE_BOXES[gateShapeKey(f, false)] = GATE_CLOSED.map(b => turnBox(b, f))
+  SHAPE_BOXES[gateShapeKey(f, true)] = GATE_OPEN.map(b => turnBox(b, f))
+  COLLISION_BOXES[gateShapeKey(f, false)] = [turnBox([0, 0, 6, 16, 24, 10], f)]
+  COLLISION_BOXES[gateShapeKey(f, true)] = []
+}
+
+/*
+ * TRAPDOORS. template_trapdoor_bottom/top/open: a 3 px slab on the floor,
+ * under the ceiling, or (open) against the wall OPPOSITE its facing
+ * (oak_trapdoor.json: facing=north,open=true is the open model at y=0,
+ * [0,0,13]..[16,16,16], the south side). 16 states: facing x half x open.
+ */
+export const TRAPDOOR_STATES = SIGN_FACINGS.flatMap(f =>
+  ['bottom', 'top'].flatMap(h => [false, true].map(o => [f, h, o])))
+export const trapdoorShapeKey = (f, half, open) => `trapdoor_${f}_${half}${open ? '_open' : ''}`
+for (const [f, half, open] of TRAPDOOR_STATES) {
+  SHAPE_BOXES[trapdoorShapeKey(f, half, open)] = open
+    ? [turnBox([0, 0, 0, 16, 16, 3], f)]
+    : [half === 'top' ? [0, px(13), 0, 1, 1, 1] : [0, 0, 0, 1, px(3), 1]]
+}
+
+/*
+ * RAILS. rail_flat.json: one plane at y = 1 px, up and down faces. The
+ * north_south state draws the texture as is; east_west is the same model at
+ * y = 90, which here is a 90 degree turn of the up face's UVs. Slopes and
+ * curves are not modelled. noCollission.
+ */
+SHAPE_BOXES.rail_north_south = [[0, px(1), 0, 1, px(1), 1]]
+SHAPE_BOXES.rail_east_west = [[0, px(1), 0, 1, px(1), 1, null, { up: 90, down: 90 }]]
+TARGET_BOXES.rail_north_south = [[0, 0, 0, 1, px(2), 1]]
+TARGET_BOXES.rail_east_west = TARGET_BOXES.rail_north_south
+
+/*
+ * CROPS. crop.json: four planes at x = 4, x = 12, z = 4, z = 12 running
+ * y -1..15, the hash-sign wheat silhouette. Built at y 0..16 so the UVs are
+ * the whole sprite and dropped 1 px by the translate, as vanilla's -1 does.
+ * CropBlock's outline grows with age (2 px per stage); one 0..8 px outline
+ * per stage pair is close enough to aim at and is what TARGET_BOXES says.
+ */
+export const CROP_SHAPE = 'crop'
+SHAPE_BOXES[CROP_SHAPE] = [
+  [px(4), 0, 0, px(4), 1, 1], [px(12), 0, 0, px(12), 1, 1],
+  [0, 0, px(4), 1, 1, px(4)], [0, 0, px(12), 1, 1, px(12)],
+]
+SHAPE_ROTATION[CROP_SHAPE] = { axis: 1, deg: 0, origin: [0.5, 0, 0.5], translate: [0, -px(1), 0] }
+TARGET_BOXES[CROP_SHAPE] = [[0, 0, 0, 1, px(8), 1]]
+
+/* ------------------------------------------------------------------ *
+ * Blocks part 4: doors, lanterns, levers. Read against the 1.21.8 jar's
+ * models/block (door_bottom_left(_open), door_*_right(_open),
+ * template_lantern, template_hanging_lantern, lever, lever_on) and the
+ * blockstates (oak_door, lantern, lever).
+ *
+ * UNLIKE part 3 these boxes are written in THIS WORLD's frame (x 0 is the
+ * east side, since +x is west), because a door is not symmetric in x: its
+ * hinge side matters. turnBox is a true rotation in that frame.
+ * ------------------------------------------------------------------ */
+
+/*
+ * DOORS. Every door model is one 3 px slab, [0,0,0]..[3,16,16], turned by
+ * the blockstate. Worked through for facing south: closed sits on the
+ * north edge (the side the player placed it from), open with a LEFT hinge
+ * lies along the east side (the player's left looking south), open RIGHT
+ * along the west side. DoorBlock's collision is the same slab.
+ */
+export const DOOR_SHAPES = ['closed', 'open_left', 'open_right']
+export const doorShapeKey = (facing, which) => `door_${facing}_${which}`
+for (const f of SIGN_FACINGS) {
+  const south = { closed: [0, 0, 0, 16, 16, 3], open_left: [0, 0, 0, 3, 16, 16], open_right: [13, 0, 0, 16, 16, 16] }
+  for (const which of DOOR_SHAPES) SHAPE_BOXES[doorShapeKey(f, which)] = [turnBox(south[which], f)]
+}
+
+/*
+ * LANTERNS. template_lantern: body [5,0,5]..[11,7,11], cap [6,7,6]..[10,9,10]
+ * and two chain planes turned 45 degrees about y; the hanging model lifts
+ * the body 1 px and runs the chain to the ceiling. Every face carries
+ * vanilla's explicit `uv` (box[8]) because the lantern texture is a packed
+ * sheet, not a picture of a side. LanternBlock's shape (collision and
+ * outline) is the body and cap without the chain.
+ */
+const lanternSides = (uv) => ({ north: uv, south: uv, east: uv, west: uv })
+const CHAIN_TURN = { axis: 1, deg: 45, origin: [0.5, 0.5, 0.5] }
+function lanternBoxes(hanging) {
+  const lift = hanging ? 1 : 0
+  const body = [px(5), px(0 + lift), px(5), px(11), px(7 + lift), px(11), null, null,
+    { ...lanternSides([0, 2, 6, 9]), up: [0, 9, 6, 15], down: [0, 9, 6, 15] }]
+  const cap = [px(6), px(7 + lift), px(6), px(10), px(9 + lift), px(10), null, null,
+    { ...lanternSides([1, 0, 5, 2]), up: [1, 10, 5, 14], down: [1, 10, 5, 14] }]
+  const chainA = hanging
+    ? [px(6.5), px(11), 0.5, px(9.5), px(15), 0.5, null, null, { south: [11, 1, 14, 5], north: [14, 1, 11, 5] }, CHAIN_TURN]
+    : [px(6.5), px(9), 0.5, px(9.5), px(11), 0.5, null, null, { south: [11, 1, 14, 3], north: [14, 1, 11, 3] }, CHAIN_TURN]
+  const chainB = hanging
+    ? [0.5, px(10), px(6.5), 0.5, px(16), px(9.5), null, null, { west: [11, 6, 14, 12], east: [14, 6, 11, 12] }, CHAIN_TURN]
+    : [0.5, px(9), px(6.5), 0.5, px(11), px(9.5), null, null, { west: [11, 10, 14, 12], east: [14, 10, 11, 12] }, CHAIN_TURN]
+  return [body, cap, chainA, chainB]
+}
+for (const hanging of [false, true]) {
+  const key = hanging ? 'lantern_hanging' : 'lantern'
+  SHAPE_BOXES[key] = lanternBoxes(hanging)
+  COLLISION_BOXES[key] = SHAPE_BOXES[key].slice(0, 2).map(b => b.slice(0, 6))
+  TARGET_BOXES[key] = COLLISION_BOXES[key]
+}
+
+/*
+ * LEVERS. lever.json / lever_on.json: a cobblestone base [5,0,4]..[11,3,12]
+ * and a handle [7,1,7]..[9,11,9] tilted 45 degrees about x through
+ * [8,1,8], one way when off and the other when on. The blockstate turns the
+ * pair onto walls (x=90) and ceilings (x=180); here each of the 12
+ * positions is written out with the handle's own per-box rotation, since a
+ * box list cannot hold a turned element. `facing` is the way the handle
+ * leans when OFF (toward the facing; on leans away). No collision.
+ */
+export const LEVER_POSITIONS = [
+  ...SIGN_FACINGS.map(f => ['wall', f]), ...SIGN_FACINGS.map(f => ['floor', f]),
+  ...SIGN_FACINGS.map(f => ['ceiling', f]),
+]
+export const leverShapeKey = (face, facing, on) => `lever_${face}_${facing}${on ? '_on' : ''}`
+const LEVER_HANDLE_UV = { ...lanternSides([7, 6, 9, 16]), up: [7, 6, 9, 8], down: [7, 6, 9, 8] }
+const LEVER_HANDLE_SLOT = { up: 'lever', down: 'lever', north: 'lever', south: 'lever', east: 'lever', west: 'lever' }
+/* [axis, sign] so that +45 * sign leans the handle's free end toward `dir`. */
+const LEAN = {
+  floor: { south: [0, 1], north: [0, -1], east: [2, 1], west: [2, -1] },
+  ceiling: { south: [0, -1], north: [0, 1], east: [2, -1], west: [2, 1] },
+  // On a wall the handle sticks out along the facing and leans up (off) or down.
+  wall: { south: [0, -1], north: [0, 1], east: [2, -1], west: [2, 1] },
+}
+for (const [face, f] of LEVER_POSITIONS) {
+  for (const on of [false, true]) {
+    const [axis, sign] = LEAN[face][f]
+    let base, handle, origin
+    if (face === 'wall') {
+      base = turnBox([5, 4, 0, 11, 12, 3], f)
+      handle = turnBox([7, 7, 1, 9, 9, 11], f)
+      const o = turnBox([8, 8, 1, 8, 8, 1], f)
+      origin = [o[0], o[1], o[2]]
+    } else if (face === 'floor') {
+      base = turnBox([5, 0, 4, 11, 3, 12], f)
+      handle = [px(7), px(1), px(7), px(9), px(11), px(9)]
+      origin = [0.5, px(1), 0.5]
+    } else {
+      base = turnBox([5, 13, 4, 11, 16, 12], f)
+      handle = [px(7), px(5), px(7), px(9), px(15), px(9)]
+      origin = [0.5, px(15), 0.5]
+    }
+    handle = [...handle.slice(0, 6), LEVER_HANDLE_SLOT, null, LEVER_HANDLE_UV,
+      { axis, deg: 45 * sign * (on ? -1 : 1), origin }]
+    const key = leverShapeKey(face, f, on)
+    SHAPE_BOXES[key] = [base.slice(0, 6), handle]
+    TARGET_BOXES[key] = [base.slice(0, 6)]
+    PASS_THROUGH_SHAPES.add(key)
+  }
+}
+
+for (const key of [
+
+  'pressure_plate', ...BUTTON_STATES.map(([a, b]) => buttonShapeKey(a, b)),
+  'rail_north_south', 'rail_east_west', CROP_SHAPE,
+]) PASS_THROUGH_SHAPES.add(key)
+
 for (const key of Object.keys(SHAPE_ROTATION)) {
   if (!TARGET_BOXES[key]) {
     throw new Error(`rotated shape "${key}" must declare TARGET_BOXES, or its hitbox is a lie`)
@@ -1849,14 +2339,15 @@ export const targetShapeBoxesFor = (id) => targetLookup[id]
  * @param {any[]} shapeById sparse array: block id -> boxes, or undefined
  * @param {Set<number>} passThrough ids whose shape is drawn but never collided
  */
-export function installNonCubeCollision(noa, shapeById, passThrough = new Set()) {
+export function installNonCubeCollision(noa, shapeById, passThrough = new Set(), collisionOverride = []) {
   /*
    * The collision view of the one table. Holes for the pass-through ids and
    * the SAME array instances for everyone else -- a copy of the boxes would
    * be a second place for a shape to live, which is the drift the whole file
    * is guarding against.
    */
-  const collideById = shapeById.map((boxes, id) => (passThrough.has(id) ? undefined : boxes))
+  const collideById = shapeById.map((boxes, id) =>
+    (passThrough.has(id) ? undefined : collisionOverride[id] ?? boxes))
   shapeLookup = collideById
 
   /*
@@ -1884,6 +2375,7 @@ export function installNonCubeCollision(noa, shapeById, passThrough = new Set())
    * else is driving solidity now".
    */
   const realSolidTest = physics.testSolid
+  solidTestSeen = realSolidTest
 
   const prev = new WeakMap()
   /** body -> the sub-box top it was resting on at the end of the last tick. */
@@ -2164,13 +2656,33 @@ export function connectionMask(noa, connectOf, exclude, x, y, z, info) {
   return mask
 }
 
+/*
+ * A wall's state from its neighbours and the block above (WallBlock
+ * .updateShape, simplified to one tall flag; see the wall note by its
+ * shapes). Post: kept unless the wall is a straight run (exactly north+south
+ * or exactly east+west) with no wall post above it to carry up.
+ */
+export function wallStateAt(noa, connectOf, exclude, x, y, z, info) {
+  const mask = connectionMask(noa, connectOf, exclude, x, y, z, info)
+  const above = noa.getBlock(x, y + 1, z)
+  const aboveInfo = connectOf.get(above)
+  const aboveIsWall = aboveInfo?.cls === 'wall'
+  const tall = aboveIsWall || (above !== 0 && !aboveInfo && noa.registry.getBlockSolidity(above))
+  const straight = mask === 0b0011 || mask === 0b1100
+  const abovePost = aboveIsWall && ((above - aboveInfo.base) & 32) !== 0
+  return wallState(mask, tall, !straight || abovePost)
+}
+
 export function installConnections(noa, connectOf, exclude) {
   if (connectOf.size === 0) return
   const originalSetBlock = noa.setBlock.bind(noa)
   const remask = (x, y, z) => {
     const info = connectOf.get(noa.getBlock(x, y, z))
     if (!info) return
-    const want = info.base + connectionMask(noa, connectOf, exclude, x, y, z, info)
+    const state = info.cls === 'wall'
+      ? wallStateAt(noa, connectOf, exclude, x, y, z, info)
+      : connectionMask(noa, connectOf, exclude, x, y, z, info)
+    const want = info.base + state
     if (want !== noa.getBlock(x, y, z)) originalSetBlock(want, x, y, z)
   }
   noa.setBlock = (id, x, y, z) => {
@@ -2180,6 +2692,9 @@ export function installConnections(noa, connectOf, exclude) {
       const [dx, , dz] = FACINGS[dir]
       remask(x + dx, y, z + dz)
     }
+    // A wall below reads this cell for its tall flag and its post. Walls are
+    // re-checked top-down so a column of walls settles in one write.
+    remask(x, y - 1, z)
     return result
   }
 }

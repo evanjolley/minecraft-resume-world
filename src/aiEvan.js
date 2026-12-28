@@ -1,6 +1,6 @@
 import { ticketHeaders, dropTicket } from './evanTicket.js'
 import { isLegalName, MAX_NAME_LENGTH } from './identity.js'
-import { CLIENT_TOOL_DEFS, CHAPTER_IDS } from './evanToolDefs.js'
+import { CLIENT_TOOL_DEFS, PLACE_IDS, TOUR_PLACES } from './evanToolDefs.js'
 
 /*
  * AI EVAN: the tools he can call, and the fake brain that calls them.
@@ -109,20 +109,21 @@ export function createEvanTools(world) {
     }],
 
     /*
-     * TOOL 4: THE TOUR. walk_to with a table of plots, which is what the
-     * comment above said it would be once the builds existed -- plus a route,
-     * because the plots are 50 to 100 blocks apart down a winding path and a
-     * straight line between them runs through a river and a school.
+     * TOOL 4: THE TOUR. walk_to with a table of places, which is what the
+     * comment above said it would be once the builds existed. The world is
+     * hub and spoke now, so a stop is a trip and then a walk: he travels with
+     * the visitor to the place and walks them up to one of its features.
      *
-     * The leading lives in src/tour.js (A* over the voxels, waiting for the
-     * visitor). This is the thin binding. Registered only when the world
-     * supplies `leadTo`, so a caller without plots gets the old three tools.
+     * The leading lives in src/tour.js (createPlaceGuide). This is the thin
+     * binding. Registered only when the world supplies `leadTo`, so a caller
+     * without places gets the old three tools.
      */
-    ...(world.leadTo ? [[CLIENT_TOOL_DEFS.walk_to_plot, async ({ chapter }) => {
-      if (!CHAPTER_IDS.includes(chapter)) {
-        throw new Error(`no chapter called ${JSON.stringify(chapter)} -- pick one of ${CHAPTER_IDS.join(', ')}`)
+    ...(world.leadTo ? [[CLIENT_TOOL_DEFS.take_to_place, async ({ place, feature }) => {
+      if (!PLACE_IDS.includes(place)) {
+        throw new Error(`no place called ${JSON.stringify(place)} -- pick one of ${PLACE_IDS.join(', ')}`)
       }
-      return world.leadTo(chapter)
+      if (feature != null && typeof feature !== 'string') throw new Error('feature must be a feature id string')
+      return world.leadTo(place, feature ?? null)
     }]] : []),
   ]
 }
@@ -175,7 +176,7 @@ export const LINES = {
   tourStart: 'Follow me.',
   arrivedAt: (label) => `Here we are: ${label}. Want the next one?`,
   lostYou: 'Lost you back there. Say "tour" when you want to carry on.',
-  toured: 'That is every chapter. Thanks for walking it with me.',
+  toured: 'That is every place. Thanks for coming along.',
   arrived: 'Here I am.',
   cantWalk: (why) => `I can't get there -- ${why}`,
 }
@@ -269,8 +270,8 @@ const ASKS_COME =
   /\b(come\s+(?:here|over|to\s+me)|walk\s+(?:to|over)\s+(?:to\s+)?me|follow\s+me|over\s+here)\b/i
 /*
  * ASKS FOR THE TOUR. "tour", "show me around", "next" once a tour is going.
- * The stub walks the chapters in order, working out where it is up to from
- * the transcript alone (the walk_to_plot results it has already seen), for
+ * The stub takes you to the places in order, working out where it is up to
+ * from the transcript alone (the take_to_place results it has already seen), for
  * the same pure-function reason as everything else here.
  */
 const ASKS_TOUR =
@@ -367,14 +368,14 @@ export function replyTo(request) {
       const which = toolCallNamed(messages, result.tool_use_id)
       if (result.is_error) {
         if (which === 'set_player_name') say.push(LINES.rejected(result.content))
-        else if (which === 'walk_to' || which === 'walk_to_plot') say.push(LINES.cantWalk(result.content))
+        else if (which === 'walk_to' || which === 'take_to_place') say.push(LINES.cantWalk(result.content))
         else say.push(LINES.fallback)
         continue
       }
       const data = JSON.parse(result.content)
       if (which === 'set_player_name') say.push(LINES.welcome(data.name))
       else if (which === 'walk_to') say.push(LINES.arrived)
-      else if (which === 'walk_to_plot') say.push(data.arrived ? LINES.arrivedAt(data.label) : LINES.lostYou)
+      else if (which === 'take_to_place') say.push(data.arrived ? LINES.arrivedAt(data.label) : LINES.lostYou)
       else if (which === 'get_player_state') {
         /*
          * The chain. The same read tool answers two different questions, and
@@ -415,10 +416,11 @@ export function replyTo(request) {
   }
 
   if (ASKS_TOUR.test(said) && offersTour(request)) {
-    const next = CHAPTER_IDS.find((c) => !chaptersReached(messages).has(c))
+    const reached = placesReached(messages)
+    const next = TOUR_PLACES.find((p) => !reached.has(p.id))
     if (!next) return { content: [{ type: 'text', text: LINES.toured }], stop_reason: 'end_turn' }
     return {
-      content: [{ type: 'text', text: LINES.tourStart }, toolUse('walk_to_plot', { chapter: next })],
+      content: [{ type: 'text', text: LINES.tourStart }, toolUse('take_to_place', { place: next.id })],
       stop_reason: 'tool_use',
     }
   }
@@ -434,19 +436,19 @@ export function replyTo(request) {
 }
 
 /** Does this caller have the tour tool? Read off the request, like a model would. */
-const offersTour = (request) => (request.tools ?? []).some((t) => t.name === 'walk_to_plot')
+const offersTour = (request) => (request.tools ?? []).some((t) => t.name === 'take_to_place')
 
-/** Chapters a walk_to_plot has already arrived at, this conversation. */
-function chaptersReached(messages) {
+/** Places a take_to_place has already arrived at, this conversation. */
+function placesReached(messages) {
   const out = new Set()
   for (const msg of messages) {
     if (msg.role !== 'user' || !Array.isArray(msg.content)) continue
     for (const b of msg.content) {
       if (b.type !== 'tool_result' || b.is_error) continue
-      if (toolCallNamed(messages, b.tool_use_id) !== 'walk_to_plot') continue
+      if (toolCallNamed(messages, b.tool_use_id) !== 'take_to_place') continue
       try {
         const d = JSON.parse(b.content)
-        if (d.arrived) out.add(d.chapter)
+        if (d.arrived) out.add(d.place)
       } catch { /* not ours */ }
     }
   }
@@ -620,9 +622,13 @@ export function localVisitorId(storage = globalThis.localStorage) {
  * @param {function} [opts.fetch]
  */
 export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/evan', fetch: f = globalThis.fetch } = {}) {
-  return async ({ messages, tools }) => {
+  return async ({ messages, tools, stream }) => {
     const last = messages[messages.length - 1]
     const body = { visitorId: visitorId(), tools: (tools ?? []).map((t) => t.name) }
+    /* STREAMING when the caller can show text as it comes (agent.js passes
+     * `stream` callbacks). The server answers SSE; a server that ignores
+     * the flag answers JSON, and that is read below exactly as before. */
+    if (stream) body.stream = true
     if (typeof last?.content === 'string') body.message = last.content
     else body.toolResults = (last?.content ?? []).filter((b) => b.type === 'tool_result')
     let res
@@ -641,12 +647,69 @@ export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/ev
     }
     /* 503 carries a sentence ("no brain wired up"), so it is read, not replaced. */
     if (!res.ok && res.status >= 500 && res.status !== 503) return offline('Something broke on my end. One more time?')
+    if (stream && res.ok && res.body && /text\/event-stream/.test(res.headers.get('content-type') ?? '')) {
+      return readEvanStream(res, stream)
+    }
     try {
       return await res.json()
     } catch {
       return offline('That came back garbled. Try again?')
     }
   }
+}
+
+/**
+ * Read /api/evan's server-sent events (worker/guard/evan.js):
+ *
+ *   event: text     { text }   whole sentences, ready to show
+ *   event: retract  {}         drop everything shown for this turn
+ *   event: reply    { ... }    the whole reply, authoritative
+ *
+ * `text` and `retract` go straight to the caller's callbacks; the `reply` is
+ * what this returns, so agent.js's loop is unchanged. A stream that ends
+ * without a reply (the connection dropped) returns an honest sentence, with
+ * a retract first so a half-shown line does not stand as if it were whole.
+ *
+ * Rejected: EventSource. It only does GET, and this is a POST with a body.
+ *
+ * @param {Response} res
+ * @param {{ text: (t: string) => void, retract: () => void }} cb
+ */
+export async function readEvanStream(res, cb) {
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  let reply = null
+  const handle = (block) => {
+    let ev = 'message'
+    const data = []
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) ev = line.slice(6).trim()
+      else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
+    }
+    if (!data.length) return
+    let d
+    try { d = JSON.parse(data.join('\n')) } catch { return }
+    if ((ev === 'text' || ev === 'delta') && typeof d?.text === 'string') cb.text?.(d.text)
+    else if (ev === 'retract') cb.retract?.()
+    else if (ev === 'reply') reply = d
+  }
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+      let i
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        handle(buf.slice(0, i))
+        buf = buf.slice(i + 2)
+      }
+    }
+    if (buf.trim()) handle(buf)
+  } catch { /* fall through: no reply */ }
+  if (reply) return reply
+  cb.retract?.()
+  return offline('I lost my connection there. Say that again?')
 }
 
 /** Ask the server to forget this visitor. For a "forget me" button or command. */

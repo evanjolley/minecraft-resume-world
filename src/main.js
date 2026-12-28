@@ -1,6 +1,6 @@
 import { Engine } from 'noa-engine'
 
-import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT } from './blocks.js'
+import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, usePart3Block } from './blocks.js'
 import {
   installAttachment, shapeBoxesFor, targetShapeBoxesFor,
 } from './blockMeshes.js'
@@ -10,7 +10,7 @@ import {
   resetPaintings, paintingTextureBytes,
 } from './paintingArt.js'
 import { installSignScreen } from './signScreen.js'
-import { getVoxelID, terrainInfo, SPAWN, currentDimension } from './island.js'
+import { getVoxelID, terrainInfo, SPAWN, currentDimension, spawnFor } from './island.js'
 import { installPhysics, installSpeedModes, MC } from './physics.js'
 import { createSurvival } from './survival.js'
 import { createFluids, installFluids } from './fluids.js'
@@ -72,10 +72,12 @@ import { createRoster, GUEST_NAME } from './identity.js'
 import { installNPC } from './npc.js'
 import { installDebugScreen } from './debugScreen.js'
 import { createEvanTools, stubBackend, evanBackend, evanStatus, localVisitorId, LINES } from './aiEvan.js'
-import { createGuide, plotStops } from './tour.js'
+import { createPlaceGuide } from './tour.js'
 import { createEvanMind } from './evanMind/index.js'
 import { createPoiDirectory, registerPoiProvider } from './evanMind/poi.js'
-import { CHAPTERS, toLandWorld } from './builds/plots.js'
+import { hubPoiProvider } from './evanMind/hubPois.js'
+import { createMotor } from './evanMind/motor.js'
+import { heldTicketHeaders } from './evanTicket.js'
 import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
@@ -618,6 +620,8 @@ const interaction = installInteraction(noa, inventory,
     useBlock: (id, pos) => inventoryScreen.useBlock(id, pos)
       // A hub travel sign is a door, not text to edit: it goes first.
       || useTravelSign(pos)
+      // Fence gates and wooden trapdoors open and close (blocks.js part 3).
+      || (authority.caps().mayBuild && usePart3Block(noa, id, pos))
       || (authority.caps().mayBuild && signScreen.open(...pos)),
   },
   authority)
@@ -984,21 +988,8 @@ const FACING = ['south', 'west', 'north', 'east']
 const facingName = (heading) =>
   FACING[(Math.round(heading / (Math.PI / 2)) % 4 + 4) % 4]
 
-/*
- * THE TOUR. Plot stops are derived from CHAPTERS, so they follow the layout;
- * they exist only in the overworld, where the chapters are built. The route
- * is planned over getVoxelID -- the patch, readable for chunks that are not
- * meshed yet -- which is what lets him plan a hundred-block walk at once.
- */
-const TOUR_STOPS = plotStops(CHAPTERS, toLandWorld)
+/* The patch (unedited world), readable for chunks that are not meshed yet. */
 const blockAt = (x, y, z) => getVoxelID(x, y, z, ids)
-const guide = createGuide({
-  npc: { get position() { return aiEvan.position }, walkTo: (xz, opts) => aiEvan.walkTo(xz, opts) },
-  visitor: () => noa.ents.getPosition(noa.playerEntity),
-  stops: () => (currentDimension() === 'overworld' ? TOUR_STOPS : null),
-  solidAt: (x, y, z) => noa.registry.getBlockSolidity(blockAt(x, y, z)),
-  fluidAt: (x, y, z) => noa.registry.getBlockFluidity(blockAt(x, y, z)),
-})
 
 /*
  * The visitor id AI Evan's memory is keyed by: the signed session's id when
@@ -1099,7 +1090,7 @@ const aiEvan = installNPC(noa, {
   script: { greet: LINES.greet },
   agent: {
     /* Said when he starts the tour walk without a word (agent.js). */
-    announce: { walk_to_plot: LINES.tourStart },
+    announce: { take_to_place: LINES.tourStart },
     /*
      * THE SWAP POINT. `stubBackend` is a deterministic state machine with no
      * model behind it; replacing this one line with a fetch to the Worker is
@@ -1123,7 +1114,7 @@ const aiEvan = installNPC(noa, {
        * function, not to know how legs work.
        */
       walkTo: ({ x, z }) => aiEvan.walkTo([x, z]),
-      leadTo: (chapter) => guide.leadTo(chapter),
+      leadTo: (place, feature) => guide.leadTo(place, feature),
       playerState: () => {
         const [x, y, z] = noa.ents.getPosition(noa.playerEntity)
         const target = noa.targetedBlock
@@ -1163,7 +1154,11 @@ if (BOOT_BRAIN === 'evan') bootCheck = checkEvanAtBoot()
  * where he was dropped. Specs that test him call game.evanMind.start().
  * `?mind=on|off` overrides either way.
  */
-const evanPois = createPoiDirectory({ stops: () => (currentDimension() === 'overworld' ? TOUR_STOPS : null), spawn: () => SPAWN })
+const evanPois = createPoiDirectory({ spawn: () => SPAWN })
+/* The hub's places (src/poi.js) and its trips (src/travel.js), so guide_to
+ * and inspect go to real builds. Standing: a spec that swaps in test POIs and
+ * clears them gets these back. */
+registerPoiProvider(hubPoiProvider({ travel, spawnFor }), { standing: true })
 /* LIVE voxels where the chunk is loaded, so a wall the visitor just built or
  * a hole they just dug is in his map; the patch (unedited world) beyond. */
 const liveBlockAt = (x, y, z) => {
@@ -1177,6 +1172,43 @@ const evanMind = createEvanMind({
   fluidAt: (x, y, z) => noa.registry.getBlockFluidity(liveBlockAt(x, y, z)),
   pois: evanPois,
   planner: apiEnabled() ? 'remote' : 'local',
+  /* The guarded /api/evan/goal wants chat's visitor and chat's ticket. */
+  plannerOptions: { visitorId, headers: heldTicketHeaders },
+})
+/*
+ * THE TOUR (src/tour.js): take_to_place travels with the visitor to a POI
+ * and walks them to its features. Planned over live voxels like his mind.
+ */
+const guide = createPlaceGuide({
+  npc: { get position() { return aiEvan.position }, walkTo: (xz, opts) => aiEvan.walkTo(xz, opts) },
+  visitor: () => noa.ents.getPosition(noa.playerEntity),
+  pois: evanPois,
+  joinVisitor: () => evanMind.joinPlayer(),
+  solidAt: (x, y, z) => noa.registry.getBlockSolidity(liveBlockAt(x, y, z)),
+  fluidAt: (x, y, z) => noa.registry.getBlockFluidity(liveBlockAt(x, y, z)),
+})
+/* Chat tool walks (walk_to, and the tour's legs through walkTo) use the same
+ * A* and Minecraft movement as his mind, with a motor of their own so a tool
+ * walk and a goal never fight over one route. */
+aiEvan.useMotor(createMotor({
+  npc: aiEvan,
+  solidAt: (x, y, z) => noa.registry.getBlockSolidity(liveBlockAt(x, y, z)),
+  fluidAt: (x, y, z) => noa.registry.getBlockFluidity(liveBlockAt(x, y, z)),
+}))
+/*
+ * HE COMES ALONG. A trip to another place's world already brings him (npc.js
+ * relocates him beside that world's spawn when the dimension changes); this
+ * covers the rest -- /hub or a link inside the same world -- and tells his
+ * mind, which may want to react to the new place. A beat after the trip so
+ * the dimension switch has been noticed first.
+ */
+travel.onTravel(() => {
+  evanMind.event('player_teleported')
+  setTimeout(() => {
+    const p = noa.ents.getPosition(noa.playerEntity)
+    const e = aiEvan.position
+    if (Math.hypot(p[0] - e[0], p[2] - e[2]) > 24) evanMind.joinPlayer()
+  }, 250)
 })
 {
   const asked = new URLSearchParams(location.search).get('mind')
@@ -1419,8 +1451,8 @@ window.game = {
    * in a chat handler.
    */
   roster, aiEvan, LOCAL_ID, EVAN_ID,
-  // The tour: the plot stops and the guide that leads to them (src/tour.js).
-  guide, TOUR_STOPS, useBrain, evanLeaves,
+  // The tour: the guide that takes visitors to places (src/tour.js).
+  guide, useBrain, evanLeaves,
   // His mind and its POI directory (src/evanMind).
   evanMind, evanPois, registerPoiProvider,
   /*

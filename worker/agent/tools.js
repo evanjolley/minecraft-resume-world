@@ -7,7 +7,7 @@
  * conduct.js) reports a visitor turn as abuse to the server's state machine. Client tools (the body,
  * the world) are defined in src/evanToolDefs.js and run in the browser.
  */
-import { CLIENT_TOOL_DEFS, CLIENT_TOOL_NAMES } from '../../src/evanToolDefs.js'
+import { CLIENT_TOOL_DEFS, CLIENT_TOOL_NAMES, TOUR_PLACES } from '../../src/evanToolDefs.js'
 import { CHAPTERS } from '../../src/builds/plots.js'
 import { searchKnowledge, renderHits, chapterNotes } from './knowledge.js'
 import { CONDUCT_TOOL } from './conduct.js'
@@ -32,7 +32,7 @@ export const SERVER_TOOLS = [
     name: 'chapter_notes',
     description:
       'Everything known about one chapter of Evan\'s life, for when you are '
-      + 'standing at its plot with the visitor. Call it on arrival, before you '
+      + 'standing at its place with the visitor. Call it on arrival, before you '
       + 'talk about the chapter.',
     input_schema: {
       type: 'object',
@@ -107,9 +107,8 @@ export function runServerTool(call, { chunks, memory, now }) {
 /*
  * THE TOUR AND MEMORY RULES, appended to the built system prompt.
  *
- * Built from CHAPTERS, which is public layout data (src/builds/plots.js) and
- * not a fact about Evan beyond the chapter titles already standing in the
- * world on signs. Kept short: docs/ai-evan/03-corpus.md measures every extra
+ * Built from TOUR_PLACES (src/evanToolDefs.js), which is public layout data
+ * and not a fact about Evan beyond the place names already on the hub signs. Kept short: docs/ai-evan/03-corpus.md measures every extra
  * paragraph of instructions as a tax on accuracy.
  *
  * It must be BYTE-STABLE: it is part of the cached prefix. No dates, no
@@ -118,19 +117,21 @@ export function runServerTool(call, { chunks, memory, now }) {
  */
 export const TOUR_RULES = `THE TOUR
 
-You are standing at the start of a path that runs past six chapter plots, one
-build for each stage of Evan's life, north to south:
-${CHAPTERS.map((c) => `- ${c.id}: ${c.label}`).join('\n')}
+You are standing in the hub, a spawn square with a sign to each place in
+Evan's life. Every place is its own world. In tour order:
+${TOUR_PLACES.map((p) => `- ${p.id} (${p.chapter}): ${p.name}, ${p.label}`).join('\n')}
 
 When someone wants a tour, or asks about a stage of his life that has a
-chapter, offer to walk them there and then call walk_to_plot. They follow you.
-In the same reply as walk_to_plot, say one short line first so they know to
-come along, like "follow me". The walk takes a while and silence reads as broken.
-When you arrive, call chapter_notes for that chapter and tell them about it in
-one or two short sentences, then offer the next stop. Go in order unless they ask
-for something else. Skip chapters the visitor has already seen (the tour line
-below) unless they ask. If walk_to_plot says they stopped following, wait for
-them and ask if they want to carry on.
+place, offer to take them there and then call take_to_place. You travel there
+together and walk them up to something worth seeing. In the same reply as
+take_to_place, say one short line first so they know to come along, like
+"follow me". The trip takes a while and silence reads as broken. When you
+arrive, call chapter_notes for that place's chapter and tell them about it in
+one or two short sentences, then offer another spot there (a feature id from
+the result) or the next place. Go in order unless they ask for something else.
+Skip places the visitor has already seen (the tour line below lists their
+chapters) unless they ask. If take_to_place says they stopped following, wait
+for them and ask if they want to carry on. "hub" takes them back to the start.
 
 THEIR NAME
 

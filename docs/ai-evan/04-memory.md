@@ -11,7 +11,7 @@ Three pieces, each in its own place in the code.
 | Per-visitor memory | `worker/agent/memory.js`, `visitorMemory.js`, `consolidate.js` | A Durable Object per visitor |
 | Evan's knowledge | `worker/agent/knowledge.js`, built by `scripts/build-prompt.mjs` | In the Worker, from the bundle |
 | The interview | `scripts/interview.mjs`, `scripts/interview/` | Evan's laptop |
-| The tour | `src/tour.js`, `walk_to_plot` in `src/aiEvan.js` | The visitor's browser |
+| The tour | `src/tour.js`, `take_to_place` in `src/aiEvan.js` | The visitor's browser |
 | The turn loop | `worker/agent/turn.js`, `route.js` at `POST /api/evan` | The Worker |
 | One warning, then he leaves | `worker/agent/conduct.js`, the `standing` table in `memory.js` | The Worker and the visitor's Durable Object |
 
@@ -66,7 +66,7 @@ summaries and Claude buys depth by retrieving only when the model decides to.
 | Facts | up to 30 sentences about the visitor | every turn | `remember_visitor`, consolidation |
 | Open threads | up to 8 things he owes them | every turn | `remember_visitor` with kind `thread`, consolidation |
 | Recent visits | up to 12 titles and summaries, 5 rendered | every turn | consolidation |
-| Tour progress | chapters already walked to | every turn | the `walk_to_plot` result |
+| Tour progress | chapters already taken to (one per place) | every turn | the `take_to_place` result |
 | Transcript | the current visit, verbatim | every turn | the turn loop |
 
 It renders as one block, second in the system prompt, after the cache
@@ -105,7 +105,7 @@ gate (`worker/allowlist.js`) still screens every reply regardless.
    the last message), and returns the history plus the memory block.
 2. **Loop.** The Worker calls the model, screens the reply, runs server tools
    (`corpus_lookup`, `chapter_notes`, `remember_visitor`, `forget_visitor`) and
-   hands client tools (`walk_to_plot` and friends) back to the browser.
+   hands client tools (`take_to_place` and friends) back to the browser.
 3. **Commit.** The incoming message and every reply are appended, usage is
    booked, the lease is released, and the alarm is set.
 4. **Consolidate.** Thirty minutes after the visitor goes quiet, the alarm
@@ -228,15 +228,21 @@ Everything is under `corpus/`, which is gitignored.
 
 ## 5. The tour
 
-`walk_to_plot({ chapter })` is a client tool. The browser plans a route with
+`take_to_place({ place, feature? })` is a client tool. The world is hub and
+spoke, so a stop is a trip and then a walk: the browser takes the visitor to
+the place the way `/tp` does, puts Evan beside them, and walks them to one of
+the place's features (a build's `meta.places`, or the sides of its plot; the
+nearest one when the model does not name one). The place table, with the
+chapter each place stands for, is `TOUR_PLACES` in `src/evanToolDefs.js`,
+shared by the browser and the Worker. The walk plans a route with
 A* over the voxels (`src/tour.js`), as `FUTURE.md` settled ("Navigation is a
 search problem"). A node is a place a two-tall body can stand. Moves go to any
 of eight neighbours, up at most one block (the same hop `npc.js` makes), down
 at most three, never into water, never cutting a corner. The route is thinned
 to checkpoints at most eight blocks apart. Evan walks it and waits at a
 checkpoint whenever the visitor is more than nine blocks behind, giving up
-after 45 seconds. The result tells the model whether they arrived and whether
-the visitor is with him.
+after 45 seconds. The result tells the model whether they arrived, whether
+the visitor is with him, and which other features it can name next.
 
 The stops are derived from `CHAPTERS` in `src/builds/plots.js`, three blocks
 inside each plot on the path side, level with the spur. If the layout moves,

@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.js'
 import {
   waitTicks, measureSpeed, measureJumpApex, look, HEADING, chatCommand,
   OP_PASSPHRASE, teleport, settleOnGround, SPAWN, useGamemode, doubleTapFly,
-  isFlying,
+  isFlying, gearSpeed,
 } from './helpers/world.js'
 import { shot, shotRegion } from './helpers/shots.js'
 
@@ -136,7 +136,7 @@ test.describe('movement', () => {
       // in the same turn reads the tick before the effect landed -- which is
       // the shape of every "it didn't apply" bug in a tick-driven system.
       await waitTicks(page, 2)
-      const target = await page.evaluate(() => window.game.move.maxSpeed)
+      const target = await gearSpeed(page)
       // maxSpeed is read rather than measured: this test is about the ARITHMETIC
       // of the amplifier, and the physical measurement is the test above.
       const want = WALK * (1 + SPEED_PER_LEVEL * 2)
@@ -208,14 +208,14 @@ test.describe('movement', () => {
     async ({ page }) => {
       await give(page, 'slowness', 60, 3)
       await waitTicks(page, 2)
-      const four = await page.evaluate(() => window.game.move.maxSpeed)
+      const four = await gearSpeed(page)
       expect(four, `Slowness IV maxSpeed was ${four.toFixed(4)}`)
         .toBeCloseTo(WALK * (1 + SLOWNESS_PER_LEVEL * 4), 3)
 
       await page.evaluate(() => window.game.effects.clearAll())
       await give(page, 'slowness', 60, 6)
       await waitTicks(page, 2)
-      const seven = await page.evaluate(() => window.game.move.maxSpeed)
+      const seven = await gearSpeed(page)
       // 1 - 0.15*7 = -0.05. Vanilla's attribute floors at zero.
       expect(seven, `Slowness VII maxSpeed was ${seven}`).toBe(0)
     })
@@ -529,7 +529,7 @@ test.describe('re-application', () => {
     expect(await page.evaluate(() =>
       window.game.effects.has(window.noa.playerEntity, 'speed')),
     'a one-second effect is gone after 1.6 s').toBe(false)
-    expect(await page.evaluate(() => window.game.move.maxSpeed),
+    expect(await gearSpeed(page),
       'and the speed goes back with it').toBeCloseTo(WALK, 3)
   })
 })

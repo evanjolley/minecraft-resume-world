@@ -1,4 +1,4 @@
-import { BLOCK_TYPES, BLOCK_BY_ID, BAMBOO_BLOCK_ID } from './blocks.js'
+import { BLOCK_TYPES, BLOCK_BY_ID, BAMBOO_BLOCK_ID, LADDER_ID, CROP_ID, SUGAR_CANE_ID } from './blocks.js'
 import { MC } from './physics.js'
 import { POTION_ITEMS } from './potions.js'
 
@@ -157,6 +157,9 @@ const MATERIALS = [
  */
 Object.assign(MATERIALS.find(m => m.key === 'bamboo'),
   { places: BAMBOO_BLOCK_ID, flat: true })
+// Blocks part 4: the Sugar Cane item places the cane, the same arrangement.
+Object.assign(MATERIALS.find(m => m.key === 'sugar_cane'),
+  { places: SUGAR_CANE_ID, flat: true })
 
 /*
  * Items that would be blocks in Minecraft but cannot be here.
@@ -189,7 +192,10 @@ const UNPLACEABLE = [
   // `from: 'block'` because that is where vanilla keeps its art too:
   // models/item/ladder.json is an `item/generated` whose layer0 is
   // `block/ladder`. There is no textures/item/ladder.png in the game.
-  { key: 'ladder', name: 'Ladder', from: 'block' },
+  // PLACEABLE since blocks part 3, and still here so no item after it
+  // renumbers: it places blocks.js's LADDER_ID, whose four facings are all
+  // orientation variants and so have no block item of their own.
+  { key: 'ladder', name: 'Ladder', from: 'block', places: LADDER_ID, flat: true },
 ]
 
 /*
@@ -419,7 +425,20 @@ const FOOD = [
   { key: 'egg', name: 'Egg', stack: 16 },
 ]
 
-const NON_BLOCK = [...MATERIALS, ...UNPLACEABLE, ...TOOLS, ...ARMOR, ...GEAR, ...POTION_ITEMS, ...FOOD]
+/*
+ * SEEDS, blocks part 4: vanilla's crop blocks are not items; these place
+ * stage 0 (wheat_seeds -> wheat, carrot -> carrots and so on). Appended
+ * last so no item renumbers. Carrot, potato and beetroot are also food.
+ */
+const SEEDS = [
+  { key: 'wheat_seeds', name: 'Wheat Seeds', places: CROP_ID.wheat, flat: true },
+  { key: 'carrot', name: 'Carrot', places: CROP_ID.carrots, flat: true, food: { nutrition: 3, saturation: 3.6 } },
+  { key: 'potato', name: 'Potato', places: CROP_ID.potatoes, flat: true, food: { nutrition: 1, saturation: 0.6 } },
+  { key: 'beetroot_seeds', name: 'Beetroot Seeds', places: CROP_ID.beetroots, flat: true },
+  { key: 'beetroot', name: 'Beetroot', food: { nutrition: 1, saturation: 1.2 } },
+]
+
+const NON_BLOCK = [...MATERIALS, ...UNPLACEABLE, ...TOOLS, ...ARMOR, ...GEAR, ...POTION_ITEMS, ...FOOD, ...SEEDS]
   .map((def, i) => ({
     id: ITEM_BASE + i,
     places: 0,
@@ -871,8 +890,26 @@ const DROP_RULES = [
     'every non-cube variant drops the family block blocks.js already points it at'],
   [/_fence(_\d+)?$|^iron_bars(_\d+)?$/, self,
     'a fence or iron bars drop the mask-0 item blocks.js points every connection mask at'],
-  [/^glass_pane(_\d+)?$/, NOTHING, 'a glass pane shatters like glass without silk touch'],
+  [/^(\w+_stained_)?glass_pane(_\d+)?$/, NOTHING, 'a glass pane, clear or stained, shatters like glass without silk touch'],
   [/_carpet$/, self, 'a carpet drops itself'],
+  [/^ladder_(north|south|east|west)$/, [[one('ladder')]], 'a ladder drops the Ladder item from any facing'],
+  [/^snow(_[2-8])?$/, NOTHING, 'snow layers drop snowballs in vanilla (with a shovel); no snowball item here'],
+  [/_pressure_plate$|_button(_\w+)?$|_fence_gate(_\w+)?$|_trapdoor(_\w+)?$|^rail(_east_west)?$/, self,
+    'plates, buttons, gates, trapdoors and rails drop the canonical item blocks.js points every state at'],
+  [/_door(_\w+)?$/, self, 'a door drops one door item from either half; the other half goes with it'],
+  [/^(soul_)?lantern(_hanging)?$|^soul_torch$|^soul_wall_torch_(north|south|east|west)$|^lever(_\w+)?$/, self,
+    'lanterns, soul torches and levers drop the canonical item from every state'],
+  [/_sapling$/, self, 'a sapling drops itself'],
+  [/^sugar_cane_block$/, [[one('sugar_cane')]], 'loot_table/blocks/sugar_cane.json: one Sugar Cane'],
+  [/^wheat_stage7$/, [[one('wheat')], [one('wheat_seeds', 0, 3)]], 'loot_table/blocks/wheat.json at age 7: wheat plus 0-3 seeds (fortune-free mean)'],
+  [/^wheat_stage[0-6]$/, [[one('wheat_seeds')]], 'loot_table/blocks/wheat.json: an unripe crop gives its seed back'],
+  [/^carrots_stage3$/, [[one('carrot', 1, 4)]], 'loot_table/blocks/carrots.json at age 7: 1-4 carrots'],
+  [/^carrots_stage[0-2]$/, [[one('carrot')]], 'loot_table/blocks/carrots.json: one carrot before age 7'],
+  [/^potatoes_stage3$/, [[one('potato', 1, 4)]], 'loot_table/blocks/potatoes.json at age 7: 1-4 potatoes (poisonous potato not modelled)'],
+  [/^potatoes_stage[0-2]$/, [[one('potato')]], 'loot_table/blocks/potatoes.json: one potato before age 7'],
+  [/^beetroots_stage3$/, [[one('beetroot')], [one('beetroot_seeds', 1, 3)]], 'loot_table/blocks/beetroots.json at age 3: a beetroot and seeds'],
+  [/^beetroots_stage[0-2]$/, [[one('beetroot_seeds')]], 'loot_table/blocks/beetroots.json: the seed back before age 3'],
+  [/_wall(_\d+)?$/, self, 'a wall drops the canonical wall item blocks.js points every state at'],
   [/^tinted_glass$/, self, 'the one glass that survives being broken -- vanilla exception, not an oversight'],
   /*
    * The torch, and the wall torches it becomes when you put it on a wall.

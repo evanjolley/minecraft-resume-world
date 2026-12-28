@@ -5,7 +5,7 @@ import {
 } from './heldItem.js'
 import { displayFor, itemTexture, itemTextureUrl } from './itemModel.js'
 import { item } from './items.js'
-import { MC } from './physics.js'
+import { MC, isCrouching } from './physics.js'
 import { BLOCK_BY_ID } from './blocks.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
@@ -321,7 +321,7 @@ export function installPerspective(noa, {
      * the model into a hunched crouch every time you flew down, which is most
      * of why flight looked wrong from F5.
      */
-    const sneaking = !!noa.inputs.state.sneak && !flight?.flying
+    const sneaking = isCrouching() && !flight?.flying
 
     /*
      * BODY YAW, LivingEntity.tick + tickHeadTurn, per 20 Hz tick:

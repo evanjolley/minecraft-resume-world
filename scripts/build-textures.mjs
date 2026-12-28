@@ -47,7 +47,10 @@ import {
 import { ANIMATIONS, STANDALONE, atlasLayout } from '../src/terrainAnimation.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const PUBLIC = join(ROOT, 'public')
+/* WORLD_PUBLIC_DIR redirects the output, so `npm run build:deploy` can build
+ * the redistributable set in a staging copy and never touch the developer's
+ * own public/ (which may hold local vanilla assets). See scripts/build-deploy.mjs. */
+const PUBLIC = process.env.WORLD_PUBLIC_DIR || join(ROOT, 'public')
 const CE_SRC = join(ROOT, 'textures-src', 'ce')
 
 /*
@@ -699,8 +702,67 @@ const CE_SUBSTITUTES = {
    * by the greyscale test and only the forced alpha applies. Magma stands in
    * for lava unmultiplied: it is the same molten-crust artwork, just cooler.
    */
+  // The pane's edge strip. CE draws no glass_pane_top; the glass itself is
+  // the closest art (a vanilla build reads the real strip).
+  glass_pane_top: sub('glass'),
+  ...Object.fromEntries(['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink',
+    'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black']
+    .map(c => [`${c}_stained_glass_pane_top`, sub(`${c}_stained_glass`)])),
+  // Blocks part 3. CE draws no trapdoors and no rail: a trapdoor falls back to
+  // its wood's planks (no holes, so it reads as a solid hatch) and iron's to
+  // the iron block; the rail borrows the ladder, which is the closest art with
+  // two rails and cross ties (a vanilla build reads the real sprites).
+  ...Object.fromEntries(['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'crimson', 'warped']
+    .map(w => [`${w}_trapdoor`, sub(`${w}_planks`)])),
+  iron_trapdoor: sub('iron_block'),
+  rail: sub('ladder', [190, 190, 190]),
   water_still: sub('ice', [150, 180, 235]),
   lava_still: sub('magma', [255, 255, 255]),
+}
+
+/*
+ * Blocks part 4. CE draws none of these. Doors fall back to their wood's
+ * planks (a woods whose planks are themselves substituted reuses that
+ * substitute, so nothing chains); lanterns borrow the iron bars' cutout,
+ * warm or cold; the soul torch is the torch turned blue and the lever's
+ * handle is the torch's stick in grey (same columns as template_torch);
+ * crops and saplings are the short grass and fern sprites tinted per crop
+ * and stage. A vanilla build reads the real sprites.
+ */
+{
+  const planks = (w) => CE_SUBSTITUTES[`${w}_planks`] ?? sub(`${w}_planks`)
+  for (const w of ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry',
+    'pale_oak', 'crimson', 'warped', 'bamboo']) {
+    CE_SUBSTITUTES[`${w}_door_bottom`] = planks(w)
+    CE_SUBSTITUTES[`${w}_door_top`] = planks(w)
+  }
+  for (const w of ['mangrove', 'cherry', 'pale_oak', 'bamboo']) CE_SUBSTITUTES[`${w}_trapdoor`] = planks(w)
+  CE_SUBSTITUTES.iron_door_bottom = sub('iron_block')
+  CE_SUBSTITUTES.iron_door_top = sub('iron_block')
+  CE_SUBSTITUTES.lantern = sub('iron_bars', [255, 205, 130])
+  CE_SUBSTITUTES.soul_lantern = sub('iron_bars', [140, 215, 230])
+  CE_SUBSTITUTES.soul_torch = sub('torch', [120, 210, 255])
+  CE_SUBSTITUTES.lever = sub('torch', [150, 150, 150])
+  for (let n = 0; n < 8; n++) {
+    CE_SUBSTITUTES[`wheat_stage${n}`] = sub('short_grass', n === 7 ? [220, 190, 90] : [110 + n * 15, 190, 70])
+  }
+  const crop = { carrots: [255, 150, 60], potatoes: [200, 190, 110], beetroots: [190, 70, 80] }
+  for (const [c, ripe] of Object.entries(crop)) {
+    for (let n = 0; n < 4; n++) CE_SUBSTITUTES[`${c}_stage${n}`] = sub('short_grass', n === 3 ? ripe : [100, 190, 70])
+  }
+  const sapling = { oak: [90, 160, 50], spruce: [70, 110, 70], birch: [130, 170, 90], jungle: [60, 150, 40],
+    acacia: [120, 150, 40], dark_oak: [50, 110, 30], cherry: [235, 160, 195], pale_oak: [190, 195, 180] }
+  for (const [w, t] of Object.entries(sapling)) CE_SUBSTITUTES[`${w}_sapling`] = sub('fern', t)
+  CE_SUBSTITUTES.sugar_cane = sub('short_grass', [255, 255, 255])
+  Object.assign(CE_ITEM_SUBSTITUTES, {
+    lantern: sub('iron_nugget', [255, 205, 130]),
+    soul_lantern: sub('iron_nugget', [140, 215, 230]),
+    wheat_seeds: sub('wheat', [120, 170, 70]),
+    beetroot_seeds: sub('wheat', [170, 140, 100]),
+    carrot: sub('wheat', [255, 140, 40]),
+    potato: sub('egg', [205, 165, 95]),
+    beetroot: sub('egg', [165, 40, 60]),
+  })
 }
 
 /* ------------------------------------------------------------------ *
@@ -1351,7 +1413,12 @@ async function fromCE() {
    * and ladders is a flat block texture.
    */
   const missingItems = await emitItems(async (name, from) => {
-    if (from === 'block') return join(CE_SRC, 'block', `${name}.png`)
+    if (from === 'block') {
+      // A substituted block (blocks part 4: doors, saplings, soul torch,
+      // lever) has no CE file, but its derived 16x16 is already built.
+      const ce = join(CE_SRC, 'block', `${name}.png`)
+      return existsSync(ce) || !existsSync(join(OUT, `${name}.png`)) ? ce : join(OUT, `${name}.png`)
+    }
     const direct = join(CE_SRC, 'item', `${name}.png`)
     if (existsSync(direct)) return direct
     // See deriveSignFromPlanks: CE has no sign art anywhere, so the outline

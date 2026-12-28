@@ -11,6 +11,7 @@ import { CONDUCT_TOOL, CONDUCT_RULES, WARNING_LINE } from '../worker/agent/condu
 import { issueSession, newVisitorId } from '../worker/account/session.js'
 import { createGate } from '../worker/allowlist.js'
 import { evanPresence, evanStatus } from '../src/aiEvan.js'
+import { HUB } from '../src/poi.js'
 
 /*
  * ONE WARNING, THEN EVAN LEAVES THE GAME (worker/agent/conduct.js).
@@ -67,7 +68,7 @@ function visitor({ memory = store(), model = fakeModel(), env = {}, token = null
     if (token) headers.authorization = `Bearer ${token}`
     const res = await handleEvan(new Request('https://world.example/api/evan', {
       method: 'POST', headers,
-      body: JSON.stringify({ visitorId: vid, tools: ['set_player_name', 'walk_to_plot'], ...body }),
+      body: JSON.stringify({ visitorId: vid, tools: ['set_player_name', 'take_to_place'], ...body }),
     }), env, { memory: env.VISITOR_MEMORY ? undefined : memory, upstream: model.upstream, chunks: [], now, gate: FAKE_GATE })
     return { status: res.status, body: await res.json() }
   }
@@ -182,7 +183,7 @@ test('a jailbroken model cannot skip the warning, even by flagging twice in one 
 test('a flag shares its turn with nothing: no forget, no walk, no lookup', async () => {
   const forgetAndFlag = () => [
     { type: 'tool_use', id: `f_${++nextId}`, name: 'forget_visitor', input: {} },
-    { type: 'tool_use', id: `w_${++nextId}`, name: 'walk_to_plot', input: { chapter: 'ch1' } },
+    { type: 'tool_use', id: `w_${++nextId}`, name: 'take_to_place', input: { place: 'omaha' } },
     flagCall(),
   ]
   const v = visitor({ model: fakeModel({ onFlag: forgetAndFlag }) })
@@ -358,7 +359,8 @@ test('the boot check says "no brain" for a keyless deploy, no Worker, or no answ
  * In the world
  * ------------------------------------------------------------------ */
 
-const NEAR_EVAN = [1.5, SURFACE_Y, -2.5]
+/* A block west of Evan, who stands at the hub spawn + (2, -3) (main.js EVAN_XZ). */
+const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
 async function chat(page, line) {
   await page.keyboard.press('KeyT')
@@ -381,7 +383,7 @@ test('in the world: warned once, then "Evan left the game" in yellow and the bod
     const res = await handleEvan(new Request('http://localhost/api/evan', {
       method: 'POST', body: req.postData(), headers: { 'content-type': 'application/json' },
     }), {}, { memory, upstream: mockUpstream, chunks: [] })
-    await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
+    await route.fulfill({ status: res.status, contentType: res.headers.get('content-type') ?? 'application/json', body: await res.text() })
   })
   try {
     await page.evaluate(() => {

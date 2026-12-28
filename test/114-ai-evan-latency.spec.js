@@ -54,7 +54,7 @@ test('a streamed Anthropic response assembles to the non-streamed shape', async 
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hey. ' } },
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Follow me.' } },
     { type: 'content_block_stop', index: 0 },
-    { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't', name: 'walk_to_plot', input: {} } },
+    { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't', name: 'take_to_place', input: {} } },
     { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"chapter":' } },
     { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '"ch2"}' } },
     { type: 'content_block_stop', index: 1 },

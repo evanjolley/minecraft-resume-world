@@ -51,6 +51,20 @@ test.describe('hub and spoke', () => {
     expect(await page.evaluate(() => window.game.travel.visitedPois())).toContain('harvard')
   })
 
+  test('a hub sign marks a place you have been', async ({ page }) => {
+    await chatCommand(page, '/tp harvard')
+    await waitForPlace(page, 'harvard')
+    await chatCommand(page, '/hub')
+    await waitForPlace(page, 'hub')
+    const seen = await page.evaluate(() => window.game.travel.visitedPois())
+    const signs = await page.evaluate(() => window.game.travel.signs())
+    for (const sg of signs) {
+      const lines = await page.evaluate((at) => window.game.signs.signTextAt(...at)?.lines, sg.at)
+      expect(lines[3], sg.id).toBe(seen.includes(sg.id) ? 'Visited' : '')
+    }
+    expect(seen).toContain('harvard')
+  })
+
   test('/tp <poi> and /hub', async ({ page }) => {
     await chatCommand(page, '/tp omaha')
     await waitForPlace(page, 'omaha')

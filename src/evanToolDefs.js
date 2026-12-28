@@ -19,6 +19,27 @@ import { MAX_NAME_LENGTH } from './identity.js'
 
 export const CHAPTER_IDS = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6']
 
+/*
+ * THE PLACES HE CAN TAKE YOU, in tour order, and the chapter of Evan's life
+ * each one is (the corpus and the visitor's memory are keyed by chapter).
+ *
+ * A copy of src/poi.js's ids, names and labels, not an import of it: the
+ * Worker bundles this file, and poi.js's rows carry dynamic imports of every
+ * build module, which would drag the whole world into the Worker. Spec 112
+ * checks the two agree, so adding a POI without adding it here fails a test.
+ */
+export const TOUR_PLACES = [
+  { id: 'omaha', name: 'Millard North', label: 'Omaha, NE', chapter: 'ch1' },
+  { id: 'harvard', name: 'Science Center', label: 'Harvard', chapter: 'ch2' },
+  { id: 'bilibili', name: 'Bilibili', label: 'Shanghai', chapter: 'ch3' },
+  { id: 'nologo-ny', name: 'No Logo', label: '611 Broadway', chapter: 'ch4' },
+  { id: 'patronus-sf', name: 'Patronus AI', label: 'One Post St', chapter: 'ch5' },
+  { id: 'the-climb', name: 'The Climb', label: 'Parkour', chapter: 'ch6' },
+]
+export const PLACE_IDS = ['hub', ...TOUR_PLACES.map((p) => p.id)]
+export const PLACE_CHAPTER = Object.fromEntries(TOUR_PLACES.map((p) => [p.id, p.chapter]))
+export const CHAPTER_PLACE = Object.fromEntries(TOUR_PLACES.map((p) => [p.chapter, p.id]))
+
 export const CLIENT_TOOL_DEFS = {
   set_player_name: {
     name: 'set_player_name',
@@ -65,24 +86,28 @@ export const CLIENT_TOOL_DEFS = {
   },
 
   /*
-   * THE TOUR. A named destination instead of a coordinate, which is what
-   * docs/FUTURE.md asked for ("walk_to(plot)"), and a route instead of a
-   * straight line: the browser plans it with A* over the voxels and leads
-   * the visitor along it, waiting when they fall behind.
+   * THE TOUR, hub and spoke. A named place instead of a coordinate, and a
+   * trip instead of a walk: every place is its own world (src/poi.js), so he
+   * takes the visitor there the way /tp does, comes along, and then walks
+   * them up to one of the place's features (a build's meta.places, or the
+   * sides of its plot). The browser runs it (src/tour.js createPlaceGuide).
    */
-  walk_to_plot: {
-    name: 'walk_to_plot',
+  take_to_place: {
+    name: 'take_to_place',
     description:
-      'Lead the visitor to one of the six chapter plots. You walk the path and '
-      + 'they follow; you wait for them if they fall behind. Returns when you '
-      + 'arrive, or early if they stop following or no route exists. The result '
-      + 'says whether they are with you. Takes from several seconds to a minute.',
+      'Take the visitor to one of the places in Evan\'s life, or back to the hub. '
+      + 'You both travel there together, then you walk them up to a feature of '
+      + 'the place and they follow; you wait if they fall behind. Leave feature '
+      + 'out the first time: the result lists the feature ids you can pass next '
+      + 'time to show them another spot at the same place. The result says '
+      + 'whether they are with you.',
     input_schema: {
       type: 'object',
       properties: {
-        chapter: { type: 'string', enum: CHAPTER_IDS, description: 'Which chapter plot, ch1 to ch6.' },
+        place: { type: 'string', enum: PLACE_IDS, description: 'Which place, or "hub".' },
+        feature: { type: 'string', description: 'Optional: a feature id from an earlier result for this place.' },
       },
-      required: ['chapter'],
+      required: ['place'],
     },
   },
 }

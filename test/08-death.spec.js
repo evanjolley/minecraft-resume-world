@@ -118,20 +118,27 @@ test.describe('death and respawn', () => {
 
   test('a survivable fall costs nothing and a long one costs half a heart per block',
     async ({ page }) => {
-      // Minecraft: floor(distance - 3) half-hearts, so 3 blocks is free.
+      // Minecraft 1.21: ceil(distance - 3) half-hearts, so 3 blocks is free
+      // and 3.4 already costs one (calculateFallDamage rounds up).
       //
       // Deliberately OFF the integer boundaries. survival.js starts tracking
       // the peak on the first AIRBORNE tick, which is already a centimetre
       // below the teleport height -- drop from exactly 10 and it measures
       // 9.93 and charges 6 instead of 7. Testing at 10.5 is testing the rule;
       // testing at 10.0 is testing the sampling jitter.
-      await teleport(page, DROP_X, SURFACE_Y + 3.4, DROP_Z)
+      await teleport(page, DROP_X, SURFACE_Y + 3, DROP_Z)
       await settleOnGround(page)
       expect((await survival(page)).health, 'a 3-block fall hurt').toBe(20)
+
+      await teleport(page, DROP_X, SURFACE_Y + 3.4, DROP_Z)
+      await settleOnGround(page)
+      expect((await survival(page)).health, 'a 3.4-block fall did not cost one half-heart').toBe(19)
+      await page.evaluate(() => window.game.survival.heal(20))
 
       await teleport(page, DROP_X, SURFACE_Y + 10.5, DROP_Z)
       await settleOnGround(page)
       const hurt = (await survival(page)).health
-      expect(hurt, `health after a 10.5-block fall was ${hurt}`).toBe(13)
+      // ceil(10.49 - 3) = 8 half-hearts.
+      expect(hurt, `health after a 10.5-block fall was ${hurt}`).toBe(12)
     })
 })

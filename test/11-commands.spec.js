@@ -305,7 +305,7 @@ test.describe('operator commands, opped', () => {
 
       /*
        * 10.5 blocks, so a pass cannot be a fall that was simply too short to
-       * hurt: damage is floor(d - 3), which is 7 half-hearts at this height.
+       * hurt: damage is ceil(d - 3), which is 8 half-hearts at this height.
        * Off the integer boundary on purpose -- the peak is first sampled on
        * the first AIRBORNE tick, already a centimetre down, so sampling only
        * ever loses height (08-death.spec.js spells this out).
@@ -328,7 +328,7 @@ test.describe('operator commands, opped', () => {
       await drop()
       await settleOnGround(page)
       expect(await page.evaluate(() => window.game.survival.health),
-        'the same fall was free with fallDamage back on').toBe(13)
+        'the same fall was free with fallDamage back on').toBe(12)
     })
 
   test('/gamerule with no value queries it instead of setting it',

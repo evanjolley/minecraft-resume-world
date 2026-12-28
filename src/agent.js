@@ -133,6 +133,10 @@ export function createToolRegistry() {
  * works, and a promise that resolves with everything at the end cannot show
  * you that.
  */
+/** Text compared word for word: the stream adds spaces between sentences
+ *  that the final reply may join differently. */
+const sameWords = (t) => String(t ?? '').replace(/\s+/g, ' ').trim()
+
 export function createAgentSession({ backend, tools, system = '', maxTurns = 8, announce = {} }) {
   const messages = []
   let busy = false
@@ -165,12 +169,47 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
       messages.push({ role: 'user', content: text })
 
       for (let turn = 0; turn < maxTurns; turn++) {
-        const reply = await backend({ system, messages, tools: tools.schemas })
+        /*
+         * STREAMED TEXT, when the backend can (aiEvan.js evanBackend). Each
+         * piece goes out as a `delta` the moment it lands, and the reply
+         * that follows is still the authority: if its text is what was
+         * streamed (plus maybe a tail), `stream_end` carries it so the body
+         * can finish the line; if it is different -- the server's filter
+         * swapped in its gate line, or the connection dropped -- everything
+         * streamed is retracted and the reply is said instead.
+         * A backend that ignores `stream` (the stub, a JSON server) never
+         * calls it, and the turn reads exactly as it always did.
+         */
+        let streamed = ''
+        const stream = {
+          text: (t) => { if (!t) return; streamed += t; onEvent({ type: 'delta', text: t }) },
+          retract: () => { if (streamed) onEvent({ type: 'retract' }); streamed = '' },
+        }
+        let reply
+        try {
+          reply = await backend({ system, messages, tools: tools.schemas, stream })
+        } catch (err) {
+          /* A half-streamed line from a reply that never arrived is taken
+           * back, so the body's line queue (npc.js) is not left waiting on
+           * the rest of it forever. */
+          stream.retract()
+          throw err
+        }
         const content = reply.content ?? []
         messages.push({ role: 'assistant', content })
 
-        for (const block of content) {
-          if (block.type === 'text' && block.text) onEvent({ type: 'say', text: block.text })
+        const finalText = content.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n')
+        if (streamed) {
+          if (sameWords(finalText).startsWith(sameWords(streamed))) {
+            onEvent({ type: 'stream_end', text: finalText })
+          } else {
+            onEvent({ type: 'retract' })
+            if (finalText) onEvent({ type: 'say', text: finalText })
+          }
+        } else {
+          for (const block of content) {
+            if (block.type === 'text' && block.text) onEvent({ type: 'say', text: block.text })
+          }
         }
 
         const calls = content.filter((b) => b.type === 'tool_use')

@@ -265,7 +265,7 @@ const GROUP_RULES = [
   [/_concrete_powder$/, 'sand', 'SoundType.SAND'],
   [/^mud$/, 'mud', 'SoundType.MUD'],
   [/^packed_mud$/, 'packed_mud', 'SoundType.PACKED_MUD'],
-  [/^mud_bricks$/, 'mud_bricks', 'SoundType.MUD_BRICKS'],
+  [/^mud_bricks$|^mud_brick_wall(_\d+)?$/, 'mud_bricks', 'SoundType.MUD_BRICKS'],
   [/^snow_block$/, 'snow', 'SoundType.SNOW'],
   // ICE IS GLASS. All three ices are SoundType.GLASS, which steps on stone --
   // so this changes nothing today and stops being a lie the day glass breaks
@@ -298,10 +298,22 @@ const GROUP_RULES = [
   [/^(torch|wall_torch_(north|south|east|west))$/, 'wood', 'SoundType.WOOD'],
   // Wooden fences, every connection mask. Cherry and nether brick fences are
   // caught earlier by their material rules (CHERRY_WOOD, NETHER_BRICKS).
-  [/^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove)_fence(_\d+)?$/, 'wood', 'SoundType.WOOD'],
-  [/^glass_pane(_\d+)?$/, 'glass', 'SoundType.GLASS'],
+  [/^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|pale_oak)_fence(_\d+)?$/, 'wood', 'SoundType.WOOD'],
+  [/^(\w+_stained_)?glass_pane(_\d+)?$/, 'glass', 'SoundType.GLASS'],
   [/^iron_bars(_\d+)?$/, 'metal', 'SoundType.IRON (1.21.2+), METAL before; same step/stone samples at 1.5 pitch here'],
   [/_carpet$/, 'cloth', 'SoundType.WOOL'],
+  [/^ladder_/, 'wood', 'SoundType.LADDER (wood samples)'],
+  [/^snow(_[2-8])?$/, 'snow', 'SoundType.SNOW'],
+  [/^(light|heavy)_weighted_pressure_plate$|^iron_trapdoor/, 'metal', 'SoundType.METAL / IRON'],
+  [/^(stone|polished_blackstone)_(pressure_plate|button)/, 'stone', 'SoundType.STONE'],
+  [/^(\w+)_(pressure_plate|button|fence_gate|trapdoor)/, 'wood', 'SoundType.WOOD (nether and bamboo woods have their own sets)'],
+  [/^rail(_east_west)?$/, 'metal', 'SoundType.METAL'],
+  [/^iron_door/, 'metal', 'SoundType.METAL'],
+  [/_door(_\w+)?$/, 'wood', 'SoundType.WOOD (nether and bamboo woods have their own sets)'],
+  [/^(soul_)?lantern(_hanging)?$/, 'metal', 'SoundType.LANTERN (metal samples)'],
+  [/^soul_(wall_)?torch/, 'wood', 'SoundType.WOOD, as the torch'],
+  [/^lever/, 'wood', 'SoundType.WOOD'],
+  [/_stage\d$|_sapling$|^sugar_cane_block$/, 'grass', 'SoundType.CROP / GRASS'],
   // The marker rule. Slabs and stairs are not classified by the words "slab"
   // and "stairs" -- they fall through to the stripper below, which re-runs
   // these rules against the family name the source cube carries.

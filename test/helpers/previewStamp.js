@@ -1,5 +1,5 @@
 /*
- * The page-side half of the preview world: the three builds, stamped into a
+ * The page-side half of the preview world: the POI builds, stamped into a
  * bare 256 superflat at the rectangles in previewLayout.js. Imported by the
  * page through vite only -- see the header of previewWorld.js for why node
  * cannot load it.
@@ -7,9 +7,6 @@
 import { flatPatch, FLAT_PRESETS } from '../../src/flatworld.js'
 import { stamper } from '../../src/builds/stamp.js'
 import { GROUND_Y } from '../../src/builds/plots.js'
-import * as ch4 from '../../src/builds/ch4-new-york.js'
-import * as ch5 from '../../src/builds/ch5-san-francisco.js'
-import * as ch6 from '../../src/builds/ch6-the-climb.js'
 import * as climb from '../../src/builds/poi/the-climb.js'
 import * as bili from '../../src/builds/poi/bilibili.js'
 import { PREVIEW_AT, PREVIEW_SIZE } from './previewLayout.js'
@@ -28,7 +25,7 @@ import { PREVIEW_AT, PREVIEW_SIZE } from './previewLayout.js'
 export * as island from '../../src/island.js'
 export * as dimensions from '../../src/dimensions.js'
 
-export const BUILDS = { ch4, ch5, ch6, climb, bili }
+export const BUILDS = { climb, bili }
 
 /** The plot rectangle for one preview build, in patch coordinates. */
 export function previewPlot(id) {

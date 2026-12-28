@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.js'
 import { aim, teleport, waitTicks, settleOnGround, reloadWorld, SURFACE_Y } from './helpers/world.js'
+import { HUB } from '../src/poi.js'
 import { shot } from './helpers/shots.js'
 
 /*
@@ -29,7 +30,9 @@ import { shot } from './helpers/shots.js'
  * nothing about this test needs to know which world it is, only that he is
  * three north and two east of wherever you land.
  */
-const NEAR_EVAN = [1.5, SURFACE_Y, -2.5]
+/* The boot world is the hub now, and its spawn is not the origin: Evan
+ * stands at spawn + (2, -3) (main.js EVAN_XZ), and this is a block west of him. */
+const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
 /**
  * Say something in chat the way a player does -- T, type, Enter -- rather
@@ -432,12 +435,12 @@ test('the tools are published in Anthropic\'s format', async ({ page }) => {
   /*
    * An EXHAUSTIVE list, and it is meant to fail when a tool is added -- which
    * is what it just did. `walk_to` is the third one (see aiEvan.js) and
-   * `walk_to_plot`, the tour, the fourth; each is appended rather than
+   * `take_to_place`, the tour (a trip to a place), the fourth; each is appended rather than
    * inserted, because the two assertions below index into this list and the
    * first tool is the one with a required argument.
    */
   expect(schemas.map((s) => s.name))
-    .toEqual(['set_player_name', 'get_player_state', 'walk_to', 'walk_to_plot'])
+    .toEqual(['set_player_name', 'get_player_state', 'walk_to', 'take_to_place'])
   for (const schema of schemas) {
     // What goes in the `tools` field of a /v1/messages request, verbatim.
     expect(Object.keys(schema).sort()).toEqual(['description', 'input_schema', 'name'])
