@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { test, expect } from './fixtures.js'
-import { waitFrames, teleport, SURFACE_Y, DROP_X, DROP_Z } from './helpers/world.js'
+import { waitFrames, teleport, SURFACE_Y, DROP_X, DROP_Z, ID } from './helpers/world.js'
 
 /*
  * Respawning must hand you back a world that is already drawn.
@@ -86,6 +86,34 @@ async function dieByFalling(page) {
     body.gravityMultiplier = 0
     window.game.survival.clearFallTracking()
   })
+
+  /*
+   * GIVE THE VOID SOMETHING TO MESH. Under the old island the chunks round
+   * y=-68 held the bedrock floor at -64, so there was a box of meshes there to
+   * count. The hub's floor is the bedrock just under y=136, two hundred blocks
+   * up, and every chunk round the death site is pure air: noa meshes nothing,
+   * the settle below waited for "more than 20" forever, and the page was torn
+   * down at the timeout (2.4 minutes, two tests).
+   *
+   * So the test brings its own floor, one stone per chunk across a 5x5 of
+   * chunk columns and two chunk layers -- fifty meshes, all inside
+   * chunkAddDistance of the corpse and none under it (every stone sits at a
+   * chunk's x/z centre, sixteen blocks off the drop column). The mechanism is
+   * unchanged: a frozen corpse keeps all fifty, a falling one drops past
+   * chunkRemoveDistance and takes them with it.
+   *
+   * Written in a poll because a setBlock into a chunk noa has not created yet
+   * goes nowhere. No undo: persistence is off under webdriver, so these die
+   * with their chunks when the respawn carries the player home.
+   */
+  await page.waitForFunction((stone) => {
+    let all = true
+    for (let cx = -2; cx <= 2; cx++) for (let cz = -2; cz <= 2; cz++) for (const y of [-80, -110]) {
+      const x = cx * 32 + 16, z = cz * 32 + 16
+      if (window.noa.getBlock(x, y, z) !== stone) { window.noa.setBlock(stone, x, y, z); all = false }
+    }
+    return all
+  }, ID.stone, { timeout: 30_000, polling: 250 })
 
   /*
    * Wait for the count to STOP MOVING, not merely to clear a threshold.
