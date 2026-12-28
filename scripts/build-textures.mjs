@@ -47,7 +47,10 @@ import {
 import { ANIMATIONS, STANDALONE, atlasLayout } from '../src/terrainAnimation.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const PUBLIC = join(ROOT, 'public')
+/* WORLD_PUBLIC_DIR redirects the output, so `npm run build:deploy` can build
+ * the redistributable set in a staging copy and never touch the developer's
+ * own public/ (which may hold local vanilla assets). See scripts/build-deploy.mjs. */
+const PUBLIC = process.env.WORLD_PUBLIC_DIR || join(ROOT, 'public')
 const CE_SRC = join(ROOT, 'textures-src', 'ce')
 
 /*

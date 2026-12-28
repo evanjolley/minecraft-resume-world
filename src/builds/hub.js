@@ -17,10 +17,19 @@ import { generateSpace } from './terrain.js'
 import { stamper } from './stamp.js'
 import { setSignText } from '../signText.js'
 import { hash } from './noise.js'
-import { HUB, POIS, POI_GROUND_Y } from '../poi.js'
+import { HUB, POIS, POI_GROUND_Y, visitedPois } from '../poi.js'
 
 /** World key "x,y,z" -> POI id, for every travel sign. Read by src/travel.js. */
 export const TRAVEL_SIGNS = new Map()
+
+/**
+ * A travel sign's four lines. The last line marks a place you have already
+ * been, so the ring doubles as a checklist. src/travel.js rewrites every sign
+ * with this on each return to the hub; the build uses it for the first draw.
+ */
+export function travelSignLines(poi, visited = visitedPois().includes(poi.id)) {
+  return ['', poi.name, poi.label, visited ? 'Visited' : '']
+}
 
 const R_PLAZA = 18
 
@@ -130,7 +139,7 @@ export function hubPatch() {
     }
     s.set(x, 1, z, `oak_wall_sign_${facing}`)
     const at = s.toWorld(x, 1, z)
-    setSignText(...at, ['', poi.name, poi.label, ''])
+    setSignText(...at, travelSignLines(poi))
     TRAVEL_SIGNS.set(at.join(','), poi.id)
   })
 

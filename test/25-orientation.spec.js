@@ -109,15 +109,14 @@ test.describe('world orientation', () => {
    * Asserted because a stale mental model gets exactly this wrong, and because
    * the numbers here and in island.js have to stay in step.
    */
-  test('the patch runs -144..143 in x and -16..383 in z', async ({ page }) => {
-    /* Was -87..40 / -56..71, when the overworld was a 128 patch at origin
-     * 87/56, then -128..127 / -16..239 at 256 square. Sprint 1 made it
-     * 288 x 400 at origin 144/16: still centred on x so the path may wander
-     * either side of you, still offset on z so spawn is at the START of the
-     * walk, and no longer square. */
-    expect([MIN_X, MAX_X, MIN_Z, MAX_Z]).toEqual([-144, 143, -16, 383])
-    expect(await page.evaluate(() => window.game.terrain.originX)).toBe(144)
-    expect(await page.evaluate(() => window.game.terrain.originZ)).toBe(16)
+  test('the hub patch runs -64..63 in x and in z', async ({ page }) => {
+    /* Was -144..143 / -16..383 while the overworld was Sprint 1's long walk.
+     * The overworld is the spawn hub now (src/poi.js HUB): 128 square,
+     * centred, with the fountain at the origin and spawn eleven blocks south
+     * of it. */
+    expect([MIN_X, MAX_X, MIN_Z, MAX_Z]).toEqual([-64, 63, -64, 63])
+    expect(await page.evaluate(() => window.game.terrain.originX)).toBe(64)
+    expect(await page.evaluate(() => window.game.terrain.originZ)).toBe(64)
 
     expect(await page.evaluate(([x, y, z]) => window.game.voxelAt(x, y, z),
       [MIN_X, SURFACE_Y - 1, 0])).not.toBe(ID.barrier)
@@ -263,14 +262,15 @@ test.describe('world orientation', () => {
    * spawn and its surface replaces the grass at the same height. That is the
    * half that tells this world from a bare superflat.
    */
-  test('spawn is the origin, on the path, with nothing standing over it',
+  test('spawn is on the plaza, with nothing standing over it',
     async ({ page }) => {
-      const under = await page.evaluate(([y]) => window.game.voxelAt(0, y, 0),
+      /* Rewritten for the hub: spawn is (0, 11) on the stone-brick plaza,
+       * not the old path at the origin. Rigs that specs build at spawn
+       * (17-non-cube, 66-torch) need open air above it. */
+      const under = await page.evaluate(([y]) => window.game.voxelAt(0, y, 11),
         [SURFACE_Y - 1])
       expect(under).not.toBe(ID.air)
       expect(under).not.toBe(ID.grass)
-      // Nothing above it, all the way up: the topmost solid block IS the one
-      // under your feet.
-      expect(await surfaceY(page, 0, 0)).toBe(SURFACE_Y - 1)
+      expect(await surfaceY(page, 0, 11)).toBe(SURFACE_Y - 1)
     })
 })

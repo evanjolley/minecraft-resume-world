@@ -17,7 +17,8 @@
  */
 import { POI_BY_ID, dimensionOf, poiOfDimension, markVisited, visitedPois, HUB, poiGeometry, POI_GROUND_Y } from './poi.js'
 import { spawnFor } from './island.js'
-import { TRAVEL_SIGNS } from './builds/hub.js'
+import { TRAVEL_SIGNS, travelSignLines } from './builds/hub.js'
+import { setSignText } from './signText.js'
 
 let ctx = null
 let busy = false
@@ -89,12 +90,21 @@ async function go(dimName, facingDeg, poiId) {
     noa.camera.heading = (facingDeg ?? 0) * Math.PI / 180
     noa.camera.pitch = 0
     if (poiId) markVisited(poiId)
+    else refreshTravelSigns()
     for (const fn of listeners) { try { fn({ to: poiId ?? 'hub' }) } catch { /* a listener's problem */ } }
     return { ok: true, poi: poiId ?? 'hub' }
   } finally {
     /* Give the first chunks a moment to mesh before the fade lifts. */
     setTimeout(() => { el.style.opacity = '0' }, 120)
     busy = false
+  }
+}
+
+/** Redraw every hub sign's visited line from the stored list. */
+function refreshTravelSigns() {
+  const seen = visitedPois()
+  for (const [k, id] of TRAVEL_SIGNS) {
+    setSignText(...k.split(',').map(Number), travelSignLines(POI_BY_ID[id], seen.includes(id)))
   }
 }
 
