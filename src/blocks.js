@@ -1659,15 +1659,7 @@ BAMBOO.push({
 /** The canonical bamboo block, for the item that places it. */
 export const BAMBOO_BLOCK_ID = BAMBOO_ID
 
-/**
- * Every bamboo plant id, for the generator and for the specs. Exported as a
- * lookup by (variant, leaves) rather than a flat list, because the one thing
- * a caller always needs is "the same variant, one leaf state up".
- */
-export const bambooId = (variant, leaves = 'none') =>
-  BAMBOO_ID + variant * BAMBOO_LEAVES.length + BAMBOO_LEAVES.indexOf(leaves)
 export const BAMBOO_SAPLING_ID = BAMBOO_ID + BAMBOO_VARIANTS * BAMBOO_LEAVES.length
-export const isBambooId = (id) => id >= BAMBOO_ID && id <= BAMBOO_SAPLING_ID
 
 /* ------------------------------------------------------------------ *
  * Ground plants, for the landscape: grass, ferns, flowers, mushrooms,
@@ -1771,9 +1763,6 @@ const PLANTS = []
     })
   }
 }
-
-/** Every plant key, for the generator and the specs. */
-export const PLANT_KEYS = PLANTS.map(p => p.key)
 
 /* ------------------------------------------------------------------ *
  * Connected blocks: fences, glass panes, iron bars. 16 ids per material,

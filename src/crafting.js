@@ -257,8 +257,3 @@ export const smeltingResult = (id, kind = 'furnace') => {
 
 /** How many ticks one of this item burns for, or 0 if it is not fuel. */
 export const burnTicks = (id) => FUEL_BY_ITEM.get(id) ?? 0
-
-/** Counts, for the test suite and the console -- a table that silently
- *  shrank to two entries should be assertable. */
-export const smeltingTableSize = () => SMELT_BY_INPUT.size
-export const fuelTableSize = () => FUEL_BY_ITEM.size

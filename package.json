@@ -39,7 +39,8 @@
     "eval": "node scripts/eval/run.mjs",
     "redteam": "node scripts/eval/redteam/run.mjs",
     "redteam:live": "node scripts/eval/redteam/run.mjs --live",
-    "mint-api-key": "node scripts/mint-api-key.mjs"
+    "mint-api-key": "node scripts/mint-api-key.mjs",
+    "knip": "npx --yes knip@5 --no-progress"
   },
   "dependencies": {
     "@babylonjs/core": "^6.49.0",

@@ -687,7 +687,6 @@ const DEFAULT_CAT = { hurt: 'players', death: 'players', fallBig: 'players', fal
 for (const [k, m] of Object.entries(MIX)) {
   if (!m.cat) m.cat = DEFAULT_CAT[k] ?? (/^(cow|pig|sheep|chicken)/.test(k) ? 'neutral' : 'master')
 }
-export const MIX_TABLE = MIX
 
 /* The Music & Sounds screen's sliders, vanilla's SoundSource order. */
 export const SOUND_CATEGORIES = ['master', 'music', 'records', 'weather', 'blocks', 'hostile',

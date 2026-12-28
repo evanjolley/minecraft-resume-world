@@ -116,13 +116,3 @@ export function entitiesInBox(noa, min, max) {
   return hits
 }
 
-/**
- * The same question about one voxel, which is the shape placement asks in.
- *
- * THE WHOLE CELL, not its centre. A 0.6-wide NPC standing dead in the middle
- * of a block does contain its centre, and so does nothing else -- clip the
- * corner of his box and a centre test says the cell is empty and lets you
- * build through his shoulder.
- */
-export const entitiesInCell = (noa, x, y, z) =>
-  entitiesInBox(noa, [x, y, z], [x + 1, y + 1, z + 1])
