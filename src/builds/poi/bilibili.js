@@ -208,7 +208,7 @@ function stair(s) {
 const DANMU = [
   { text: '233333', y: 31, x: 26, key: C.white },
   { text: 'AWSL', y: 31, x: 53, key: C.pink },
-  { text: '666', y: 24, x: 40, key: C.coin },
+  { text: '666', y: 24, x: 30, key: C.coin },
   { text: '2333', y: 24, x: 52, key: C.white },
   { text: 'AWSL', y: 17, x: 23, key: C.blue },
   { text: '233', y: 17, x: 54, key: C.white },
