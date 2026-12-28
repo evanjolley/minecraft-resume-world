@@ -211,7 +211,8 @@ export function renderHits(hits) {
   return hits.map((h) => `## ${h.label}\nsource: ${h.source ?? 'unlabelled, treat with care'}\n${h.text}`).join('\n\n')
 }
 
-/** Everything known about one chapter, for when he arrives at its plot. */
+/** Everything known about one chapter, for when he arrives at its place.
+ *  `plots` is [{ id, n, label }], CHAPTERS in worker/agent/tools.js. */
 export function chapterNotes(chapter, chunks, plots) {
   const plot = plots.find((p) => p.id === chapter)
   if (!plot) return `There is no chapter called ${chapter}. The chapters are ${plots.map((p) => p.id).join(', ')}.`

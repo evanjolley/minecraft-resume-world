@@ -5,11 +5,10 @@ import { MemoryStore, nodeSql, LIMITS, redact, pendingToolUses } from '../worker
 import { consolidatePending, parseConsolidation } from '../worker/agent/consolidate.js'
 import { searchKnowledge, chapterNotes, tokens } from '../worker/agent/knowledge.js'
 import { handleEvan, STATIC_SYSTEM } from '../worker/agent/route.js'
-import { toolsFor, TOUR_RULES } from '../worker/agent/tools.js'
+import { toolsFor, TOUR_RULES, CHAPTERS } from '../worker/agent/tools.js'
 import { chatBody, callChat, summariserFor } from '../worker/agent/upstream.js'
 import { mockUpstream, mockSummariser } from '../worker/agent/mock.js'
 import { createGate } from '../worker/allowlist.js'
-import { CHAPTERS } from '../src/builds/plots.js'
 
 /*
  * AI EVAN'S MEMORY: the per-visitor store, the turn loop that uses it, and
