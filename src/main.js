@@ -1372,6 +1372,8 @@ window.game = {
    * real rather than rebuilt every frame.
    */
   held, itemModelStats,
+  // The one arm swing both views share, so a spec can time it (test/134).
+  swing,
   /*
    * Signs, for builds and for the test suite. `setSignText` is the call a
    * build makes to label a plot; `signTextStats` is how a spec proves the

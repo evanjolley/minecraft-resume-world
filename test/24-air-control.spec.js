@@ -145,7 +145,7 @@ test.describe('air control', () => {
     }
   })
 
-  test('steering in the air is one fifth of steering on the ground', async ({ page }) => {
+  test('steering in the air buys vanilla\'s 0.0196 b/tick, a fifth of the ground', async ({ page }) => {
     /*
      * One tick of strafe, from a steady walk, on the ground and then in the
      * air. Walk rather than sprint on purpose -- a sprint jump has the
@@ -199,13 +199,20 @@ test.describe('air control', () => {
     }
 
     expect(ground, `ground strafe bought ${ground.toFixed(4)} b/s in a tick`).toBeGreaterThan(0.5)
-    const ratio = airborne / ground
-    expect(ratio,
-      `air ${airborne.toFixed(4)} / ground ${ground.toFixed(4)} = ${ratio.toFixed(4)}, want ${MC_AIR_CONTROL}`)
-      .toBeGreaterThan(MC_AIR_CONTROL - 0.02)
-    expect(ratio,
-      `air ${airborne.toFixed(4)} / ground ${ground.toFixed(4)} = ${ratio.toFixed(4)}, want ${MC_AIR_CONTROL}`)
-      .toBeLessThan(MC_AIR_CONTROL + 0.02)
+    /*
+     * AGAINST VANILLA'S ABSOLUTE AIR NUMBER, not against noa's ground. The
+     * airborne horizontal now runs travelInAir's own recurrence (physics.js
+     * airborne drive), so one 30 Hz tick of W+D strafe buys what two thirds
+     * of a vanilla tick does: 0.0196 b/tick^2 walking, split across the
+     * 45-degree input, x20 per second, x2/3 for the tick length = 0.1848 b/s.
+     * The ground side is noa's force model (1.23 b/s per tick, steeper than
+     * vanilla's 0.92 resampled), so the old ratio against it read 0.144 once
+     * the air became exact; the ratio was only ever a stand-in for this.
+     */
+    const VANILLA_AIR_30HZ = 0.0196 / Math.SQRT2 * 20 * (20 / 30)
+    expect(Math.abs(airborne - VANILLA_AIR_30HZ) / VANILLA_AIR_30HZ,
+      `air strafe ${airborne.toFixed(4)} b/s in a tick, vanilla ${VANILLA_AIR_30HZ.toFixed(4)} (ratio to noa ground ${(airborne / ground).toFixed(4)}, vanilla ${MC_AIR_CONTROL})`)
+      .toBeLessThan(0.1)
   })
 
   test('jumping while you walk does not speed you up', async ({ page }) => {

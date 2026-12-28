@@ -222,7 +222,24 @@ function run(page, waypoints, maxTicks = 900) {
        * straight into the pool without ever pressing jump. */
       const under = noa.getBlock(ax, footY, az)
       const footing = under !== 0 && noa.registry.getBlockSolidity(under)
-      noa.inputs.state.jump = grounded && !footing
+      /*
+       * AT THE EDGE, NOT 0.9 BEFORE IT. The 0.9 look-ahead above decides
+       * that a gap is coming; the take-off waits until the front of the
+       * 0.6-wide box (0.35 ahead of centre) is over it, which is where a
+       * person jumps. The early take-off only worked while noa's air drag
+       * let a walk jump keep its whole ground speed (2.59 blocks flat);
+       * physics.js now runs travelInAir's recurrence in the air and a
+       * vanilla walk jump goes 2.04, which clears two air blocks from the
+       * edge and not from 0.9 short of it. A block in front of the feet
+       * (the step up) is jumped at once.
+       */
+      const ex = Math.floor(pos[0] + Math.sin(noa.camera.heading) * 0.35)
+      const ez = Math.floor(pos[2] + Math.cos(noa.camera.heading) * 0.35)
+      const edgeUnder = noa.getBlock(ex, footY, ez)
+      const atEdge = !(edgeUnder !== 0 && noa.registry.getBlockSolidity(edgeUnder))
+      const wall = noa.getBlock(ex, footY + 1, ez)
+      const blocked = wall !== 0 && noa.registry.getBlockSolidity(wall)
+      noa.inputs.state.jump = grounded && ((!footing && atEdge) || blocked)
 
       const near = pos[0] >= m.x0 && pos[0] <= m.x1
         && pos[2] >= m.z0 && pos[2] <= m.z1

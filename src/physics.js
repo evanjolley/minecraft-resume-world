@@ -280,7 +280,25 @@ const JUMP_IMPULSE = 9.82
  * boost is clamped to. See the long comment at its use site for why a chain
  * of hops needs a ceiling at all.
  */
-const SPRINT_JUMP_LAUNCH = MC.SPRINT_SPEED + MC.SPRINT_JUMP_BOOST
+
+/*
+ * Where vanilla's airborne horizontal settles: getFlyingSpeed (0.02, or
+ * 0.026 sprinting) times the 0.98 input scale, over 1 - 0.91, per second.
+ * 4.356 and 5.662 b/s. Used by the airborne drive in installSpeedModes.
+ */
+const AIR_WALK_TERMINAL = (0.02 * 0.98 / (1 - MC.AIR_FRICTION)) * MC.TICKS_PER_SECOND
+const AIR_SPRINT_TERMINAL = AIR_WALK_TERMINAL * 1.3
+// One tick of ground acceleration, 0.1 * 0.98 b/tick, per second.
+const GROUND_ACCEL_PER_SEC = 0.1 * 0.98 * MC.TICKS_PER_SECOND
+/*
+ * The ceiling on a sprint-jump launch is now vanilla's own steady CHAIN
+ * launch: the air terminal kept through a landing tick (x0.91), one sprint
+ * ground acceleration and the boost, 11.70 b/s. It was the from-a-run launch
+ * (9.61) while noa's weak air drag let a chain compound; with the airborne
+ * recurrence the chain converges by itself and this only guards pockets.
+ */
+const SPRINT_JUMP_LAUNCH = AIR_SPRINT_TERMINAL * MC.AIR_FRICTION
+  + GROUND_ACCEL_PER_SEC * 1.3 + MC.SPRINT_JUMP_BOOST
 
 /**
  * The maxSpeed that makes noa's movement component SETTLE at `speed`.
@@ -601,6 +619,15 @@ function createDrive(noa, move) {
      *  movement component never touches the vertical except to jump. */
     vertical(b, dtSec, retain, target) {
       driveAxis(b, 1, dtSec, retain, target, dragOf(b))
+      /*
+       * WAKE THE BODY. voxel-physics-engine puts a body to sleep after ten
+       * still frames and, with gravityMultiplier 0 (flight), only a force or
+       * impulse wakes it. Writing velocity directly is neither, so a flyer who
+       * hovered still (or a spectator who entered the mode standing inside a
+       * block) pressed Shift and did not move at all. 10-gamemode's spectator
+       * spec caught it at the hub's stone-brick centrepiece.
+       */
+      if (target !== 0 || Math.abs(b.velocity[1]) > 1e-4) b._markActive?.()
     },
   }
 }
@@ -915,6 +942,20 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
 
   let sprinting = false
   let lastForwardPress = -Infinity
+  // Seconds since the feet left the ground; 0 while grounded (airborne drive).
+  let airTime = 0
+  /*
+   * The horizontal velocity of the launch tick, sprint boost included. noa
+   * lifts off a tick after the jump key and rubs the grounded step in
+   * between with ground friction, so it is captured on the jump tick itself
+   * and held for two ticks; walking off an edge uses the last grounded tick.
+   */
+  const launch = [0, 0]
+  const boostNow = [0, 0]
+  let prevAirborne = false
+  // Did this airborne spell start from the ground (vs. a fluid or flight)?
+  let fromGround = true
+  let sinceJump = Infinity
 
   /*
    * Sneak camera drop. Minecraft's eye height is 1.62 standing and 1.27
@@ -1113,9 +1154,63 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       const stepOn = under?.stepOn && !sneaking && vyTick < 0.1 ? under.stepOn + vyTick * 0.2 : 1
       const { retain, speedMult } = surfaceModel({ ...surface, speedFactor: surface.speedFactor * stepOn })
       drive.horizontal(body, dt / 1000, retain, gear * speedMult)
+    } else if (!flight.flying && swim === null && body.atRestY() >= 0) {
+      /*
+       * AIRBORNE, VANILLA'S OWN RECURRENCE (travelInAir), which is the fix
+       * for "jumps go too far". Per 20 Hz tick, horizontally:
+       *
+       *   moved = stored + accel; stored = moved * friction
+       *
+       * with friction 0.546 on the tick you leave the ground (it still
+       * counts as a ground tick) and 0.91 every airborne tick after, and
+       * accel 0.0196 (0.02548 sprinting, x0.3 sneaking). So the launch
+       * tick moves at full ground speed (plus the sprint boost) and the
+       * very next tick drops to 0.546 of it plus a little: a walk-jump
+       * travels at about 2.75 b/s just after take-off and only creeps back
+       * toward 4.36. noa's capped push kept the whole ground speed for the
+       * whole arc, so a jump with a run-up went 2.59 blocks walking and
+       * 4.35 sprinting against vanilla's 2.04 and 3.63, and courses built
+       * from vanilla numbers were overshot.
+       *
+       * Resampling: noa's first airborne step moved 1/30 s at the launch
+       * speed where vanilla moves 1/20 s, so the first handler blends the
+       * remainder of that launch tick into the step it hands noa, then
+       * applies 0.546 once; after that driveAxis resamples 0.91 by exponent.
+       * Speed and Slowness do not reach the air (getFlyingSpeed is a
+       * constant), which is vanilla.
+       */
+      const secs = dt / 1000
+      const kGround = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
+      if (!fromGround) {
+        // Left a fluid or a flight, not the ground: no launch tick to model.
+      } else if (airTime === 0) {
+        // The rest of vanilla's 50 ms launch tick, blended into this step.
+        const a = Math.max(0, Math.min(1, (1 / MC.TICKS_PER_SECOND - secs) / secs))
+        const k = a + (1 - a) * kGround
+        body.velocity[0] = launch[0] * k
+        body.velocity[2] = launch[1] * k
+      }
+      const share = sneaking ? 0.3 : 1
+      const target = (sprinting ? AIR_SPRINT_TERMINAL : AIR_WALK_TERMINAL) * share
+      if (fromGround && airTime > 0 && airTime < 1.5 * secs) {
+        /*
+         * Launch tick over: the stored velocity is the launch times 0.546,
+         * and the first air tick moves at that plus one air acceleration.
+         * Written outright, then handed to the drive with retention 1 so it
+         * only takes the horizontal and corrects for noa's drag.
+         */
+        const acc = move.running ? target * (1 - MC.AIR_FRICTION) : 0
+        body.velocity[0] = launch[0] * kGround + Math.sin(move.heading) * acc
+        body.velocity[2] = launch[1] * kGround + Math.cos(move.heading) * acc
+        drive.horizontal(body, secs, 1, 0)
+      } else {
+        drive.horizontal(body, secs, MC.AIR_FRICTION, target)
+      }
+      airTime += secs
     } else if (!flight.flying) {
       drive.release()
     }
+    if (flight.flying || swim !== null || body.atRestY() < 0) airTime = 0
 
     // Minecraft eases this over a few ticks rather than snapping, which is
     // what stops it reading as a glitch.
@@ -1202,6 +1297,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     // boost every single tick.
     // Not in a fluid either: space is the swim climb there, and a player
     // standing on a lake bed with it held would collect a boost every tick.
+    boostNow[0] = boostNow[1] = 0
     if (S.jump && sprinting && !flight.flying && swim === null && body.atRestY() < 0) {
       /*
        * ALONG WHERE YOU LOOK, NOT ALONG WHERE YOU ARE STEERING.
@@ -1232,6 +1328,8 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       const h = noa.camera.heading
       body.velocity[0] += Math.sin(h) * MC.SPRINT_JUMP_BOOST
       body.velocity[2] += Math.cos(h) * MC.SPRINT_JUMP_BOOST
+      boostNow[0] = Math.sin(h) * MC.SPRINT_JUMP_BOOST
+      boostNow[1] = Math.cos(h) * MC.SPRINT_JUMP_BOOST
 
       /*
        * Scaled, not truncated per axis. The boost goes in along the facing
@@ -1249,6 +1347,57 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     }
 
     if (shiftHeld) preventWalkingOffEdge(noa)
+
+    const groundedNow = body.atRestY() < 0
+    if (!flight.flying && swim === null && groundedNow) {
+      if (S.jump) sinceJump = 0
+      else sinceJump++
+      if (sinceJump > 2) {
+        launch[0] = body.velocity[0]
+        launch[1] = body.velocity[2]
+      } else if (sinceJump > 0) {
+        /*
+         * Still grounded after the key: noa lifts off a step late. Vanilla
+         * moves this whole launch tick at the launch velocity, so ground
+         * friction does not get to rub the boost off in between.
+         */
+        body.velocity[0] = launch[0]
+        body.velocity[2] = launch[1]
+      } else if (sinceJump === 0) {
+        /*
+         * Vanilla's jump tick is still a ground tick: it moves at the stored
+         * velocity plus one ground acceleration (0.098 b/tick, 1.96 b/s) plus
+         * the boost. From a standstill that acceleration is most of the
+         * launch, so it is added here, capped at the gear's speed.
+         */
+        /*
+         * The stored velocity is the last tick's movement times that tick's
+         * friction: 0.546 after a ground tick, 0.91 if you landed this tick.
+         * That second case is why a sprint-jump CHAIN launches harder (about
+         * 11.7 b/s) than a jump from a run (9.6) and averages 7.13 b/s.
+         */
+        const keep = prevAirborne ? MC.AIR_FRICTION : MC.AIR_FRICTION * MC.DEFAULT_FRICTION
+        let gx = (body.velocity[0] - boostNow[0]) * keep
+        let gz = (body.velocity[2] - boostNow[1]) * keep
+        if (move.running) {
+          const acc = GROUND_ACCEL_PER_SEC * (sneaking ? 0.3 : sprinting ? 1.3 : 1)
+          gx += Math.sin(move.heading) * acc
+          gz += Math.cos(move.heading) * acc
+        }
+        if (!prevAirborne) {
+          // From the ground, steady state is the gear itself (u*0.546 + a = u).
+          const m = Math.hypot(gx, gz), cap = gear
+          const raw = Math.hypot(body.velocity[0] - boostNow[0], body.velocity[2] - boostNow[1])
+          const want = Math.min(cap, Math.max(m, raw))
+          if (m > 0) { gx *= want / m; gz *= want / m }
+        }
+        launch[0] = gx + boostNow[0]
+        launch[1] = gz + boostNow[1]
+      }
+    }
+    prevAirborne = !groundedNow && !flight.flying && swim === null
+    if (flight.flying || swim !== null) fromGround = false
+    else if (groundedNow) fromGround = true
   })
 
   /*

@@ -18,6 +18,19 @@ const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slo
   .filter(s => s && s.id === want)
   .reduce((n, s) => n + s.count, 0), id)
 
+/*
+ * THE BLOCK UNDER THE SPAWN FEET. Spawn is the hub (SPAWN, z = 11.5), not the
+ * old superflat origin, so the block you look straight down at is
+ * (0, SURFACE_Y - 1, 11), and the hub floor there is not grass. Each break
+ * test makes it grass inside its own terrain.keep, so the timing it measures
+ * is grass's whatever the hub is paved with this week.
+ */
+const UNDER = [0, SURFACE_Y - 1, 11]
+const grassUnderfoot = async (page, terrain) => {
+  await terrain.keep(UNDER, UNDER)
+  await setBlock(page, ID.grass, ...UNDER)
+}
+
 const health = (page) => page.evaluate(() => window.game.survival.health)
 
 test.describe('adventure, the default', () => {
@@ -32,24 +45,24 @@ test.describe('adventure, the default', () => {
 
   test('holding left click on a block does not break it, however long',
     async ({ page, terrain }) => {
-      await terrain.keep([0, SURFACE_Y - 1, 0], [0, SURFACE_Y - 1, 0])
+      await grassUnderfoot(page, terrain)
       await aim(page, { pitch: DOWN })
       // The crosshair really is on the block: the refusal has to be the mode,
       // not a missed raycast.
-      expect(await targetedBlock(page)).toMatchObject({ position: [0, SURFACE_Y - 1, 0] })
+      expect(await targetedBlock(page)).toMatchObject({ position: UNDER })
 
       // Three times grass's break time. If the timer were merely slowed
       // rather than refused, this is where it would show.
       await holdMouse(page, GRASS_BREAK_MS * 3)
 
-      expect(await getBlock(page, 0, SURFACE_Y - 1, 0)).toBe(ID.grass)
+      expect(await getBlock(page, ...UNDER)).toBe(ID.grass)
       expect(await invCount(page, ID.dirt), 'adventure mining produced a drop').toBe(0)
     })
 
   test('right-clicking a block face does not place, and costs nothing',
     async ({ page, terrain }) => {
-      const WALL = [2, SURFACE_Y + 1, 0]
-      await terrain.keep([1, SURFACE_Y, 0], [2, SURFACE_Y + 1, 0])
+      const WALL = [2, SURFACE_Y + 1, 11]
+      await terrain.keep([1, SURFACE_Y, 11], [2, SURFACE_Y + 1, 11])
       await setBlock(page, ID.planks, ...WALL)
       await page.evaluate(() => window.game.inventory.add(5, 10))
 
@@ -60,7 +73,7 @@ test.describe('adventure, the default', () => {
       await page.mouse.up({ button: 'right' })
       await waitTicks(page, 3)
 
-      expect(await getBlock(page, 1, SURFACE_Y + 1, 0)).toBe(ID.air)
+      expect(await getBlock(page, 1, SURFACE_Y + 1, 11)).toBe(ID.air)
       expect(await invCount(page, ID.planks),
         'a refused place still consumed the item').toBe(10)
     })
@@ -79,22 +92,22 @@ test.describe('creative', () => {
 
   test('blocks break instantly, in a fraction of their survival time',
     async ({ page, terrain }) => {
-      await terrain.keep([0, SURFACE_Y - 1, 0], [0, SURFACE_Y - 1, 0])
+      await grassUnderfoot(page, terrain)
       await aim(page, { pitch: DOWN })
 
       // A fifth of grass's 900 ms. In survival this leaves the block at
       // roughly stage 2 of the crack overlay.
       await holdMouse(page, GRASS_BREAK_MS / 5)
 
-      expect(await getBlock(page, 0, SURFACE_Y - 1, 0)).toBe(ID.air)
+      expect(await getBlock(page, ...UNDER)).toBe(ID.air)
       // Vanilla creative gives no drops -- you already have every block.
       expect(await invCount(page, ID.dirt)).toBe(0)
       expect(await invCount(page, ID.grass)).toBe(0)
     })
 
   test('placing does not consume the stack', async ({ page, terrain }) => {
-    const WALL = [2, SURFACE_Y + 1, 0]
-    await terrain.keep([1, SURFACE_Y, 0], [2, SURFACE_Y + 1, 0])
+    const WALL = [2, SURFACE_Y + 1, 11]
+    await terrain.keep([1, SURFACE_Y, 11], [2, SURFACE_Y + 1, 11])
     await setBlock(page, ID.planks, ...WALL)
     await page.evaluate(() => window.game.inventory.add(5, 10))
 
@@ -103,7 +116,7 @@ test.describe('creative', () => {
     await page.mouse.up({ button: 'right' })
     await waitTicks(page, 3)
 
-    expect(await getBlock(page, 1, SURFACE_Y + 1, 0)).toBe(ID.planks)
+    expect(await getBlock(page, 1, SURFACE_Y + 1, 11)).toBe(ID.planks)
     expect(await invCount(page, ID.planks), 'creative charged for a block').toBe(10)
   })
 
@@ -311,10 +324,10 @@ test.describe('spectator', () => {
   })
 
   test('cannot break blocks either', async ({ page, terrain }) => {
-    await terrain.keep([0, SURFACE_Y - 1, 0], [0, SURFACE_Y - 1, 0])
+    await grassUnderfoot(page, terrain)
     await aim(page, { pitch: DOWN })
     await useGamemode(page, 'spectator')
     await holdMouse(page, GRASS_BREAK_MS * 2)
-    expect(await getBlock(page, 0, SURFACE_Y - 1, 0)).toBe(ID.grass)
+    expect(await getBlock(page, ...UNDER)).toBe(ID.grass)
   })
 })
