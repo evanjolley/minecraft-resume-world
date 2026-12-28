@@ -133,15 +133,26 @@ export function createEvanMind({
     })) return
     state.lastThinkAt = now
     state.lastSig = sig
+    const urgent = state.events.some((e) => e === 'player_spoke' || e === 'player_teleported')
     state.events = []
-    /* Local answer now, so he never stands frozen waiting on a network. */
-    adopt(localPlan(s, random), 'local')
-    if (remote && !state.thinking && (remote.available ?? true)) {
+    const useRemote = remote && (remote.available ?? true)
+    /*
+     * Local answer NOW when something urgent happened, when he has nothing to
+     * do, or when there is no remote planner: he never stands frozen waiting
+     * on a network. Otherwise he carries on with the current goal and the
+     * model's pick replaces it when it lands (local if it does not), so a
+     * remote answer does not visibly flip a goal the rules just chose.
+     */
+    const idle = !state.goal || state.goal.status !== 'running'
+    if (!useRemote || urgent || idle) adopt(localPlan(s, random), 'local')
+    if (useRemote && !state.thinking) {
       state.thinking = true
       state.remoteCalls++
       Promise.resolve(remote.plan(s)).then((g) => {
         state.thinking = false
-        if (g && state.running) adopt(g, 'remote')
+        if (!state.running) return
+        if (g) adopt(g, 'remote')
+        else if (!urgent && !idle) adopt(localPlan(summarize(), random), 'local')
       }, () => { state.thinking = false })
     }
   }
