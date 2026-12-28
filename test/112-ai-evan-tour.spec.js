@@ -7,6 +7,7 @@ import { CHAPTERS, toLandWorld, LAND_ORIGIN_X, LAND_ORIGIN_Z } from '../src/buil
 import { handleEvan } from '../worker/agent/route.js'
 import { MemoryStore, nodeSql } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
+import { HUB } from '../src/poi.js'
 
 /*
  * THE TOUR: A* over voxels, the plot stops, and AI Evan leading a visitor to
@@ -141,7 +142,8 @@ test('the guide waits for a visitor who falls behind, and gives up on one who le
  * In the world
  * ------------------------------------------------------------------ */
 
-const NEAR_EVAN = [1.5, SURFACE_Y, -2.5]
+/* A block west of Evan, who stands at the hub spawn + (2, -3) (main.js EVAN_XZ). */
+const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
 async function chat(page, text) {
   await page.keyboard.press('KeyT')
