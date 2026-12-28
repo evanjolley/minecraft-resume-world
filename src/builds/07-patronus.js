@@ -309,7 +309,7 @@ function lab(k, W) {
   })
 
   k.set(3, 0, 10, 'cartography_table')
-  k.set(15, 0, 10, 'chiseled_bookshelf')
+  k.set(15, 0, 10, 'chiseled_bookshelf_south')
   k.set(15, 0, 9, 'bookshelf')
   lights(k, [[4, 4, 4], [12, 4, 4], [4, 4, 8], [12, 4, 8], [8, 4, 10]])
 }
@@ -330,7 +330,7 @@ function reviewRoom(r, W) {
   r.set(1, 0, 3, 'lodestone')
 
   r.set(14, 0, 9, 'barrel')
-  r.set(15, 0, 9, 'chiseled_bookshelf')
+  r.set(15, 0, 9, 'chiseled_bookshelf_south')
   lights(r, [[5, 4, 3], [12, 4, 3], [5, 4, 8], [12, 4, 8]])
 }
 
@@ -445,7 +445,7 @@ function archive(c) {
       if (x % 2 === 0) c.set(x, -2, z, 'barrel')
     }
   }
-  c.set(2, -3, 16, 'chiseled_bookshelf')
+  c.set(2, -3, 16, 'chiseled_bookshelf_south')
   c.set(2, -3, 17, 'bookshelf')
   lights(c, [[4, -1, 16], [10, -1, 14], [10, -1, 20], [14, -1, 18]])
 
@@ -605,7 +605,7 @@ function yard(s) {
   s.box([31, 0, 9], [32, 2, 11], 'bamboo_block')                  // tube, bundled
   s.box([29, 0, 14], [30, 1, 16], 'glass')                        // glazing, crated
   s.box([29, 0, 17], [31, 0, 18], 'light_gray_concrete')
-  s.set(31, 0, 14, 'furnace')                                     // the mixer
+  s.set(31, 0, 14, 'furnace_south')                                     // the mixer
   s.box([31, 0, 15], [32, 1, 16], 'gray_concrete')
 
   // The hazard line between the yard and the arena. Orange and black, one
@@ -641,7 +641,7 @@ function siteHut(u) {
   u.box([2, 2, 0], [3, 2, 0], 'glass')
   u.set(1, 0, 1, 'cartography_table')
   u.set(2, 0, 1, 'crafting_table')
-  u.set(4, 0, 1, 'furnace')
+  u.set(4, 0, 1, 'furnace_south')
   u.set(1, 0, 3, 'barrel')
   u.set(4, 0, 3, 'barrel')
   u.set(2, 3, 2, 'glowstone')

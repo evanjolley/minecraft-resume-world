@@ -2757,7 +2757,7 @@ export function installPlacementOrientation(noa, variantOf) {
 
     const heading = noa.camera.heading
     return originalSetBlock(
-      resolve(headingToFacing(heading), halfFromTarget(normal, hitY), normal, heading),
+      resolve(headingToFacing(heading), halfFromTarget(normal, hitY), normal, heading, noa.camera.pitch),
       x, y, z)
   }
 }

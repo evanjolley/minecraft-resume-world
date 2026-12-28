@@ -207,7 +207,8 @@ test('door items are item sprites, and the cube face audit fixes hold', async ({
   expect(chis[2]).toBe(chis[3])
   expect(quartz[2]).toBe('quartz_block_top')
   expect(quartz[3]).toBe('quartz_block_top')
-  expect(log[2]).toBe('oak_log_top')
+  // Turned 180 to undo noa's up-face frame (src/cubeFacing.js, test/136).
+  expect(log[2]).toBe('oak_log_top__obd')
   expect(log[0]).toBe('oak_log')
   expect(furnace).toContain('furnace_front')
 })

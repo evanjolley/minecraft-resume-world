@@ -1,5 +1,6 @@
 import { smeltingResult, burnTicks } from './crafting.js'
 import { stackMax, itemId } from './items.js'
+import { BLOCK_TYPES } from './blocks.js'
 
 /*
  * The furnace: three slots, two clocks, and a tick loop taken from vanilla.
@@ -54,7 +55,7 @@ export const FURNACE_KINDS = {
 
 /** block id -> kind name, for the right-click that opens one. */
 export const FURNACE_BLOCKS = new Map(
-  Object.keys(FURNACE_KINDS).map(key => [itemId(key), key]))
+  BLOCK_TYPES.filter(b => FURNACE_KINDS[b.baseKey ?? b.key]).map(b => [b.id, b.baseKey ?? b.key]))
 
 /**
  * What a spent fuel leaves behind. Vanilla's Item.craftingRemainingItem, which

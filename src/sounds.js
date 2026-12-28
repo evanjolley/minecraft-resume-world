@@ -406,7 +406,7 @@ function ruleFor(key) {
  * regex walks is nothing at import and would be a per-frame cost during a
  * mining burst.
  */
-const RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, ruleFor(b.key)]))
+const RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, ruleFor(b.baseKey ?? b.key)]))
 
 /** Which rule claimed a block key, as { group, why }, or null if none did. */
 export const soundRuleForKey = (key) => RULE_BY_KEY.get(key) ?? null

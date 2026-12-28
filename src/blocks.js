@@ -13,6 +13,11 @@ import {
   CHEST_LID_DEGREES, CHEST_KINDS, chestShapeKey, RAIL_SHAPES,
 } from './blockMeshes.js'
 import { EMISSION } from './blockLight.js'
+import {
+  orientCube, MODELS, ORIENTED_TEXTURES, HORIZONTAL_TURNS, GLAZED_TURNS, SIX_TURNS,
+  DISPENSER_VERTICAL_TURNS, BARREL_TURNS, AXIS_TURNS, nearestLookingDirection, OPPOSITE,
+  axisFromNormal,
+} from './cubeFacing.js'
 
 /*
  * Block definitions.
@@ -694,6 +699,130 @@ const CUBES = [
   ...WOOL, ...CONCRETE, ...CONCRETE_POWDER, ...TERRACOTTA, ...GLASS, ...UTILITY,
 ]
 const CUBE_BY_KEY = new Map(CUBES.map(b => [b.key, b]))
+
+/* ------------------------------------------------------------------ *
+ * FACING AND AXIS CUBES (cubeFacing.js has the frame maths).
+ *
+ * Every full cube whose vanilla blockstate turns its model gets one id per
+ * state: furnace-like fronts on 4 facings, pistons/observers/dispensers/
+ * barrels on 6, glazed terracotta on 4, logs and pillars on 3 axes. The base
+ * id keeps its key and is vanilla's DEFAULT state (facing=north, observer
+ * south, barrel up, axis y); the rest are `<key>_<facing>` / `<key>_<axis>`
+ * from FACING_FIRST_ID, `drops` the base and carry `baseKey`, which is what
+ * items.js, sounds.js, blockLight.js and furnace.js read in place of `key`.
+ *
+ * Each state's six faces are vanilla's model turned by vanilla's x/y, with
+ * the textures turned along (no uvlock), as `def.faces`. The multi-front
+ * tables have no facing and just get their model's six faces.
+ *
+ * Ids from 6000: blocks part 6 runs from 5119 concurrently, and the contiguity
+ * check below lets the range up to here stand empty.
+ * ------------------------------------------------------------------ */
+export const FACING_FIRST_ID = 6000
+const FACING_CUBES = []
+/** variant (or base) id -> { base, state } for every oriented cube. */
+export const CUBE_STATE = new Map()
+let facingNext = FACING_FIRST_ID
+
+/** placement(heading-facing, normal, heading, pitch) -> state name */
+function orientedFamily(key, model, turns, defaultState, place) {
+  const base = CUBE_BY_KEY.get(key)
+  if (!base) throw new Error(`oriented cube "${key}" is not a cube`)
+  const idOf = {}
+  for (const [state, turn] of Object.entries(turns)) {
+    const faces = orientCube(model(state), turn)
+    if (state === defaultState) {
+      base.faces = faces
+      idOf[state] = base.id
+    } else {
+      const { id: _id, key: _key, ...rest } = base
+      const def = { ...rest, id: facingNext++, key: `${key}_${state}`, faces, drops: base.id, baseKey: key }
+      FACING_CUBES.push(def)
+      idOf[state] = def.id
+    }
+    CUBE_STATE.set(idOf[state], { base: key, state })
+  }
+  NON_CUBE_VARIANTS.set(base.id, (facing, _half, normal, heading, pitch) =>
+    idOf[place(facing, normal, heading, pitch)] ?? base.id)
+}
+
+const awayFromPlayer = (facing) => OPPOSITE[facing]
+const lookOpposite = (_f, _n, heading, pitch) => OPPOSITE[nearestLookingDirection(heading, pitch)]
+
+/* AbstractFurnaceBlock, CarvedPumpkinBlock, LoomBlock, BeehiveBlock:
+ * facing = the player's horizontal direction, opposite. */
+for (const key of ['furnace', 'blast_furnace', 'smoker', 'carved_pumpkin', 'jack_o_lantern',
+  'loom', 'beehive', 'bee_nest']) {
+  const b = CUBE_BY_KEY.get(key)
+  orientedFamily(key, () => MODELS.orientable(b), HORIZONTAL_TURNS, 'north', awayFromPlayer)
+}
+/* ChiseledBookShelfBlock: same placement, but its blockstate sets uvlock. */
+{
+  const b = CUBE_BY_KEY.get('chiseled_bookshelf')
+  orientedFamily('chiseled_bookshelf', (state) => {
+    const m = { up: b.top, down: b.bottom, north: b.side, south: b.side, east: b.side, west: b.side }
+    m[state] = b.front
+    return m
+  }, { north: {}, east: {}, south: {}, west: {} }, 'north', awayFromPlayer)
+}
+/* PistonBaseBlock and DispenserBlock: facing = nearest looking direction, opposite. */
+for (const [key, platform] of [['piston', 'piston_top'], ['sticky_piston', 'piston_top_sticky']]) {
+  orientedFamily(key, () => MODELS.piston({ platform, bottom: 'piston_bottom', side: 'piston_side' }),
+    SIX_TURNS, 'north', lookOpposite)
+}
+for (const key of ['dispenser', 'dropper']) {
+  const b = CUBE_BY_KEY.get(key)
+  orientedFamily(key, (state) => (state === 'up' || state === 'down'
+    ? MODELS.vertical({ side: 'furnace_top', front: `${key}_front_vertical` })
+    : MODELS.orientable(b)),
+  { ...HORIZONTAL_TURNS, ...DISPENSER_VERTICAL_TURNS }, 'north', lookOpposite)
+}
+/* ObserverBlock: facing = nearest looking direction (its face looks away from
+ * the player); the default state is south. */
+{
+  const b = CUBE_BY_KEY.get('observer')
+  orientedFamily('observer', () => MODELS.observer({ ...b, back: 'observer_back' }), SIX_TURNS, 'south',
+    (_f, _n, heading, pitch) => nearestLookingDirection(heading, pitch))
+}
+/* BarrelBlock: facing = nearest looking direction, opposite; default up. */
+orientedFamily('barrel', () => MODELS.column(CUBE_BY_KEY.get('barrel')), BARREL_TURNS, 'up', lookOpposite)
+/* GlazedTerracottaBlock: horizontal direction, opposite. */
+for (const [c] of DYES) {
+  const key = `${c}_glazed_terracotta`
+  orientedFamily(key, () => MODELS.glazed({ pattern: key }), GLAZED_TURNS, 'north', awayFromPlayer)
+}
+/*
+ * RotatedPillarBlock: axis of the clicked face. The *_log, quartz/purpur
+ * pillar, froglight and hay blockstates use the `_horizontal` model for x/z
+ * (end turned 180 on top); wood, stems, basalt, bone and deepslate turn the
+ * plain column (the list is the 1.21.8 blockstates with an axis=x variant).
+ */
+const AXIS_WOODS = 'oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak'
+const AXIS_KEYS = new RegExp(`^(deepslate|quartz_pillar|purpur_pillar|basalt|polished_basalt|bone_block|hay_block|\\w+_froglight|(stripped_)?bamboo_block|(stripped_)?(${AXIS_WOODS})_(log|wood)|(stripped_)?(crimson|warped)_(stem|hyphae))$`)
+const AXIS_HORIZONTAL = /^(quartz_pillar|purpur_pillar|hay_block|\w+_froglight|(stripped_)?(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|pale_oak)_log)$/
+const AXIS_UV_LOCKED = /^(stripped_)?(cherry_log|bamboo_block)$/
+for (const b of CUBES.filter(c => AXIS_KEYS.test(c.key))) {
+  const tex = b.all ? { top: b.all, side: b.all } : b
+  if (AXIS_UV_LOCKED.test(b.key)) {
+    orientedFamily(b.key, (axis) => MODELS.columnUvLocked(tex, axis), { y: {}, x: {}, z: {} }, 'y',
+      (_f, normal) => axisFromNormal(normal))
+    continue
+  }
+  orientedFamily(b.key, (axis) => (axis !== 'y' && AXIS_HORIZONTAL.test(b.key)
+    ? MODELS.columnHorizontal(tex) : MODELS.column(tex)),
+  AXIS_TURNS, 'y', (_f, normal) => axisFromNormal(normal))
+}
+/* Multi-front tables, from their block models (no facing in vanilla). */
+const TABLE_FACES = {
+  crafting_table: { north: 'crafting_table_front', west: 'crafting_table_front', south: 'crafting_table_side', east: 'crafting_table_side' },
+  cartography_table: { north: 'cartography_table_side3', east: 'cartography_table_side3', south: 'cartography_table_side1', west: 'cartography_table_side2' },
+  fletching_table: { north: 'fletching_table_front', south: 'fletching_table_front', east: 'fletching_table_side', west: 'fletching_table_side' },
+  smithing_table: { north: 'smithing_table_front', south: 'smithing_table_front', east: 'smithing_table_side', west: 'smithing_table_side' },
+}
+for (const [key, sides] of Object.entries(TABLE_FACES)) {
+  const b = CUBE_BY_KEY.get(key)
+  b.faces = orientCube({ up: b.top, down: b.bottom, ...sides })
+}
 
 /*
  * `[firstId, keyPrefix, sourceBlockKey, label]`. The stride is ten and the
@@ -2800,14 +2929,15 @@ export const BLOCK_TYPES = normaliseHardness(
   [...CUBES, ...NON_CUBE, ...FLUIDS, ...BARRIER, ...FLUID_FLOW_BLOCKS, ...TORCHES,
     ...SIGNS,
     ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS, ...CONNECTED, ...CARPETS,
-    ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet), ...WALLS, ...PART3])
+    ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet), ...WALLS, ...PART3,
+    ...FACING_CUBES])
 
 /*
  * Full cubes a fence or pane will NOT join, from vanilla's
  * `Block.isExceptionForConnection`: leaves, barrier, pumpkins, melon.
  */
 export const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
-  .filter(b => /_leaves$|^(barrier|pumpkin|carved_pumpkin|jack_o_lantern|melon)$/.test(b.key))
+  .filter(b => /_leaves$|^(barrier|pumpkin|carved_pumpkin|jack_o_lantern|melon)$/.test(b.baseKey ?? b.key))
   .map(b => b.id))
 
 // Ids must be contiguous from 1. noa fills any gap with a silently-registered
@@ -2817,6 +2947,8 @@ export const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
   let want = 1
   for (const def of BLOCK_TYPES) {
     while (RESERVED_IDS.has(want)) want++
+    // The oriented cubes start at FACING_FIRST_ID; the ids below it are free.
+    if (def.id === FACING_FIRST_ID && want < FACING_FIRST_ID) want = FACING_FIRST_ID
     if (def.id !== want) throw new Error(`block id gap at "${def.key}": expected ${want}, got ${def.id}`)
     want++
   }
@@ -2847,11 +2979,16 @@ export const SURFACE_PHYSICS = new Map(
  * The six face materials for a block, in noa's order.
  *
  * noa reads a 3-element array as [top, bottom, sides] and a 6-element one as
- * per-face. `front` is the only reason we ever need the 6-element form: it's
- * one face of a furnace/crafting table, and noa's per-face slot 4 is the one
- * that lands on -z.
+ * per-face. Slot 4 is +z, which is SOUTH here (the old note said -z, and the
+ * single `front` field therefore drew every furnace facing south while its
+ * id claimed vanilla's default, north). Oriented cubes now carry `faces`
+ * (FACING AND AXIS CUBES above); `front` remains only as the field the
+ * models read.
  */
 export function faceMaterials(def) {
+  // noa's slots are [+x, -x, +y, -y, +z, -z], and this world's +x is west.
+  const f = def.faces
+  if (f) return [f.west, f.east, f.up, f.down, f.south, f.north]
   if (def.all) return [def.all, def.all, def.all, def.all, def.all, def.all]
   const { top, bottom, side, front } = def
   if (!front) return [side, side, top, bottom, side, side]
@@ -3073,6 +3210,10 @@ for (const def of BLOCK_TYPES) {
  * source is already greyscale and is untouched by the flag.
  */
 MATERIAL_RECIPES.birch_leaves.regrey = true
+
+/* Turned copies for oriented cube faces (cubeFacing.js): `orient` is the
+ * pixel remap scripts/build-textures.mjs applies to `base`. */
+for (const [name, r] of ORIENTED_TEXTURES) MATERIAL_RECIPES[name] = { base: r.base, orient: r.orient }
 
 /*
  * The water surface, seen from underneath.
