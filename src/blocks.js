@@ -2793,33 +2793,113 @@ const RAIL_ENDS = {
   south_east: ['south', 'east'], south_west: ['south', 'west'],
   north_west: ['north', 'west'], north_east: ['north', 'east'],
 }
-/** A rail beside this cell in `dir`: level (0), one up (1), one down (-1), or null. */
-function railNeighbour(get, x, y, z, dir) {
-  const [dx, , dz] = FACINGS[dir]
-  for (const dy of [0, 1, -1]) if (RAIL_OF.has(get(x + dx, y + dy, z + dz))) return dy
+/*
+ * THE CONNECTION RULE, vanilla's RailState transcribed.
+ *
+ * A rail's CONNECTIONS are the two ends of its shape (an ascending end is one
+ * block up) that actually have a rail there -- getRail looks at the cell, the
+ * one above and the one below -- which is removeSoftConnections. A neighbour
+ * can be joined only if it already points at you or has fewer than two
+ * connections (canConnectTo), which is what stops a finished track bending
+ * toward every rail laid beside it.
+ *
+ * place() shapes a rail as it goes down; connectTo() then bends each joinable
+ * neighbour toward it. Nothing reshapes when a rail is removed, and a rail is
+ * never reshaped by a neighbour that cannot join it -- both vanilla. Powered
+ * rails take the unpowered branch, as there is no redstone here.
+ */
+const RAIL_CONNS = {
+  north_south: [['north', 0], ['south', 0]], east_west: [['east', 0], ['west', 0]],
+  ascending_north: [['north', 1], ['south', 0]], ascending_south: [['south', 1], ['north', 0]],
+  ascending_east: [['east', 1], ['west', 0]], ascending_west: [['west', 1], ['east', 0]],
+  south_east: [['south', 0], ['east', 0]], south_west: [['south', 0], ['west', 0]],
+  north_west: [['north', 0], ['west', 0]], north_east: [['north', 0], ['east', 0]],
+}
+const isRailAt = (get, x, y, z) => RAIL_OF.has(get(x, y, z))
+/** getRail: the rail at this cell, else one above, else one below, as [x, y, z]. */
+function railNear(get, x, y, z) {
+  for (const dy of [0, 1, -1]) if (isRailAt(get, x, y + dy, z)) return [x, y + dy, z]
   return null
 }
+/** A rail's live connections: [dir, [x, y, z] of the rail at that end]. */
+function railConnections(get, x, y, z) {
+  const r = RAIL_OF.get(get(x, y, z))
+  if (!r) return []
+  const out = []
+  for (const [dir, dy] of RAIL_CONNS[r.shape]) {
+    const [dx, , dz] = FACINGS[dir]
+    const at = railNear(get, x + dx, y + dy, z + dz)
+    if (at) out.push([dir, at])
+  }
+  return out
+}
+/** canConnectTo: the rail at nb already points at (x, z), or has a free end. */
+function railCanJoin(get, nb, x, z) {
+  const conns = railConnections(get, ...nb)
+  return conns.length !== 2 || conns.some(([dir]) => {
+    const [dx, , dz] = FACINGS[dir]
+    return nb[0] + dx === x && nb[2] + dz === z
+  })
+}
+/** The shape a set of joined directions asks for, then the slope check (both RailState.place and connectTo). */
+function railShapeFor(get, x, y, z, type, n, s, w, e, place) {
+  let shape = null
+  if (place) {
+    if ((n || s) && !w && !e) shape = 'north_south'
+    if ((w || e) && !n && !s) shape = 'east_west'
+  } else {
+    if (n || s) shape = 'north_south'
+    if (w || e) shape = 'east_west'
+  }
+  const curves = type === 'rail'
+  if (curves) {
+    if (s && e && !n && !w) shape = 'south_east'
+    if (s && w && !n && !e) shape = 'south_west'
+    if (n && w && !s && !e) shape = 'north_west'
+    if (n && e && !s && !w) shape = 'north_east'
+  }
+  if (place && shape === null) {
+    // Three or four joinable neighbours: vanilla's fallback order, unpowered branch.
+    if (n || s) shape = 'north_south'
+    if (w || e) shape = 'east_west'
+    if (curves) {
+      if (n && w) shape = 'north_west'
+      if (e && n) shape = 'north_east'
+      if (w && s) shape = 'south_west'
+      if (s && e) shape = 'south_east'
+    }
+  }
+  const up = (dir) => { const [dx, , dz] = FACINGS[dir]; return isRailAt(get, x + dx, y + 1, z + dz) }
+  if (shape === 'north_south') {
+    if (up('north')) shape = 'ascending_north'
+    if (up('south')) shape = 'ascending_south'
+  }
+  if (shape === 'east_west') {
+    if (up('east')) shape = 'ascending_east'
+    if (up('west')) shape = 'ascending_west'
+  }
+  return shape
+}
+/** RailState.place: the shape a rail takes as it is laid. */
 export function railShapeAt(get, x, y, z) {
   const r = RAIL_OF.get(get(x, y, z))
   if (!r) return null
-  const near = {}
-  for (const d of SIGN_FACINGS) near[d] = railNeighbour(get, x, y, z, d)
-  const has = (d) => near[d] !== null
-  const [e0, e1] = RAIL_ENDS[r.shape]
-  const straightUp = (a, b, flat) => (near[a] === 1 ? `ascending_${a}` : near[b] === 1 ? `ascending_${b}` : flat)
-  // Both ends joined already: keep the shape (a straight one may tip into a slope).
-  if (has(e0) && has(e1)) {
-    if (r.shape === 'north_south') return straightUp('north', 'south', r.shape)
-    if (r.shape === 'east_west') return straightUp('east', 'west', r.shape)
-    return r.shape
+  const join = (dir) => {
+    const [dx, , dz] = FACINGS[dir]
+    const nb = railNear(get, x + dx, y, z + dz)
+    return !!nb && railCanJoin(get, nb, x, z)
   }
-  const ns = has('north') || has('south'), ew = has('east') || has('west')
-  if (r.type === 'rail' && ns && ew && !(has('north') && has('south')) && !(has('east') && has('west'))) {
-    return `${has('south') ? 'south' : 'north'}_${has('east') ? 'east' : 'west'}`
+  return railShapeFor(get, x, y, z, r.type, join('north'), join('south'), join('west'), join('east'), true) ?? r.shape
+}
+/** RailState.connectTo: the shape the rail at nb takes once joined to (x, z). */
+function railShapeJoined(get, nb, x, z) {
+  const r = RAIL_OF.get(get(...nb))
+  const dirs = new Set(railConnections(get, ...nb).map(([d]) => d))
+  for (const d of SIGN_FACINGS) {
+    const [dx, , dz] = FACINGS[d]
+    if (nb[0] + dx === x && nb[2] + dz === z) dirs.add(d)
   }
-  if (ns && (!ew || (has('north') && has('south')))) return straightUp('north', 'south', 'north_south')
-  if (ew) return straightUp('east', 'west', 'east_west')
-  return r.shape
+  return railShapeFor(get, ...nb, r.type, dirs.has('north'), dirs.has('south'), dirs.has('west'), dirs.has('east'), false) ?? r.shape
 }
 
 /* ---- part 6 behaviour: beds, chests, rails ---- */
@@ -2828,19 +2908,43 @@ let part6Sounds = null
 export const setPart6Sounds = (s) => { part6Sounds = s }
 const chestAnim = new Map() // "x,y,z" -> +1 opening / -1 closing
 
+/**
+ * The chest at pos and its double-chest partner, ordered as the screen shows
+ * them: the 'pos' half (vanilla's RIGHT, the combiner's FIRST) on top.
+ * Returns null when pos is not a chest.
+ */
+export function chestCells(noa, pos) {
+  const c = CHEST_OF.get(noa.getBlock(...pos))
+  if (!c) return null
+  if (c.kind === 'single') return [pos]
+  const s = CHEST_SIDE[c.facing].map(v => (c.kind === 'pos' ? v : -v))
+  const other = [pos[0] + s[0], pos[1], pos[2] + s[2]]
+  const o = CHEST_OF.get(noa.getBlock(...other))
+  if (!o || o.facing !== c.facing || o.kind === 'single') return [pos]
+  return c.kind === 'pos' ? [pos, other] : [other, pos]
+}
+
+/** Swing the lid(s) of these chest cells open or shut, with vanilla's sounds. */
+export function setChestLid(noa, cells, open) {
+  for (const p of cells) if (CHEST_OF.has(noa.getBlock(...p))) chestAnim.set(p.join(','), open ? 1 : -1)
+  const at = cells[0]
+  if (at) part6Sounds?.play(open ? 'chestOpen' : 'chestClose', null, [at[0] + 0.5, at[1] + 0.5, at[2] + 0.5])
+}
+
+/** Whether an id is any chest state (for the contents' drop hook). */
+export const isChestId = (id) => CHEST_OF.has(id)
+
+/*
+ * Right-click on a chest: a lid toggle on its own, kept for callers without
+ * a chest screen. main.js now opens the 27/54-slot screen instead, which
+ * opens the lid and shuts it again when the screen closes.
+ */
 export function useChest(noa, id, pos) {
-  const c = CHEST_OF.get(id)
-  if (!c) return false
+  if (!CHEST_OF.has(id)) return false
   const k = pos.join(',')
+  const c = CHEST_OF.get(id)
   const opening = chestAnim.has(k) ? chestAnim.get(k) === -1 : c.stage === 0
-  const cells = [pos]
-  if (c.kind !== 'single') {
-    const s = CHEST_SIDE[c.facing].map(v => (c.kind === 'pos' ? v : -v))
-    const other = [pos[0] + s[0], pos[1], pos[2] + s[2]]
-    if (CHEST_OF.get(noa.getBlock(...other))?.facing === c.facing) cells.push(other)
-  }
-  for (const p of cells) chestAnim.set(p.join(','), opening ? 1 : -1)
-  part6Sounds?.play(opening ? 'chestOpen' : 'chestClose', null, [pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5])
+  setChestLid(noa, chestCells(noa, pos) ?? [pos], opening)
   return true
 }
 
@@ -2848,10 +2952,9 @@ function installPart6(noa) {
   const inner = noa.setBlock.bind(noa)
   const get = (x, y, z) => noa.getBlock(x, y, z)
   let busy = false
-  const reshapeRail = (x, y, z) => {
+  const shapeRail = (x, y, z, shape) => {
     const r = RAIL_OF.get(get(x, y, z))
-    if (!r) return
-    const want = railId(r.type, railShapeAt(get, x, y, z))
+    const want = r && railId(r.type, shape)
     if (want != null && want !== get(x, y, z)) inner(want, x, y, z)
   }
   noa.setBlock = (id, x, y, z) => {
@@ -2894,14 +2997,13 @@ function installPart6(noa) {
           if (o && o.kind !== 'single' && o.facing === wasCh.facing) inner(chestId(o.facing, 'single', o.stage), ...p)
         }
       }
-      // Rails: shape the written cell, then its neighbours, then it again.
-      if (RAIL_OF.has(now) || RAIL_OF.has(before)) {
-        reshapeRail(x, y, z)
-        for (const d of SIGN_FACINGS) {
-          const [dx, , dz] = FACINGS[d]
-          for (const dy of [0, 1, -1]) reshapeRail(x + dx, y + dy, z + dz)
+      // Rails: a rail laid takes RailState.place's shape, then every neighbour
+      // that can join it bends toward it (connectTo). Removal reshapes nothing.
+      if (RAIL_OF.has(now) && RAIL_OF.get(now)?.type !== RAIL_OF.get(before)?.type) {
+        shapeRail(x, y, z, railShapeAt(get, x, y, z))
+        for (const [, nb] of railConnections(get, x, y, z)) {
+          if (railCanJoin(get, nb, x, z)) shapeRail(...nb, railShapeJoined(get, nb, x, z))
         }
-        reshapeRail(x, y, z)
       }
     } finally {
       busy = false
@@ -3390,6 +3492,9 @@ function installAlphaPageMaterials(noa) {
 
 }
 
+/** Stands in for a shaped block's mesh until registerBlocks' accessor builds it. */
+const LAZY_MESH = Object.freeze({ lazy: true })
+
 export function registerBlocks(noa) {
   const slot = new Map()
   ATLAS_PAGES.forEach((p, pageIndex) => {
@@ -3465,10 +3570,43 @@ export function registerBlocks(noa) {
         opaque: false,
         // `cutout` is opt-in per block and the cache keys on it, so asking for
         // one here cannot turn the 280 slab and stair materials transparent.
-        blockMesh: buildShapeMesh(
-          scene, def.key, boxes,
-          materialFor(names, { cutout: def.cutout === true, translucent: def.translucent === true }),
-          SHAPE_ROTATION[def.shape] ?? null, columns),
+        // A placeholder; the real mesh is built on first use, see below.
+        blockMesh: LAZY_MESH,
+      })
+      /*
+       * BUILT LAZILY, ON FIRST USE, and this is what boots WebKit.
+       *
+       * Each template mesh owns five GL buffers (positions, normals, uvs,
+       * indices, plus Babylon's own), and part 6 took the shaped ids into the
+       * thousands. Building every one at registration created ~18,000 GL
+       * buffers before the first chunk, and WebKit's GPU process loses the
+       * context at about that count -- after which every canvas readback
+       * fails too (the getImageData error in signText.js was the symptom,
+       * not the cause). Chromium tolerates it, so only webkit failed.
+       *
+       * noa reads `_blockMeshLookup[id]` in exactly one place,
+       * objectMesher's getManager, the first time a chunk holds that id. So
+       * an accessor on that slot builds the mesh the first time it is asked
+       * for and then replaces itself with the plain value. A world only ever
+       * shows a few hundred of the shaped ids, so most are never built.
+       *
+       * Road not taken: sharing one mesh between ids with the same shape and
+       * material. It helps less (most variants differ in geometry) and noa
+       * already dedupes managers by geometry, not by building.
+       */
+      const lookup = noa.registry._blockMeshLookup
+      const id = def.id
+      const build = () => buildShapeMesh(
+        scene, def.key, boxes,
+        materialFor(names, { cutout: def.cutout === true, translucent: def.translucent === true }),
+        SHAPE_ROTATION[def.shape] ?? null, columns)
+      Object.defineProperty(lookup, id, {
+        configurable: true, enumerable: true,
+        get() {
+          const mesh = build()
+          Object.defineProperty(lookup, id, { value: mesh, writable: true, configurable: true, enumerable: true })
+          return mesh
+        },
       })
       continue
     }

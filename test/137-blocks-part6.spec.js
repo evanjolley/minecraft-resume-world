@@ -287,3 +287,103 @@ test('rails: curves, slopes, and powered/detector/activator rails', async ({ pag
   await camera(page, CX + 0.5, y + 4, CZ + 2, HEADING.northMinusZ, 0.9)
   await shot(page, '137-rails')
 })
+
+test('chests hold 27 slots, a double chest 54, and the contents are saved', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  const south = await page.evaluate(async () => (await import('/src/blocks.js')).chestId('south', 'single', 0))
+  await put(page, south, CX - 3, y, CZ)
+  await page.evaluate((id) => { window.__chestClosedId = id }, south)
+
+  // Open a single chest: the chest screen, 27 slots, the lid swings open.
+  const single = await page.evaluate(([x, yy, z]) => {
+    const inv = window.game.inventory
+    inv.slots[0] = { id: 1, count: 10 }
+    inv.emitChange()
+    inv.screen.openChestAt([x, yy, z])
+    // Shift-click from the hotbar goes into the chest's first slot (ChestMenu).
+    inv.clickSlot(0, 'left', 'main', true)
+    return {
+      screen: inv.screen.current(), size: inv.openChest.size, first: inv.openChest.slots[0],
+      shown: [...document.querySelectorAll('#chest-panel .gui-slot-chest')].filter(e => e.style.display !== 'none').length,
+      title: document.querySelector('#chest-panel .gui-label').textContent,
+    }
+  }, [CX - 3, y, CZ])
+  expect(single).toEqual({ screen: 'chest', size: 27, first: { id: 1, count: 10 }, shown: 27, title: 'Chest' })
+  // The lid is opening: the block leaves the closed stage.
+  await page.waitForFunction(([x, yy, z]) => window.noa.getBlock(x, yy, z) !== window.__chestClosedId, [CX - 3, y, CZ],
+    { timeout: 5000, polling: 20 })
+
+  // Close: the lid shuts, and the stack is still in the chest when it reopens.
+  const reopened = await page.evaluate(([x, yy, z]) => {
+    const inv = window.game.inventory
+    inv.screen.setOpen(false)
+    const closed = inv.openChest
+    inv.screen.openChestAt([x, yy, z])
+    const s = inv.openChest.slots[0]
+    inv.screen.setOpen(false)
+    return { closed, s, slot0: inv.slots[0] }
+  }, [CX - 3, y, CZ])
+  expect(reopened).toEqual({ closed: null, s: { id: 1, count: 10 }, slot0: null })
+
+  // A double chest: 54 slots, Large Chest, the 'pos' half on top.
+  await put(page, south, CX + 3, y, CZ)
+  await put(page, south, CX + 4, y, CZ)
+  const double = await page.evaluate(([x, yy, z]) => {
+    const inv = window.game.inventory
+    inv.screen.openChestAt([x + 1, yy, z])
+    inv.openChest.slots[30] = { id: 1, count: 5 }
+    const out = {
+      size: inv.openChest.size,
+      title: document.querySelector('#chest-panel .gui-label').textContent,
+      neg: inv.chests.peek([x + 1, yy, z]).slots[3],
+      posTop: inv.chests.peek([x, yy, z]).slots[3],
+    }
+    inv.screen.setOpen(false)
+    return out
+  }, [CX + 3, y, CZ])
+  expect(double).toEqual({ size: 54, title: 'Large Chest', neg: { id: 1, count: 5 }, posTop: null })
+
+  // Saved with the world's tile data, under the item key.
+  const saved = await page.evaluate(() => window.game.persist.tiles().chests)
+  expect(saved.some(([x, , , slots]) => x === CX - 3 && slots[0]?.count === 10 && slots[0]?.key)).toBe(true)
+
+  // A solid block on top keeps it shut.
+  await put(page, 1, CX - 3, y + 1, CZ)
+  const blocked = await page.evaluate(([x, yy, z]) => {
+    window.game.inventory.screen.openChestAt([x, yy, z])
+    return window.game.inventory.screen.current()
+  }, [CX - 3, y, CZ])
+  expect(blocked).toBe(null)
+  await page.evaluate(([x, yy, z]) => {
+    for (const p of [[x, yy, z], [x + 6, yy, z], [x + 7, yy, z]]) window.game.inventory.chests.forget(p)
+  }, [CX - 3, y, CZ])
+})
+
+test('rails follow RailState: a finished track never bends, a T takes the south-east curve', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  // A straight run of three north-south rails, then a rail laid beside the
+  // middle one: the middle has two connections, so it may not join (canConnectTo)
+  // and the run stays straight; the newcomer, with nothing it may join, keeps
+  // the shape it was placed with (north_south, the raw id put here).
+  for (const dz of [0, 1, 2]) await put(page, RAIL, CX, y, CZ - 3 + dz)
+  expect(await keyAt(page, CX, y, CZ - 2)).toBe('rail')
+  await put(page, RAIL, CX + 1, y, CZ - 2)
+  expect(await keyAt(page, CX, y, CZ - 2)).toBe('rail')
+  expect(await keyAt(page, CX + 1, y, CZ - 2)).toBe('rail')
+  // A rail laid with free neighbours north, south and east (x - 1 here) and
+  // west (x + 1): place()'s fallback ends on south_east, the last one it tries.
+  await put(page, RAIL, CX + 4, y, CZ + 2)        // north of the junction
+  await put(page, RAIL, CX + 4, y, CZ + 4)        // south
+  await put(page, RAIL, CX + 3, y, CZ + 3)        // east (FACINGS.east is -x)
+  await put(page, RAIL, CX + 4, y, CZ + 3)
+  expect(await keyAt(page, CX + 4, y, CZ + 3)).toBe('rail_south_east')
+  // Removing a rail reshapes nothing.
+  await put(page, ID.air, CX + 4, y, CZ + 4)
+  expect(await keyAt(page, CX + 4, y, CZ + 3)).toBe('rail_south_east')
+  // A rail laid one block up from the end of a run tips that end into a slope.
+  await put(page, RAIL, CX - 4, y, CZ + 3)
+  await put(page, RAIL, CX - 4, y + 1, CZ + 2)
+  expect(await keyAt(page, CX - 4, y, CZ + 3)).toBe('rail_ascending_north')
+})

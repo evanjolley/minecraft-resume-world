@@ -4,6 +4,7 @@ import { stackMax, armorOf, ARMOR_SLOTS, itemId, itemName } from './items.js'
 import { TABS, tabItems, searchItems, creativeListClick, fullStack } from './creative.js'
 import { findRecipe, consumeGrid, smeltingResult, burnTicks } from './crafting.js'
 import { createFurnaces, FURNACE_BLOCKS, INPUT, FUEL, OUTPUT } from './furnace.js'
+import { createChests, CHEST_SIZE } from './chests.js'
 /*
  * Not a layering violation despite the direction it points: menu.js exports
  * these two as free functions over `noa` and imports nothing back, so the
@@ -87,7 +88,8 @@ export function createInventory() {
       : area === 'offhand' ? inv.offhand
         : area === 'craft' ? inv.craft.cells
           : area === 'furnace' ? (inv.openFurnace?.slots ?? NO_FURNACE)
-            : inv.slots
+            : area === 'chest' ? (inv.openChest?.slots ?? NO_CHEST)
+              : inv.slots
   )
 
   /*
@@ -100,6 +102,7 @@ export function createInventory() {
    * shared scratch array.
    */
   const NO_FURNACE = Object.freeze([null, null, null])
+  const NO_CHEST = Object.freeze(new Array(CHEST_SIZE * 2).fill(null))
 
   /*
    * THE WORLD'S FURNACES, on the inventory model.
@@ -114,6 +117,12 @@ export function createInventory() {
   /** The furnace state behind the open furnace screen, or null. */
   inv.openFurnace = null
   inv.setFurnace = (f) => { inv.openFurnace = f; changed() }
+  /*
+   * The world's chests (chests.js), same arrangement as the furnaces. The
+   * open one is a chestView: { size: 27 | 54, slots, parts }.
+   */
+  inv.chests = createChests()
+  inv.openChest = null
 
   /**
    * Add items, Minecraft's ordering: top up existing partial stacks first,
@@ -370,6 +379,18 @@ export function createInventory() {
     return slots
   }
 
+  /*
+   * ChestMenu's addSlot order: the container's rows*9 first, then the main
+   * grid, then the hotbar LAST -- the furnace's trap again.
+   */
+  const buildChestMenu = (size) => {
+    const slots = []
+    for (let i = 0; i < size; i++) slots.push({ area: 'chest', index: i })
+    for (let i = HOTBAR_SIZE; i < TOTAL_SLOTS; i++) slots.push({ area: 'main', index: i })
+    for (let i = 0; i < HOTBAR_SIZE; i++) slots.push({ area: 'main', index: i })
+    return slots
+  }
+
   const buildMenu = (gridSize) => {
     const slots = [{ area: 'result', index: 0 }]
     for (let i = 0; i < gridSize * gridSize; i++) slots.push({ area: 'craft', index: i })
@@ -407,6 +428,10 @@ export function createInventory() {
     INV_START: 3, INV_END: 30,
     USE_ROW_START: 30, USE_ROW_END: 39,
   }
+  const chestMenu = (size) => ({
+    slots: buildChestMenu(size), chain: quickMoveChestMenu, CHEST_END: size,
+  })
+  const CHEST_MENUS = { [CHEST_SIZE]: chestMenu(CHEST_SIZE), [CHEST_SIZE * 2]: chestMenu(CHEST_SIZE * 2) }
   const TABLE_MENU = {
     slots: buildMenu(3),
     chain: quickMoveCraftingMenu,
@@ -426,7 +451,8 @@ export function createInventory() {
    * crafting table, set by show() on open and put back on close.
    */
   const openMenu = () => (
-    inv.openFurnace ? FURNACE_MENU : inv.craft.size === 3 ? TABLE_MENU : INV_MENU)
+    inv.openChest ? CHEST_MENUS[inv.openChest.size]
+      : inv.openFurnace ? FURNACE_MENU : inv.craft.size === 3 ? TABLE_MENU : INV_MENU)
 
   /**
    * Slot.getItem, over whichever container the descriptor names.
@@ -698,6 +724,16 @@ export function createInventory() {
       return false
     }
     return true
+  }
+
+  /**
+   * ChestMenu.quickMoveStack: out of the chest goes to the player, filling
+   * from the END (hotbar first, reversed); out of the player goes into the
+   * chest from its first slot.
+   */
+  function quickMoveChestMenu(m, index, stack) {
+    if (index < m.CHEST_END) return moveItemStackTo(m, stack, m.CHEST_END, m.slots.length, true)
+    return moveItemStackTo(m, stack, 0, m.CHEST_END, false)
   }
 
   /**
@@ -1134,6 +1170,8 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
   const tablePanel = document.getElementById('craft-panel')
   const furnaceScreen = document.getElementById('furnace')
   const furnacePanel = document.getElementById('furnace-panel')
+  const chestScreen = document.getElementById('chest')
+  const chestPanel = document.getElementById('chest-panel')
   const creativeScreen = document.getElementById('creative')
   const creativePanel = document.getElementById('creative-panel')
   const carried = document.getElementById('inv-carried')
@@ -1325,6 +1363,51 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     furnacePanel.appendChild(el)
   }
 
+  /*
+   * THE CHEST PANEL, vanilla's ChestScreen over generic_54: imageHeight is
+   * 114 + rows * 18, the container's rows start at (8, 18), and the player's
+   * 36 sit (rows - 4) * 18 below where a 4-row chest would put them. One
+   * panel for both sizes: the second three rows are hidden for a single
+   * chest and the player's rows move up, which is what setChestRows does.
+   */
+  const chestCells = []
+  for (let i = 0; i < CHEST_SIZE * 2; i++) {
+    const el = makeCell(chestPanel, 'chest', i, GRID_X + (i % 9) * SLOT_PITCH, 18 + Math.floor(i / 9) * SLOT_PITCH)
+    el.classList.add('drawn-slot')
+    chestCells.push(el)
+  }
+  const chestMain = []
+  for (let i = 0; i < TOTAL_SLOTS; i++) {
+    const el = makeCell(chestPanel, 'main', i, GRID_X + (i % 9) * SLOT_PITCH, 0)
+    el.classList.add('drawn-slot')
+    chestMain.push(el)
+  }
+  const chestLabel = (text) => {
+    const el = document.createElement('div')
+    el.className = 'gui-label'
+    el.textContent = text
+    el.style.left = px(8)
+    el.style.fontSize = `${FONT_PX}px`
+    el.style.color = LABEL_COLOR
+    chestPanel.appendChild(el)
+    return el
+  }
+  const chestTitle = chestLabel('Chest')
+  chestTitle.style.top = px(6)
+  const chestInvLabel = chestLabel('Inventory')
+  const setChestRows = (rows) => {
+    const h = 114 + rows * 18, k = (rows - 4) * 18
+    chestPanel.style.width = px(GUI_W)
+    chestPanel.style.height = px(h)
+    chestTitle.textContent = rows > 3 ? 'Large Chest' : 'Chest'
+    chestInvLabel.style.top = px(h - 94)
+    chestCells.forEach((el, i) => { el.style.display = i < rows * 9 ? '' : 'none' })
+    chestMain.forEach((el, i) => {
+      el.style.top = px(i < HOTBAR_SIZE ? 161 + k : 103 + k + Math.floor((i - HOTBAR_SIZE) / 9) * SLOT_PITCH)
+    })
+  }
+  setChestRows(3)
+
   /**
    * Paint the two gauges from the open furnace's clocks.
    *
@@ -1437,7 +1520,9 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
    * parallel entry point is how one of them gets forgotten.
    */
   const show = (which, at = null) => {
-    if (current === which && inv.openFurnace === at) return
+    if (current === which && (inv.openFurnace === at || inv.openChest === at)) return
+    // A chest closing (or being swapped for another screen) shuts its lid.
+    if (inv.openChest && inv.openChest !== at) { const was = inv.openChest; inv.openChest = null; was.onClose?.() }
     // Leaving a screen empties its crafting grid, exactly as closing a
     // container in Minecraft does.
     if (current) inv.clearCraft()
@@ -1451,6 +1536,7 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     tableScreen.classList.toggle('hidden', which !== 'table')
     creativeScreen.classList.toggle('hidden', which !== 'creative')
     furnaceScreen.classList.toggle('hidden', which !== 'furnace')
+    chestScreen.classList.toggle('hidden', which !== 'chest')
     /*
      * The furnace KEEPS ITS CONTENTS when you close it -- that is the whole
      * difference between it and a crafting grid, and it is why clearCraft
@@ -1459,7 +1545,9 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
      * screen and the burning carries on in inv.furnaces without a screen.
      */
     inv.openFurnace = which === 'furnace' ? at : null
-    if (at) {
+    inv.openChest = which === 'chest' ? at : null
+    if (which === 'chest') setChestRows(at.size / 9)
+    else if (at) {
       furnaceTitle.textContent = itemName(itemId(at.kind))
       paintGauges()
     }
@@ -1597,6 +1685,12 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
   }
 
   const api = {
+    /**
+     * Open a chest screen over a chestView (chests.js). main.js resolves the
+     * double-chest partner and the lid, since that needs blocks.js; `onClose`
+     * on the view is called when the screen goes away.
+     */
+    openChest: (view) => show('chest', view),
     setOpen, useBlock, openCraftingTable: () => show('table'), current: () => current,
     /** Open a furnace by world position, for the console and the test suite --
      *  the same path a right-click takes, minus aiming at one. */
