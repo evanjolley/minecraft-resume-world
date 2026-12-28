@@ -280,8 +280,8 @@ export function installChat(noa, {
    * @param {(args: string[], chat: object) => void | Promise<void>} run
    * @param {{ permission?: () => boolean }} [opts]
    */
-  const command = (cmdName, description, run, { permission = () => true } = {}) => {
-    commands.set(cmdName, { name: cmdName, description, run, permission })
+  const command = (cmdName, description, run, { permission = () => true, suggest = null } = {}) => {
+    commands.set(cmdName, { name: cmdName, description, run, permission, suggest })
   }
 
   /** Vanilla's exact two-line rejection, including the caret line that points
@@ -383,7 +383,9 @@ export function installChat(noa, {
       // Chrome puts the caret at index 0 on focus() for a programmatically
       // filled field, which lands you *before* the slash after pressing /.
       input.setSelectionRange(input.value.length, input.value.length)
+      computeSuggestions()
     } else {
+      suggestions = []; renderSuggestions()
       input.blur()
       input.value = ''
       inputLock.unlock('chat')
@@ -416,6 +418,73 @@ export function installChat(noa, {
    * still tracks key state, so noa would think W was held, and it does
    * nothing at all about the plain document listeners in the other modules.
    */
+  /*
+   * COMMAND SUGGESTIONS, the way vanilla's CommandSuggestions draws them: a
+   * list above the input of what the token under the caret could become,
+   * the selected one in yellow, Tab to cycle through them (Shift+Tab back).
+   * Typing anything recomputes the list; Tab only cycles, so cycling never
+   * narrows the list it is cycling through.
+   *
+   * Command names complete in the first token; after that a command's own
+   * `suggest(args)` answers, if it has one (/tp lists the POIs).
+   */
+  const suggestEl = document.createElement('div')
+  suggestEl.id = 'chat-suggest'
+  Object.assign(suggestEl.style, {
+    position: 'absolute', bottom: '100%', left: '0', marginBottom: px(1),
+    background: 'rgba(0, 0, 0, 0.82)', pointerEvents: 'none', display: 'none',
+    fontSize: px(FONT_PX / SCALE), lineHeight: px(LINE), whiteSpace: 'pre',
+  })
+  bar.appendChild(suggestEl)
+  let suggestions = []   // full replacement strings for the token
+  let suggestSel = -1
+  let suggestStart = 0   // where the token being completed starts in the input
+  const computeSuggestions = () => {
+    const v = input.value
+    suggestions = []
+    suggestSel = -1
+    if (v.startsWith('/')) {
+      const parts = v.slice(1).split(' ')
+      const token = parts[parts.length - 1].toLowerCase()
+      suggestStart = v.length - parts[parts.length - 1].length
+      let pool = []
+      if (parts.length === 1) {
+        pool = [...commands.values()].filter(c => c.permission()).map(c => c.name).sort()
+      } else {
+        const cmd = commands.get(parts[0])
+        if (cmd?.suggest && cmd.permission()) pool = cmd.suggest(parts.slice(1, -1)) ?? []
+      }
+      suggestions = pool.filter(x => x.toLowerCase().startsWith(token) && x.toLowerCase() !== token)
+      if (parts.length === 1 && token === '') suggestions = []   // a bare "/" lists nothing, like vanilla until you type
+    }
+    renderSuggestions()
+  }
+  const renderSuggestions = () => {
+    suggestEl.replaceChildren()
+    if (!open || suggestions.length === 0) { suggestEl.style.display = 'none'; return }
+    const shown = suggestions.slice(0, 10)
+    shown.forEach((text, i) => {
+      const row = document.createElement('div')
+      row.className = 'chat-suggestion'
+      row.textContent = text
+      row.style.color = i === suggestSel ? '#ffff55' : '#a8a8a8'
+      row.style.padding = `0 ${px(1)}`
+      suggestEl.appendChild(row)
+    })
+    suggestEl.style.left = px((BAR_TEXT_INSET - BAR_INSET) + suggestStart * (FONT_PX * (2 / 3)) / SCALE)
+    suggestEl.style.display = 'block'
+  }
+  const cycleSuggestion = (dir) => {
+    if (suggestions.length === 0) computeSuggestions()
+    if (suggestions.length === 0) return
+    const n = Math.min(10, suggestions.length)
+    suggestSel = suggestSel === -1 ? (dir > 0 ? 0 : n - 1) : (suggestSel + dir + n) % n
+    input.value = input.value.slice(0, suggestStart) + suggestions[suggestSel]
+    input.setSelectionRange(input.value.length, input.value.length)
+    renderSuggestions()
+  }
+  input.addEventListener('input', computeSuggestions)
+
   document.addEventListener('keydown', (e) => {
     if (!open) {
       // Never steal the browser's own chords: Ctrl+T is a new tab.
@@ -434,6 +503,7 @@ export function installChat(noa, {
 
     if (e.key === 'Escape') { e.preventDefault(); setOpen(false) }
     else if (e.key === 'Enter') { e.preventDefault(); submit() }
+    else if (e.key === 'Tab') { e.preventDefault(); cycleSuggestion(e.shiftKey ? -1 : 1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); recall(-1) }
     else if (e.key === 'ArrowDown') { e.preventDefault(); recall(1) }
   }, true)
@@ -551,6 +621,8 @@ export function installChat(noa, {
     get history() { return history.slice() },
     get commands() { return [...commands.keys()] },
     /** Only what the caller may actually run -- same filter /help uses. */
+    get suggestions() { return suggestions.slice() },
+    get suggestionIndex() { return suggestSel },
     get visibleCommands() {
       return [...commands.values()].filter(c => c.permission()).map(c => c.name)
     },

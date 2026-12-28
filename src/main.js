@@ -64,6 +64,8 @@ import { createAuthority, OP_PASSPHRASE } from './authority.js'
 import { entitiesInBox } from './entityBox.js'
 import { installGamemode } from './gamemode.js'
 import { installCommands } from './commands.js'
+import { installTravel, useTravelSign } from './travel.js'
+import { HUB } from './poi.js'
 import { installDimensions, prepare as prepareDimension } from './dimensions.js'
 import { createRoster, GUEST_NAME } from './identity.js'
 import { installNPC } from './npc.js'
@@ -611,6 +613,8 @@ const interaction = installInteraction(noa, inventory,
     crack, held, swing, inputLock, effects,
     entityTargeted: () => entityAim.targeted() !== null,
     useBlock: (id, pos) => inventoryScreen.useBlock(id, pos)
+      // A hub travel sign is a door, not text to edit: it goes first.
+      || useTravelSign(pos)
       || (authority.caps().mayBuild && signScreen.open(...pos)),
   },
   authority)
@@ -672,6 +676,9 @@ const hud = installHUD(noa, { inventory, survival, effects })
 // sensor directly rather than subscribing, because fluids.js emits nothing
 // and giving it events is a change to a file this pass does not own.
 const sounds = installSounds(noa, { interaction, movement, survival, fluids })
+
+/* Hub-and-spoke travel: hub signs, /hub, /tp <poi>, and AI Evan's trips. */
+const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds })
 const particles = installParticles(noa, { interaction, movement })
 /*
  * The effect swirl. Still its own file, but only for the SPAWN RULES now --
@@ -891,7 +898,7 @@ interaction.onBlockPlace(({ position }) => signScreen.open(...position))
 // `playerName` is back, as a getter on the roster: /tp and /give accept your
 // own name as a target, the way vanilla does.
 const commands = installCommands(chat, authority, {
-  noa, playerName: () => roster.displayNameOf(LOCAL_ID), mobs,
+  noa, playerName: () => roster.displayNameOf(LOCAL_ID), mobs, travel,
 })
 
 /* ------------------------------------------------------------------ *
@@ -1144,6 +1151,8 @@ const { restored } = persist.attach({
   inventory, sky, authority, dimensions, teleport: movePlayer, spawn: SPAWN,
   playerEntity: () => noa.playerEntity, camera: noa.camera,
 })
+// A fresh visitor lands in the hub looking at the sign ring, not at the grass.
+if (!restored) noa.camera.heading = HUB.facing * Math.PI / 180
 
 /*
  * Name, sign-in and /nick. The profile entry sits in the pause menu, above
@@ -1254,6 +1263,7 @@ noa.on('beforeRender', function dropLoadingCard() {
 
 window.noa = noa
 window.game = {
+  travel,
   // `fluids` is exposed for the same reason `move` is: the test suite asserts
   // measured swim speeds and breath durations, and both need to know which
   // fluid the player is actually registering as in.

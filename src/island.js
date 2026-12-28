@@ -69,6 +69,7 @@ import { decode } from './terrainFormat.js'
  * node. src/builds/index.js, which pulls in blocks.js and Babylon with it, is
  * imported by src/flatworld.js instead. See the note at the top of that file. */
 import { SPAWN_PATCH_X, SPAWN_PATCH_Z, ORIGIN_X, ORIGIN_Z } from './builds/plots.js'
+import { HUB, POIS, poiGeometry, dimensionOf } from './poi.js'
 
 /*
  * WHERE EVERY WORLD SITS, in one table.
@@ -207,7 +208,12 @@ export const WORLDS = {
      * Every reader below goes through `extent()`, which treats `size` as the
      * square case. World x runs -144..143, world z -16..383.
      */
-    sizeX: 288, sizeZ: 400, originX: 144, originZ: 16, surfaceY: 136, drop: 2,
+    /* THE HUB, since the hub-and-spoke world (docs/GOAL.md section 4). The
+     * dimension keeps the name `overworld` because every default in the
+     * engine (island.js `current`, dimensions.js `active`, persistence)
+     * starts there; the geometry lives in src/poi.js next to the POIs. */
+    sizeX: HUB.sizeX, sizeZ: HUB.sizeZ, originX: HUB.originX, originZ: HUB.originZ,
+    surfaceY: HUB.surfaceY, drop: HUB.drop, spawnX: HUB.spawnX, spawnZ: HUB.spawnZ,
   },
   /*
    * THE BUILT WORLD, AND THE NAMING CONVENTION -- read this before adding the
@@ -281,6 +287,8 @@ export const WORLDS = {
    * reason the Nether's 75 is.
    */
   mountains: { size: 256, originX: 175, originZ: 116, surfaceY: 199, drop: 1 },
+  /* One row per POI in src/poi.js, each its own small world. */
+  ...Object.fromEntries(POIS.map(p => [dimensionOf(p.id), poiGeometry(p)])),
 }
 
 /** The overworld's width, and READ THE SECOND SENTENCE. It is

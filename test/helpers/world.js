@@ -39,7 +39,7 @@ const MC_EYE = 1.62
  * enter claude-opus-5-1 first, and test/70-builds.spec.js and
  * test/71-parkour.spec.js do exactly that.
  */
-export const SPAWN = [0.5, SURFACE_Y + 2, 0.5]
+export const SPAWN = [0.5, SURFACE_Y + 1, 11.5]   // the hub: src/poi.js HUB
 
 /**
  * World bounds, in world coordinates, mirroring island.js. The overworld is a
@@ -55,10 +55,10 @@ export const SPAWN = [0.5, SURFACE_Y + 2, 0.5]
  * THE NETHER IS STILL THAT PATCH, so any spec probing the Nether's edges
  * wants those numbers and not these.
  */
-export const MIN_X = -144
-export const MAX_X = 143
-export const MIN_Z = -16
-export const MAX_Z = 383
+export const MIN_X = -64
+export const MAX_X = 63
+export const MIN_Z = -64
+export const MAX_Z = 63
 
 /*
  * A column with grass at SURFACE_Y - 1 and NOTHING above it, four blocks west
@@ -81,7 +81,7 @@ export const MAX_Z = 383
  * with nothing standing in it -- the property this column needs, now held
  * on purpose rather than by the world being empty.
  */
-export const DROP_X = -4.5
+export const DROP_X = -8.5
 export const DROP_Z = 0.5
 
 /** Block ids, mirroring blocks.js. Duplicated on purpose: if someone

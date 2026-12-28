@@ -64,7 +64,8 @@ test.describe('the command line', () => {
     // And /help is not the only place that filters -- the dispatcher uses the
     // same predicate, so the two can never disagree.
     // /nick is open to everyone (src/profileScreen.js): it only renames you.
-    expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'nick'])
+    // Travel is open to everyone too (src/travel.js): /hub, /spawn, /pois, /tp <place>.
+    expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'hub', 'spawn', 'pois', 'tp', 'nick'])
   })
 
   test('/kill is open to everyone and kills only the caller', async ({ page }) => {
