@@ -7,9 +7,9 @@
  * no corpus, no memory: a goal is a direction to walk in, so nothing private
  * can leak through it, and the reply is re-validated against the menu.
  *
- * A PLAIN FUNCTION, deliberately: the security agent wraps every endpoint
- * with its session, rate-limit and spend checks, so this does none of its
- * own beyond hard size caps. On any failure it answers a status the client
+ * A PLAIN FUNCTION, deliberately: worker/guard/goal.js wraps it with the
+ * ticket, the limits and the metered `chat`, so this does none of its own
+ * beyond hard size caps. On any failure it answers a status the client
  * treats as "use your local rules" (src/evanMind/planner.js backs off).
  *
  * THE MODEL IS CONFIG, not code. env.GOAL_MODEL names it in models.js's
@@ -17,7 +17,7 @@
  * extra network hop, inside the free neuron allowance), with cheap
  * OpenRouter models and Haiku as drop-in alternatives:
  *
- *   GOAL_MODEL=cf:@cf/meta/llama-3.1-8b-instruct-fast   (default)
+ *   GOAL_MODEL=cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast   (default)
  *   GOAL_MODEL=or:google/gemini-2.5-flash-lite
  *   GOAL_MODEL=claude-haiku-5-5
  *
@@ -31,7 +31,10 @@
 import { GOALS, GOAL_NAMES, EMOTES, validateGoal } from '../../src/evanMind/goalMenu.js'
 import { chat as defaultChat } from './models.js'
 
-export const GOAL_MODEL = 'cf:@cf/meta/llama-3.1-8b-instruct-fast'
+/* `@cf/meta/llama-3.1-8b-instruct-fast` is not in Cloudflare's current
+ * Workers AI pricing table (checked 2026-12-28); its fp8-fast sibling is,
+ * and is the cheapest 8B there ($0.045 in / $0.384 out per million). */
+export const GOAL_MODEL = 'cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast'
 export const GOAL_MODEL_ALTERNATIVES = ['or:google/gemini-2.5-flash-lite', 'or:meta-llama/llama-3.1-8b-instruct', 'claude-haiku-5-5']
 export const MAX_SUMMARY_BYTES = 4096
 const MAX_TOKENS = 120

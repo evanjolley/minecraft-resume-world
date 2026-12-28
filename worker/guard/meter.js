@@ -27,8 +27,10 @@ export const CAP_LINES = {
   ledger: 'My head is not quite working right now. Give me a minute and try again?',
 }
 
-/** A ledger client over the SpendLedger namespace, or over a Map in specs. */
-export function ledgerClient(env, storage) {
+/** A ledger client over the SpendLedger namespace, or over a Map in specs.
+ *  `name` picks the instance: 'global' is THE ledger; others are sub-ledgers
+ *  (the goal planner's) that only ever sit inside it (nestedLedger). */
+export function ledgerClient(env, storage, name = 'global') {
   if (storage) {
     return {
       reserve: (a) => ledgerReserve(storage, a),
@@ -37,8 +39,31 @@ export function ledgerClient(env, storage) {
   }
   if (!env?.SPEND_LEDGER) return null
   return {
-    reserve: (a) => rpc(env.SPEND_LEDGER, 'global', 'reserve', a),
-    settle: (a) => rpc(env.SPEND_LEDGER, 'global', 'settle', a),
+    reserve: (a) => rpc(env.SPEND_LEDGER, name, 'reserve', a),
+    settle: (a) => rpc(env.SPEND_LEDGER, name, 'settle', a),
+  }
+}
+
+/**
+ * A sub-ledger with its own smaller caps, inside the global one: a reserve
+ * must pass the inner caps AND the global caps, and a settle books both. The
+ * global ledger still sees every dollar, so the daily and monthly caps and
+ * GET /api/admin/spend stay the whole truth.
+ */
+export function nestedLedger(inner, outer, { dailyUsd, monthlyUsd }) {
+  if (!inner || !outer) return null
+  return {
+    async reserve(a) {
+      const r1 = await inner.reserve({ ...a, dailyUsd, monthlyUsd })
+      if (!r1.ok) return r1
+      const r2 = await outer.reserve(a)
+      if (!r2.ok) { await inner.settle({ id: r1.id, usd: 0 }).catch(() => {}); return r2 }
+      return { ok: true, id: `${r1.id}|${r2.id}` }
+    },
+    async settle({ id, usd }) {
+      const [a, b] = String(id).split('|')
+      await Promise.all([inner.settle({ id: a, usd }), outer.settle({ id: b, usd })])
+    },
   }
 }
 

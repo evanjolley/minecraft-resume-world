@@ -311,3 +311,59 @@ test.describe('This World moves AI Evan memory', () => {
     expect(store.usageToday(now)).toBe(6200)
   })
 })
+
+test.describe('the goal planner behind the guard', () => {
+  const summary = { player: { poi: null, dist: 6, idleS: 0, moving: true }, evan: { poi: null }, goal: null,
+    visited: [], recentChat: [], events: [], history: [], pois: [{ id: 'ch1', label: 'Chapter one' }] }
+  const planner = () => {
+    const calls = []
+    return {
+      calls,
+      chat: async (a) => {
+        calls.push(a.model)
+        return { content: [{ type: 'text', text: '{"goal":"guide_to","poi":"ch1"}' }], usage: { input_tokens: 900, output_tokens: 20 }, model: a.model }
+      },
+    }
+  }
+  const goal = (env, deps, opts = {}) => guard(env, '/api/evan/goal', { body: { visitorId: GUEST_BROWSER_ID, summary }, ...opts }, deps)
+
+  test('routed, metered into the global ledger on the Workers AI price, and answers a goal', async () => {
+    const env = makeEnv()
+    const p = planner()
+    const r = await goal(env, { chat: p.chat })
+    expect(r.status).toBe(200)
+    expect(r.body.goal).toBe('guide_to')
+    expect(p.calls).toEqual(['cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast'])
+    const st = await ledgerSpent(env)
+    expect(st.daySpentUsd).toBeGreaterThan(0)
+    expect(st.daySpentUsd).toBeLessThan(0.001)
+  })
+
+  test('every refusal says fallback local: no ticket, over the limit, over the goal budget, kill switch', async () => {
+    const p = planner()
+    const ticketed = makeEnv({ TURNSTILE_SECRET: '1x0000000000000000000000000000000AA' })
+    const noTicket = await goal(ticketed, { chat: p.chat })
+    expect([noTicket.status, noTicket.body.fallback]).toEqual([401, 'local'])
+
+    const env = makeEnv()
+    let last
+    for (let i = 0; i < 31; i++) last = await goal(env, { chat: p.chat })
+    expect([last.status, last.body.fallback]).toEqual([429, 'local'])
+    expect(last.headers.get('retry-after')).toBeTruthy()
+
+    resetLocalCounters()
+    const broke = planner()
+    const poor = await goal(makeEnv({ AI_GOAL_DAILY_BUDGET_USD: '0' }), { chat: broke.chat })
+    expect([poor.status, poor.body.fallback]).toEqual([503, 'local'])
+    expect(broke.calls.length).toBe(0)
+
+    const killed = await goal(makeEnv({ AI_KILL_SWITCH: '1' }), { chat: broke.chat })
+    expect([killed.status, killed.body.fallback]).toEqual([503, 'local'])
+  })
+
+  test('the goal budget can only be lower than the global one', async () => {
+    const { guardConfig } = await import('../worker/guard/config.js')
+    expect(guardConfig({ AI_GOAL_DAILY_BUDGET_USD: '50', AI_DAILY_BUDGET_USD: '5' }).goalDailyUsd).toBe(5)
+    expect(guardConfig({}).goalDailyUsd).toBe(0.5)
+  })
+})
