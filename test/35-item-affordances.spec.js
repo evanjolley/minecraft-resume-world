@@ -171,7 +171,9 @@ test.describe('the icon draws the block\'s real shape', () => {
   test('a block with a front shows it, on the face vanilla shows it on',
     async ({ page }) => {
       await openPicker(page)
-      const stone = textures(await iconFor(page, 'stone'))
+      // Obsidian rather than stone: "stone" matches more entries than the
+      // 45 cells the list draws, so stone itself can fall below the fold.
+      const stone = textures(await iconFor(page, 'obsidian'))
       const furnace = textures(await iconFor(page, 'furnace'))
       await shot(page, 'furnace-icon')
       await closeScreen(page)
@@ -198,11 +200,14 @@ test.describe('the icon draws the block\'s real shape', () => {
       const { BLOCK_TYPES } = await import('/src/blocks.js')
       const { createItemIcon } = await import('/src/blockIcon.js')
       const out = []
-      for (const b of BLOCK_TYPES.filter(d => d.front)) {
+      // Item blocks only: the facing variants (furnace_east...) carry the
+      // same `front` but have no item and no icon of their own.
+      const withFront = BLOCK_TYPES.filter(d => d.front && !d.baseKey)
+      for (const b of withFront) {
         const front = createItemIcon(b.id, 32).querySelector('.icon-front')
         if (!front.style.backgroundImage.includes(`${b.front}.png`)) out.push(b.key)
       }
-      return { wrong: out, count: BLOCK_TYPES.filter(d => d.front).length }
+      return { wrong: out, count: withFront.length }
     })
     await closeScreen(page)
     expect(wrong.wrong).toEqual([])
