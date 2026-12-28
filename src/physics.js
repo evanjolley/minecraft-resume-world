@@ -1303,6 +1303,17 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         const target = (0.8 * q * d / k) * MC.TICKS_PER_SECOND
         body.velocity[1] += (target - body.velocity[1])
           * (1 - (1 - k) ** ((dt / 1000) * MC.TICKS_PER_SECOND))
+        /*
+         * The 0.8 is already inside that recurrence, so noa's own fluid drag
+         * on the next step is divided back out, the way the vertical air
+         * drag above does. Measured without this: a 45-degree dive at 2.2
+         * b/s against vanilla's 3.59.
+         */
+        const secs = dt / 1000
+        const used = body.inFluid
+          ? (body.fluidDrag >= 0 ? body.fluidDrag : noa.physics.fluidDrag) * (1 - (1 - body.ratioInFluid) ** 2)
+          : (body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag)
+        body.velocity[1] /= Math.max(1 - (used * secs) / body.mass, 1e-3)
       }
     }
 
@@ -1704,7 +1715,8 @@ function updatePose(noa, shiftHeld) {
   crouching = pose === 'crouching'
 
   const height = POSE_HEIGHT[pose]
-  if (noa.ents.getPositionData(player).height !== height) {
+  // Both copies are checked: a reset that rebuilds one leaves the other.
+  if (noa.ents.getPositionData(player).height !== height || Math.abs(body.aabb.vec[1] - height) > 1e-6) {
     noa.ents.setEntitySize(player, MC.PLAYER_WIDTH, height, MC.PLAYER_WIDTH)
     body.aabb.vec[1] = height
     body.aabb.max[1] = body.aabb.base[1] + height

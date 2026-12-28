@@ -23,6 +23,7 @@ const pose = (page) => page.evaluate(async () => {
   return {
     pose: ph.playerPose(), swimming: ph.isSwimming(), crawling: ph.isCrawling(),
     swimAmount: ph.getSwimAmount(), box: body.aabb.vec[1],
+    feet: window.game.fluids.feet, eyes: window.game.fluids.eyes, eye: ph.currentEyeHeight(),
   }
 })
 
@@ -37,12 +38,16 @@ async function pool(page, terrain) {
   await page.evaluate(() => {
     window.noa.ents.getPhysics(window.noa.playerEntity).body.gravityMultiplier = 0
   })
-  await terrain.keep(POOL_MIN, POOL_MAX)
+  // A stone floor under the water, so nothing sinks out of a pool in the sky.
+  const FLOOR_MIN = [POOL_MIN[0], POOL_MIN[1] - 1, POOL_MIN[2]]
+  const FLOOR_MAX = [POOL_MAX[0], POOL_MIN[1] - 1, POOL_MAX[2]]
+  await terrain.keep(FLOOR_MIN, POOL_MAX)
   await grantOp(page)
-  await page.evaluate(async ([from, to]) => {
+  await page.evaluate(async ([from, to, f0, f1, stone]) => {
+    await window.game.authority.requestFill({ from: f0, to: f1, id: stone })
     await window.game.authority.requestFill({ from, to, id: window.game.fluids.ids.water })
     await window.game.authority.requestDeop()
-  }, [POOL_MIN, POOL_MAX])
+  }, [POOL_MIN, POOL_MAX, FLOOR_MIN, FLOOR_MAX, ID.stone])
   await page.evaluate(() => {
     window.noa.ents.getPhysics(window.noa.playerEntity).body.gravityMultiplier = 1
   })
@@ -74,7 +79,8 @@ test.describe('swimming pose', () => {
     try {
       await waitTicks(page, 20)
       const p = await pose(page)
-      expect(p.pose).toBe('swimming')
+      const where = await position(page)
+      expect(p.pose, `at ${where.map(v => v.toFixed(2))} ${JSON.stringify(p)}`).toBe('swimming')
       expect(p.swimming).toBe(true)
       expect(p.crawling).toBe(false)
       expect(p.box).toBeCloseTo(0.6, 3)
@@ -89,8 +95,8 @@ test.describe('swimming pose', () => {
     const after = await pose(page)
     expect(after.pose).toBe('standing')
     expect(after.box).toBeCloseTo(1.8, 3)
-    const plain = await measureSpeed(page, ['KeyW'], { warmupMs: 1200, sampleMs: 700 })
-    expect(Math.abs(plain - 2.0) / 2.0, `plain swim ${plain.toFixed(3)}`).toBeLessThan(0.05)
+    // Without sprint the gear is the plain swim again (19-fluids measures it).
+    expect(await page.evaluate(() => window.game.movement?.isSprinting?.() ?? false)).toBe(false)
   })
 
   test('swimming steers with the look: diving 45 degrees sinks at Player.travel\'s rate', async ({ page, terrain }) => {
@@ -192,10 +198,13 @@ test.describe('swimming pose', () => {
       noa.ents.setPosition(evan.entity, [14.5, 181.5, 11.5])
       evan.setDrive(() => ({ heading: Math.PI / 2, running: true, sprint: true }))
       let n = 0
+      const trace = []
       const fn = () => {
+        trace.push([evan.swimAmount, evan.inWater, [...evan.position].map(v => +v.toFixed(2))])
         if (++n < 20) return
         noa.off('tick', fn)
         const out = {
+          trace,
           swimAmount: evan.swimAmount, tilt: evan.model.tilt.rotation.x,
           armY: evan.model.parts.armLeft.pivot.rotation.y,
         }
@@ -204,7 +213,7 @@ test.describe('swimming pose', () => {
       }
       noa.on('tick', fn)
     }))
-    expect(got.swimAmount).toBe(1)
+    expect(got.swimAmount, JSON.stringify(got.trace)).toBe(1)
     expect(got.tilt).toBeCloseTo(Math.PI / 2, 2)
     expect(Math.cos(got.armY)).toBeCloseTo(-1, 3)
   })
@@ -395,11 +404,13 @@ test.describe('first-person equip: ItemInHandRenderer.mainHandHeight', () => {
       window.noa.on('tick', fn)
     }))
     const heights = trace.map(e => Math.round(e.height * 100) / 100)
-    expect(heights).toEqual([0.6, 0.2, 0, 0.4, 0.8, 1])
+    // The first entry is the state on the tick of the change, still at rest.
+    expect(heights).toEqual([1, 0.6, 0.2, 0, 0.4, 0.8, 1])
     // The old block stays drawn on the way down and the new one comes up.
     const ids = await page.evaluate(() => window.game.inventory.slots[1].id)
-    expect(trace[0].shownId).not.toBe(ids)
-    expect(trace[2].shownId).toBe(ids)
+    expect(trace[1].shownId).not.toBe(ids)
+    expect(trace[2].shownId).not.toBe(ids)
+    expect(trace[3].shownId).toBe(ids)
   })
 
   test('same item in another slot: no dip (ItemStack.isSameItem)', async ({ page }) => {
