@@ -636,12 +636,59 @@ export function installNPC(noa, {
     return solid(fy) && !solid(fy + 1) && !solid(fy + 2)
   }
 
+  /*
+   * THE DRIVER SEAT. src/evanMind/ is his behaviour layer: it decides every
+   * tick which way to face, whether to run, sprint, jump, sneak or swim up,
+   * and this file only turns that into forces on the body. A legacy `walk`
+   * (a tool call's walk_to) still wins while it runs, so the tool contract
+   * is unchanged and the mind simply yields until it resolves.
+   *
+   * Rejected: having the mind call walkTo for every step. walkTo is a promise
+   * per destination with stall detection tuned for tool calls, and a sprint-
+   * jump needs a per-tick decision (jump at the edge, not before), which a
+   * point-to-point primitive cannot express.
+   */
+  let drive = null
+  let jumpBoosted = false
+  const pose = { crouching: false, attack: 1, lookAt: null }
+  const inFluid = () => {
+    const p = at()
+    return !!body.inFluid
+      || !!noa.registry.getBlockFluidity(noa.getBlock(Math.floor(p[0]), Math.floor(p[1] + 0.2), Math.floor(p[2])))
+  }
+
+  const applyDrive = (secs) => {
+    const c = drive(secs) || {}
+    const grounded = body.atRestY() < 0
+    move.heading = Number.isFinite(c.heading) ? c.heading : move.heading
+    move.running = !!c.running
+    move.maxSpeed = c.crouch ? MC.SNEAK_SPEED : c.sprint ? MC.SPRINT_SPEED : MC.WALK_SPEED
+    move.jumping = grounded && !!c.jump
+    pose.crouching = !!c.crouch
+    /* Vanilla's sprint-jump boost, the same number the player gets, applied
+     * once per jump on the tick he leaves the ground. */
+    if (move.jumping && c.sprint && c.running && !jumpBoosted) {
+      body.velocity[0] += Math.sin(move.heading) * MC.SPRINT_JUMP_BOOST * 0.5
+      body.velocity[2] += Math.cos(move.heading) * MC.SPRINT_JUMP_BOOST * 0.5
+      jumpBoosted = true
+    }
+    if (grounded && !move.jumping) jumpBoosted = false
+    /* Swimming up: holding space in water. noa has no swim controller, so the
+     * stroke is a capped upward velocity, about vanilla's 0.04 b/t^2 ascent. */
+    if (c.swimUp && inFluid()) body.velocity[1] = Math.max(body.velocity[1], 2.2)
+  }
+
   const steer = (secs) => {
     if (!walk) {
+      if (drive) {
+        applyDrive(secs)
+        return
+      }
       move.running = false
       move.jumping = false
       return
     }
+    move.maxSpeed = MC.WALK_SPEED
     const here = at()
     const dx = walk.x - here[0]
     const dz = walk.z - here[2]
@@ -964,8 +1011,12 @@ export function installNPC(noa, {
      * how a person walking past you looks at you.
      */
     const here = at()
-    const [px, py, pz] = playerPos()
+    /* What he looks at: the mind's chosen point when it has one (a block he
+     * is inspecting, the way ahead), else your eyes. */
+    const [px, py, pz] = pose.lookAt ?? playerPos()
     const toPlayer = Math.atan2(px - here[0], pz - here[2])
+    const toLook = toPlayer
+    if (pose.attack < 1) pose.attack = Math.min(1, pose.attack + secs / 0.3)
     if (speed > 0.1) {
       bodyYaw += angleDelta(bodyYaw, Math.atan2(body.velocity[0], body.velocity[2]))
         * Math.min(1, secs * 12)
@@ -982,14 +1033,15 @@ export function installNPC(noa, {
      * at you, which is exactly the two inches being asked for and the only
      * place in the code they are visible without a screenshot.
      */
-    const rise = (py + MC.EYE_HEIGHT) - (here[1] + eyeHeight)
+    const rise = (py + (pose.lookAt ? 0 : MC.EYE_HEIGHT)) - (here[1] + eyeHeight)
     const flat = Math.hypot(px - here[0], pz - here[2])
 
     poseModel(model.parts, {
-      limbSwing: stride.swing, limbSwingAmount: stride.amount, crouching: false,
+      limbSwing: stride.swing, limbSwingAmount: stride.amount, crouching: pose.crouching,
+      attack: pose.attack,
       // Model pitch shares a sign with camera pitch: positive is DOWN.
       headPitch: -Math.atan2(rise, Math.max(flat, 0.001)),
-      headYaw: angleDelta(bodyYaw, toPlayer),
+      headYaw: angleDelta(bodyYaw, toLook),
     })
     model.root.rotation.y = bodyYaw
   })
@@ -1019,6 +1071,18 @@ export function installNPC(noa, {
 
   return {
     id, entry, model, nametag, hear, entity, walkTo,
+    /** Hand the legs to a per-tick controller (src/evanMind). `fn(secs)`
+     *  returns { heading, running, sprint, jump, crouch, swimUp }; null
+     *  hands them back. A walkTo in flight still takes priority. */
+    setDrive(fn) { drive = typeof fn === 'function' ? fn : null; if (!drive) { move.running = false; move.jumping = false; move.maxSpeed = MC.WALK_SPEED; pose.crouching = false } },
+    /** Where he looks: [x, y, z] in world space, or null for the visitor. */
+    lookAt(p) { pose.lookAt = p ? [p[0], p[1], p[2]] : null },
+    /** One arm swing, Minecraft's 6-tick punch. */
+    swing() { pose.attack = 0 },
+    get crouching() { return pose.crouching },
+    get inWater() { return inFluid() },
+    get onGround() { return body.atRestY() < 0 },
+    get velocity() { return [...body.velocity] },
     get talking() { return talking },
     /** True once he has left the game. See `leave`. */
     get gone() { return gone },

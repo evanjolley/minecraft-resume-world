@@ -19,6 +19,8 @@
  */
 import legacy, { handleAgent } from './index.js'
 import { handleEvan } from './agent/route.js'
+// AI Evan's goal planner (src/evanMind). A plain handler; limits wrap it.
+import { handleGoal } from './agent/goals.js'
 // Sessions, passkeys, nicknames and saved worlds (worker/account, worker/world).
 import { routeAccount } from './account/routes.js'
 
@@ -29,6 +31,7 @@ export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url)
     if (pathname === '/api/evan') return handleEvan(request, env)
+    if (pathname === '/api/evan/goal') return handleGoal(request, env)
     if (pathname === '/api/agent') return handleAgent(request, env)
     const account = await routeAccount(request, env)
     if (account) return account
