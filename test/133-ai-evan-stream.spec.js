@@ -153,3 +153,26 @@ test('a retract takes the streamed line back, and the final reply stands instead
     await page.evaluate(() => { window.game.aiEvan._setTalking(false); window.game.useBrain('stub') })
   }
 })
+
+test('his POIs are the hub\'s places with features inside each build, and a trip brings him along', async ({ page }) => {
+  test.setTimeout(60_000)
+  const list = await page.evaluate(() => window.game.evanPois.list().map((p) => ({ id: p.id, n: p.features.length, f: p.features[0] })))
+  expect(list.map((p) => p.id)).toEqual(expect.arrayContaining(['hub', 'omaha', 'harvard', 'bilibili', 'nologo-ny', 'patronus-sf', 'the-climb']))
+  for (const p of list) expect(p.n, p.id).toBeGreaterThan(0)
+  try {
+    const res = await page.evaluate(() => window.game.evanPois.teleportPlayer('bilibili'))
+    expect(res).toBe(true)
+    await page.waitForFunction(() => {
+      const g = window.game
+      const p = window.noa.ents.getPosition(window.noa.playerEntity)
+      const e = g.aiEvan.position
+      return g.dimensions.active === 'poi:bilibili' && Math.hypot(p[0] - e[0], p[2] - e[2]) < 24
+    }, null, { timeout: 15_000 })
+    /* Inside the build he can now name: the module's places, or its bounds. */
+    const here = await page.evaluate(() => window.game.evanPois.poiAt(window.noa.ents.getPosition(window.noa.playerEntity))?.id)
+    expect(here).toBe('bilibili')
+  } finally {
+    await page.evaluate(() => window.game.travel.teleportToHub())
+    await page.evaluate(() => window.game.aiEvan._reset())
+  }
+})

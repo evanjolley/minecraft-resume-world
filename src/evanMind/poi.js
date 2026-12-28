@@ -61,10 +61,13 @@ export function createPoiDirectory({ stops = () => null, spawn = null } = {}) {
   /** The POI a point is at, if within `r` blocks of one. */
   function poiAt(pos, r = 14) {
     let best = null
-    let bestD = r
+    let bestD = Infinity
     for (const p of list()) {
-      const d = Math.hypot(pos[0] - p.x, pos[2] - p.z)
-      if (d < bestD) { bestD = d; best = p }
+      /* A row may carry its own reach (a whole build's world); then any
+       * point inside it counts, nearest centre first. */
+      const d = Math.hypot(pos[0] - (p.cx ?? p.x), pos[2] - (p.cz ?? p.z))
+      const reach = Math.max(r, p.radius ?? 0)
+      if (d < reach && d < bestD) { bestD = d; best = p }
     }
     return best
   }

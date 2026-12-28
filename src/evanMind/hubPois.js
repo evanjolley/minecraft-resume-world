@@ -98,9 +98,12 @@ export function hubPoiProvider({ travel, spawnFor }) {
       const out = [hubRow()]
       for (const poi of POIS) {
         const [x, y, z] = spawnFor(dimensionOf(poi.id))
+        const c = toWorld(poi, Math.floor(poi.size.w / 2), 0, Math.floor(poi.size.d / 2))
         out.push({
           id: poi.id, label: poi.name, aliases: [poi.label, poi.id.replace(/-/g, ' ')],
           x, y, z, features: featuresOf(poi),
+          /* poiAt: the whole plot and its margin is this place. */
+          cx: c.x, cz: c.z, radius: Math.hypot(poi.size.w, poi.size.d) / 2 + POI_MARGIN,
         })
       }
       return out
