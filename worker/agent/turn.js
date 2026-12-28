@@ -20,6 +20,27 @@
  */
 import { SERVER_TOOL_NAMES, runServerTool, toolsFor } from './tools.js'
 import { CONDUCT_TOOL, STANDING, WARNING_LINE, LEFT_NOTE } from './conduct.js'
+import { retrieveForTurn, renderTurnContext } from './knowledge.js'
+import { routeTurn, logRoute } from './models.js'
+import { createVoiceFilter, filterText } from './declaude.js'
+
+/*
+ * Client tools whose result the model does not need to hear. set_player_name
+ * either worked or it did not; if the turn that called it already said
+ * something ("hey Sam, good to meet you"), a second model call just to read
+ * "ok" back was the second half of the ~8s first reply. The result is stored
+ * (the transcript must stay valid) and no model runs.
+ */
+export const FIRE_AND_FORGET = new Set(['set_player_name'])
+
+/** The visitor's newest typed line, for retrieval on a tool-results turn. */
+function lastVisitorLine(history) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i]
+    if (m.role === 'user' && typeof m.content === 'string') return m.content
+  }
+  return ''
+}
 
 export const TURN_CAPS = {
   /* Model calls inside one request while resolving server tools. */
@@ -38,9 +59,31 @@ export const TURN_CAPS = {
  * @param {number} a.now
  * @param {boolean} [a.account]  signed in with a passkey on this request
  */
-export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false }) {
+export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world' }) {
   const begun = await memory.begin({ now, delta, account })
   if (!begun.ok) return { status: begun.status, reply: begun.left ? gone() : say(begun.refuse) }
+
+  /* The name shortcut, before any model call (FIRE_AND_FORGET above). */
+  if (Array.isArray(delta.content) && delta.content.length
+    && delta.content.every((r) => r.type === 'tool_result' && !r.is_error)) {
+    const prev = [...begun.history].reverse().find((m) => m.role === 'assistant')
+    const blocks = Array.isArray(prev?.content) ? prev.content : []
+    const calls = blocks.filter((b) => b.type === 'tool_use')
+    const answered = new Set(delta.content.map((r) => r.tool_use_id))
+    const spoke = blocks.some((b) => b.type === 'text' && b.text?.trim())
+    if (spoke && calls.length && calls.every((c) => FIRE_AND_FORGET.has(c.name) && answered.has(c.id))) {
+      await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended: [], usage: null, observed: begun.observed })
+      return { status: 200, reply: { content: [], stop_reason: 'end_turn', skipped: 'fire-and-forget' } }
+    }
+  }
+
+  /* Retrieval and routing, once per request, before the first model call. */
+  const visitorText = typeof delta.content === 'string' ? delta.content : ''
+  const queryText = visitorText || lastVisitorLine(begun.history)
+  const hits = retrieveForTurn(queryText, chunks, { previous: visitorText ? lastVisitorLine(begun.history) : '' })
+  const context = renderTurnContext(hits)
+  const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
+  logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
 
   const tools = toolsFor(clientTools)
   const work = [...begun.history, ...begun.incoming]
@@ -51,7 +94,21 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
 
   try {
     for (let call = 0; call < TURN_CAPS.maxServerCalls; call++) {
-      const reply = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools })
+      /* Streamed text goes through the voice filter and the gate sentence by
+       * sentence, so nothing reaches the visitor that the checks below would
+       * have stopped. */
+      const voice = createVoiceFilter()
+      let gated = null
+      const stream = onText ? (d) => {
+        if (gated) return
+        const out = voice.push(d)
+        if (!out) return
+        if (gate.check?.(out)) { gated = true; return }
+        onText(out)
+      } : null
+      const reply = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, context, model: route.model, onText: stream })
+      if (stream && !gated) { const rest = voice.end(); if (rest && !gate.check?.(rest)) onText(rest) }
+      if (!reply.error) cleanVoice(reply)
       if (reply.error) {
         await memory.release()
         return { status: reply.status ?? 502, reply: say(reply.error) }
@@ -167,6 +224,28 @@ function serverResult(call, out) {
     content: out?.forget ? 'Done. Everything about this visitor will be deleted when this turn ends.'
       : typeof out === 'string' ? out : JSON.stringify(out ?? null),
   }
+}
+
+/*
+ * The voice check on the finished reply, in place: each text block becomes
+ * exactly what the streaming filter showed (declaude.js), so the transcript
+ * is the conversation the visitor saw. A reply whose every sentence failed is
+ * left as the abstention line rather than as nothing.
+ */
+function cleanVoice(reply) {
+  const content = reply.content ?? []
+  let dropped = 0
+  for (const b of content) {
+    if (b.type !== 'text' || !b.text) continue
+    const f = filterText(b.text)
+    if (!f.text && f.dropped.length) dropped++
+    b.text = f.text
+  }
+  reply.content = content.filter((b) => b.type !== 'text' || b.text)
+  if (dropped && !reply.content.some((b) => b.type === 'text')) {
+    reply.content.unshift({ type: 'text', text: 'Hm, let me try that again. Ask me one more time?' })
+  }
+  return reply
 }
 
 function addUsage(acc, u) {
