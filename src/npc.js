@@ -1194,7 +1194,17 @@ export function installNPC(noa, {
        */
       body.resting[0] = body.resting[1] = body.resting[2] = 0
       lastRest = null
-      noa.ents.setPosition(entity, home[0], home[1] + SPAWN_DROP, home[2])
+      /*
+       * HIS COLUMN IN THIS WORLD, not `home`. `relocate` moves `home` to
+       * wherever he was last put (a spec's mid-air arena, a hop to follow the
+       * visitor), and that column's floor can be gone by now -- the arena is
+       * torn down before the reset. Dropped there with `lastRest` cleared,
+       * the boot gate found no floor, held him at zero gravity, and he hung
+       * in the air for good: every in-engine test in spec 131 timed out in
+       * its teardown waiting for him to land. columnIn is the column he
+       * started in, re-scanned against this world's ground.
+       */
+      relocate(columnIn(currentDimension()))
     },
   }
 }
