@@ -225,6 +225,14 @@ async function clearArena(page) {
     }
     g.aiEvan._reset()
   }, [AX0, AX1, AY, AZ0, AZ1])
+  /* Hand the next spec an Evan standing at home, not one mid-drop. */
+  await page.waitForFunction(() => {
+    const e = window.game.aiEvan
+    const y = e.position[1]
+    const still = window.__evanLastY !== undefined && Math.abs(window.__evanLastY - y) < 1e-4
+    window.__evanLastY = y
+    return e.grounded && still
+  }, null, { timeout: 10_000, polling: 250 })
 }
 
 /** Drop Evan onto the arena at (x, z) and wait for him to land. */
