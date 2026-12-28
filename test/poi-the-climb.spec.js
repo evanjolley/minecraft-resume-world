@@ -194,7 +194,7 @@ test.describe('the climb POI, jumped', () => {
       if (!ok && j.sprint) { r = await play(page, p, true); ok = onLanding(r, p.land); mode = 'sprint' }
       const g = gaps(j.from, j.to)
       log.push(`${ok ? 'ok  ' : 'MISS'} stage ${j.stage} jump ${j.n} (gap ${Math.max(g.x, 0)}x${Math.max(g.z, 0)}, `
-        + `${j.to.y - j.from.y >= 0 ? '+' : ''}${j.to.y - j.from.y}, ${mode}) -> ${JSON.stringify(r.pos)}`)
+        + `${j.to.y - j.from.y >= 0 ? '+' : ''}${j.to.y - j.from.y}, ${mode}) -> ${JSON.stringify(r.pos)} t${r.ticks}${r.timeout ? " TIMEOUT" : ""} land ${JSON.stringify(p.land)}`)
       if (!ok) failed.push(log[log.length - 1])
     }
     console.log(log.join('\n'))

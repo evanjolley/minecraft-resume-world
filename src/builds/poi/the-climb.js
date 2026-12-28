@@ -130,8 +130,10 @@ const MOVES = [
    * and back east, a stepping stone in the corridor, onto B. */
   { start: R(6, 10, 10, 14, -1), moves: [
     ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['z+', 1, 1], ['z+', 1, 0, 2, 3], ['z+', 1, 1],
-    ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['x+', 1, 1], ['x+', 1, 0, 2, 3],
-    ['x+', 1, 0, 4, 5],
+    ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['x+', 1, 1], ['x+', 1, 0],
+    /* Onto B's rim at x 38 over the corridor's x 37; seven long so the
+     * centre stage 2 sets off from is still x 41. */
+    ['x+', 1, 0, 4, 7],
   ] },
   /* 2. BOYS STATE, walking. Round the Capitol: north, east, south to the
    * corridor and over to C. */
@@ -165,8 +167,10 @@ const MOVES = [
   /* 6. HIKING, sprint. Boulders up a switchback trail, south to C. */
   { moves: [
     ['z-', 2, 1], ['x+', 3, 0], ['x+', 2, 1], ['x+', 2, 1, 1, 1], ['z+', 2, 1], ['x+', 3, 0],
-    ['z+', 2, 1], ['z+', 3, 0], ['z+', 2, 1], ['z+', 3, 0], ['z+', 2, 0], ['z+', 1, 1],
-    ['z+', 1, 0, 4, 4],
+    ['z+', 2, 1], ['z+', 3, 0], ['z+', 2, 1], ['z+', 3, 0], ['z+', 1, 0], ['z+', 1, 1],
+    /* Onto C's rim at z 41, over a real gap: the 4 x 4 at z 42 left the
+     * rim filling the gap and the last "jump" a walk. */
+    ['z+', 1, 0, 4, 5],
   ] },
   /* 7. FOOTBALL, sprint. Scarlet and cream tiers, then red and gold, west
    * over the corridor to D. */
@@ -179,8 +183,10 @@ const MOVES = [
    * spans north, then east up onto the summit. */
   { moves: [
     ['x-', 2, 1], ['x-', 3, 0], ['z-', 2, 1], ['z-', 3, 0], ['z-', 2, 1, 2, 3], ['z-', 2, 1, 2, 4],
-    ['x+', 2, 1, 1, 1], ['x+', 2, 1, 2, 2],
-    ['x+', 2, 1, 2, 2],
+    ['x+', 2, 1, 1, 1], ['x+', 1, 1, 2, 2],
+    /* Onto the summit's edge at x 31, over a real gap at x 30: the pad at
+     * x 29-30 sat against the summit, so the last jump was a step. */
+    ['x+', 1, 1, 2, 4],
   ] },
 ]
 
