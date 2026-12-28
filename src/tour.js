@@ -60,142 +60,25 @@ export function plotStops(chapters, toWorld) {
  * A*
  * ------------------------------------------------------------------ */
 
-const STEP_UP = 1
-const DROP_DOWN = 3
+/*
+ * The search itself moved to src/evanMind/nav.js when AI Evan grew a mind of
+ * his own and needed swimming and gap jumps as well. The tour keeps the
+ * conservative rules it was written against (walk, hop one, drop three, no
+ * water, no jumps), because a visitor being led has to be able to follow.
+ */
+import { findRoute, standable } from './evanMind/nav.js'
 
-/** Is (x, y, z) somewhere a 2-tall body can stand with its feet at y? */
-export function standable(x, y, z, solidAt, fluidAt = () => false) {
-  return solidAt(x, y - 1, z) && !fluidAt(x, y - 1, z)
-    && !solidAt(x, y, z) && !solidAt(x, y + 1, z)
-    && !fluidAt(x, y, z) && !fluidAt(x, y + 1, z)
-}
-
-/** The standing height reachable from feet height y in column (x, z), or null.
- *  Level first, then one up, then down to the drop limit. */
-function landing(x, y, z, solidAt, fluidAt) {
-  if (standable(x, y, z, solidAt, fluidAt)) return y
-  for (let up = 1; up <= STEP_UP; up++) {
-    /* A hop needs headroom above where he is now as well as where he lands. */
-    if (standable(x, y + up, z, solidAt, fluidAt)) return y + up
-  }
-  for (let down = 1; down <= DROP_DOWN; down++) {
-    if (solidAt(x, y - down + 1, z)) return null // a wall, not a ledge
-    if (standable(x, y - down, z, solidAt, fluidAt)) return y - down
-  }
-  return null
-}
-
-/** A small binary min-heap keyed on f. */
-class Heap {
-  constructor() { this.a = [] }
-  get size() { return this.a.length }
-  push(n) {
-    const a = this.a
-    a.push(n)
-    let i = a.length - 1
-    while (i > 0) {
-      const p = (i - 1) >> 1
-      if (a[p].f <= a[i].f) break
-      ;[a[p], a[i]] = [a[i], a[p]]
-      i = p
-    }
-  }
-  pop() {
-    const a = this.a
-    const top = a[0]
-    const last = a.pop()
-    if (a.length) {
-      a[0] = last
-      let i = 0
-      for (;;) {
-        const l = 2 * i + 1
-        const r = l + 1
-        let m = i
-        if (l < a.length && a[l].f < a[m].f) m = l
-        if (r < a.length && a[r].f < a[m].f) m = r
-        if (m === i) break
-        ;[a[m], a[i]] = [a[i], a[m]]
-        i = m
-      }
-    }
-    return top
-  }
-}
-
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+export { standable }
 
 /**
  * Find a walkable route from a standing position to a target column.
+ * Same contract as before the move: block positions, start excluded.
  *
- * @param {object} a
- * @param {number[]} a.from     [x, y, z], feet position (floats fine)
- * @param {number[]} a.to       [x, z]
- * @param {Function} a.solidAt  (x, y, z) -> boolean, integer block coords
- * @param {Function} [a.fluidAt]
- * @param {number} [a.radius]   arrive within this many blocks of the target
- * @param {number} [a.maxNodes] search budget
- * @returns {null | Array<[number, number, number]>} block positions, start excluded
+ * @returns {null | Array<[number, number, number]>}
  */
 export function findPath({ from, to, solidAt, fluidAt = () => false, radius = 1.5, maxNodes = 120_000 }) {
-  const sx = Math.floor(from[0])
-  const sz = Math.floor(from[2])
-  let sy = Math.floor(from[1] + 0.1)
-  /* He may be mid-hop or standing on a slab edge: settle the start onto the
-   * nearest standable height in his own column. */
-  const settled = landing(sx, sy, sz, solidAt, fluidAt)
-  if (settled === null) return null
-  sy = settled
-  const tx = to[0]
-  const tz = to[1]
-  const h = (x, z) => Math.hypot(x + 0.5 - tx, z + 0.5 - tz)
-  const key = (x, y, z) => `${x},${y},${z}`
-
-  const open = new Heap()
-  const best = new Map()
-  const parent = new Map()
-  const startK = key(sx, sy, sz)
-  best.set(startK, 0)
-  open.push({ x: sx, y: sy, z: sz, g: 0, f: h(sx, sz), k: startK })
-  let expanded = 0
-
-  while (open.size) {
-    const n = open.pop()
-    if (n.g > (best.get(n.k) ?? Infinity)) continue
-    if (h(n.x, n.z) <= radius) return unwind(parent, n.k, startK)
-    if (++expanded > maxNodes) return null
-
-    for (const [dx, dz] of DIRS) {
-      const nx = n.x + dx
-      const nz = n.z + dz
-      const ny = landing(nx, n.y, nz, solidAt, fluidAt)
-      if (ny === null) continue
-      if (dx && dz) {
-        /* No corner cutting: both orthogonal neighbours must be passable at
-         * the height he is moving through. */
-        const y = Math.max(n.y, ny)
-        if (solidAt(n.x + dx, y, n.z) || solidAt(n.x + dx, y + 1, n.z)
-          || solidAt(n.x, y, n.z + dz) || solidAt(n.x, y + 1, n.z + dz)) continue
-      }
-      if (ny > n.y && solidAt(n.x, n.y + 2, n.z)) continue // no room to hop
-      const step = (dx && dz ? Math.SQRT2 : 1) + (ny > n.y ? 0.6 : 0) + (ny < n.y ? 0.3 * (n.y - ny) : 0)
-      const g = n.g + step
-      const k = key(nx, ny, nz)
-      if (g >= (best.get(k) ?? Infinity)) continue
-      best.set(k, g)
-      parent.set(k, n.k)
-      open.push({ x: nx, y: ny, z: nz, g, f: g + h(nx, nz), k })
-    }
-  }
-  return null
-}
-
-function unwind(parent, k, startK) {
-  const out = []
-  while (k && k !== startK) {
-    out.push(k.split(',').map(Number))
-    k = parent.get(k)
-  }
-  return out.reverse()
+  const route = findRoute({ from, to, solidAt, fluidAt, radius, maxNodes, swim: false, gaps: false })
+  return route && route.map((n) => [n.x, n.y, n.z])
 }
 
 /**
