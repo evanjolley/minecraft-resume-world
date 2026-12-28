@@ -247,7 +247,7 @@ const RULES = [
     + 'block now and places one; the ladder is still unplaceable (no block mesh, '
     + 'see items.js), and the tab is about what the thing IS either way'],
 
-  [/_fence$|^iron_bars$/, 'building_blocks',
+  [/_fence$|^iron_bars$|_wall$/, 'building_blocks',
     'Building Blocks: vanilla lists every fence and iron bars with their material family'],
   [/^(\w+_stained_)?glass_pane$/, 'colored_blocks',
     'vanilla files the plain glass pane beside stained glass in Colored Blocks'],

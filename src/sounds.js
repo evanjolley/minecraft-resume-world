@@ -265,7 +265,7 @@ const GROUP_RULES = [
   [/_concrete_powder$/, 'sand', 'SoundType.SAND'],
   [/^mud$/, 'mud', 'SoundType.MUD'],
   [/^packed_mud$/, 'packed_mud', 'SoundType.PACKED_MUD'],
-  [/^mud_bricks$/, 'mud_bricks', 'SoundType.MUD_BRICKS'],
+  [/^mud_bricks$|^mud_brick_wall(_\d+)?$/, 'mud_bricks', 'SoundType.MUD_BRICKS'],
   [/^snow_block$/, 'snow', 'SoundType.SNOW'],
   // ICE IS GLASS. All three ices are SoundType.GLASS, which steps on stone --
   // so this changes nothing today and stops being a lie the day glass breaks

@@ -246,6 +246,49 @@ for (let mask = 0; mask < 16; mask++) {
   SHAPE_BOXES[`pane_${mask}`] = paneBoxes(mask)
 }
 
+/*
+ * Walls (template_wall_post / _side / _side_tall, 1.21):
+ *   post       [4,0,4]..[12,16,12]
+ *   low side   [5,0,0]..[11,14,8]
+ *   tall side  [5,0,0]..[11,16,8]
+ * State = mask + 16 * tall + 32 * post, 64 ids per material. A side runs from
+ * the cell edge to the post, or to the centre when there is no post (vanilla's
+ * sides reach 8 and overlap; stopping short draws the same pixels).
+ *
+ * SIMPLIFICATION, recorded: vanilla picks low/tall PER SIDE from the shape of
+ * the block above that side. Here one flag covers all four sides, which is
+ * exact for the two cases that occur in builds (air above: all low; a full
+ * cube or a wall above: all tall).
+ *
+ * Collision: CrossCollisionBlock-style makeShapes(4, 3, 24, 0, 24) for
+ * WallBlock, i.e. post 4..12 and 6 px arms 5..11, all 24 px tall.
+ */
+export const WALL_STATES = 64
+export const wallState = (mask, tall, post) => mask + (tall ? 16 : 0) + (post ? 32 : 0)
+function wallBoxes(state, { lo, hi, armLo, armHi, low, top }) {
+  const mask = state & 15, tall = state & 16, post = state & 32
+  const boxes = post ? [[lo, 0, lo, hi, top, hi]] : []
+  const yTop = tall ? top : low
+  const inner0 = post ? lo : 0.5, inner1 = post ? hi : 0.5
+  CONNECT_DIRS.forEach((dir, bit) => {
+    if (!(mask & (1 << bit))) return
+    const [fx, , fz] = FACINGS[dir]
+    const xs = fx > 0 ? [inner1, 1] : fx < 0 ? [0, inner0] : [armLo, armHi]
+    const zs = fz > 0 ? [inner1, 1] : fz < 0 ? [0, inner0] : [armLo, armHi]
+    boxes.push([xs[0], 0, zs[0], xs[1], yTop, zs[1]])
+  })
+  // A wall state with nothing in it (no post, no sides) cannot be reached by
+  // the state rule, but give it the post so it is never an empty mesh.
+  if (boxes.length === 0) boxes.push([lo, 0, lo, hi, top, hi])
+  return boxes
+}
+for (let st = 0; st < WALL_STATES; st++) {
+  SHAPE_BOXES[`wall_${st}`] = wallBoxes(st,
+    { lo: 4 / 16, hi: 12 / 16, armLo: 5 / 16, armHi: 11 / 16, low: 14 / 16, top: 1 })
+  COLLISION_BOXES[`wall_${st}`] = wallBoxes(st,
+    { lo: 4 / 16, hi: 12 / 16, armLo: 5 / 16, armHi: 11 / 16, low: TALL, top: TALL })
+}
+
 /** block/carpet.json: from [0,0,0] to [16,1,16]. */
 SHAPE_BOXES.carpet = [[0, 0, 0, 1, 1 / 16, 1]]
 
@@ -2295,13 +2338,33 @@ export function connectionMask(noa, connectOf, exclude, x, y, z, info) {
   return mask
 }
 
+/*
+ * A wall's state from its neighbours and the block above (WallBlock
+ * .updateShape, simplified to one tall flag; see the wall note by its
+ * shapes). Post: kept unless the wall is a straight run (exactly north+south
+ * or exactly east+west) with no wall post above it to carry up.
+ */
+export function wallStateAt(noa, connectOf, exclude, x, y, z, info) {
+  const mask = connectionMask(noa, connectOf, exclude, x, y, z, info)
+  const above = noa.getBlock(x, y + 1, z)
+  const aboveInfo = connectOf.get(above)
+  const aboveIsWall = aboveInfo?.cls === 'wall'
+  const tall = aboveIsWall || (above !== 0 && !aboveInfo && noa.registry.getBlockSolidity(above))
+  const straight = mask === 0b0011 || mask === 0b1100
+  const abovePost = aboveIsWall && ((above - aboveInfo.base) & 32) !== 0
+  return wallState(mask, tall, !straight || abovePost)
+}
+
 export function installConnections(noa, connectOf, exclude) {
   if (connectOf.size === 0) return
   const originalSetBlock = noa.setBlock.bind(noa)
   const remask = (x, y, z) => {
     const info = connectOf.get(noa.getBlock(x, y, z))
     if (!info) return
-    const want = info.base + connectionMask(noa, connectOf, exclude, x, y, z, info)
+    const state = info.cls === 'wall'
+      ? wallStateAt(noa, connectOf, exclude, x, y, z, info)
+      : connectionMask(noa, connectOf, exclude, x, y, z, info)
+    const want = info.base + state
     if (want !== noa.getBlock(x, y, z)) originalSetBlock(want, x, y, z)
   }
   noa.setBlock = (id, x, y, z) => {
@@ -2311,6 +2374,9 @@ export function installConnections(noa, connectOf, exclude) {
       const [dx, , dz] = FACINGS[dir]
       remask(x + dx, y, z + dz)
     }
+    // A wall below reads this cell for its tall flag and its post. Walls are
+    // re-checked top-down so a column of walls settles in one write.
+    remask(x, y - 1, z)
     return result
   }
 }

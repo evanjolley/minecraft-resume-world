@@ -164,3 +164,40 @@ test('pane edges use glass_pane_top; stained panes blend; multi-texture slabs ca
   await waitTicks(page, 10)
   await shot(page, 'connected-blocks-2')
 })
+
+const COBBLESTONE_WALL = 1368 // state 0; canonical item is +32
+const WALL_POST = 32, WALL_TALL = 16
+
+test('walls connect, drop the post on a straight run, rise under a cube, and cannot be jumped', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  await put(page, COBBLESTONE_WALL + WALL_POST, CX, y, CZ)
+  expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + WALL_POST)
+  // One neighbour: still a post, one low side.
+  await put(page, COBBLESTONE_WALL + WALL_POST, CX, y, CZ - 1)
+  expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + WALL_POST + N)
+  // Straight north-south run: no post (template_wall_side only).
+  await put(page, COBBLESTONE_WALL + WALL_POST, CX, y, CZ + 1)
+  expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + N + S)
+  // A cube above makes the sides tall.
+  await put(page, ID.stone, CX, y + 1, CZ)
+  expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + N + S + WALL_TALL)
+  await put(page, ID.air, CX, y + 1, CZ)
+  expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + N + S)
+  // A pane joins a wall.
+  await put(page, GLASS_PANE, CX + 1, y, CZ)
+  expect(await getBlock(page, CX + 1, y, CZ)).toBe(GLASS_PANE + E)
+  expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + WALL_POST + N + S + W)
+
+  // 24 px collision: you land on top of a wall at +1.5.
+  await useGamemode(page, 'survival')
+  await teleport(page, CX + 0.5, y + 2.5, CZ - 0.5)
+  await waitTicks(page, 40)
+  const feet = await page.evaluate(() => window.noa.ents.getPositionData(window.noa.playerEntity).position[1])
+  expect(feet).toBeCloseTo(y + 1.5, 2)
+  await useGamemode(page, 'creative')
+  await teleport(page, CX + 0.5, y + 2.5, CZ + 3.5)
+  await look(page, { heading: HEADING.northMinusZ, pitch: 0.55 })
+  await waitTicks(page, 10)
+  await shot(page, 'walls')
+})

@@ -873,6 +873,7 @@ const DROP_RULES = [
     'a fence or iron bars drop the mask-0 item blocks.js points every connection mask at'],
   [/^(\w+_stained_)?glass_pane(_\d+)?$/, NOTHING, 'a glass pane, clear or stained, shatters like glass without silk touch'],
   [/_carpet$/, self, 'a carpet drops itself'],
+  [/_wall(_\d+)?$/, self, 'a wall drops the canonical wall item blocks.js points every state at'],
   [/^tinted_glass$/, self, 'the one glass that survives being broken -- vanilla exception, not an oversight'],
   /*
    * The torch, and the wall torches it becomes when you put it on a wall.

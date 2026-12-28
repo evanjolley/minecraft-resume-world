@@ -1640,9 +1640,9 @@ const CONNECTED_FAMILIES = [
   [822, 'mangrove_fence', 'Mangrove Fence', 'mangrove_planks', T(2, false), 'wood_fence', ['wood_fence']],
   [838, 'cherry_fence', 'Cherry Fence', 'cherry_planks', T(2, false), 'wood_fence', ['wood_fence']],
   [854, 'nether_brick_fence', 'Nether Brick Fence', 'nether_bricks', T(2), 'nether_fence', ['nether_fence']],
-  [870, 'glass_pane', 'Glass Pane', 'glass', T(0.3, false), 'pane', ['pane'],
+  [870, 'glass_pane', 'Glass Pane', 'glass', T(0.3, false), 'pane', ['pane', 'wall'],
     { cutout: true, tex: { edge: 'glass_pane_top' } }],
-  [886, 'iron_bars', 'Iron Bars', 'iron_bars', T(5), 'pane', ['pane'], { cutout: true }],
+  [886, 'iron_bars', 'Iron Bars', 'iron_bars', T(5), 'pane', ['pane', 'wall'], { cutout: true }],
 ]
 
 /** id -> { cls, base, accepts }, read by installConnections. */
@@ -1674,7 +1674,7 @@ const CONNECTED_FAMILIES_2 = [
   [1080, 'warped_fence', 'Warped Fence', 'warped_planks', T(2, false), 'wood_fence', ['wood_fence']],
   [1096, 'bamboo_fence', 'Bamboo Fence', 'bamboo_planks', T(2, false), 'wood_fence', ['wood_fence']],
   ...DYES.map(([c, C], i) => [1112 + 16 * i, `${c}_stained_glass_pane`, `${C} Stained Glass Pane`,
-    `${c}_stained_glass`, T(0.3, false), 'pane', ['pane'],
+    `${c}_stained_glass`, T(0.3, false), 'pane', ['pane', 'wall'],
     { translucent: true, tex: { edge: `${c}_stained_glass_pane_top` } }]),
 ]
 
@@ -1699,6 +1699,45 @@ const NON_CUBE_FAMILIES_2 = [
   [1038, 'blackstone', 'blackstone', 'Blackstone'],
 ]
 
+/*
+ * Walls: 64 ids per material (blockMeshes.js wallState: mask + 16 * tall +
+ * 32 * post). State 32 (post, no sides, low) is canonical: the plain key, the
+ * item, and what every other state drops. Walls join walls, panes and bars,
+ * and full cubes (WallBlock.connectsTo); not fences. Hardness is the source
+ * block's. The wall texture is vanilla's `#wall`, which for sandstone walls
+ * is the plain side texture. Ids from 1368.
+ */
+const WALL_CANONICAL = 32
+const WALL_SOURCES = [
+  ['cobblestone', 'cobblestone'], ['mossy_cobblestone', 'mossy_cobblestone'],
+  ['stone_brick', 'stone_bricks'], ['mossy_stone_brick', 'mossy_stone_bricks'],
+  ['brick', 'bricks'], ['andesite', 'andesite'], ['granite', 'granite'], ['diorite', 'diorite'],
+  ['sandstone', 'sandstone'], ['red_sandstone', 'red_sandstone'],
+  ['cobbled_deepslate', 'cobbled_deepslate'], ['polished_deepslate', 'polished_deepslate'],
+  ['deepslate_brick', 'deepslate_bricks'], ['deepslate_tile', 'deepslate_tiles'],
+  ['nether_brick', 'nether_bricks'], ['red_nether_brick', 'red_nether_bricks'],
+  ['blackstone', 'blackstone'], ['polished_blackstone', 'polished_blackstone'],
+  ['polished_blackstone_brick', 'polished_blackstone_bricks'], ['end_stone_brick', 'end_stone_bricks'],
+  ['prismarine', 'prismarine'], ['mud_brick', 'mud_bricks'],
+  ['tuff', 'tuff'], ['polished_tuff', 'polished_tuff'], ['tuff_brick', 'tuff_bricks'],
+]
+const WALL_FIRST_ID = 1368
+const WALLS = WALL_SOURCES.flatMap(([prefix, sourceKey], i) => {
+  const source = CUBE_BY_KEY.get(sourceKey)
+  if (!source) throw new Error(`wall "${prefix}" has no source block "${sourceKey}"`)
+  const base = WALL_FIRST_ID + i * 64
+  const info = { cls: 'wall', base, accepts: new Set(['wall', 'pane']) }
+  const label = source.name.replace(/^Block of /, '').replace(/s$/, '')
+  return Array.from({ length: 64 }, (_, st) => {
+    CONNECT_OF.set(base + st, info)
+    return {
+      id: base + st, key: st === WALL_CANONICAL ? `${prefix}_wall` : `${prefix}_wall_${st}`,
+      name: `${label} Wall`, all: source.side ?? source.all, hardness: source.hardness,
+      shape: `wall_${st}`, ...(st === WALL_CANONICAL ? {} : { drops: base + WALL_CANONICAL }),
+    }
+  })
+})
+
 const NON_CUBE_2 = NON_CUBE_FAMILIES_2.flatMap(([from, prefix, sourceKey, label, faces]) =>
   nonCubeSet(from, prefix, CUBE_BY_KEY.get(sourceKey), label, faces))
 
@@ -1712,7 +1751,7 @@ export const BLOCK_TYPES = normaliseHardness(
   [...CUBES, ...NON_CUBE, ...FLUIDS, ...BARRIER, ...FLUID_FLOW_BLOCKS, ...TORCHES,
     ...SIGNS,
     ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS, ...CONNECTED, ...CARPETS,
-    ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet)])
+    ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet), ...WALLS])
 
 /*
  * Full cubes a fence or pane will NOT join, from vanilla's
