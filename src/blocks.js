@@ -5,7 +5,7 @@ import {
   PAINTING_FACINGS, paintingShapeKey, PAINTING_DEPTH,
   SIGN_SEGMENTS, segmentFromHeading, segmentNormal, signShapeKey,
   BAMBOO_VARIANTS, bambooShapeKey, BAMBOO_SAPLING_SHAPE, PLANT_SHAPES,
-  installConnections,
+  installConnections, COLLISION_BOXES, shapeSlots,
 } from './blockMeshes.js'
 import { EMISSION } from './blockLight.js'
 
@@ -650,11 +650,15 @@ const NON_CUBE_VARIANTS = new Map()
  * brick -- which is Minecraft's rule and also means there is only one place to
  * change it.
  */
-function nonCubeSet(from, prefix, source, label) {
+function nonCubeSet(from, prefix, source, label, faces = null) {
   if (!source) throw new Error(`non-cube family "${prefix}" has no source block`)
-  if (!source.all) {
-    throw new Error(`non-cube family "${prefix}" needs a single-texture source, got "${source.key}"`)
-  }
+  // Multi-texture sources (sandstone, quartz, blackstone) carry top/bottom/
+  // side through to every variant; blockMeshes.js's face slots put each on
+  // the faces vanilla's block/slab.json and block/stairs.json name. `faces`
+  // overrides them where the stair model differs from the cube (quartz
+  // stairs use quartz_block_top underneath, not quartz_block_bottom).
+  const tex = faces ?? (source.all ? { all: source.all }
+    : { top: source.top, bottom: source.bottom, side: source.side })
   const stairFrom = from + 2
 
   NON_CUBE_VARIANTS.set(from, (_facing, half) => (half === 'top' ? from + 1 : from))
@@ -672,7 +676,7 @@ function nonCubeSet(from, prefix, source, label) {
       ...(i === 0 ? {} : { drops: stairFrom }),
     })),
   ]
-  return rows.map(r => ({ all: source.all, hardness: source.hardness, ...r }))
+  return rows.map(r => ({ ...tex, hardness: source.hardness, ...r }))
 }
 
 /* Every cube, so a family can look its source up by key. */
@@ -1636,13 +1640,14 @@ const CONNECTED_FAMILIES = [
   [822, 'mangrove_fence', 'Mangrove Fence', 'mangrove_planks', T(2, false), 'wood_fence', ['wood_fence']],
   [838, 'cherry_fence', 'Cherry Fence', 'cherry_planks', T(2, false), 'wood_fence', ['wood_fence']],
   [854, 'nether_brick_fence', 'Nether Brick Fence', 'nether_bricks', T(2), 'nether_fence', ['nether_fence']],
-  [870, 'glass_pane', 'Glass Pane', 'glass', T(0.3, false), 'pane', ['pane'], { cutout: true }],
+  [870, 'glass_pane', 'Glass Pane', 'glass', T(0.3, false), 'pane', ['pane'],
+    { cutout: true, tex: { edge: 'glass_pane_top' } }],
   [886, 'iron_bars', 'Iron Bars', 'iron_bars', T(5), 'pane', ['pane'], { cutout: true }],
 ]
 
 /** id -> { cls, base, accepts }, read by installConnections. */
 export const CONNECT_OF = new Map()
-const CONNECTED = CONNECTED_FAMILIES.flatMap(([from, key, name, all, hardness, cls, accepts, extra]) => {
+const connectedSet = ([from, key, name, all, hardness, cls, accepts, extra]) => {
   const info = { cls, base: from, accepts: new Set(accepts) }
   const shape = cls === 'pane' ? 'pane' : 'fence'
   return Array.from({ length: 16 }, (_, mask) => {
@@ -1652,7 +1657,50 @@ const CONNECTED = CONNECTED_FAMILIES.flatMap(([from, key, name, all, hardness, c
       shape: `${shape}_${mask}`, ...(extra ?? {}), ...(mask === 0 ? {} : { drops: from }),
     }
   })
-})
+}
+const CONNECTED = CONNECTED_FAMILIES.flatMap(connectedSet)
+
+/*
+ * Part 2: the four woods the first batch lacked, and the sixteen stained
+ * glass panes. Every wooden fence is in vanilla's #wooden_fences tag, so
+ * they all join each other. Bamboo's fence has its own bamboo_fence model and
+ * textures in vanilla; here it is the standard fence in bamboo planks
+ * (recorded in docs/fidelity/CHECKLIST.md). Stained panes are translucent
+ * like stained glass (blended, not cutout), and join every pane and bar.
+ */
+const CONNECTED_FAMILIES_2 = [
+  [1048, 'pale_oak_fence', 'Pale Oak Fence', 'pale_oak_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [1064, 'crimson_fence', 'Crimson Fence', 'crimson_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [1080, 'warped_fence', 'Warped Fence', 'warped_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  [1096, 'bamboo_fence', 'Bamboo Fence', 'bamboo_planks', T(2, false), 'wood_fence', ['wood_fence']],
+  ...DYES.map(([c, C], i) => [1112 + 16 * i, `${c}_stained_glass_pane`, `${C} Stained Glass Pane`,
+    `${c}_stained_glass`, T(0.3, false), 'pane', ['pane'],
+    { translucent: true, tex: { edge: `${c}_stained_glass_pane_top` } }]),
+]
+
+/*
+ * The second batch of slab/stair families (fidelity audit part 2): the woods
+ * the first batch lacked and the multi-texture sources. Ids 918..1047.
+ */
+const NON_CUBE_FAMILIES_2 = [
+  [918, 'pale_oak', 'pale_oak_planks', 'Pale Oak'],
+  [928, 'crimson', 'crimson_planks', 'Crimson'],
+  [938, 'warped', 'warped_planks', 'Warped'],
+  [948, 'bamboo', 'bamboo_planks', 'Bamboo'],
+  [958, 'bamboo_mosaic', 'bamboo_mosaic', 'Bamboo Mosaic'],
+  [968, 'sandstone', 'sandstone', 'Sandstone'],
+  [978, 'red_sandstone', 'red_sandstone', 'Red Sandstone'],
+  [988, 'quartz', 'quartz_block', 'Quartz',
+    { top: 'quartz_block_top', bottom: 'quartz_block_top', side: 'quartz_block_side' }],
+  [998, 'granite', 'granite', 'Granite'],
+  [1008, 'diorite', 'diorite', 'Diorite'],
+  [1018, 'andesite', 'andesite', 'Andesite'],
+  [1028, 'tuff', 'tuff', 'Tuff'],
+  [1038, 'blackstone', 'blackstone', 'Blackstone'],
+]
+
+const NON_CUBE_2 = NON_CUBE_FAMILIES_2.flatMap(([from, prefix, sourceKey, label, faces]) =>
+  nonCubeSet(from, prefix, CUBE_BY_KEY.get(sourceKey), label, faces))
 
 /** Carpets: block/carpet.json, the wool texture, hardness 0.1, 902..917. */
 const CARPETS = DYES.map(([c, C], i) => ({
@@ -1663,7 +1711,8 @@ const CARPETS = DYES.map(([c, C], i) => ({
 export const BLOCK_TYPES = normaliseHardness(
   [...CUBES, ...NON_CUBE, ...FLUIDS, ...BARRIER, ...FLUID_FLOW_BLOCKS, ...TORCHES,
     ...SIGNS,
-    ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS, ...CONNECTED, ...CARPETS])
+    ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS, ...CONNECTED, ...CARPETS,
+    ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet)])
 
 /*
  * Full cubes a fence or pane will NOT join, from vanilla's
@@ -1716,6 +1765,34 @@ export function faceMaterials(def) {
   const { top, bottom, side, front } = def
   if (!front) return [side, side, top, bottom, side, side]
   return [side, side, top, bottom, front, side]
+}
+
+/**
+ * Every texture a block draws: its six cube faces plus any extra model slots
+ * (`def.tex`, e.g. a pane's `edge`), for the texture build's material list.
+ */
+export function textureNames(def) {
+  const out = faceMaterials(def).filter(Boolean)
+  for (const n of Object.values(def.tex ?? {})) out.push(n)
+  return out
+}
+
+/**
+ * Resolve a non-cube shape's texture slots against a block definition: the
+ * distinct texture names in column order, and slot -> column for the mesher.
+ * A slot is looked up in `def.tex`, then as a plain field (`top`, `side`),
+ * then falls back to `def.all`, then to `def.side`.
+ */
+export function shapeTextures(def, boxes) {
+  const names = []
+  const index = {}
+  for (const slot of shapeSlots(boxes)) {
+    const name = def.tex?.[slot] ?? def[slot] ?? def.all ?? def.side
+    let i = names.indexOf(name)
+    if (i < 0) { i = names.length; names.push(name) }
+    index[slot] = i
+  }
+  return { names, columns: names.length > 1 ? { index, count: names.length } : null }
 }
 
 /** The texture names to draw on an inventory icon's three visible faces. */
@@ -1813,14 +1890,14 @@ const opaqueNames = [], cutoutNames = [], blendNames = []
   const needsAlpha = new Set()
   for (const def of BLOCK_TYPES) {
     if (def.invisible || !def.alpha) continue
-    for (const m of faceMaterials(def)) needsAlpha.add(m)
+    for (const m of textureNames(def)) needsAlpha.add(m)
   }
   for (const def of BLOCK_TYPES) {
     // An invisible block has no texture names at all, and faceMaterials would
     // hand back six `undefined`s -- which would land in the atlas as a page
     // slot named "undefined" and send the build off looking for the file.
     if (def.invisible) continue
-    for (const m of faceMaterials(def)) {
+    for (const m of textureNames(def)) {
       if (seen.has(m)) continue
       seen.add(m)
       const bucket = !needsAlpha.has(m) ? opaqueNames
@@ -2102,6 +2179,7 @@ export function registerBlocks(noa) {
    * not collide at all.
    */
   const passThrough = new Set()
+  const collisionOverride = []
 
   const ids = {}
   for (const def of BLOCK_TYPES) {
@@ -2120,6 +2198,8 @@ export function registerBlocks(noa) {
       if (SHAPE_ROTATION[def.shape] && !passThrough.has(def.id)) {
         throw new Error(`rotated shape "${def.shape}" must be pass-through, or its collision is a lie`)
       }
+      const { names, columns } = shapeTextures(def, boxes)
+      if (COLLISION_BOXES[def.shape]) collisionOverride[def.id] = COLLISION_BOXES[def.shape]
       ids[def.key] = noa.registry.registerBlock(def.id, {
         /*
          * NO `material`, and this is not an oversight. noa's greedy mesher
@@ -2142,8 +2222,9 @@ export function registerBlocks(noa) {
         // `cutout` is opt-in per block and the cache keys on it, so asking for
         // one here cannot turn the 280 slab and stair materials transparent.
         blockMesh: buildShapeMesh(
-          scene, def.key, boxes, materialFor(def.all, { cutout: def.cutout === true }),
-          SHAPE_ROTATION[def.shape] ?? null),
+          scene, def.key, boxes,
+          materialFor(names, { cutout: def.cutout === true, translucent: def.translucent === true }),
+          SHAPE_ROTATION[def.shape] ?? null, columns),
       })
       continue
     }
@@ -2193,7 +2274,7 @@ export function registerBlocks(noa) {
 
   installAlphaPageMaterials(noa)
   installThinInstanceUploadFix(noa)
-  installNonCubeCollision(noa, shapeById, passThrough)
+  installNonCubeCollision(noa, shapeById, passThrough, collisionOverride)
   installPlacementOrientation(noa, NON_CUBE_VARIANTS)
   installConnections(noa, CONNECT_OF, CONNECT_EXCLUDE)
 

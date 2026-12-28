@@ -249,7 +249,7 @@ const RULES = [
 
   [/_fence$|^iron_bars$/, 'building_blocks',
     'Building Blocks: vanilla lists every fence and iron bars with their material family'],
-  [/^glass_pane$/, 'colored_blocks',
+  [/^(\w+_stained_)?glass_pane$/, 'colored_blocks',
     'vanilla files the plain glass pane beside stained glass in Colored Blocks'],
 
   /* ---- colour, before the material rules: a `blue_concrete` is colour

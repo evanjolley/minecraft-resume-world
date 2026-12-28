@@ -100,3 +100,67 @@ test('connected and carpet blocks render and are targetable', async ({ page }) =
   await waitTicks(page, 10)
   await shot(page, 'connected-blocks')
 })
+
+/* ---- fidelity audit part 2 ---- */
+const PALE_OAK_FENCE = 1048
+const CRIMSON_FENCE = 1064
+const WHITE_STAINED_PANE = 1112
+const SANDSTONE_SLAB = 968
+const QUARTZ_STAIRS = 990
+
+const meshMaterial = (page, id) => page.evaluate((i) => {
+  const m = window.noa.registry._blockMeshLookup?.[i]?.material
+  return m ? { name: m.name, blend: !!m.useAlphaFromDiffuseTexture } : null
+}, id)
+
+test('a fence collides 1.5 blocks tall, so you land on top of the post', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  await put(page, OAK_FENCE, CX, y, CZ)
+  await useGamemode(page, 'survival')
+  await teleport(page, CX + 0.5, y + 2.5, CZ + 0.5)
+  await waitTicks(page, 40)
+  const feet = await page.evaluate(() => window.noa.ents.getPositionData(window.noa.playerEntity).position[1])
+  expect(feet).toBeCloseTo(y + 1.5, 2)
+})
+
+test('every wooden fence joins every other; stained panes join clear ones', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  await put(page, PALE_OAK_FENCE, CX, y, CZ)
+  await put(page, CRIMSON_FENCE, CX, y, CZ + 1)
+  await put(page, OAK_FENCE, CX, y, CZ - 1)
+  expect(await getBlock(page, CX, y, CZ)).toBe(PALE_OAK_FENCE + N + S)
+  expect(await getBlock(page, CX, y, CZ + 1)).toBe(CRIMSON_FENCE + N)
+
+  await put(page, WHITE_STAINED_PANE, CX + 2, y, CZ)
+  await put(page, GLASS_PANE, CX + 2, y, CZ + 1)
+  expect(await getBlock(page, CX + 2, y, CZ)).toBe(WHITE_STAINED_PANE + S)
+  expect(await getBlock(page, CX + 2, y, CZ + 1)).toBe(GLASS_PANE + N)
+})
+
+test('pane edges use glass_pane_top; stained panes blend; multi-texture slabs carry top/bottom/side', async ({ page }) => {
+  await pad(page)
+  const pane = await meshMaterial(page, GLASS_PANE + N + S)
+  expect(pane.name).toContain('glass+glass_pane_top')
+  const stained = await meshMaterial(page, WHITE_STAINED_PANE + N)
+  expect(stained.name).toContain('white_stained_glass_pane_top')
+  expect(stained.blend).toBe(true)
+  // block/slab.json with sandstone_slab.json's textures.
+  const slab = await meshMaterial(page, SANDSTONE_SLAB)
+  for (const t of ['sandstone', 'sandstone_top', 'sandstone_bottom']) expect(slab.name).toContain(t)
+  // quartz_stairs.json: quartz_block_top on BOTH top and bottom.
+  const stairs = await meshMaterial(page, QUARTZ_STAIRS)
+  expect(stairs.name).toContain('quartz_block_top')
+  expect(stairs.name).not.toContain('quartz_block_bottom')
+
+  const y = PY + 1
+  for (let dx = -2; dx <= 2; dx++) await put(page, WHITE_STAINED_PANE + 16 * (dx + 2), CX + dx, y, CZ + 2)
+  await put(page, SANDSTONE_SLAB, CX - 1, y, CZ)
+  await put(page, QUARTZ_STAIRS, CX + 1, y, CZ)
+  await put(page, PALE_OAK_FENCE, CX, y, CZ - 2)
+  await teleport(page, CX + 0.5, y + 2.5, CZ - 3.5)
+  await look(page, { heading: HEADING.southPlusZ, pitch: 0.55 })
+  await waitTicks(page, 10)
+  await shot(page, 'connected-blocks-2')
+})

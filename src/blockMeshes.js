@@ -49,6 +49,7 @@
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js'
 import { installShapeTargeting } from './targeting.js'
 
 /* ------------------------------------------------------------------ *
@@ -177,10 +178,21 @@ SHAPE_BOXES.torch = [[7 / 16, 0, 7 / 16, 9 / 16, 10 / 16, 9 / 16]]
  * The arms below stop at the post rather than overlapping it, which draws the
  * same pixels without z-fighting.
  *
- * Deviation, recorded: vanilla's fence COLLISION is 24 px tall so you cannot
- * jump it. Here collision is the mesh (the invariant above), so a fence is a
- * 16 px obstacle you can hop. docs/fidelity/CHECKLIST.md carries it.
+ * Vanilla's fence COLLISION is 24 px tall so you cannot jump it
+ * (CrossCollisionBlock.makeShapes(2, 2, 24, 0, 24) for FenceBlock: a 4 px
+ * post and 4 px arms, both 0..24). That is COLLISION_BOXES below: the one
+ * deliberate exception to "collision is the mesh", declared per shape the way
+ * vanilla declares getCollisionShape separately from the model.
  * ------------------------------------------------------------------ */
+
+/**
+ * Shapes whose collision is NOT their mesh, keyed like SHAPE_BOXES. Vanilla's
+ * getCollisionShape overrides: fences, walls and closed fence gates are
+ * 1.5 blocks tall so a player cannot jump them. Targeting and the mesh still
+ * use SHAPE_BOXES.
+ */
+export const COLLISION_BOXES = {}
+const TALL = 1.5
 export const CONNECT_DIRS = ['north', 'south', 'east', 'west']
 
 /** [lo, hi] of an arm along one axis: toward +1 runs post edge -> 1. */
@@ -206,9 +218,32 @@ const PANE_GEOMETRY = {
   postLo: 7 / 16, postHi: 9 / 16, armLo: 7 / 16, armHi: 9 / 16,
   bars: [[0, 1]],
 }
+/*
+ * Pane faces: vanilla's template_glass_pane_post/side put `#pane` (glass) on
+ * the two wide faces and `#edge` (glass_pane_top) on the top, the bottom and
+ * the narrow faces. For an arm running along z the wide faces are east/west;
+ * for one along x they are north/south; the post is 2x2 and all edge but
+ * where an arm leaves it, which faceIsInterior already drops.
+ */
+const EDGE_POST = { up: 'edge', down: 'edge' }
+const EDGE_Z_ARM = { up: 'edge', down: 'edge', north: 'edge', south: 'edge' }
+const EDGE_X_ARM = { up: 'edge', down: 'edge', east: 'edge', west: 'edge' }
+function paneBoxes(mask) {
+  return connectedBoxes(mask, PANE_GEOMETRY).map((b, i) => {
+    // The post: edge strip top and bottom; its free sides are vanilla's
+    // `noside` models, which are the glass.
+    if (i === 0) return [...b, EDGE_POST]
+    const alongZ = b[0] === PANE_GEOMETRY.armLo && b[3] === PANE_GEOMETRY.armHi
+    return [...b, alongZ ? EDGE_Z_ARM : EDGE_X_ARM]
+  })
+}
+/* Fence collision: CrossCollisionBlock.makeShapes(2, 2, 24, 0, 24). */
+const FENCE_COLLISION = { postLo: 6 / 16, postHi: 10 / 16, armLo: 6 / 16, armHi: 10 / 16, bars: [[0, TALL]] }
 for (let mask = 0; mask < 16; mask++) {
   SHAPE_BOXES[`fence_${mask}`] = connectedBoxes(mask, FENCE_GEOMETRY)
-  SHAPE_BOXES[`pane_${mask}`] = connectedBoxes(mask, PANE_GEOMETRY)
+  COLLISION_BOXES[`fence_${mask}`] = connectedBoxes(mask, FENCE_COLLISION)
+    .map((b, i) => (i === 0 ? [b[0], 0, b[2], b[3], TALL, b[5]] : b))
+  SHAPE_BOXES[`pane_${mask}`] = paneBoxes(mask)
 }
 
 /** block/carpet.json: from [0,0,0] to [16,1,16]. */
@@ -935,13 +970,46 @@ export function facingFromNormal(normal) {
  * suite. Not worth it until something in the atlas is actually handed.
  */
 const FACES = [
-  { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },   // +x  west
-  { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },   // -x  east
-  { n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },   // +y  top
-  { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },   // -y  bottom
-  { n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },    // +z  south
-  { n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] },  // -z  north
+  { name: 'west', n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },   // +x  west
+  { name: 'east', n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },   // -x  east
+  { name: 'up', n: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },     // +y  top
+  { name: 'down', n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },   // -y  bottom
+  { name: 'south', n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },   // +z  south
+  { name: 'north', n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] }, // -z  north
 ]
+
+/*
+ * PER-FACE TEXTURE SLOTS, the vanilla model's `#top` / `#side` / `#edge`.
+ *
+ * A box may carry a 7th element, `{ up, down, north, south, east, west }`,
+ * naming a texture SLOT per face; absent faces fall back to `top` for up,
+ * `bottom` for down and `side` for the four sides. A block definition then
+ * fills the slots with texture names (`def.top`, `def.tex.edge`, or `def.all`
+ * for every slot). One slot name is the whole single-texture case, so the 280
+ * slabs and stairs that only ever had `all` build exactly as before.
+ *
+ * More than one texture on one shape is done with ONE material holding the
+ * textures side by side (createMaterialCache's composite strip) and the UVs
+ * squeezed into each texture's column. Rejected: a MultiMaterial with
+ * sub-meshes, which objectMesher's thin-instance managers do not split by.
+ */
+export const defaultSlot = (face) => (face === 'up' ? 'top' : face === 'down' ? 'bottom' : 'side')
+export const slotOfFace = (box, face) => box[6]?.[face] ?? defaultSlot(face)
+
+/** Every slot name a box list uses, in first-seen order. */
+export function shapeSlots(boxes) {
+  const out = []
+  for (const box of boxes) {
+    for (const f of FACES) {
+      const s = slotOfFace(box, f.name)
+      if (!out.includes(s)) out.push(s)
+    }
+  }
+  return out
+}
+
+/* Inset of a composite column's UV edge, so NEAREST never samples the next texture. */
+const COLUMN_INSET = 1 / 4096
 
 const axisOf = (vec) => (vec[0] ? 0 : vec[1] ? 1 : 2)
 
@@ -989,8 +1057,11 @@ function faceIsInterior(box, face, others) {
  * would silently collapse into one manager and one of them would render as the
  * other. That rules out `mesh.clone()` for, say, the four facings of a stair.
  */
-export function buildShapeMesh(scene, name, boxes, material, rotation = null) {
+export function buildShapeMesh(scene, name, boxes, material, rotation = null, columns = null) {
   const positions = [], normals = [], uvs = [], indices = []
+  // `columns`: slot name -> column index, plus `.count`, for a composite
+  // texture (see the slot note above FACES). Null is a single texture.
+  const columnOf = (box, face) => (columns ? columns.index[slotOfFace(box, face.name)] ?? 0 : 0)
 
   for (const box of boxes) {
     for (const face of FACES) {
@@ -1034,6 +1105,8 @@ export function buildShapeMesh(scene, name, boxes, material, rotation = null) {
       ]
 
       const first = positions.length / 3
+      const col = columnOf(box, face)
+      const uvRot = box[7]?.[face.name] ?? 0
       for (const [uc, vc] of corners) {
         const p = []
         p[a] = plane
@@ -1041,7 +1114,15 @@ export function buildShapeMesh(scene, name, boxes, material, rotation = null) {
         p[va] = vc
         positions.push(p[0] - 0.5, p[1], p[2] - 0.5)
         normals.push(face.n[0], face.n[1], face.n[2])
-        uvs.push(coordAlong(p, face.u), coordAlong(p, face.v))
+        let tu = coordAlong(p, face.u), tv = coordAlong(p, face.v)
+        // Vanilla's per-face `rotation`, clockwise in 90 degree steps, applied
+        // about the texture centre (box[7] = { face: degrees }).
+        for (let r = 0; r < uvRot; r += 90) [tu, tv] = [1 - tv, tu]
+        if (columns) {
+          tu = Math.min(Math.max(tu, COLUMN_INSET), 1 - COLUMN_INSET)
+          tu = (col + tu) / columns.count
+        }
+        uvs.push(tu, tv)
       }
       indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
     }
@@ -1183,8 +1264,12 @@ export function createMaterialCache(noa) {
   // paths agree about where textures live.
   const path = noa.registry._texturePath ?? '/textures/'
   const cache = new Map()
-  return (textureName, { cutout = false } = {}) => {
-    const key = cutout ? `${textureName}|cutout` : textureName
+  return (textureName, { cutout = false, translucent = false } = {}) => {
+    if (Array.isArray(textureName)) {
+      if (textureName.length === 1) textureName = textureName[0]
+      else return compositeMaterial(noa, scene, path, cache, textureName, cutout, translucent)
+    }
+    const key = `${textureName}${cutout ? '|cutout' : ''}${translucent ? '|blend' : ''}`
     let mat = cache.get(key)
     if (mat) return mat
     mat = noa.rendering.makeStandardMaterial(`noncube-${key}`)
@@ -1217,10 +1302,52 @@ export function createMaterialCache(noa) {
       tex.hasAlpha = true
       mat.backFaceCulling = false
     }
+    // TRANSLUCENT is the third kind: stained glass panes, whose alpha is
+    // fractional and has to blend (vanilla's TRANSLUCENT pipeline).
+    if (translucent) {
+      tex.hasAlpha = true
+      mat.useAlphaFromDiffuseTexture = true
+    }
     mat.freeze()
     cache.set(key, mat)
     return mat
   }
+}
+
+/**
+ * Several 16x16 textures side by side in one canvas-backed texture, for a
+ * shape whose faces use more than one (a sandstone stair's top, bottom and
+ * side; a pane's glass and its edge strip). The canvas fills in once every
+ * image has loaded; until then the material draws nothing, for a frame.
+ */
+function compositeMaterial(noa, scene, path, cache, names, cutout, translucent = false) {
+  const key = `${names.join('+')}${cutout ? '|cutout' : ''}${translucent ? '|blend' : ''}`
+  let mat = cache.get(key)
+  if (mat) return mat
+  mat = noa.rendering.makeStandardMaterial(`noncube-${key}`)
+  const tex = new DynamicTexture(`composite-${key}`, { width: 16 * names.length, height: 16 },
+    scene, false, Texture.NEAREST_SAMPLINGMODE)
+  tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE
+  const ctx = tex.getContext()
+  ctx.imageSmoothingEnabled = false
+  let pending = names.length
+  names.forEach((n, i) => {
+    const img = new Image()
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, 16, 16, i * 16, 0, 16, 16)
+      if (--pending === 0) tex.update(true)
+    }
+    img.onerror = () => { if (--pending === 0) tex.update(true) }
+    img.src = `${path}${n}.png`
+  })
+  tex.hasAlpha = true
+  mat.diffuseTexture = tex
+  // Alpha TEST either way: the composite canvas always has an alpha channel,
+  // and opaque art simply never falls under the cutoff.
+  if (cutout) mat.backFaceCulling = false
+  if (translucent) mat.useAlphaFromDiffuseTexture = true
+  cache.set(key, mat)
+  return mat
 }
 
 /**
@@ -1511,6 +1638,9 @@ function resolveBody(noa, shapeById, body, prevBase, scratch) {
     Math.floor(Math.max(max[1], prevBase[1] + box.vec[1]) - EPS),
     Math.floor(Math.max(max[2], prevBase[2] + box.vec[2]) - EPS),
   ]
+  // One voxel lower than the feet: a fence or wall collides 1.5 blocks tall,
+  // so the box holding you up can live two voxels below your head.
+  lo[1] -= 1
   const boxes = collectBoxes(noa, shapeById, lo, hi, scratch)
   if (boxes.length === 0) return null
 
@@ -1849,14 +1979,15 @@ export const targetShapeBoxesFor = (id) => targetLookup[id]
  * @param {any[]} shapeById sparse array: block id -> boxes, or undefined
  * @param {Set<number>} passThrough ids whose shape is drawn but never collided
  */
-export function installNonCubeCollision(noa, shapeById, passThrough = new Set()) {
+export function installNonCubeCollision(noa, shapeById, passThrough = new Set(), collisionOverride = []) {
   /*
    * The collision view of the one table. Holes for the pass-through ids and
    * the SAME array instances for everyone else -- a copy of the boxes would
    * be a second place for a shape to live, which is the drift the whole file
    * is guarding against.
    */
-  const collideById = shapeById.map((boxes, id) => (passThrough.has(id) ? undefined : boxes))
+  const collideById = shapeById.map((boxes, id) =>
+    (passThrough.has(id) ? undefined : collisionOverride[id] ?? boxes))
   shapeLookup = collideById
 
   /*
