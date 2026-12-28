@@ -25,6 +25,9 @@ export const PREVIEW_AT = {
   ch4: { x0: 24, z0: 8, side: 'RIGHT' },
   ch5: { x0: 108, z0: 8, side: 'LEFT' },
   ch6: { x0: 24, z0: 100, side: 'RIGHT' },
+  /* Hub-and-spoke POIs (src/builds/poi/), in their own local coordinates. */
+  climb: { x0: 182, z0: 8, side: 'RIGHT' },
+  bili: { x0: 108, z0: 100, side: 'RIGHT' },
 }
 
 /** Plot-local -> world coordinates in the preview world: what /tp takes. */
