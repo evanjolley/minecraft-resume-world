@@ -191,7 +191,7 @@ async function dolly(page, from, delta) {
  * is being counted is frame pixels WHERE THE PICTURE SHOULD BE, and a crop
  * that overlapped the rim would count the rim.
  */
-async function pictureCrop(page) {
+async function pictureCrop(page, inset = 0.25) {
   const corners = [
     [ANCHOR[0] + 1, ANCHOR[1], ANCHOR[2] + 1 / 16],
     [ANCHOR[0] + 1 - DEMO_W, ANCHOR[1], ANCHOR[2] + 1 / 16],
@@ -203,7 +203,6 @@ async function pictureCrop(page) {
   const xs = p.map((q) => q.x), ys = p.map((q) => q.y)
   const x0 = Math.min(...xs), x1 = Math.max(...xs)
   const y0 = Math.min(...ys), y1 = Math.max(...ys)
-  const inset = 0.25
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
   const w = Math.floor((x1 - x0) * (1 - 2 * inset))
   const h = Math.floor((y1 - y0) * (1 - 2 * inset))
@@ -460,7 +459,17 @@ test.describe('the picture and its frame', () => {
     // Looking dead at the middle of the picture, so the crosshair is on it.
     const id = await targetedBlock(page)
     expect(id?.blockID, 'the crosshair is not on the painting').toBe(PAINTING_SOUTH)
-    const crop = await pictureCrop(page)
+    /*
+     * THE PICTURE'S BORDER, not the inset middle every other test crops.
+     * Since 695d653 the outline is ONE box round all six cells rather than a
+     * box per cell, so nothing of it crosses the middle any more: the inset
+     * crop read 0.000% with the outline plainly drawn. The box's edges lie on
+     * the picture's own border (measured: the pixel rows and columns at the
+     * projected corners), so the crop is the picture's rectangle grown by two
+     * pixels a side -- the border and nothing else of the wall.
+     */
+    const full = await pictureCrop(page, 0)
+    const crop = { ...full, x: full.x - 2, y: full.y - 2, w: full.w + 4, h: full.h + 4 }
 
     const withOutline = await readCrop(page, crop)
     const hidden = await page.evaluate(() => {
@@ -488,6 +497,19 @@ test.describe('the picture and its frame', () => {
     expect(drawn, 'hiding the selection outline changed nothing -- the picture'
       + ' is drawing over its own outline, which is the 1/512 bug again')
       .toBeGreaterThan(0)
+    /*
+     * AND ALL THE WAY ROUND. "More than zero" stopped being enough once the
+     * box moved to the border: half of each edge falls on the wall, which the
+     * picture can never cover, so re-running this with ART_PROUD = 1/512 still
+     * read 0.63% and passed. A whole loop is at least one pixel per pixel of
+     * perimeter; the healthy outline measured 1.6 of them and the buried one
+     * 0.57, because the picture ate the inner half of every edge.
+     */
+    const perimeter = 2 * (full.w + full.h)
+    const loop = drawn * withOutline.n / perimeter
+    expect(loop, `outline covers ${loop.toFixed(2)} pixels per pixel of the picture's`
+      + ' perimeter -- the picture is burying the inner half of its own outline')
+      .toBeGreaterThan(1)
   })
 
   /* ---------------------------------------------------------------- *
