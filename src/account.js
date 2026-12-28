@@ -110,17 +110,19 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
     return token ? { authorization: `Bearer ${token}` } : {}
   }
 
-  async function call(path, { method = 'POST', body, keepalive = false } = {}) {
+  async function call(path, { method = 'POST', body, keepalive = false, token = null } = {}) {
     if (!enabled) throw new Error('offline')
     const res = await fetchImpl(path, {
       method, credentials: 'same-origin', keepalive,
-      headers: { ...headers(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : headers()), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
     let data = null
     try { data = await res.json() } catch { /* empty */ }
     return { ok: res.ok, status: res.status, data }
   }
+
+  let guestToken = null
 
   const api = {
     state,
@@ -193,6 +195,8 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
     async login() {
       try {
         const before = state.visitor
+        const beforeToken = read(TOKEN_KEY)
+        const beforeAccount = state.account
         const opts = await call('/api/auth/passkey/login/options')
         if (!opts.ok) return { ok: false, error: opts.data?.error ?? 'Sign-in is not available.' }
         const pk = opts.data.publicKey
@@ -205,7 +209,12 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
         } })
         if (!res.ok) return { ok: false, error: res.data?.error ?? 'That passkey was not recognized.' }
         adopt(res.data)
-        return { ok: true, switched: before !== state.visitor }
+        const switched = before !== state.visitor
+        /* The guest's own token, kept until the two-worlds choice is made:
+         * cancelling restores it, and This World uses it to prove the
+         * guest's memory may move (worker/account/adopt.js). */
+        guestToken = switched && !beforeAccount ? beforeToken : null
+        return { ok: true, switched }
       } catch (e) {
         return { ok: false, error: e?.name === 'NotAllowedError' ? 'Cancelled.' : (e?.message ?? 'That did not work.') }
       }
@@ -218,6 +227,34 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
      * @returns {Promise<{ok: boolean, server: boolean}>} `server` false when
      *   there was no server to ask, which is fine: then nothing was stored there.
      */
+    /**
+     * Cancel a sign-in that switched visitors, before anything was chosen:
+     * back to the guest session from before it, cookie included. The account
+     * token is dropped here and not revoked on the server, since revoking
+     * would sign the account out on every other device too.
+     */
+    async cancelSignIn() {
+      const token = guestToken
+      guestToken = null
+      if (!token) return { ok: false }
+      try {
+        const res = await call('/api/session', { token })
+        if (res.ok) { adopt(res.data); return { ok: true } }
+      } catch { /* below */ }
+      return { ok: false }
+    },
+
+    /** This World: move the guest's AI Evan memory into the account. */
+    async adoptGuestMemory() {
+      const token = guestToken
+      if (!token) return { ok: false }
+      try {
+        const res = await call('/api/account/memory/adopt', { body: { guestToken: token } })
+        if (res.ok) guestToken = null
+        return { ok: res.ok, data: res.data }
+      } catch { return { ok: false } }
+    },
+
     async forget() {
       let server = false
       if (enabled) {

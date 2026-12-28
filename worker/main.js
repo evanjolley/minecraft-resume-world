@@ -20,8 +20,8 @@
 import legacy from './index.js'
 // Security, limits, spend caps and the public agent API (worker/guard).
 import { routeGuard } from './guard/router.js'
-// /api/evan/goal (worker/agent/goals.js handleGoal) is NOT routed until the
-// guard wraps it: it calls a model, so it must be metered and rate limited.
+// /api/evan/goal (worker/agent/goals.js) is routed there too, behind the
+// ticket, its own limits and a nested goal budget (worker/guard/goal.js).
 // Sessions, passkeys, nicknames and saved worlds (worker/account, worker/world).
 import { routeAccount } from './account/routes.js'
 

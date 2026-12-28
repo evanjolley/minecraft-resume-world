@@ -1,11 +1,11 @@
-import { getVisitor } from '../account/session.js'
+import { requestVisitorId } from '../account/session.js'
 import { guardConfig } from './config.js'
 import { clientIp, ipRange } from './ip.js'
 import { enforce } from './limits.js'
 import { readTicket } from './ticket.js'
 import { classifyInput } from './injection.js'
 import { logEvent } from './abuse.js'
-import { askBrain } from './brain.js'
+import { openTurn } from './brain.js'
 import { CAP_LINES } from './meter.js'
 import { say, json, retryHeaders, readCapped } from './http.js'
 
@@ -26,8 +26,6 @@ import { say, json, retryHeaders, readCapped } from './http.js'
  * and Retry-After. None is a 500: an exception anywhere below becomes a 503
  * sentence in router.js.
  */
-
-const VISITOR_ID = /^[A-Za-z0-9_-]{22,64}$/
 
 const LIMIT_LINES = {
   session: 'Give me a second, I am still catching up.',
@@ -65,8 +63,7 @@ export async function guardedEvan(request, env, ctx, deps = {}) {
     parsed.toolResults = parsed.toolResults.slice(0, cfg.caps.maxToolResults)
   }
 
-  const session = await getVisitor(request, env)
-  const visitorId = session?.id ?? (VISITOR_ID.test(String(parsed.visitorId ?? '')) ? String(parsed.visitorId) : null)
+  const { id: visitorId, session } = await requestVisitorId(request, env, parsed.visitorId)
   const range = ipRange(clientIp(request))
   const meta = { channel: 'world', ip: range }
 
@@ -104,8 +101,60 @@ export async function guardedEvan(request, env, ctx, deps = {}) {
   const fwd = new Headers(request.headers)
   fwd.delete('content-length')
   const inner = new Request(request.url, { method: 'POST', headers: fwd, body: JSON.stringify(parsed) })
-  const out = await askBrain({ env, ctx, request: inner, cfg, channel: 'world', meta, deps })
-  const headers = out.capped ? retryHeaders(out.capped.retryAfter) : {}
-  const extra = out.capped ? { capped: out.capped.scope } : {}
-  return json({ ...out.reply, ...extra }, out.status, headers)
+  const t = await openTurn({ env, ctx, request: inner, cfg, channel: 'world', meta, deps, session })
+  if (t.response) return t.response
+
+  const wantsStream = parsed.stream === true || (request.headers.get('accept') ?? '').includes('text/event-stream')
+  if (!wantsStream) {
+    const out = await t.run(() => {}, { stream: false })
+    return json(out.reply, out.status, out.capped ? retryHeaders(out.capped.retryAfter) : {})
+  }
+  return worldStream(t, ctx)
+}
+
+/*
+ * WORLD CHAT, STREAMED. Server-sent events, the same names as the brain's
+ * own stream (worker/agent/route.js) plus one:
+ *
+ *   event: text     { text }   one or more whole sentences, ready to show
+ *   event: retract  {}         drop every line shown for this turn
+ *   event: reply    { ... }    the whole reply, authoritative; carries
+ *                              `capped` when a budget answered
+ *
+ * filter.stream() releases text in arbitrary pieces (it holds back a window),
+ * and the client shows chat a sentence at a time, so the pieces are joined
+ * back into whole sentences here before they go out.
+ */
+function worldStream(t, ctx) {
+  const enc = new TextEncoder()
+  const { readable, writable } = new TransformStream()
+  const w = writable.getWriter()
+  const send = (event, data) => w.write(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)).catch(() => {})
+  let pending = ''
+  const flush = (all) => {
+    const cut = all ? pending.length : lastSentenceEnd(pending)
+    const text = pending.slice(0, cut).trim()
+    pending = pending.slice(cut)
+    if (text) send('text', { text })
+  }
+  const emit = (event, data) => {
+    if (event === 'delta') { pending += data.text; flush(false) } else if (event === 'retract') { pending = ''; send('retract', {}) } else if (event === 'reply') { flush(true); send('reply', data) }
+  }
+  const done = t.run(emit).catch((e) => {
+    console.error('guard stream', String(e?.message ?? e).slice(0, 200))
+    send('reply', { content: [{ type: 'text', text: 'Something broke on my end. One more time?' }], stop_reason: 'end_turn' })
+  }).finally(() => w.close().catch(() => {}))
+  ctx?.waitUntil?.(done)
+  return new Response(readable, {
+    headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
+  })
+}
+
+/** Index just past the last sentence end followed by a space, or 0. */
+function lastSentenceEnd(s) {
+  let at = 0
+  const re = /[.!?]["')\]]*\s+/g
+  let m
+  while ((m = re.exec(s))) at = m.index + m[0].length
+  return at
 }

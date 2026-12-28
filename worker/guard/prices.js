@@ -14,6 +14,18 @@ export const PRICES = {
   'claude-sonnet-5-5': { in: 2.00, out: 10.00, cacheRead: 0.10 },
   'claude-opus-5-5': { in: 4.00, out: 20.00, cacheRead: 0.20 },
   'claude-fable-5-2': { in: 8.00, out: 40.00, cacheRead: 0.20 },
+  /*
+   * Workers AI, for the goal planner (worker/agent/goals.js). Cloudflare
+   * bills in neurons at $0.011 per 1,000; these are its own per-token
+   * equivalents from developers.cloudflare.com/workers-ai/platform/pricing/,
+   * read 2026-12-28. No prompt cache, so cacheRead is the input rate. The
+   * 10,000 free neurons a day are ignored here: the ledger errs high.
+   */
+  'cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast': { in: 0.045, out: 0.384, cacheRead: 0.045 },
+  'cf:@cf/meta/llama-3.2-3b-instruct': { in: 0.051, out: 0.335, cacheRead: 0.051 },
+  'cf:@cf/meta/llama-3.2-1b-instruct': { in: 0.027, out: 0.201, cacheRead: 0.027 },
+  'cf:@cf/meta/llama-3.1-8b-instruct-fp8': { in: 0.152, out: 0.287, cacheRead: 0.152 },
+  'cf:@cf/meta/llama-3.1-8b-instruct': { in: 0.282, out: 0.827, cacheRead: 0.282 },
 }
 const WORST = { in: 10.00, out: 50.00, cacheRead: 1.00 }
 

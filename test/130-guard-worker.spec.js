@@ -28,8 +28,8 @@ import { sign } from '../worker/account/token.js'
 const ORIGIN = 'https://world.example'
 const SECRET = 'test-secret-that-is-at-least-32-characters-long'
 const TEST_TURNSTILE_SECRET = '1x0000000000000000000000000000000AA'
-const VISITOR = 'v_AAAAAAAAAAAAAAAAAAAAAA'
-const OTHER = 'v_BBBBBBBBBBBBBBBBBBBBBB'
+const VISITOR = 'bAAAAAAAAAAAAAAAAAAAAAAA'
+const OTHER = 'bBBBBBBBBBBBBBBBBBBBBBBB'
 
 /* ---- Durable Object namespaces over a Map ---- */
 
@@ -183,14 +183,14 @@ test.describe('layered limits on /api/evan', () => {
     const m = fakeModel()
     const deps = { inner: m.inner, memory: memory() }
     for (let i = 0; i < 5; i++) {
-      const id = `v_${String(i).repeat(22)}`
+      const id = `b${String(i).repeat(23)}`
       expect((await say(env, deps, 'hi', { visitorId: id, ip: `198.51.100.${i + 1}` })).status).toBe(200)
     }
-    const r = await say(env, deps, 'hi', { visitorId: 'v_ZZZZZZZZZZZZZZZZZZZZZZ', ip: '198.51.100.200' })
+    const r = await say(env, deps, 'hi', { visitorId: 'bZZZZZZZZZZZZZZZZZZZZZZZ', ip: '198.51.100.200' })
     expect(r.status).toBe(429)
     expect(r.body.limited).toBe('ipRange')
     /* A different /24 is unaffected. */
-    expect((await say(env, deps, 'hi', { visitorId: 'v_YYYYYYYYYYYYYYYYYYYYYY', ip: '192.0.2.1' })).status).toBe(200)
+    expect((await say(env, deps, 'hi', { visitorId: 'bYYYYYYYYYYYYYYYYYYYYYYY', ip: '192.0.2.1' })).status).toBe(200)
   })
 
   test('attack budget: a visitor who keeps attacking is stopped for the day', async () => {

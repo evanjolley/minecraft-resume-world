@@ -3,7 +3,7 @@ import { clientIp, ipRange } from './ip.js'
 import { enforce } from './limits.js'
 import { classifyInput } from './injection.js'
 import { logEvent } from './abuse.js'
-import { askBrain } from './brain.js'
+import { openTurn } from './brain.js'
 import { readCapped, safeEqual, sha256Hex } from './http.js'
 import { bytesToB64url, utf8 } from '../account/b64.js'
 
@@ -184,52 +184,74 @@ export async function handleApi(request, env, ctx, deps = {}) {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ visitorId, message, tools: [] }),
   })
-  const out = await askBrain({ env, ctx, request: inner, cfg, channel: 'api', meta, deps })
-  const text = (out.reply?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
   const headers = { 'x-request-id': crypto.randomUUID() }
   if (verdict.remaining != null) headers['ratelimit-remaining'] = String(verdict.remaining)
-
-  if (out.capped) {
-    headers['retry-after'] = String(Math.max(1, Math.ceil(out.capped.retryAfter ?? 3600)))
-  } else if (out.status >= 400) {
-    /* The brain refused for its own reasons (no key on this deploy, memory
-     * not wired, he left): pass its sentence through as an error. */
-    const type = out.status === 503 ? 'unavailable' : out.status === 429 ? 'rate_limited' : 'invalid_request'
-    return apiError(out.status >= 500 ? 503 : out.status, type, text || 'Unavailable.', out.status === 503 ? 60 : undefined)
+  const t = await openTurn({ env, ctx, request: inner, cfg, channel: 'api', meta, deps, session: null })
+  if (t.response) {
+    /* The brain refused before any model call (no key on this deploy,
+     * memory not wired): its sentence becomes a typed error. */
+    let j = null
+    try { j = await t.response.json() } catch { /* empty */ }
+    const text = (j?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
+    const st = t.response.status
+    return apiError(st >= 500 ? 503 : st, st >= 500 ? 'unavailable' : st === 429 ? 'rate_limited' : 'invalid_request', text || 'Unavailable.', st >= 500 ? 60 : undefined)
   }
 
   const wantsStream = body.stream === true || (request.headers.get('accept') ?? '').includes('text/event-stream')
-  const final = { conversation_id: conversationId, reply: text, stop_reason: out.reply?.stop_reason ?? 'end_turn', ...(out.capped ? { capped: out.capped.scope } : {}) }
-  if (!wantsStream) return reply(final, 200, headers)
-  return sse(final, out.filter, headers)
+  if (wantsStream) return sse(t, conversationId, headers, ctx)
+
+  const out = await t.run(() => {}, { stream: false })
+  const text = textOf(out.reply)
+  if (out.capped) {
+    headers['retry-after'] = String(Math.max(1, Math.ceil(out.capped.retryAfter ?? 3600)))
+  } else if (out.status >= 400) {
+    const type = out.status === 503 ? 'unavailable' : out.status === 429 ? 'rate_limited' : 'invalid_request'
+    return apiError(out.status >= 500 ? 503 : out.status, type, text || 'Unavailable.', out.status === 503 ? 60 : undefined)
+  }
+  return reply({ conversation_id: conversationId, reply: text, stop_reason: out.reply?.stop_reason ?? 'end_turn', ...(out.capped ? { capped: out.capped.scope } : {}) }, 200, headers)
 }
 
+const textOf = (r) => (r?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
+
 /*
- * SSE. Today the brain answers whole, so the text is replayed through the
- * streaming filter in small pieces; when the brain streams, its deltas go
- * through the same filter.stream() and this framing does not change.
+ * SSE, streamed from the model. The brain's sentences go through the guard's
+ * filter.stream() (worker/guard/brain.js) and arrive here as `delta` and
+ * `retract`. The HTTP status is 200 before the turn is decided, so a turn
+ * that ends in a refusal (a budget cap, Evan stepping away) arrives as an
+ * `error` event, or as `done` with `capped`, instead of a status code.
  */
-function sse(final, filter, headers) {
+function sse(t, conversationId, headers, ctx) {
   const enc = new TextEncoder()
-  const ev = (name, data) => enc.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
-  const body = new ReadableStream({
-    start(controller) {
-      controller.enqueue(ev('meta', { conversation_id: final.conversation_id }))
-      const s = filter.stream()
-      const pieces = final.reply.match(/[\s\S]{1,24}/g) ?? []
-      let blocked = null
-      for (const p of [...pieces, null]) {
-        const r = p === null ? s.end() : s.push(p)
-        if (r.retract) controller.enqueue(ev('retract', {}))
-        if (r.blocked) { blocked = r.blocked; break }
-        if (r.text) controller.enqueue(ev('delta', { text: r.text }))
-      }
-      if (blocked) controller.enqueue(ev('delta', { text: filter.gateLine }))
-      controller.enqueue(ev('done', { stop_reason: final.stop_reason, ...(final.capped ? { capped: final.capped } : {}) }))
-      controller.close()
-    },
-  })
-  return new Response(body, {
+  const { readable, writable } = new TransformStream()
+  const w = writable.getWriter()
+  const ev = (name, data) => w.write(enc.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)).catch(() => {})
+  ev('meta', { conversation_id: conversationId })
+  let streamed = ''
+  const emit = (name, data) => {
+    if (name === 'delta') { streamed += data.text; ev('delta', data) } else if (name === 'retract') { streamed = ''; ev('retract', {}) }
+  }
+  const flat = (x) => x.replace(/\s+/g, ' ').trim()
+  const done = t.run(emit).then((out) => {
+    const capped = out.capped ? { capped: out.capped.scope } : {}
+    if (out.status >= 400 && !out.capped) {
+      ev('error', { type: out.status === 429 ? 'rate_limited' : 'unavailable', message: textOf(out.reply) || 'Unavailable.' })
+      return
+    }
+    /* The final reply is authoritative. When what streamed is not exactly
+     * it (a block, a cap, a conduct warning, a sentence the gate held), the
+     * stream is retracted and the final text sent whole. */
+    const final = textOf(out.reply)
+    if (flat(streamed) !== flat(final)) {
+      if (streamed) ev('retract', {})
+      if (final) ev('delta', { text: final })
+    }
+    ev('done', { stop_reason: out.reply?.stop_reason ?? 'end_turn', ...capped })
+  }).catch((e) => {
+    console.error('api stream', String(e?.message ?? e).slice(0, 200))
+    ev('error', { type: 'unavailable', message: 'Temporarily unavailable.' })
+  }).finally(() => w.close().catch(() => {}))
+  ctx?.waitUntil?.(done)
+  return new Response(readable, {
     status: 200,
     headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store', ...CORS, ...headers },
   })

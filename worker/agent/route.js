@@ -18,14 +18,13 @@
  */
 import * as PROMPT from '../prompt.generated.js'
 import { createGate } from '../allowlist.js'
-import { runTurn } from './turn.js'
+import { runTurnCore, NO_BRAIN_LINE, STUB_LINE } from './entry.js'
 import { TOUR_RULES } from './tools.js'
 import { CONDUCT_RULES, STANDING } from './conduct.js'
 import { MemoryStore } from './memory.js'
 import { memoryClient } from './visitorMemory.js'
-import { callChat } from './upstream.js'
 import { mockUpstream } from './mock.js'
-import { getVisitor } from '../account/session.js'
+import { requestVisitorId, bodyVisitorId } from '../account/session.js'
 import { primeIndex } from './knowledge.js'
 
 const IS_STUB = PROMPT.IS_STUB === true
@@ -53,39 +52,49 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 const refuse = (text, status = 200) => json({ content: [{ type: 'text', text }], stop_reason: 'end_turn' }, status)
 
 /**
+ * Everything about a /api/evan request that is not the model: who is asking,
+ * the one new message, the rate limit, the memory object, and the requests
+ * that never reach a model (forget, status). The guard calls this, then runs
+ * the turn itself with its meter and filter (worker/guard/brain.js).
+ *
  * @param {Request} request
- * @param {object} env  { ANTHROPIC_API_KEY, VISITOR_MEMORY, AGENT_LIMIT?, AGENT_MOCK_MODEL? }
- * @param {object} [deps]  test seam: { upstream, memory, chunks, system, now }
+ * @param {object} env
+ * @param {object} [deps]  { memory, now, wired, session }
+ *   wired    would a message reach a model (for the status probe)
+ *   session  the caller's getVisitor result, so it is not read twice
+ * @returns {Promise<{ response: Response } | { turn: object, stream: boolean }>}
  */
-export async function handleEvan(request, env = {}, deps = {}) {
-  if (request.method !== 'POST') return json({ error: 'POST only' }, 405)
+export async function prepareEvan(request, env = {}, deps = {}) {
+  if (request.method !== 'POST') return { response: json({ error: 'POST only' }, 405) }
   const origin = request.headers.get('origin')
   if (origin && new URL(origin).host !== new URL(request.url).host) {
-    return json({ error: 'cross-origin' }, 403)
+    return { response: json({ error: 'cross-origin' }, 403) }
   }
   let body
-  try { body = await request.json() } catch { return json({ error: 'bad json' }, 400) }
+  try { body = await request.json() } catch { return { response: json({ error: 'bad json' }, 400) } }
 
   /*
-   * The signed session wins. When the Worker has SESSION_SECRET, the visitor
-   * id comes from the HMAC-signed cookie or bearer token (ACCOUNTS,
-   * worker/account/session.js), and whatever id the body claims is ignored,
-   * so nobody can talk to another visitor's memory by sending their id. The
-   * body's id is only used on a deploy with no session secret, where there
-   * is nothing better to go on. Account and guest ids share the same memory
+   * The signed session wins (worker/account/session.js requestVisitorId).
+   * With SESSION_SECRET set, an account's `v_` id is only reachable with its
+   * token, so nobody can talk to another visitor's memory by sending their
+   * id. A browser-minted id in the body is the guest's capability on a
+   * deploy without sessions. Account and guest ids share the same memory
    * key, so signing in keeps the conversation.
    */
-  const session = await getVisitor(request, env)
-  const visitorId = session?.id ?? String(body?.visitorId ?? '')
-  if (!VISITOR_ID.test(visitorId)) return json({ error: 'bad visitorId' }, 400)
+  const who = deps.session !== undefined
+    ? { session: deps.session, id: deps.session?.id ?? bodyVisitorId(env, body?.visitorId) }
+    : await requestVisitorId(request, env, body?.visitorId)
+  const session = who.session
+  const visitorId = who.id ?? ''
+  if (!VISITOR_ID.test(visitorId)) return { response: json({ error: 'bad visitorId' }, 400) }
 
   /* Build the one new message, and refuse anything else. A `messages` array,
    * a `system` field, a role: all ignored. The transcript is the server's. */
   let delta
   if (typeof body.message === 'string') {
     const msg = body.message.trim()
-    if (!msg) return json({ error: 'empty message' }, 400)
-    if (msg.length > ROUTE_CAPS.maxUserChars) return refuse('That is a lot of text. Give me the short version?', 413)
+    if (!msg) return { response: json({ error: 'empty message' }, 400) }
+    if (msg.length > ROUTE_CAPS.maxUserChars) return { response: refuse('That is a lot of text. Give me the short version?', 413) }
     delta = { role: 'user', content: msg }
   } else if (Array.isArray(body.toolResults) && body.toolResults.length) {
     delta = {
@@ -95,96 +104,93 @@ export async function handleEvan(request, env = {}, deps = {}) {
         .map((r) => ({ type: 'tool_result', tool_use_id: r.tool_use_id, content: r.content, is_error: !!r.is_error })),
     }
   } else if (body.forget !== true && body.status !== true) {
-    return json({ error: 'need message, toolResults, forget or status' }, 400)
+    return { response: json({ error: 'need message, toolResults, forget or status' }, 400) }
   }
 
   /* Rate limit before anything that costs, keyed on the visitor, not the IP. */
   if (env.AGENT_LIMIT) {
     const { success } = await env.AGENT_LIMIT.limit({ key: visitorId })
-    if (!success) return refuse('Give me a second, I am still catching up.', 429)
+    if (!success) return { response: refuse('Give me a second, I am still catching up.', 429) }
   }
 
   const memory = deps.memory
     ?? (env.VISITOR_MEMORY ? memoryClient(env.VISITOR_MEMORY.get(env.VISITOR_MEMORY.idFromName(visitorId))) : null)
-  if (!memory) return refuse('My memory is not wired up on this deploy yet.', 503)
+  if (!memory) return { response: refuse('My memory is not wired up on this deploy yet.', 503) }
 
   if (body.forget === true) {
     await memory.forget()
-    return json({ forgotten: true })
+    return { response: json({ forgotten: true }) }
   }
 
   /*
    * Signed in is a fact about THIS REQUEST, read off the HMAC-signed session
    * and never off the body, so a visitor cannot claim to be a guest to get
-   * the guest's time-limited standing. On a deploy with no SESSION_SECRET
-   * there are no accounts and everyone is a guest, keyed by the id their
-   * browser minted; that is the weakest handle in the system, and the
-   * standing is only as sticky as it. Nothing stronger exists without sign-in.
+   * the guest's time-limited standing.
    */
   const account = session?.account === true
 
-  /* The mock is for local development only. A real key always wins, so a
-   * stray AGENT_MOCK_MODEL in production cannot replace the real brain. */
-  const mock = !env.ANTHROPIC_API_KEY && env.AGENT_MOCK_MODEL === '1'
-  const upstream = deps.upstream
-    ?? (mock ? mockUpstream : env.ANTHROPIC_API_KEY ? (a) => callChat({ env, ...a }) : null)
-  /* Whether a message would reach a model, by the same two refusals below. */
-  const wired = !!upstream && !(IS_STUB && !deps.upstream && !mock)
-
   /*
-   * "Is he here for me?" Asked once at boot so a visitor he left does not
-   * see him standing there until they say something. Read-only: it does not
-   * count as an attempt and does not move a guest's window.
-   *
-   * `brain: 'none'` is the other half of the boot question: this deploy has
-   * no key, or only the stub prompt, so every message would get a 503
-   * sentence. src/main.js hears that and runs the offline stub instead.
+   * "Is he here for me?" Asked once at boot. Read-only. `brain: 'none'`
+   * means every message would get a 503 sentence, so src/main.js runs the
+   * offline stub instead.
    */
   if (body.status === true) {
     const st = await memory.standing({ now: deps.now ?? Date.now(), account })
-    return json({ evan: st.state === STANDING.left ? STANDING.left : 'present', brain: wired ? 'ready' : 'none' })
+    return { response: json({ evan: st.state === STANDING.left ? STANDING.left : 'present', brain: deps.wired ? 'ready' : 'none' }) }
   }
 
-  if (!upstream) {
-    return refuse('No brain wired up on this deploy yet. Ask the real Evan at evanjjolley@gmail.com.', 503)
+  return {
+    stream: body.stream === true,
+    turn: {
+      visitorId, memory, delta, account,
+      clientTools: Array.isArray(body.tools) ? body.tools.map(String).slice(0, 12) : [],
+      worldContext: typeof body.worldContext === 'string' ? body.worldContext.slice(0, 1500) : '',
+      now: deps.now ?? Date.now(),
+    },
   }
-  /* Same rule as worker/index.js: a stub prompt never talks to a real model. */
-  if (IS_STUB && !deps.upstream && !mock) {
-    return refuse('This build went out without my corpus, so I genuinely know nothing. '
-      + 'Email the real Evan at evanjjolley@gmail.com.', 503)
-  }
+}
 
+/**
+ * POST /api/evan without the guard, for specs and local tools. In the Worker
+ * the guard owns /api/evan (worker/guard/evan.js) and this is never routed.
+ *
+ * It cannot reach a real model: with no `deps.upstream` it runs the mock
+ * (AGENT_MOCK_MODEL=1, no key) or refuses. The metered upstream is built in
+ * exactly one place, worker/guard/brain.js.
+ *
+ * @param {object} [deps]  test seam: { upstream, memory, chunks, system, gate, now, waitUntil }
+ */
+export async function handleEvan(request, env = {}, deps = {}) {
+  const mock = !env.ANTHROPIC_API_KEY && env.AGENT_MOCK_MODEL === '1'
+  const upstream = deps.upstream ?? (mock ? mockUpstream : null)
+  const wired = !!upstream && !(IS_STUB && !deps.upstream && !mock)
+  const prep = await prepareEvan(request, env, { memory: deps.memory, now: deps.now, wired })
+  if (prep.response) return prep.response
+
+  if (!upstream) return refuse(NO_BRAIN_LINE, 503)
+  if (IS_STUB && !deps.upstream && !mock) return refuse(STUB_LINE, 503)
+
+  const t = prep.turn
   const turnArgs = {
-    memory,
-    delta,
-    clientTools: Array.isArray(body.tools) ? body.tools.map(String).slice(0, 12) : [],
-    upstream,
-    staticSystem: deps.system ?? STATIC_SYSTEM,
-    chunks: deps.chunks ?? CHUNKS,
-    gate: deps.gate ?? gate,
-    now: deps.now ?? Date.now(),
-    account,
-    env,
+    env, channel: 'world', delta: t.delta, memory: t.memory, clientTools: t.clientTools, now: t.now,
+    account: t.account, worldContext: t.worldContext, upstream,
+    system: deps.system ?? STATIC_SYSTEM, chunks: deps.chunks ?? CHUNKS, gate: deps.gate ?? gate,
   }
 
   /*
    * STREAMING, opt in with `stream: true`. Server-sent events:
    *
    *   event: text    data: {"text":"..."}       a cleaned sentence, as it is ready
-   *   event: reply   data: {...}                the whole reply, same shape as the
-   *                                             JSON route; authoritative (a gated
-   *                                             turn's reply replaces what streamed)
-   *
-   * The JSON response stays the default, so the current client is unchanged.
+   *   event: reply   data: {...}                the whole reply; authoritative
    */
-  if (body.stream === true) {
+  if (prep.stream) {
     const enc = new TextEncoder()
     const { readable, writable } = new TransformStream()
     const w = writable.getWriter()
     const send = (event, data) => w.write(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
     const done = (async () => {
       try {
-        const { reply } = await runTurn({ ...turnArgs, onText: (text) => { send('text', { text }) } })
+        const { reply } = await runTurnCore({ ...turnArgs, onText: (text) => { send('text', { text }) } })
         await send('reply', reply)
       } catch (err) {
         console.error('evan stream', String(err?.message ?? err).slice(0, 200))
@@ -199,7 +205,7 @@ export async function handleEvan(request, env = {}, deps = {}) {
     })
   }
 
-  const { status, reply } = await runTurn(turnArgs)
+  const { status, reply } = await runTurnCore(turnArgs)
   return json(reply, status)
 }
 

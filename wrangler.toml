@@ -190,6 +190,16 @@ TURNSTILE_HOSTNAMES = "world.evanjolley.com,evanjolley.com"
 API_ANON = "on"
 
 # --------------------------------------------------------------------------
+# Workers AI, for AI Evan's goal planner (worker/agent/goals.js, routed and
+# metered by worker/guard/goal.js). Same Worker, no extra network hop.
+# GOAL_MODEL (a var, optional) picks the model; the default is
+# cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast. Under `wrangler dev` this
+# binding calls the real Workers AI and needs a Cloudflare login, so local
+# runs leave GOAL_PLANNER=off or let the planner fall back to local rules.
+[ai]
+binding = "AI"
+
+# --------------------------------------------------------------------------
 # The custom domain, deliberately NOT configured.
 #
 # A Workers custom domain requires the zone to be on Cloudflare, and

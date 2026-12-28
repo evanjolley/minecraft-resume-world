@@ -28,6 +28,12 @@ export const DEFAULT_LIMITS = {
   /* Public agent API, no key: per IP range, then across everyone. */
   apiAnon: [{ w: 60, n: 3 }, { w: 86400, n: 30 }],
   apiAnonGlobal: [{ w: 86400, n: 500 }],
+  /* AI Evan's goal planner (/api/evan/goal), which the browser calls every
+   * few seconds while a visitor is near him. Looser per minute than chat,
+   * because the calls are frequent and tiny; the dollars are capped
+   * separately and much lower (goalDailyUsd below). */
+  goalVisitor: [{ w: 60, n: 30 }, { w: 86400, n: 3000 }],
+  goalIpRange: [{ w: 60, n: 90 }, { w: 86400, n: 15000 }],
 }
 
 export const HARD_CAPS = {
@@ -72,6 +78,10 @@ export function guardConfig(env = {}) {
     killSwitch: truthy(env.AI_KILL_SWITCH),
     dailyUsd: num('AI_DAILY_BUDGET_USD', 5),
     monthlyUsd: num('AI_MONTHLY_BUDGET_USD', 60),
+    /* The goal planner's own caps, inside the global ones: a goal call must
+     * fit both. Strictly lower so walking around can never eat the chat budget. */
+    goalDailyUsd: Math.min(num('AI_GOAL_DAILY_BUDGET_USD', 0.5), num('AI_DAILY_BUDGET_USD', 5)),
+    goalMonthlyUsd: Math.min(num('AI_GOAL_MONTHLY_BUDGET_USD', 5), num('AI_MONTHLY_BUDGET_USD', 60)),
     turnstileSecret,
     turnstileSiteKey: typeof env.TURNSTILE_SITE_KEY === 'string' ? env.TURNSTILE_SITE_KEY : '',
     /* A Turnstile secret means tickets are required, unless explicitly
