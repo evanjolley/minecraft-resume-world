@@ -1521,9 +1521,15 @@ export function installSounds(noa, deps = {}) {
      * recording or the filtered-noise stand-in, which is the difference
      * between a local run and a deploy and is otherwise unanswerable from
      * outside the audio graph.
+     *
+     * Before the bed is built (no gesture yet, or nobody has gone under) the
+     * answer comes from the manifest, the same test buildBed makes: no
+     * `underwaterLoop` set means the stand-in. Reading `bedSynthetic` alone
+     * said "Mojang's recording" for every build until the first dive.
      */
     get underwaterBed() {
-      return { running: !!bedGain, synthetic: bedSynthetic, gain: bedGain?.gain.value ?? 0 }
+      const synthetic = bedGain ? bedSynthetic : !manifest?.sets?.underwaterLoop?.[0]
+      return { running: !!bedGain, synthetic, gain: bedGain?.gain.value ?? 0 }
     },
     /** 'off' until the gesture gate fires, then the real AudioContext state. */
     get state() { return ctx ? ctx.state : 'off' },

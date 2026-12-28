@@ -404,7 +404,11 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     for (const [k, e] of signTextEntries()) {
       live.add(k)
       if (edited(dim, k) || baselineSigns.get(k) !== JSON.stringify(e)) {
-        signs.push([...parsePos(k), e.lines.map((l) => String(l).slice(0, 64)), e.colour ?? null])
+        const row = [...parsePos(k), e.lines.map((l) => String(l).slice(0, 64)), e.colour ?? null]
+        // The back face (every sign has one since 1.20), appended so a save
+        // written before it existed reads the same.
+        if (e.back) row.push(e.back.lines.map((l) => String(l).slice(0, 64)), e.back.colour ?? null)
+        signs.push(row)
       }
     }
     const paintings = []
@@ -439,10 +443,11 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       if (kind === 'sign') clearSignText(x, y, z)
       else if (kind === 'painting') clearPainting(x, y, z)
     }
-    for (const [x, y, z, lines, colour] of t.signs ?? []) {
+    for (const [x, y, z, lines, colour, backLines, backColour] of t.signs ?? []) {
       const k = posKey(x, y, z)
       if (!edited(dim, k) && !signTextAt(x, y, z)) continue
       setSignText(x, y, z, lines, colour ? { colour } : {})
+      if (backLines) setSignText(x, y, z, backLines, { side: 'back', ...(backColour ? { colour: backColour } : {}) })
       n++
     }
     for (const [x, y, z, facing, name] of t.paintings ?? []) {

@@ -207,15 +207,30 @@ test.describe('sounds', () => {
     })
 
   test('a survivable fall uses the big thump meant for a lethal one',
-    async ({ page }) => {
+    async ({ page, terrain }) => {
       /*
-       * Off the integer boundary on purpose, for the reason 08-death.spec.js
-       * gives: peak tracking starts on the first AIRBORNE tick, already a
-       * centimetre below the teleport height. 7.4 blocks bills 4 half hearts,
-       * which is NOT greater than 4, so vanilla takes the small branch. The
-       * boundary is the whole point of the test.
+       * ON the integer boundary on purpose. Fall damage rounds UP since
+       * survival.js matched 1.21's calculateFallDamage, so 7.4 blocks bills
+       * ceil(4.4) = 5 and is the BIG branch; a whole seven blocks measures a
+       * centimetre short (peak tracking starts on the first airborne tick)
+       * and bills ceil(3.99) = 4, which is NOT greater than 4, so vanilla
+       * takes the small branch. The boundary is the whole point of the test.
        */
-      await teleport(page, DROP_X, SURFACE_Y + 7.4, DROP_Z)
+      /* The landing is laid here, not trusted: the hub, not the old
+       * overworld, sits under DROP_X now and its surface there is not
+       * SURFACE_Y, which turned 7.4 blocks into 8.4 and billed 5. A 3x3 stone
+       * pad at the surface with air above it is the boundary the test means. */
+      const [dx, dz] = [Math.floor(DROP_X), Math.floor(DROP_Z)]
+      await terrain.keep([dx - 1, SURFACE_Y - 1, dz - 1], [dx + 1, SURFACE_Y + 9, dz + 1])
+      await page.evaluate(([x0, z0, y, stone]) => {
+        for (let x = x0 - 1; x <= x0 + 1; x++) {
+          for (let z = z0 - 1; z <= z0 + 1; z++) {
+            window.noa.setBlock(stone, x, y - 1, z)
+            for (let yy = y; yy <= y + 9; yy++) window.noa.setBlock(0, x, yy, z)
+          }
+        }
+      }, [dx, dz, SURFACE_Y, ID.stone])
+      await teleport(page, DROP_X, SURFACE_Y + 7, DROP_Z)
       await audio.clear()
       await settleOnGround(page)
       await waitTicks(page, 2)
@@ -224,7 +239,7 @@ test.describe('sounds', () => {
       const names = rec.map(r => r.name)
       const taken = await page.evaluate(() => 20 - window.game.survival.health)
 
-      expect(taken, `a 7.4-block fall billed ${taken} half hearts`).toBe(4)
+      expect(taken, `a 7-block fall billed ${taken} half hearts`).toBe(4)
       expect(names).toContain('damage/fallsmall')
       expect(names, 'a 4-damage fall took the big thump').not.toContain('damage/fallbig')
       // Survivable, so this one DOES get the hurt sound as well.

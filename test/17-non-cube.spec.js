@@ -52,7 +52,7 @@ import {
 // thirteen overflowed it a third time at 322, and the landscape's 28 plant ids
 // a fourth at 350. Every time the check below did
 // its job and every time the answer was one more row, not a bigger assertion.
-const IDS_AT = { x: 8, y: 72, z: 0, wide: 48, deep: 64 }  // 3072 slots; 2973 shapes after blocks part 3
+const IDS_AT = { x: 8, y: 72, z: 0, wide: 80, deep: 64 }  // 5120 slots; 4771 shapes after the attached hanging signs
 const ORIENT_AT = { x: -10, y: 76, z: 0 }
 /*
  * The slab/stair rig, built in mid-air well clear of the terrain.

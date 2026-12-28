@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, HEADING, aim, holdMouse, targetedBlock, getBlock, setBlock,
-  teleport, settleOnGround, waitTicks, useGamemode, gamemode, standOnBedrock,
+  teleport, settleOnGround, waitTicks, useGamemode, gamemode, standOnBedrock, SPAWN,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -11,6 +11,15 @@ const DOWN = Math.PI / 2
 
 /* blocks.js hardness is already BARE-HANDED SECONDS. Grass is 0.9. */
 const GRASS_BREAK_MS = 900
+
+/* The column the player stands on: the hub spawn row now (resetWorld puts
+ * you at SPAWN), not the old overworld's z = 0. The hub paves it, so every
+ * test that mines it lays its own grass first. */
+const Z = Math.floor(SPAWN[2])
+const grassUnderfoot = async (page, terrain) => {
+  await terrain.keep([0, SURFACE_Y - 1, Z], [0, SURFACE_Y - 1, Z])
+  await setBlock(page, ID.grass, 0, SURFACE_Y - 1, Z)
+}
 
 const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
   .filter(s => s && s.id === want)
@@ -31,14 +40,14 @@ test.describe('mining', () => {
   })
 
   test('breaking grass drops dirt, not grass', async ({ page, terrain }) => {
-    await terrain.keep([0, SURFACE_Y - 1, 0], [0, SURFACE_Y - 1, 0])
+    await grassUnderfoot(page, terrain)
     await aim(page, { pitch: DOWN })
 
-    expect(await targetedBlock(page)).toMatchObject({ position: [0, SURFACE_Y - 1, 0] })
+    expect(await targetedBlock(page)).toMatchObject({ position: [0, SURFACE_Y - 1, Z] })
 
     await holdMouse(page, GRASS_BREAK_MS + 600)
 
-    expect(await getBlock(page, 0, SURFACE_Y - 1, 0)).toBe(ID.air)
+    expect(await getBlock(page, 0, SURFACE_Y - 1, Z)).toBe(ID.air)
     // Minecraft's drop rule. Getting a grass block back is the bug.
     expect(await invCount(page, ID.dirt)).toBe(1)
     expect(await invCount(page, ID.grass)).toBe(0)
@@ -46,7 +55,7 @@ test.describe('mining', () => {
 
   test('releasing early throws the progress away instead of banking it',
     async ({ page, terrain }) => {
-      await terrain.keep([0, SURFACE_Y - 1, 0], [0, SURFACE_Y - 1, 0])
+      await grassUnderfoot(page, terrain)
       await aim(page, { pitch: DOWN })
 
       // Two partial chews totalling MORE than one break time. If progress
@@ -55,7 +64,7 @@ test.describe('mining', () => {
       await waitTicks(page, 3)
       await holdMouse(page, 600)
 
-      expect(await getBlock(page, 0, SURFACE_Y - 1, 0)).toBe(ID.grass)
+      expect(await getBlock(page, 0, SURFACE_Y - 1, Z)).toBe(ID.grass)
       expect(await invCount(page, ID.dirt)).toBe(0)
     })
 
@@ -110,11 +119,14 @@ test.describe('placing', () => {
    * It was at x = +2 while the terrain asset was mirrored in X. Mirrored with
    * everything else, so "two east" is still what it says: east is -X here.
    */
-  const WALL = [-2, SURFACE_Y + 1, 0]
+  const WALL = [-2, SURFACE_Y + 1, Math.floor(SPAWN[2])]
 
   test('right-clicking a block face places from the selected hotbar slot',
     async ({ page, terrain }) => {
-      await terrain.keep([-2, SURFACE_Y, 0], [-1, SURFACE_Y + 1, 0])
+      await terrain.keep([-2, SURFACE_Y, WALL[2]], [-1, SURFACE_Y + 1, WALL[2]])
+      await page.evaluate(([z, y]) => {   // clear the hub's own blocks out of the way
+        for (const yy of [y, y + 1]) window.noa.setBlock(0, -1, yy, z)
+      }, [WALL[2], SURFACE_Y])
       await setBlock(page, ID.planks, ...WALL)
       await page.evaluate(() => window.game.inventory.add(5, 10))
 
@@ -125,7 +137,7 @@ test.describe('placing', () => {
       await page.mouse.up({ button: 'right' })
       await waitTicks(page, 2)
 
-      expect(await getBlock(page, -1, SURFACE_Y + 1, 0)).toBe(ID.planks)
+      expect(await getBlock(page, -1, SURFACE_Y + 1, WALL[2])).toBe(ID.planks)
       expect(await invCount(page, ID.planks)).toBe(9)
     })
 
@@ -137,14 +149,14 @@ test.describe('placing', () => {
       // Target is the grass underfoot, so the adjacent face is the player's
       // own feet. Without the entity-overlap check this entombs you.
       expect(await targetedBlock(page)).toMatchObject({
-        position: [0, SURFACE_Y - 1, 0], adjacent: [0, SURFACE_Y, 0],
+        position: [0, SURFACE_Y - 1, Math.floor(SPAWN[2])], adjacent: [0, SURFACE_Y, Math.floor(SPAWN[2])],
       })
 
       await page.mouse.down({ button: 'right' })
       await page.mouse.up({ button: 'right' })
       await waitTicks(page, 2)
 
-      expect(await getBlock(page, 0, SURFACE_Y, 0)).toBe(ID.air)
+      expect(await getBlock(page, 0, SURFACE_Y, Math.floor(SPAWN[2]))).toBe(ID.air)
       expect(await invCount(page, ID.planks), 'an item was consumed by a refused place')
         .toBe(10)
     })

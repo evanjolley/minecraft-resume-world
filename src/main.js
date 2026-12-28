@@ -469,6 +469,12 @@ const swing = createSwing()
 
 
 const sky = installSky(noa)
+// Under water the sky is all fog (sky.js's note). underwater.js owns the fog.
+sky.setUnderwaterFog(() => {
+  if (!underwater.submerged) return null
+  const c = noa.rendering.getScene().fogColor
+  return [c.r, c.g, c.b]
+})
 installHighlightStyle(noa)
 const crack = installCrackOverlay(noa)
 const held = installHeldItem(noa, inventory, skinMaterial, swing)

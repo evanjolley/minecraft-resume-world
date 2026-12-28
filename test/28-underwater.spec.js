@@ -210,37 +210,59 @@ const terrainDefines = (page) => page.evaluate(() =>
  * dropped on stone would start flowing across the pad mid-assertion.
  */
 async function showEveryAtlasPage(page, terrain) {
-  const groundY = await (await page.waitForFunction((top) => {
-    for (let y = top; y >= top - 24; y--) if (window.noa.getBlock(0, y, 0) !== 0) return y
+  /*
+   * Under the PLAYER, wherever reset put them (the hub spawn now, not the old
+   * overworld's origin), and over EVERY registered id: atlas page 6 starts at
+   * id 6031, so the old `id < 1200` sweep never reached it and its material
+   * never drew.
+   */
+  const [px, , pz] = (await page.evaluate(() =>
+    window.noa.ents.getPosition(window.noa.playerEntity))).map(Math.floor)
+  const groundY = await (await page.waitForFunction(([x, z, top]) => {
+    for (let y = top; y >= top - 24; y--) if (window.noa.getBlock(x, y, z) !== 0) return y
     return false
-  }, SURFACE_Y + 12, { timeout: 30_000, polling: 100 })).jsonValue()
+  }, [px, pz, SURFACE_Y + 12], { timeout: 30_000, polling: 100 })).jsonValue()
 
-  await terrain.keep([-3, groundY, -3], [3, groundY, 3])
+  await terrain.keep([px - 3, groundY, pz - 3], [px + 3, groundY, pz + 3])
 
-  await page.evaluate(([y]) => {
+  await page.evaluate(([y, px, pz]) => {
     const noa = window.noa
     // One representative block id per atlas texture URL.
     const seen = new Set()
     const reps = []
-    for (let id = 1; id < 1200; id++) {
+    for (let id = 1; id < 8192; id++) {
       if (!noa.registry.getBlockSolidity(id)) continue
-      const matId = noa.registry.getBlockFaceMaterial(id, 0)
+      // The TOP face (noa's dir 2 is +y): the pad is set into the ground, so
+      // its side faces are buried and culled. Choosing reps by a side face
+      // picked an atlas-6 block whose top is on another page, and page 6
+      // never drew.
+      let matId
+      try { matId = noa.registry.getBlockFaceMaterial(id, 2) } catch { continue }
       if (!matId) continue
       const url = noa.registry.getMaterialData(matId)?.texture
       if (!url || seen.has(url)) continue
       seen.add(url)
       reps.push(id)
     }
-    reps.forEach((id, i) => {
-      for (let dz = -1; dz <= 1; dz++) noa.setBlock(id, i - 2, y, dz)
-    })
+    // The smallest square that holds one cell per page, centred under the
+    // feet so the straight-down view below takes in all of it (ten pages
+    // today: a 4x4 square, inside the 7x7 the terrain snapshot covers).
+    const w = Math.ceil(Math.sqrt(reps.length))
+    const o = Math.floor(w / 2)
+    reps.forEach((id, i) => noa.setBlock(id, px - o + (i % w), y, pz - o + Math.floor(i / w)))
     return reps.length
-  }, [groundY])
+  }, [groundY, px, pz])
 
   // Straight down at the pad, and give the meshes a few frames to be built,
   // selected and drawn -- the effect is bound in the draw, not in the mesh.
   await look(page, { heading: 0, pitch: Math.PI / 2 - 0.05 })
   await waitFrames(page, 8)
+  // Sixteen cells over up to four chunks remesh at software-GL speed, so wait
+  // for every page to have drawn rather than trusting a frame count; on a
+  // timeout the assertions in the test name the page that never did.
+  await page.waitForFunction(() => window.noa.rendering.getScene().materials
+    .filter((m) => m.name.startsWith('terrain-textured-')).every((m) => m.getEffect()),
+  null, { timeout: 15_000, polling: 100 }).catch(() => {})
 }
 
 const fogState = (page) => page.evaluate(() => {

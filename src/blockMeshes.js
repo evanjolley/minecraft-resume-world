@@ -2367,8 +2367,10 @@ function turnRotated(box, facing, rot) {
  * and the normal chains, two 3x6 planes per side at x = +-5 crossed at
  * +-45 degrees. translate(0.5, 0.9375, 0.5) then (0, -0.3125, 0), y down:
  * the board runs y 0..10 px and the chains 10..16 (10..14 under a plank).
- * The vChains of an `attached` ceiling sign are not modelled: the ceiling
- * kind here is vanilla's non-attached one, four facings.
+ * The `attached` ceiling kind swaps the normal chains for vChains, one 12x6
+ * plane box(-6,-6,0, 12,6,0) in the board's own plane: x 2..14, y 10..16 px
+ * once translated (drawn as the V it shows, see ATTACHED_HANGING_BOXES). It turns through all sixteen rotations about the cell
+ * centre, as a standing sign does, so it is built facing south and rotated.
  */
 const HANGING_SLOT = { up: 'chain', down: 'chain', north: 'chain', south: 'chain', east: 'chain', west: 'chain' }
 function hangingSignBoxes(facing, wall) {
@@ -2392,6 +2394,30 @@ for (const f of SIGN_FACINGS) {
     TARGET_BOXES[key] = [turnBox(wall ? [0, 0, 6, 16, 16, 10] : [1, 0, 7, 15, 16, 9], f)]
     PASS_THROUGH_SHAPES.add(key)
   }
+}
+
+export const attachedHangingSignShapeKey = (segment) => `hanging_sign_attached_r${segment}`
+/* The V: vanilla draws it as a texture on that 12x6 plane. With the chain
+ * slot a plain iron face here, the plane is drawn as the V itself, two 3 px
+ * strips from the top centre out to the board's corners (about 40 degrees
+ * off vertical: 5 px across for 6 down), the normal chains' width. */
+const ATTACHED_HANGING_BOXES = [
+  turnBox([1, 0, 7, 15, 10, 9], 'south'),
+  ...[40, -40].map(deg => turnRotated([6.5, 8, 8, 9.5, 16, 8, HANGING_SLOT], 'south',
+    { axis: 2, deg, origin: [0.5, 1, 0.5] })),
+]
+for (let s = 0; s < SIGN_SEGMENTS; s++) {
+  const key = attachedHangingSignShapeKey(s)
+  SHAPE_BOXES[key] = ATTACHED_HANGING_BOXES
+  SHAPE_ROTATION[key] = signRotation(s)
+  /* CeilingHangingSignBlock.getShape: the board box (column(14, 2, 0, 10),
+   * turned) on the four compass rotations, else the 10-wide full-height
+   * column. The target boxes are not rotated with the mesh, so a compass
+   * rotation names its own axis here. Segment 0 faces +z and 4 faces +x. */
+  TARGET_BOXES[key] = s % 4 === 0
+    ? [s % 8 === 0 ? [px(1), 0, px(7), px(15), px(10), px(9)] : [px(7), 0, px(1), px(9), px(10), px(15)]]
+    : [[px(3), 0, px(3), px(13), 1, px(13)]]
+  PASS_THROUGH_SHAPES.add(key)
 }
 
 /*
@@ -2768,8 +2794,17 @@ export function installPlacementOrientation(noa, variantOf) {
     const hitY = target ? noa._pickResult.position[1] : 0
 
     const heading = noa.camera.heading
+    /* Where it is going and what is around it, for the blocks whose state
+     * depends on neighbours at placement (hanging signs). Sneaking is
+     * vanilla's isSecondaryUseActive. */
+    const solid = (id) => noa.registry.getBlockSolidity(id)
+    const ctx = {
+      x, y, z, get: (a, b, c) => noa.getBlock(a, b, c), solid,
+      solidAt: (a, b, c) => solid(noa.getBlock(a, b, c)),
+      sneaking: !!noa.inputs?.state?.sneak,
+    }
     return originalSetBlock(
-      resolve(headingToFacing(heading), halfFromTarget(normal, hitY), normal, heading, noa.camera.pitch),
+      resolve(headingToFacing(heading), halfFromTarget(normal, hitY), normal, heading, noa.camera.pitch, ctx),
       x, y, z)
   }
 }
@@ -2837,7 +2872,7 @@ export function installAttachment(noa, supportOffset, breakBlock, rules = new Ma
     const id = noa.getBlock(x, y, z)
     // A rule (crop on farmland, cane by water) replaces "solid neighbour".
     const rule = rules.get(id)
-    if (rule) return rule(get, x, y, z)
+    if (rule) return rule(get, x, y, z, (a, b, c) => solid(noa.getBlock(a, b, c)))
     const off = supportOffset.get(id)
     if (!off) return true
     return solid(noa.getBlock(x + off[0], y + off[1], z + off[2]))

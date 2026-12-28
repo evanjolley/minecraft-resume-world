@@ -9,7 +9,7 @@ import {
   LADDER_FACINGS, ladderShapeKey, snowShapeKey, BUTTON_STATES, buttonShapeKey,
   gateShapeKey, TRAPDOOR_STATES, trapdoorShapeKey,
   doorShapeKey, LEVER_POSITIONS, leverShapeKey, CROP_SHAPE,
-  hangingSignShapeKey, bannerShapeKey, wallBannerShapeKey, BED_PARTS, bedShapeKey,
+  hangingSignShapeKey, attachedHangingSignShapeKey, bannerShapeKey, wallBannerShapeKey, BED_PARTS, bedShapeKey,
   CHEST_LID_DEGREES, CHEST_KINDS, chestShapeKey, RAIL_SHAPES,
 } from './blockMeshes.js'
 import { EMISSION } from './blockLight.js'
@@ -1393,7 +1393,7 @@ export const isSignId = (id) => SIGN_OF.has(id)
 export const signNormal = (id) => {
   const sg = SIGN_OF.get(id)
   if (!sg) return null
-  return sg.kind === 'standing' ? segmentNormal(sg.segment) : FACINGS[sg.facing]
+  return sg.segment !== undefined ? segmentNormal(sg.segment) : FACINGS[sg.facing]
 }
 /** A wall sign hangs its board off the wall; a standing one is centred. */
 export const isWallSign = (id) => SIGN_OF.get(id)?.kind === 'wall'
@@ -2612,20 +2612,78 @@ for (const [w, W] of PLANK_WOODS.filter(([w]) => w !== 'oak')) {
 }
 
 /*
- * HANGING SIGNS, every wood, 8 ids each: four ceiling facings (vanilla's
- * non-attached CeilingHangingSignBlock, which snaps to the four directions)
- * then four wall facings. Textures are the stripped log, as vanilla's
- * hanging sign entity texture is drawn from it; the chain is iron.
- * Placement (HangingSignItem): a side face gives a wall hanging sign whose
- * board runs out from the wall (WallHangingSignBlock takes the looking
- * direction square to the clicked face, opposite); anything else hangs from
- * the ceiling facing the player. The ceiling kind needs the block above;
- * the wall kind's either-side rule is not modelled.
+ * HANGING SIGNS, every wood, 8 ids each here: four ceiling facings (vanilla's
+ * non-attached CeilingHangingSignBlock, whose ROTATION is one of the four
+ * compass segments) then four wall facings. The `attached` ceiling state,
+ * sixteen rotations, takes 16 more ids per wood at the END of the id space
+ * (ATTACHED_HANGING_BASE, allocated after the oriented cubes) because the
+ * part 6 range has no room left and moving the ids after these would
+ * renumber every saved banner, bed and chest. Textures are the stripped log,
+ * as vanilla's hanging sign entity texture is drawn from it; the chain is
+ * iron.
+ *
+ * PLACEMENT is vanilla 1.21.8, transcribed:
+ *  - HangingSignItem is a StandingAndWallBlockItem with attachment UP. It
+ *    walks the player's nearest looking directions, skips DOWN, takes the
+ *    ceiling state on UP and the wall state on a horizontal one, and keeps
+ *    the first that can be placed.
+ *  - WallHangingSignBlock.getStateForPlacement: for each nearest horizontal
+ *    looking direction NOT on the clicked face's axis, facing = its
+ *    opposite, kept if canPlace: the block on either side (facing turned
+ *    clockwise or anticlockwise) is a wall hanging sign on the same axis, or
+ *    has a FULL sturdy face toward us. canSurvive is Block's default, so once
+ *    placed a wall hanging sign stays when that side goes (vanilla does too).
+ *  - CeilingHangingSignBlock.getStateForPlacement: attached = the block
+ *    above has no full bottom face, OR the player is sneaking; a hanging sign
+ *    above, without sneaking, whose own direction is on the player's axis
+ *    clears it again. Attached takes the sixteenth of (yaw + 180) like a
+ *    standing sign; not attached takes the player's facing, reversed.
+ *    canSurvive: the block above is sturdy at its bottom CENTRE, which full
+ *    cubes, fence/wall/pane posts and other hanging signs all are.
  */
 const STRIPPED = (w) => (w === 'crimson' || w === 'warped' ? `stripped_${w}_stem`
   : w === 'bamboo' ? 'stripped_bamboo_block' : `stripped_${w}_log`)
 export const HANGING_SIGN_BASE = {}
-for (const [w, W] of PLANK_WOODS) {
+/** wood -> first id of its 16 attached ceiling rotations (filled near the end of this file). */
+export const ATTACHED_HANGING_BASE = {}
+const HANGING_WOODS = PLANK_WOODS
+const axisOf = (f) => (FACINGS[f][0] ? 'x' : 'z')
+/** The compass direction a hanging sign's ROTATION names, or null off the compass. */
+const hangingDirection = (sg) => (sg.segment === undefined ? sg.facing
+  : sg.segment % 4 === 0 ? SIGN_FACINGS.find(f => {
+    const n = segmentNormal(sg.segment)
+    return FACINGS[f][0] === n[0] && FACINGS[f][2] === n[2]
+  }) : null)
+/** Vanilla getNearestLookingDirections: the six, most-looked-along first. */
+function nearestLooking(heading, pitch) {
+  const cp = Math.cos(pitch ?? 0)
+  const v = [Math.sin(heading ?? 0) * cp, -Math.sin(pitch ?? 0), Math.cos(heading ?? 0) * cp]
+  const dirs = [['up', [0, 1, 0]], ['down', [0, -1, 0]], ...SIGN_FACINGS.map(f => [f, FACINGS[f]])]
+  return dirs.map(([d, u]) => [d, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]])
+    .sort((a, b) => b[1] - a[1]).map(([d]) => d)
+}
+/** Full sturdy face for a wall hanging sign: a whole solid cube, not a post. */
+const fullFace = (ctx, x, y, z) => {
+  const id = ctx.get(x, y, z)
+  return !CONNECT_OF.has(id) && ctx.solid(id)
+}
+/** WallHangingSignBlock.canPlace for a sign at ctx facing `f`. */
+function wallHangingCanPlace(ctx, f) {
+  const sides = axisOf(f) === 'x' ? ['north', 'south'] : ['east', 'west']
+  return sides.some(side => {
+    const [dx, , dz] = FACINGS[side]
+    const n = ctx.get(ctx.x + dx, ctx.y, ctx.z + dz)
+    const sg = SIGN_OF.get(n)
+    if (sg?.kind === 'wall_hanging') return axisOf(sg.facing) === axisOf(f)
+    return fullFace(ctx, ctx.x + dx, ctx.y, ctx.z + dz)
+  })
+}
+/** CeilingHangingSignBlock.canSurvive: the block above is sturdy at its bottom centre. */
+export const hangingCeilingSupported = (get, x, y, z, solidAt) => {
+  const above = get(x, y + 1, z)
+  return CONNECT_OF.has(above) || isHangingSign(above) || !!solidAt?.(x, y + 1, z)
+}
+for (const [w, W] of HANGING_WOODS) {
   const base = part3Take(8)
   HANGING_SIGN_BASE[w] = base
   for (const wall of [false, true]) {
@@ -2638,18 +2696,60 @@ for (const [w, W] of PLANK_WOODS) {
         shape: hangingSignShapeKey(f, wall), hardness: T(1, false),
         ...(id === base ? { flatItem: true, flatFrom: 'item' } : { drops: base }),
       })
-      if (!wall) PART3_SUPPORT.push([id, [0, 1, 0]])
+      if (!wall) SUPPORT_RULES.set(id, hangingCeilingSupported)
     })
   }
-  NON_CUBE_VARIANTS.set(base, (facing, _half, normal, heading) => {
-    const wall = facingFromNormal(normal)
-    if (wall) {
-      const alongX = FACINGS[wall][0] === 0
-      const fwd = [Math.sin(heading ?? 0), Math.cos(heading ?? 0)]
-      const looking = alongX ? (fwd[0] > 0 ? 'west' : 'east') : (fwd[1] > 0 ? 'south' : 'north')
-      return base + 4 + SIGN_FACINGS.indexOf(OPPOSITE_FACING[looking])
+  NON_CUBE_VARIANTS.set(base, (facing, _half, normal, heading, pitch, ctx) => {
+    /* No world to look at (placementVariant from a spec, with no ctx): the
+     * clicked face decides, a side face giving the wall kind. */
+    if (!ctx) {
+      const side = facingFromNormal(normal)
+      if (side) {
+        const alongX = FACINGS[side][0] === 0
+        const fwd = [Math.sin(heading ?? 0), Math.cos(heading ?? 0)]
+        const looking = alongX ? (fwd[0] > 0 ? 'west' : 'east') : (fwd[1] > 0 ? 'south' : 'north')
+        return base + 4 + SIGN_FACINGS.indexOf(OPPOSITE_FACING[looking])
+      }
+      return base + SIGN_FACINGS.indexOf(OPPOSITE_FACING[facing])
     }
-    return base + SIGN_FACINGS.indexOf(OPPOSITE_FACING[facing])
+    const clickedAxis = normal && normal[1] === 0 ? (normal[0] ? 'x' : 'z') : 'y'
+    const wallState = () => {
+      for (const d of nearestLooking(heading, pitch)) {
+        if (d === 'up' || d === 'down' || axisOf(d) === clickedAxis) continue
+        const f = OPPOSITE_FACING[d]
+        if (wallHangingCanPlace(ctx, f)) return base + 4 + SIGN_FACINGS.indexOf(f)
+      }
+      return null
+    }
+    const ceilingState = () => {
+      const dir = facing   // Direction.fromYRot(yaw): where the player looks
+      let attached = ctx.sneaking
+      {
+        const above = ctx.get(ctx.x, ctx.y + 1, ctx.z)
+        if (!ctx.solid(above) || CONNECT_OF.has(above)) attached = true
+        const sg = SIGN_OF.get(above)
+        if (sg && /hanging$/.test(sg.kind) && !ctx.sneaking) {
+          const d = hangingDirection(sg)
+          if (d && axisOf(d) === axisOf(dir)) attached = false
+        }
+      }
+      return attached ? ATTACHED_HANGING_BASE[w] + segmentFromHeading(heading ?? 0)
+        : base + SIGN_FACINGS.indexOf(OPPOSITE_FACING[dir])
+    }
+    let wallTried = false, wall = null
+    for (const d of nearestLooking(heading, pitch)) {
+      if (d === 'down') continue
+      if (d === 'up') {
+        const id = ceilingState()
+        if (hangingCeilingSupported(ctx.get, ctx.x, ctx.y, ctx.z, ctx.solidAt)) return id
+        continue
+      }
+      if (!wallTried) { wallTried = true; wall = wallState() }
+      if (wall !== null) return wall
+    }
+    // Nothing can hold it. The ceiling state goes in and installAttachment's
+    // sweep pops it straight back off as an item, the torch's arrangement.
+    return ceilingState()
   })
 }
 
@@ -3032,19 +3132,42 @@ function installPart6(noa) {
 }
 
 /** The variant a canonical places as, for specs (installPlacementOrientation's lookup). */
-export const placementVariant = (base, facing, normal = null, heading = 0) =>
-  NON_CUBE_VARIANTS.get(base)?.(facing, 'bottom', normal, heading) ?? base
+export const placementVariant = (base, facing, normal = null, heading = 0, pitch = 0, ctx = null) =>
+  NON_CUBE_VARIANTS.get(base)?.(facing, 'bottom', normal, heading, pitch, ctx) ?? base
 
 // The part 3 loop that copies PART3_SUPPORT ran above this section; part 6's rows too.
 for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
 if (part3Next - 1 > PART6_LIMIT) throw new Error(`blocks part 6 ran past ${PART6_LIMIT}: ${part3Next - 1}`)
+
+/*
+ * The `attached` ceiling hanging signs (see HANGING SIGNS above), sixteen
+ * rotations per wood, straight on from the oriented cubes so no existing id
+ * moves. Drop and pick the wood's hanging sign.
+ */
+const LATE_BLOCKS = []
+{
+  let next = FACING_FIRST_ID + FACING_CUBES.length
+  for (const [w, W] of HANGING_WOODS) {
+    ATTACHED_HANGING_BASE[w] = next
+    for (let s = 0; s < SIGN_SEGMENTS; s++) {
+      const id = next++
+      SIGN_OF.set(id, { wood: w, kind: 'hanging', attached: true, segment: s })
+      LATE_BLOCKS.push({
+        id, key: `${w}_hanging_sign_r${s}`, name: `${W} Hanging Sign`, all: STRIPPED(w),
+        tex: { chain: 'iron_block' }, shape: attachedHangingSignShapeKey(s), hardness: T(1, false),
+        drops: HANGING_SIGN_BASE[w],
+      })
+      SUPPORT_RULES.set(id, hangingCeilingSupported)
+    }
+  }
+}
 
 export const BLOCK_TYPES = normaliseHardness(
   [...CUBES, ...NON_CUBE, ...FLUIDS, ...BARRIER, ...FLUID_FLOW_BLOCKS, ...TORCHES,
     ...SIGNS,
     ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS, ...CONNECTED, ...CARPETS,
     ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet), ...WALLS, ...PART3,
-    ...FACING_CUBES])
+    ...FACING_CUBES, ...LATE_BLOCKS])
 
 /*
  * Full cubes a fence or pane will NOT join, from vanilla's

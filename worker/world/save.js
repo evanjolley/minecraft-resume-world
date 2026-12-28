@@ -57,7 +57,7 @@ function validInventory(inv) {
 
 /*
  * Tile data per world (src/persistence.js "Tile data"):
- *   signs     [[x, y, z, [line x4], colour|null], ...]
+ *   signs     [[x, y, z, [line x4], colour|null, ([back line x4], back colour|null)?], ...]
  *   paintings [[x, y, z, facing, name], ...]
  *   furnaces  [[x, y, z, kind, [stack|null x3], burn, burnTotal, cook, cookTotal], ...]
  *   cleared   [['sign'|'painting', x, y, z], ...]
@@ -70,10 +70,12 @@ function invalidTiles(t) {
   if (typeof t !== 'object') return 'bad tiles'
   const list = (a) => a === undefined || (Array.isArray(a) && a.length <= MAX_TILES)
   if (!list(t.signs) || !list(t.paintings) || !list(t.furnaces) || !list(t.cleared)) return 'too many tiles'
+  const lines = (a) => Array.isArray(a) && a.length <= 4 && a.every((l) => typeof l === 'string' && l.length <= 64)
+  const colour = (c) => c == null || typeof c === 'number' || (typeof c === 'string' && c.length <= 16)
   for (const s of t.signs ?? []) {
-    if (!Array.isArray(s) || !xyz(s) || !Array.isArray(s[3]) || s[3].length > 4
-      || !s[3].every((l) => typeof l === 'string' && l.length <= 64)
-      || !(s[4] == null || (typeof s[4] === 'number' || (typeof s[4] === 'string' && s[4].length <= 16)))) return 'bad sign'
+    if (!Array.isArray(s) || s.length > 7 || !xyz(s) || !lines(s[3]) || !colour(s[4])) return 'bad sign'
+    // The back face, optional: a sign's other side since 1.20.
+    if (s.length > 5 && (!lines(s[5]) || !colour(s[6]))) return 'bad sign'
   }
   for (const p of t.paintings ?? []) {
     if (!Array.isArray(p) || !xyz(p) || !/^(north|south|east|west)$/.test(p[3]) || !NAME.test(p[4])) return 'bad painting'
