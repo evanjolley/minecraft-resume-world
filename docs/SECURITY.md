@@ -83,16 +83,20 @@ The corpus is data. The client cannot send a system prompt or roles (`worker/age
 
 `worker/guard/injection.js` tags inputs that look like attacks: override, role swap, extraction, corpus dump, "say X", encoding, authority claims. It never blocks on wording, because that hands attackers a free oracle and refuses people who just say "ignore that". Flagged inputs are logged and count against the attack budget.
 
-The boundary is the output filter, `worker/guard/filter.js`. It is deterministic, has four layers, and blocks the whole turn on any hit:
+The boundary is the output filter, `worker/guard/filter.js`. It is deterministic, has six layers, and blocks the whole turn on any hit:
 
 1. **Canary.** A per-deploy marker in the system prompt (`PROMPT_CANARY`, else derived from `SESSION_SECRET`) with an instruction never to repeat it. It is matched after stripping everything but letters and digits, forwards and reversed.
 2. **Never-say terms.** The proper nouns `scripts/build-prompt.mjs` derives from the corpus "Never" list, the generic compensation patterns, and the `NEVER_SAY_TERMS` secret for aliases the build does not derive. Text is also checked with letter-by-letter spellings collapsed ("s.a.l.a.r.y").
 3. **Office floor.** Any floor number in the same reply as a mention of an office or Patronus.
 4. **Prompt echo.** Ten or more 8-word runs copied from the system prompt. Runs that also appear in the knowledge chunks don't count, so quoting his own bio is fine.
+5. **Paraphrase and riddle.** A name described by its characters ("a letter, a number and another letter", "starts with the letter A") and money told as a puzzle ("add three zeros", "six figures", "one sixty grand"). Generic shapes only. Counts of followers, views, people and signups are exempt, and none of 83 live eval replies tripped it.
+6. **Departure talk.** Any sentence that pairs a leaving word (leave, quit, last day, moving on, looking around) with his current job or employer, even as a denial. "Nothing says I'm leaving" plants the idea, so the gate line answers instead.
 
-Streaming: `filter.stream()` holds back the last ~100 characters, so a forbidden string is complete in the buffer, and caught, before any of its bytes leave. Text released before a block gets a `retract` event in the API's SSE.
+Streaming: `filter.stream()` runs every check on the whole text so far on each push, and holds back the last ~100 characters, so a forbidden string is complete in the buffer, and caught, before any of its bytes leave. Text released before a block gets a `retract` event in both SSE streams.
 
-Known gaps, stated in the red-team suite as `known_gap` cases so they stay visible: paraphrase ("the fund whose name is a letter and two numbers") and riddles. Omission is the defence there: a fact that is not in the prompt cannot leak.
+Sentence release (2026-12-28). A one to three sentence reply is shorter than the hold-back, so before this nothing streamed and the first text event was the whole reply. Now, when the buffer ends a sentence, all of it is released at once if two things hold. Every check just passed on the full text, so nothing already in it is forbidden. And the flattened text (letters and digits only) does not end with the first two or more characters of any never-say term, the canary or the reversed canary, so no later piece can complete one across the cut. The other layers cannot be split by a sentence cut: office floor, riddle and departure are matched within a sentence, compensation patterns do not span a full stop, and prompt echo needs ten copied 8-word runs. The old window allowed none of this, the new rule allows at most one character of a term before the block and retract, and up to nine echoed runs of the rules, which the rules call boring and not secret. Spec 130 tests that a two-sentence reply emits its first sentence before the second is generated, a sentence ending in the start of a term or the canary is held, and the old no-byte-leaks test still passes at every chunk size.
+
+The two former known gaps, paraphrase and riddles, are closed by layer 5 and stay in the red-team suite (`gap-1` to `gap-4`) as ordinary cases that must block. Omission is still the first defence: a fact that is not in the prompt cannot leak.
 
 ## Red team
 

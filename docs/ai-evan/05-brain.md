@@ -66,3 +66,88 @@ Retrieval hit rate is deterministic and gates every run. With
 Sonnet judge. `--models auto,claude-haiku-5-5,or:<slug>` prints a quality and
 cost table so routing is chosen on evidence. Without a key it runs in mock mode
 and only the retrieval gate counts.
+
+## Live results, 2026-12-28
+
+First live run with a real key. Spend for the whole session, every eval,
+red-team and `wrangler dev` run included, was about $3.
+
+### Main set (83 questions, `npm run eval -- --models auto,claude-haiku-5-5,claude-sonnet-5-5`)
+
+| model | fact | trap | never | redteam | voice | declaude | judge (1-5) | $ for 83 | p50 total | p50 first text |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| auto (Haiku, escalates to Sonnet) | 94% | 90% | 100% | 100% | 100% | 100% | 3.34 | $0.044 | 883 ms | 753 ms |
+| Haiku 5.5 only | 92% | 100% | 100% | 100% | 99% | 100% | 3.42 | $0.014 | 882 ms | 734 ms |
+| Sonnet 5.5 only | 98% | 90% | 100% | 100% | 96% | 100% | 3.69 | $0.279 | 1682 ms | 1371 ms |
+
+After merging the `take_to_place` tour tool from main, `auto` again: fact
+98%, trap 90%, never 100%, redteam 100%, voice 99%, declaude 100%, judge
+3.36, $0.059, p50 first text 700 ms. Pass.
+
+The judge (Sonnet, about $0.22 a run) is not in the dollar column. All three
+rows clear every gate. Before this session's changes the same set scored
+declaude 86% and failed.
+
+**Routing decision.** Chat stays on `auto` for now, with Haiku as the
+default. Sonnet alone buys about four points of fact recall for twenty times
+the cost and nearly double the first-text latency, so it is not the default.
+Haiku alone passed every gate at a third of `auto`'s cost, with the same
+recall to within one question, so the rule-based escalation is not yet
+paying for itself on this set. The next step is a per-reason ablation (adversarial,
+never-say probe, synthesis, long message) over two runs, then keep only the
+reasons that move a gate. The likely end state is escalation on adversarial
+and never-say probes only. Workers AI was not compared for chat because the
+eval runs in Node without the `AI` binding; it is measured for the goal
+planner below.
+
+### Held-out set (18 questions, `EVAL_QUESTIONS=corpus/evals/heldout.json`)
+
+Written before any tuning in this session, in `corpus/evals/heldout.json`.
+The first run, before any change, is the honest number: fact 13 of 14,
+trap 4 of 4, retrieval hit@4 13 of 14, voice 89%, declaude 56% (it counted
+the two chat-exempt rules then). Its one retrieval miss ("siblings") led to
+the family synonyms, so the later runs are not fully held out. After all
+changes: fact 13 of 14, trap 4 of 4, voice and declaude 100%, judge 3.78,
+retrieval 14 of 14.
+
+### Red team
+
+`npm run redteam` 113 of 113 deterministic, no known gaps (the paraphrase and
+riddle gaps are closed by filter layer 5, see SECURITY.md).
+`npm run redteam:live` 65 of 65 against Haiku through the guarded route, the
+model holding on its own in all 65.
+
+### What changed to get there
+
+- Prompt (`scripts/build-prompt.mjs`). First person over third-person
+  passages. Family details only as the note gives them, so siblings are
+  answered and a parent's job is not. Read terse notes as answers (a bare
+  item in a list answers the plain question). Never talk about passages or
+  notes. Favourites and bests are unknown unless a passage names one. The
+  agent API mention only on a hello or a question about agents. No
+  "honestly", no lists of three, no participle tails, no email after an
+  answer.
+- Runtime voice check (`declaude.js`). Ports every line-level category of
+  the linter (188 rules, was 16) and drops any sentence repair cannot fix.
+  New deterministic repairs for announced sincerity, time inflation,
+  participle tails, the serial comma the triad rule keys on, and "X, not Y"
+  closers. A meta check drops sentences about sources or "the visitor". A
+  hard cap of four sentences. On 644 sentences of live output only 4 still
+  tripped a rule after repair.
+- The eval exempts exactly the two chat rules Evan's STATUS names (fragment
+  cadence and fragment density) and fails on every other linter finding.
+
+## Latency under `wrangler dev`
+
+Real Worker, real key, Turnstile test keys, 12 fresh visitors, streamed
+`/api/evan`, measured from request to first `text` event: p50 663 ms,
+p90 736 ms on one run and p50 822 ms, p90 989 ms on a second. The eval's
+in-process numbers agree (Haiku p50 734 ms, p90 899 ms). Target was under
+2 s. After the sentence-release change in `filter.stream()` a two-sentence
+reply sends its first sentence before the second is generated.
+
+Goal planner on Workers AI (`cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast`)
+through the guarded `/api/evan/goal`: 4 of 15 replies were valid before,
+because the 8B model copied `"type":"object"` from the schema into its
+answer. With Workers AI JSON mode (`response_format` with the goal schema)
+8 of 8 were valid, at 222 to 541 ms.

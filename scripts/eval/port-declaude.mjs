@@ -14,13 +14,15 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const LINTER = process.argv[2] || join(homedir(), '.claude', 'skills', 'declauding', 'scripts', 'declaude_lint.py')
-const KEEP = ['em-dash', 'chatbot', 'slop', 'flat-certainty', 'staging', 'significance', 'aphorism', 'throat-clearing',
-  'filler', 'promo', 'reversal', 'announce', 'self-grading', 'candour', 'totalizing', 'triad']
+/* Every line-level category. The eval runs the real linter and wants zero
+ * findings outside the two chat-exempt structural rules, so the runtime check
+ * has to see everything the linter's RULES table sees. 'all' = no filter. */
+const KEEP = ['all']
 const py = `
 import json, sys, importlib.util
 spec = importlib.util.spec_from_file_location("dl", sys.argv[1]); dl = importlib.util.module_from_spec(spec); spec.loader.exec_module(dl)
 keep = set(sys.argv[2].split(','))
-print(json.dumps([[c, p, n] for c, p, n in dl.RULES if c in keep and '(?P' not in p], ensure_ascii=False))`
+print(json.dumps([[c, p, n] for c, p, n in dl.RULES if ('all' in keep or c in keep) and '(?P' not in p], ensure_ascii=False))`
 const rules = JSON.parse(execFileSync('python3', ['-I', '-c', py, LINTER, KEEP.join(',')], { encoding: 'utf8' }))
 const ok = rules.filter(([, p]) => { try { new RegExp(p, 'imu'); return true } catch { return false } })
 const head = `/*

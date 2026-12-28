@@ -114,7 +114,15 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, emi
     }
     if (r.text) emit('delta', { text: r.text })
   }
-  const onText = stream ? (text) => { if (!streamBlocked) take(fs.push(`${text} `)) } : null
+  /* One space between sentences: the voice filter already leads each later
+   * sentence with one, so only add it where neither side has it. */
+  let lastChar = ''
+  const onText = stream ? (text) => {
+    if (streamBlocked || !text) return
+    const piece = lastChar && !/\s/.test(lastChar) && !/^\s/.test(text) ? ` ${text}` : text
+    lastChar = piece.slice(-1)
+    take(fs.push(piece))
+  } : null
 
   const { status, reply: raw } = await runTurnCore({
     env, channel, delta: turn.delta, memory: turn.memory, clientTools: turn.clientTools, now: turn.now,

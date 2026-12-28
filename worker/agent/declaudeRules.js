@@ -8,6 +8,41 @@
  */
 export const DECLAUDE_RULES = [
  [
+  "negation-first",
+  "\\b(?:is|it's|its|was|it was)\\s+not\\s+(?:that\\s+)?[^.;]{2,60}[.;—-]\\s*(?:it|that)\\s+(?:is|was|'s)\\b",
+  "is-not / it-is pair"
+ ],
+ [
+  "negation-first",
+  "\\bnot\\s+because\\b[^.]{0,80}—\\s*because\\b",
+  "not-because / because"
+ ],
+ [
+  "negation-first",
+  "\\b(?:doesn't|does not|didn't|did not)\\s+just\\b[^.]{0,60}\\b(?:it|they)\\b",
+  "doesn't just X, it Y's"
+ ],
+ [
+  "negation-first",
+  "\\bthe\\s+(?:problem|failure|issue|point|question|bug|risk)\\s+(?:wasn't|isn't|was not|is not)\\b",
+  "the problem wasn't X"
+ ],
+ [
+  "negation-first",
+  "[.!?]\\s+Not\\s+\\w+[^.]{0,60}\\.",
+  "trailing 'Not X.' fragment"
+ ],
+ [
+  "negation-first",
+  ",\\s*not\\s+[a-z][^.]{0,40}\\.\\s*$",
+  "X, not Y closer"
+ ],
+ [
+  "negation-first",
+  "\\b(?:is|are|was|were)\\s+[a-z]{3,20},\\s*not\\s+[a-z]{3,20}\\.",
+  "X is A, not B — mid-paragraph, check the reader was holding B"
+ ],
+ [
   "significance",
   "\\bthe\\s+(?:real|actual|true|useful|interesting|important|key)\\s+(?:question|problem|issue|point|reason|answer|finding|story|move|tool|test|variable|number|fix|heuristic|lesson|insight|takeaway|culprit|cause|trap|trick|win)\\b",
   "the real/actual X"
@@ -63,6 +98,51 @@ export const DECLAUDE_RULES = [
   "unfalsifiable 'nobody' claim — earned only with a named mechanism"
  ],
  [
+  "agency",
+  "\\b(?:the\\s+)?(?:table|chart|graph|data|numbers?|median|mean|metric|figure|plot|log|code|result|headline)\\s+(?:shows?|hides?|tells?|reveals?|says?|proves?|admits?|knows?|wants?)\\b",
+  "inanimate subject acting"
+ ],
+ [
+  "agency",
+  "\\b(?:is|are|was|were)\\s+doing\\s+the\\s+work\\b",
+  "X is doing the work"
+ ],
+ [
+  "agency",
+  "(?<!\\bI )(?<!\\byou )(?<!\\bwe )(?<!\\bthey )\\b(?:earns?|demands?|buys?|deserves?)\\s+(?:its|their|the)\\s+\\w+",
+  "abstraction earning something"
+ ],
+ [
+  "agency",
+  "\\b(?:truncation|quantization|rescoring|compression|optimization|abstraction|complexity|scalability)\\s+(?:cuts?|adds?|breaks?|solves?|reranks?|is a concern)\\b",
+  "nominalization as agent"
+ ],
+ [
+  "agency",
+  "\\b(?:about to|going to)\\s+discover\\b",
+  "tool personified"
+ ],
+ [
+  "agency",
+  "\\b(?:it|this|that|which|the\\s+[a-z_]+)(?:\\s+[a-z_]+)?\\s+(?:bites|promises|forgets|misunderstands|pretends|hopes|swallows)\\b",
+  "animate verb on an inanimate subject — say what happens (entry 4)"
+ ],
+ [
+  "deferred-noun",
+  "\\bOne\\s+thing\\s+(?:is|isn't|is not|that)\\b",
+  "One thing ..."
+ ],
+ [
+  "deferred-noun",
+  "\\bThe\\s+(?:second|third|fourth|fifth|sixth|seventh|other|last)\\s+(?:is|isn't|is not|does|doesn't)\\b\\s*[.,]",
+  "pointer instead of name"
+ ],
+ [
+  "deferred-noun",
+  "\\bThere\\s+(?:was|is)\\s+(?:just\\s+)?one\\s+(?:problem|catch|issue|wrinkle)\\b",
+  "there was just one problem"
+ ],
+ [
   "announce",
   "^(?:One|Two|Three|Four|A single|The one)\\s+[a-z][\\w -]{2,30},\\s+(?:not|un\\w+|left|stated|worth|flagged|still|so far)\\b[^.:;]{0,25}[:.]",
   "counted label announcing the content it precedes"
@@ -86,6 +166,16 @@ export const DECLAUDE_RULES = [
   "announce",
   "^The\\s+\\w+,\\s+(?:worth|stated|noted|flagged|measured|left)\\s+\\w+[^.:;]{0,45}:",
   "appositive caption before the content"
+ ],
+ [
+  "locator",
+  "\\bthe\\s+(?:seam|hinge|joint|fault[- ]line|crux|linchpin|leg|place)\\s+where\\b",
+  "structural-metaphor locator"
+ ],
+ [
+  "locator",
+  "\\bload[- ]bearing\\b",
+  "load-bearing as metaphor"
  ],
  [
   "staging",
@@ -128,6 +218,11 @@ export const DECLAUDE_RULES = [
   "three parallel items — check the content has three, not two padded or five truncated"
  ],
  [
+  "rhetorical-q",
+  "^\\s*(?:So\\s+)?(?:how|why|what|where|when|does|is|can|should)\\b[^?\\n]{0,70}\\?\\s*$",
+  "standalone rhetorical question — check if you answer your own question next"
+ ],
+ [
   "self-grading",
   "\\b(?:earned,?\\s+not\\s+asserted|not\\s+a\\s+relabel|to be clear,\\s*this is)\\b",
   "grading own rigor"
@@ -153,6 +248,21 @@ export const DECLAUDE_RULES = [
   "intensifier as self-grade"
  ],
  [
+  "humility",
+  "\\b(?:better|sharper|cleaner)\\s+than\\s+mine\\b",
+  "ranking others above yourself"
+ ],
+ [
+  "humility",
+  "\\b(?:this\\s+might\\s+be\\s+a\\s+small\\s+thing|probably\\s+nobody\\s+cares|not\\s+sure\\s+this\\s+is\\s+worth)\\b",
+  "apologizing for the piece"
+ ],
+ [
+  "humility",
+  "\\bclassic\\s+me\\b",
+  "self-deprecation as performance"
+ ],
+ [
   "throat-clearing",
   "\\b(?:in this (?:post|article|piece),?\\s*(?:I|we)'?ll|I want to talk about|let me explain|first,? some background|before I get into)\\b",
   "preamble"
@@ -168,9 +278,44 @@ export const DECLAUDE_RULES = [
   "at its core — the sentence after the comma is the claim"
  ],
  [
+  "rtfm",
+  "\\b(?:it turns out|I finally (?:discovered|realized|found)|hidden in the|buried in the (?:docs|api))\\b",
+  "RTFM as revelation"
+ ],
+ [
+  "rtfm",
+  "(?:^|[.!?\\u2013\\u2014]\\s+)Turns\\s+out\\b",
+  "bare 'Turns out' opener — a casual reveal bolted to a tidy conclusion"
+ ],
+ [
+  "dev-cliche",
+  "\\b(?:footgun|shot itself in the foot|rabbit hole|yak[- ]shav\\w*|belt[- ]and[- ]suspenders|moving the needle|first[- ]class citizen|under the hood|just works|sane defaults|almost killed it|batteries[- ]included|zero[- ]config(?:uration)?)\\b",
+  "generic developer vocabulary"
+ ],
+ [
+  "dev-cliche",
+  "\\b(?:hold|holds|held|fit|fits)\\s+(?:it\\s+)?in\\s+your\\s+head\\b",
+  "dev-blog boilerplate for simplicity — say how big it is"
+ ],
+ [
   "slop",
   "\\b(?:delve|tapestry|testament to|navigate the complexities|in today'?s fast[- ]paced|realm of|robust|seamless|leverage|utilize|crucial|pivotal|myriad|plethora|elevate|unlock the|harness the|embark|dive deep|at the end of the day|meticulous(?:ly)?|multifaceted|bustling|commendable|ever-evolving|interplay|garner(?:s|ed|ing)?)\\b",
   "slop vocabulary"
+ ],
+ [
+  "editorializing",
+  "\\b(?:collapse[sd]?|catastrophic|dramatic(?:ally)?|brutal|staggering|remarkable|impressive)\\b",
+  "check the number justifies the adjective"
+ ],
+ [
+  "editorializing",
+  "\\b(?:finally|belatedly|ultimately|eventually|inevitably),\\s+(?:finally|belatedly|ultimately|eventually|inevitably),?\\s",
+  "doubled adverb — one of them is the verdict"
+ ],
+ [
+  "time-inflation",
+  "\\b(?:a (?:month|few months|while) ago|for a long time|all year|recently|these days)\\b",
+  "ground the duration or drop it"
  ],
  [
   "aphorism",
@@ -216,6 +361,76 @@ export const DECLAUDE_RULES = [
   "staging",
   "\\bthat'?s\\s+not\\s+quite\\s+right\\b",
   "self-correcting opener — the correction is the sentence; the error was supplied"
+ ],
+ [
+  "copula",
+  "\\b(?:serves?|stands?|acts?)\\s+as\\s+(?:a|an|the)\\b",
+  "serves as — use is"
+ ],
+ [
+  "copula",
+  "\\bboasts?\\s+(?:a|an|the|over|more than|some|\\d)",
+  "boasts — use has"
+ ],
+ [
+  "copula",
+  "\\b(?:it|which|that|the\\s+\\w+)\\s+features\\s+(?:a|an|the|over|\\d)",
+  "features — use has"
+ ],
+ [
+  "copula",
+  "\\b(?:represents?|represented|marks?|marked)\\s*(?:,\\s*[^,\\n]{0,45},)?\\s*(?:a|an|the)\\s+(?:kind|sort|type)\\s+of\\b",
+  "represents a kind of X — use is"
+ ],
+ [
+  "copula",
+  "\\b(?:represents|represented|marks|marked)\\s*(?:,\\s*[^,\\n]{0,45},)?\\s*(?:a|an|the)\\s+(?:shift|turning point|milestone|step|departure|moment|horizon|threshold)\\b",
+  "represents a shift"
+ ],
+ [
+  "participle",
+  ",\\s*(?:highlight|underscor|emphasiz|reflect|symboliz|showcas|ensur|foster|cultivat|encompass|solidif|cement|underlin)\\w*ing\\b",
+  "participle tail asserting significance"
+ ],
+ [
+  "participle",
+  ",\\s*contributing\\s+to\\b",
+  "participle tail asserting significance"
+ ],
+ [
+  "participle",
+  ",\\s+\\w{3,}ing\\b[^.!?\\n]{0,70}[.!?]",
+  "participle tail at sentence end — cut it, or make the claim its own sentence"
+ ],
+ [
+  "false-range",
+  "\\bfrom\\s+[^,.;]{3,45}\\s+to\\s+[^,.;]{3,45},\\s*from\\s+",
+  "stacked from-X-to-Y ranges"
+ ],
+ [
+  "false-range",
+  "\\b(?:everything|anything|ranging)\\s+from\\b[^.]{0,60}\\bto\\b",
+  "false range — list the items"
+ ],
+ [
+  "false-range",
+  "^From\\s+the\\s+[^,.;\\n]{3,45}\\s+to\\s+the\\s+[^,.;\\n]{3,45},",
+  "sentence-initial from-X-to-Y — check X and Y are endpoints of something"
+ ],
+ [
+  "list-shape",
+  "^\\s*[-*+]\\s+\\*\\*[^*\\n]{2,45}\\*\\*\\s*:",
+  "inline-header bullet — the label restates the item"
+ ],
+ [
+  "list-shape",
+  "^\\s*[-*+]\\s+\\*\\*[^*\\n]{2,45}:\\*\\*",
+  "inline-header bullet — the label restates the item"
+ ],
+ [
+  "list-shape",
+  "^\\s*[-*+]\\s+\\*\\*(\\w{4,})[^*\\n]{0,44}\\*\\*\\s*:?\\s+(?:the|a|an)?\\s*\\1\\b",
+  "the bold label restates the item — an outline showing through the prose"
  ],
  [
   "chatbot",
@@ -308,6 +523,81 @@ export const DECLAUDE_RULES = [
   "double hedge on a plain noun"
  ],
  [
+  "gap-fill",
+  "\\bmaintains?\\s+a\\s+low\\s+profile\\b",
+  "stock filler for an absent source"
+ ],
+ [
+  "gap-fill",
+  "\\bkeeps?\\s+(?:personal\\s+)?details?\\s+private\\b",
+  "stock filler for an absent source"
+ ],
+ [
+  "gap-fill",
+  "\\b(?:is|are)\\s+not\\s+publicly\\s+available\\b",
+  "say what is not known, or cut"
+ ],
+ [
+  "gap-fill",
+  "\\bbased\\s+on\\s+(?:the\\s+)?available\\s+information\\b",
+  "meta-sentence about the search, not the subject"
+ ],
+ [
+  "gap-fill",
+  "\\bas\\s+of\\s+my\\s+last\\s+(?:update|training)\\b",
+  "knowledge-cutoff disclaimer"
+ ],
+ [
+  "gap-fill",
+  "\\bdetails\\s+(?:about|are)[^.]{0,50}\\b(?:limited|scarce|not\\s+extensively)\\b",
+  "meta-sentence about the search"
+ ],
+ [
+  "gap-fill",
+  "\\bit\\s+is\\s+believed\\s+that\\b",
+  "unsourced guess"
+ ],
+ [
+  "gap-fill",
+  "\\blikely\\s+(?:grew\\s+up|studied|began|started|attended)\\b",
+  "unsourced guess about a person"
+ ],
+ [
+  "gap-fill",
+  "\\b(?:experts\\s+(?:say|agree|believe|warn)|research\\s+(?:shows|suggests|has\\s+shown)|studies\\s+(?:show|suggest|have\\s+shown)|industry\\s+best\\s+practices?)\\b",
+  "vague authority — name the source or drop the attribution (see Do not invent specifics)"
+ ],
+ [
+  "diff-anchored",
+  "\\b(?:was|were)\\s+added\\s+to\\s+(?:replace|fix|handle|support)\\b",
+  "documents the change, not the thing"
+ ],
+ [
+  "diff-anchored",
+  "\\bthe\\s+(?:previous|old|former)\\s+(?:approach|implementation|version|behaviour|behavior|method)\\b",
+  "documents the change, not the thing"
+ ],
+ [
+  "diff-anchored",
+  "\\bhas\\s+(?:since\\s+)?been\\s+(?:updated|changed|replaced|refactored)\\s+to\\b",
+  "documents the change, not the thing"
+ ],
+ [
+  "diff-anchored",
+  "\\bwe\\s+now\\s+(?:use|do|call|store|write)\\b",
+  "documents the change, not the thing"
+ ],
+ [
+  "subjectless",
+  "\\bNo\\s+\\w+(?:\\s+\\w+){0,2}\\s+(?:needed|required)\\s*[.!]",
+  "subjectless claim — name the actor"
+ ],
+ [
+  "subjectless",
+  "\\b(?:is|are)\\s+\\w+ed\\s+automatically\\b",
+  "subjectless claim — who does it?"
+ ],
+ [
   "aphorism",
   ",\\s*so\\s+(?:a|an|the|it|they|you)\\s+[^.]{0,50}\\bnever\\b[^.]{0,40}\\.",
   "welded epigram — second clause restates the first as a maxim"
@@ -323,6 +613,36 @@ export const DECLAUDE_RULES = [
   "welded epigram — 'and nothing X's' closer"
  ],
  [
+  "spec-ese",
+  "(?:^|[.!?]\\s+)That\\s+(?:child|session|process|container|job|worker|request|instance|delegate)\\b(?!'s)",
+  "demonstrative subject for a thing already named — use 'it'"
+ ],
+ [
+  "spec-ese",
+  "\\bdoes\\s+not\\s+itself\\b",
+  "reflexive-emphatic formality"
+ ],
+ [
+  "spec-ese",
+  "\\b(?:idles?|sits?|waits?)\\s+awaiting\\b",
+  "latinate state verb plus participle tail"
+ ],
+ [
+  "spec-ese",
+  "\\bawaiting\\s+(?:input|instructions|a\\s+\\w+|the\\s+\\w+)\\b",
+  "awaiting — say what the reader has to do"
+ ],
+ [
+  "spec-ese",
+  "\\b(?:holds|carries|comprises|obtains)\\s+no\\s+\\w+",
+  "latinate state verb — say what is not there"
+ ],
+ [
+  "spec-ese",
+  "\\bnever\\s+carries\\s+a\\b",
+  "latinate state verb for a permission or flag"
+ ],
+ [
   "announce",
   "^[^.\\n]{10,90},\\s*plus\\s+the\\s+\\w+",
   "'X, plus Y' standfirst — a contents list shaped as a sentence"
@@ -331,6 +651,11 @@ export const DECLAUDE_RULES = [
   "announce",
   ",\\s*(?:plus|and)\\s+the\\s+\\w+\\s+(?:the|that|which)\\s+\\w+\\s+(?:leaves?|skips?|misses?|omits?)\\b",
   "coy reduced relative — name what is in it"
+ ],
+ [
+  "hyphenation",
+  "\\b(?:is|are|was|were|feels?|seems?)\\s+(?:high-quality|cross-functional|data-driven|end-to-end|real-time|long-term|well-known|client-facing|decision-making|third-party|open-source)\\b",
+  "drop the hyphen after the noun"
  ],
  [
   "flat-certainty",
@@ -346,6 +671,81 @@ export const DECLAUDE_RULES = [
   "flat-certainty",
   "\\b(?:deliberately|genuinely|honestly|routinely|silently|identically|precisely)\\s+\\w+(?:ed|ing|s)\\b",
   "flat-certainty adverb on a verb — check it names a contrast the reader can check"
+ ],
+ [
+  "juridical",
+  "\\b(?:the\\s+)?\\w+\\s+(?:refuses|declines|admits|rules|ratifies|sanctions|honou?rs|forbids|governs|decides|settles)\\s+(?:the|a|an|any|no|that|it)\\b",
+  "juridical verb — name the mechanism and its exit condition"
+ ],
+ [
+  "juridical",
+  "\\b(?:a|the|its|this|that|one)\\s+(?:refusal|ruling|verdict|precedent|carve-out|remedy|obligation|standing|grounds)\\b",
+  "juridical noun for a program state"
+ ],
+ [
+  "juridical",
+  "\\b(?:has|have|had|lacks?|without|no)\\s+standing\\b",
+  "standing — say what the caller is missing"
+ ],
+ [
+  "verification",
+  "\\b(?:byte|bit)-(?:identical|exact|identity|for-byte)\\b",
+  "verification compound — put the diff or the number beside it"
+ ],
+ [
+  "verification",
+  "\\bbyte-for-byte\\b",
+  "verification compound — put the diff beside it"
+ ],
+ [
+  "verification",
+  "\\bmutation-(?:checked|verified|tested|proof)\\b",
+  "mutation compound — say what the run killed and what survived"
+ ],
+ [
+  "verification",
+  "\\b(?:live|hand|cross|independently|adversarially)-(?:verified|checked|tested|confirmed|audited)\\b",
+  "verification compound — state what was run and what came back"
+ ],
+ [
+  "verification",
+  "\\bre-(?:derived?|derives|deriving|verified|verifies|measured|measures|checked|confirmed|read|reads)\\b",
+  "re- prefix claims a second pass — say what the second pass did differently"
+ ],
+ [
+  "verification",
+  "\\broot-caused\\b",
+  "root-caused — name the cause"
+ ],
+ [
+  "privative",
+  "\\b(?:is|are|was|were|remains?|stays?|left|leaves?)\\s+(?:ungated|unguarded|unwired|uncapped|unbuilt|unparseable|unverifiable|unmeasured|unresolvable|vacuous|inert)\\b",
+  "privative coinage — say what is missing, and where"
+ ],
+ [
+  "privative",
+  "\\b(?:an?|the|three|two|several|most|all)\\s+(?:ungated|unguarded|unwired|uncapped|unbuilt|unmeasured|unverifiable)\\s+\\w+",
+  "privative coinage naming a thing by what was not done to it"
+ ],
+ [
+  "exhaustive",
+  "\\bnothing\\s+(?:in|else|about|here|there)\\b[^.]{0,60}\\b(?:does|is|can|could|would|varies|reaches|touches|explains)\\b",
+  "exhaustive negation — state the scope you checked"
+ ],
+ [
+  "exhaustive",
+  "\\bnowhere\\s+(?:else|in|for|to)\\b",
+  "nowhere — a universal over an unnamed search"
+ ],
+ [
+  "exhaustive",
+  "\\b(?:no|not\\s+a\\s+single)\\s+(?:path|caller|branch|test|case|line|file)\\s+\\w+s\\b",
+  "universal negative — bound it to a set the reader can see"
+ ],
+ [
+  "exhaustive",
+  "\\bcan\\s+never\\b|\\bwill\\s+never\\b|\\bnever\\s+(?:fires|happens|reaches|runs|returns)\\b",
+  "never — an absolute is the most expensive claim and the cheapest to assert"
  ],
  [
   "candour",
@@ -383,6 +783,11 @@ export const DECLAUDE_RULES = [
   "speculative reversal on a stranded auxiliary"
  ],
  [
+  "retroactive",
+  "\\b(?:that|this|which)(?:'?s|\\s+(?:is|was))\\s+why\\b[^.!?\\n]{0,80}?\\b(?:matter(?:s|ed)|count(?:s|ed))\\b",
+  "grading a passage the reader has already read"
+ ],
+ [
   "totalizing",
   "(?<!here)(?:\\b(?:is|was|are|were)|'?s)\\s+the\\s+(?:whole|entire)\\s+(?:point|game|thing|trick|pitch|idea|story|premise|argument|bug|business\\s+model)\\b",
   "the whole point — claims a total where a part was shown"
@@ -406,6 +811,11 @@ export const DECLAUDE_RULES = [
   "totalizing",
   "\\bthe\\s+only\\s+[\\w'-]+\\s+that\\s+(?:matters|counts|works|survives)\\b",
   "narrowing superlative — name the set or drop the only"
+ ],
+ [
+  "obituary",
+  "\\blong\\s+live\\s+\\w+",
+  "obituary headline — name what changed"
  ],
  [
   "significance",
@@ -468,6 +878,11 @@ export const DECLAUDE_RULES = [
   "litotes as a significance tag — say how much it is (entry 3)"
  ],
  [
+  "negation-first",
+  "(?:^|[.!?]\\s+)(?:Don'?t|Do\\s+not)\\s+call\\s+(?:it|this|that)\\b[^.]{0,60}\\.\\s+Call\\s+it\\b",
+  "don't call it X, call it Y — name it once (entry 2)"
+ ],
+ [
   "staging",
   "\\b(?:smoking\\s+gun|moment\\s+of\\s+truth|tell-?tale\\s+sign)\\s*:",
   "detective label before the evidence — the log line is the evidence (entry 8)"
@@ -498,6 +913,11 @@ export const DECLAUDE_RULES = [
   "slop vocabulary (entry 20)"
  ],
  [
+  "gap-fill",
+  "\\b(?:experts?|critics|observers|analysts|commentators)\\s+(?:argue|note|suggest|point\\s+out|have\\s+(?:noted|argued|suggested|pointed\\s+out))\\b|\\bindustry\\s+reports\\s+(?:indicate|suggest|show)\\b|\\bsome\\s+(?:critics|experts|observers)\\b",
+  "vague authority — name the source or drop the attribution (entry 33)"
+ ],
+ [
   "promo",
   "\\bnestled\\s+(?:in|among|between|within|amid)\\b|\\bhidden\\s+gem\\b|\\bbreathtaking\\b|\\bin\\s+the\\s+heart\\s+of\\s+(?:the|downtown)\\b",
   "travel-brochure phrase — say where it is and what is there (entry 59)"
@@ -511,6 +931,16 @@ export const DECLAUDE_RULES = [
   "candour",
   "\\b(?:an?|the|my|our)\\s+honest\\s+(?:\\w+\\s+)?(?:gap|number|test|report|answer|version|assessment|summary|read|take|reading|accounting|baseline|comparison|result|estimate|count|figure)\\b",
   "'honest' grading a noun implies the other numbers are not (entry 48)"
+ ],
+ [
+  "compressed",
+  "\\b(?!(?:pear|heart|bell|diamond|star|wedge|cone|mushroom|crescent|kidney|spoon|saucer|horseshoe|cross|ring|tear|spindle|cigar|banana|dome|bowl|leaf|arrow|oval|almond|sickle|hook|wave|tube|funnel|disc|disk|ball|fork|club|flame|shield)-)[A-Za-z]{4,}-(?:shaped|adjacent)\\b",
+  "coined -shaped / -adjacent adjective — say what the thing is (entry 53)"
+ ],
+ [
+  "exhaustive",
+  "(?:^|[.!?]\\s+)(?:Most|Many|Several|Nearly\\s+all|Almost\\s+all|The\\s+majority)\\s+(?:of\\s+(?:the|its|our|my|their|these|those)\\s+)?(?:runs?|tests?|cases?|samples?|trials?|seeds?|users?|requests?|queries|questions|models?|items?|prompts?|drafts?|answers?)\\s+(?:were|are|did|failed|passed|finished|ran|came|showed|stayed|had|have|got|hit)\\b",
+  "vague quantity — give N of M when the count exists (entry 47)"
  ],
  [
   "throat-clearing",

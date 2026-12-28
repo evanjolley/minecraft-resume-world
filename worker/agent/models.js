@@ -335,12 +335,12 @@ const fallbackSlug = (env, model) => env?.OPENROUTER_FALLBACK_MODEL
  * Falls back to OpenRouter when Anthropic is down (5xx, 529, network) and
  * OPENROUTER_API_KEY is set.
  */
-export async function chat({ env = {}, model = MODELS.fast, system = '', messages, tools = [], context = '', maxTokens = 800, effort = 'low', onText = null, fetch: f = globalThis.fetch }) {
+export async function chat({ env = {}, model = MODELS.fast, system = '', messages, tools = [], context = '', maxTokens = 800, effort = 'low', onText = null, jsonSchema = null, fetch: f = globalThis.fetch }) {
   const sys = typeof system === 'string' ? (system ? [{ type: 'text', text: system }] : []) : system
   const provider = providerOf(model)
   let r
   if (provider === 'openrouter') r = await callOpenRouter({ env, slug: model.slice(3), system: sys, messages, tools, context, maxTokens, onText, fetch: f })
-  else if (provider === 'workers-ai') r = await callWorkersAI({ env, name: model.slice(3), system: sys, messages, tools, context, maxTokens, onText })
+  else if (provider === 'workers-ai') r = await callWorkersAI({ env, name: model.slice(3), system: sys, messages, tools, context, maxTokens, onText, jsonSchema })
   else {
     try {
       r = await callModel({ env, body: buildBody({ model, system: sys, messages, tools, context, maxTokens, effort }), onText, fetch: f })
@@ -454,18 +454,29 @@ async function callOpenRouter({ env, slug, system, messages, tools, context, max
  * format differs per model, and this path is for cheap background calls and
  * the eval, where first-token latency is not the point. onText gets the
  * whole text once so a streaming caller still works. */
-async function callWorkersAI({ env, name, system, messages, tools, context, maxTokens, onText }) {
+async function callWorkersAI({ env, name, system, messages, tools, context, maxTokens, onText, jsonSchema = null }) {
   if (!env.AI?.run) return { error: 'No Workers AI binding on this deploy.', status: 503 }
   const conv = toOpenAI({ system, messages, tools, context })
   const t0 = Date.now()
   let j
   try {
-    j = await env.AI.run(name, { messages: conv.messages, max_tokens: maxTokens, ...(conv.tools.length ? { tools: conv.tools } : {}) })
+    /* JSON mode (constrained decoding) when the caller gives a schema. Small
+     * models otherwise copy schema keys like "type" into their answer. */
+    j = await env.AI.run(name, {
+      messages: conv.messages, max_tokens: maxTokens,
+      ...(conv.tools.length ? { tools: conv.tools } : {}),
+      ...(jsonSchema ? { response_format: { type: 'json_schema', json_schema: jsonSchema } } : {}),
+    })
   } catch (err) {
     console.error('workers-ai', String(err?.message ?? err).slice(0, 300))
     return errorReply(502)
   }
-  const message = j.choices?.[0]?.message ?? { content: j.response ?? '', tool_calls: j.tool_calls }
+  /* Workers AI hands back JSON-looking output already parsed: `response` (or
+   * the OpenAI-shaped `content`) can be an object, not a string. Text is the
+   * contract here, so it goes back to a string. */
+  const asText = (v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v))
+  const raw = j.choices?.[0]?.message ?? { content: j.response, tool_calls: j.tool_calls }
+  const message = { ...raw, content: asText(raw.content) }
   const { content, stop_reason } = fromOpenAI(message, j.choices?.[0]?.finish_reason)
   const text = content.filter((b) => b.type === 'text').map((b) => b.text).join('')
   if (text && typeof onText === 'function') onText(text, 0)

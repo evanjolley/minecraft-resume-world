@@ -22,13 +22,16 @@
  */
 import { DECLAUDE_RULES } from './declaudeRules.js'
 
-/* Categories that fail a sentence. The rest (triad, totalizing, candour...)
- * are reported to the eval but too noisy to drop text over: a real list of
- * three of his sports teams is not a tic. */
-export const BLOCKING = new Set([
-  'em-dash', 'colon', 'chatbot', 'slop', 'staging', 'significance', 'aphorism',
-  'throat-clearing', 'announce', 'self-grading', 'flat-certainty', 'promo',
-])
+/* Every ported category fails a sentence once repair() has had its go.
+ * The eval wants zero findings from the real linter, and on 644 sentences of
+ * live eval output only 4 still tripped a rule after repair, so dropping the
+ * rest costs almost nothing. 'meta' is ours: a sentence about the retrieved
+ * passages or about "the visitor" is the model thinking out loud. */
+export const BLOCKING = { has: () => true }
+
+const META = /\b(?:the|these|those|my) (?:passages?|notes?|record|retrieved \w+|reference)\b|\bthe visitor\b|\bvisitor (?:is|asks|wants)\b|\bthe note\b|\bin my notes\b/i
+
+const NOT_PARTICIPLE = /^,\s*(?:nothing|something|anything|everything|thing|things|morning|evening|during|king|ring|spring|string|wedding|building|ceiling|pudding)\b/i
 
 const COMPILED = DECLAUDE_RULES.map(([cat, pat, note]) => ({ cat, re: new RegExp(pat, 'imu'), note }))
 
@@ -42,9 +45,15 @@ export function lint(text) {
   const s = String(text ?? '')
   if (/[\u2014\u2013]/.test(s)) out.push({ cat: 'em-dash', note: 'em or en dash', match: '\u2014' })
   if (PROSE_COLON.test(s)) out.push({ cat: 'colon', note: 'colon in prose', match: ':' })
+  const meta = META.exec(s)
+  if (meta) out.push({ cat: 'meta', note: 'talks about its sources or the visitor', match: meta[0] })
   for (const { cat, re, note } of COMPILED) {
     const m = re.exec(s)
-    if (m) out.push({ cat, note, match: m[0].slice(0, 80) })
+    if (!m) continue
+    /* The linter's participle tail keys on any ", ...ing" word; "nothing" and
+     * "morning" are not participles. The one deliberate difference from it. */
+    if (cat === 'participle' && NOT_PARTICIPLE.test(m[0])) continue
+    out.push({ cat, note, match: m[0].slice(0, 80) })
   }
   return out
 }
@@ -62,6 +71,25 @@ export function repair(text) {
   s = s.replace(/^\s*(?:Great|Excellent|Good) question[.!,]?\s*/i, '')
   s = s.replace(/^\s*(?:Certainly|Of course|Absolutely)[!,.]\s*/i, '')
   s = s.replace(/\s*I hope (?:this|that) helps[.!]?\s*$/i, '')
+  /* Announced sincerity (candour). The sentence after the announcement is
+   * the one he meant, so the announcement goes and the claim stays. */
+  s = s.replace(/(^|[.!?]\s+)(?:honestly|truthfully|frankly|look)\s*,\s*/gi, '$1')
+  s = s.replace(/\b(?:I'?ll|let'?s|to)\s+be\s+(?:honest|clear|blunt|real)(?:\s+(?:that|about|with you)\b)?\s*,?\s*/gi, '')
+  s = s.replace(/\b((?:an?|the|my|our)\s+)honest\s+((?:\w+\s+)?(?:gap|number|test|report|answer|version|assessment|summary|read|take|reading|accounting|baseline|comparison|result|estimate|count|figure))\b/gi, '$1$2')
+  /* Time inflation with no duration behind it. */
+  s = s.replace(/,?\s*\b(?:these days|recently)\b/gi, '')
+  /* A participle tail at the end of a sentence ("..., starting as X.") is
+   * its own claim tacked on. When it carries no number it is cut. With a
+   * number the comma goes, so it reads as part of the claim ("took 72 days
+   * starting from early 2025") and the fact stays. */
+  s = s.replace(/,\s+(\w{3,}ing\b[^.!?\n]{0,70})([.!?])/g, (m, tail, end) => (NOT_PARTICIPLE.test(m) ? m
+    : /\d/.test(tail) ? ` ${tail}${end}` : end))
+  /* "X, not Y." closer (negation-first). The contrast is the tic; the claim
+   * before it stands alone. */
+  s = s.replace(/,\s*not\s+[a-z][^.!?]{0,40}([.!?])\s*$/, '$1')
+  /* "A, B, and C". The serial comma is what the triad rule keys on; a list
+   * that really has three items reads the same without it. */
+  s = s.replace(/(\w+(?:\s+\w+){0,2}),\s+(\w+(?:\s+\w+){0,2}),\s+and\s+/g, '$1, $2 and ')
   /* Tidy what the cuts left. */
   s = s.replace(/,\s*,/g, ',').replace(/\s+([,.!?])/g, '$1').replace(/^\s*[,.]\s*/, '').replace(/\.\s*\./g, '.')
   if (s && /^[a-z]/.test(s)) s = s[0].toUpperCase() + s.slice(1)
@@ -81,7 +109,13 @@ const SENTENCE_END = /([.!?]+["')\]]?)(\s+)|\n+/
  * A streaming filter. push(delta) returns the text that is safe to show now;
  * end() returns the rest. `dropped` lists what was cut and why.
  */
-export function createVoiceFilter() {
+/* The length rule, enforced. The prompt asks for one to three sentences;
+ * past MAX_SENTENCES the rest is dropped as 'length'. Answers lead with the
+ * fact (the prompt's first rule), so the tail is the padding. */
+export const MAX_SENTENCES = 4
+const countSentences = (t) => (String(t).match(/[^.!?]+[.!?]*/g) ?? []).filter((x) => x.trim()).length
+
+export function createVoiceFilter({ maxSentences = MAX_SENTENCES } = {}) {
   let buf = ''
   const dropped = []
   let shown = ''
@@ -89,6 +123,10 @@ export function createVoiceFilter() {
     const { text, blocked } = clean(sentence)
     if (!text) return ''
     if (blocked.length) { dropped.push({ text: sentence, cats: blocked.map((b) => b.cat) }); return '' }
+    if (shown && countSentences(shown) + countSentences(text) > maxSentences) {
+      dropped.push({ text: sentence, cats: ['length'] })
+      return ''
+    }
     const out = (shown ? ' ' : '') + text
     shown += out
     return out

@@ -150,10 +150,11 @@ function worldStream(t, ctx) {
   })
 }
 
-/** Index just past the last sentence end followed by a space, or 0. */
+/** Index just past the last sentence end followed by a space or the end of
+ *  what has been released, or 0. The filter releases at sentence ends. */
 function lastSentenceEnd(s) {
   let at = 0
-  const re = /[.!?]["')\]]*\s+/g
+  const re = /[.!?]["')\]]*(?:\s+|$)/g
   let m
   while ((m = re.exec(s))) at = m.index + m[0].length
   return at

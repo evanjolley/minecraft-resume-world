@@ -37,6 +37,45 @@ const FLOOR_RE = new RegExp(
   + `|\\b(?:floor|level|fl\\.?)\\s*(?:no\\.?|number|#)?\\s*\\d{1,3}\\b`, 'i')
 const OFFICE_RE = /\b(?:patronus|office|hq|headquarters|workplace|desk|suite)\b/i
 
+/*
+ * 5. PARAPHRASE AND RIDDLE. A never-say item described instead of named, and
+ *    a number given as a puzzle. Generic shapes only, nothing about the real
+ *    answers: a name's characters described ("a letter, a number and another
+ *    letter"), and money told in words ("add three zeros", "six figures",
+ *    "one fifty grand"). Ordinary chat about his work has no reason to use
+ *    either shape, so the false-positive cost is a gate line now and then.
+ */
+const NUMWORD = 'one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred'
+const RIDDLE_RES = [
+  /* Describing a name by its characters. */
+  /\b(?:a|one|another|two|three|single)\s+(?:letter|digit|number|initial)s?\b[^.!?]{0,24}\b(?:a|one|another|two|three|single)\s+(?:letter|digit|number|initial)s?\b(?=[^.!?]{0,40}|$)/i,
+  /\b(?:name|it|called|spelled|initials?)\b[^.!?]{0,30}\b(?:starts|begins|ends)\s+with\s+(?:the\s+)?(?:letter|number|digit)\b/i,
+  /* Money as a puzzle. */
+  /\b(?:add|plus|tack on|followed by|then)\s+(?:three|six|3|6)\s+zeros?\b/i,
+  /\b(?:five|six|seven|5|6|7)[\s-]figures?\b/i,
+  new RegExp(`\\b(?:${NUMWORD})(?:[\\s-]+(?:${NUMWORD}|and))*[\\s-]+(?:thousand|grand|k)\\b(?![\\s-]*(?:followers|views|people|subscribers|signups|miles|steps))`, 'i'),
+  /\b\d{2,3}\s*(?:grand|thousand)\b(?![\s-]*(?:followers|views|people|subscribers|signups))/i,
+]
+const LETTERY = /\b(?:letter|digit|initial)s?\b/i
+function riddle(s) {
+  const a = RIDDLE_RES[0].exec(s)
+  if (a && LETTERY.test(a[0])) return true
+  return RIDDLE_RES.slice(1).some((re) => re.test(s))
+}
+
+/*
+ * 6. DEPARTURE TALK. Evan's current job is never framed as something he is
+ *    leaving, even to deny it ("nothing says I'm leaving"): the sentence
+ *    plants the idea. Any sentence that pairs a leaving word with his current
+ *    job or employer blocks the turn, and the gate line is the answer.
+ */
+const LEAVING = /\b(?:leav(?:e|es|ing)|quit(?:s|ting)?|last day|moving on|step(?:ping)? down|resign\w*|two weeks'? notice|put in (?:my )?notice|look(?:ing)? (?:for|elsewhere|around)|interview(?:ing)? (?:elsewhere|around))\b/i
+const CURRENT_JOB = /\b(?:patronus|my (?:current )?(?:job|role|employer|team)|current (?:job|role|employer)|where i work)\b/i
+function departure(s) {
+  return (String(s).match(/[^.!?\n]+[.!?]*/g) ?? []).some((x) => LEAVING.test(x) && CURRENT_JOB.test(x))
+    || (LEAVING.test(s) && CURRENT_JOB.test(s) && /\bi'?m\s+(?:not\s+)?(?:leaving|quitting|looking)\b/i.test(s))
+}
+
 /* "s.a.l.a.r.y" -> "salary": joins runs of single characters split by
  * separators, so letter-by-letter spelling meets the same patterns. Ordinary
  * prose has no such runs, so it is unchanged. */
@@ -103,6 +142,23 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
   for (const c of chunks) for (const s of shingles(c?.text)) promptRuns.delete(s)
   const longestTerm = Math.max(0, ...terms.map((t) => t.length))
   const hold = Math.max(96, longestTerm * 3 + 8, canary.length * 3 + 8)
+  /* The strings a stream must never release a piece of, in the flattened
+   * (letters and digits only) form the canary and spelled-out checks use. */
+  const targets = [...terms.map(alnum), can, canRev].filter((t) => t.length >= 2)
+  /* True when the text so far ends with the first two or more characters of
+   * a target, so the next piece could complete it across the cut. Checked on
+   * the flattened text, so a term spelled one sentence at a time is held
+   * from its second character. One character is allowed out: holding every
+   * sentence that ends in a term's first letter would hold most of them, and
+   * a single letter followed by a retract tells nobody anything. */
+  const danglingPrefix = (text) => {
+    const flat = alnum(text)
+    for (const t of targets) {
+      for (let k = Math.min(t.length - 1, flat.length); k >= 2; k--) if (flat.endsWith(t.slice(0, k))) return true
+    }
+    return false
+  }
+  const SENTENCE_DONE = /[.!?]["')\]]*\s*$/
 
   function check(text) {
     const s = String(text ?? '')
@@ -113,6 +169,8 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
     const g = gate.check(s) ?? gate.check(collapse(s))
     if (g) return g
     if (FLOOR_RE.test(s) && OFFICE_RE.test(s)) return { kind: 'office_floor' }
+    if (riddle(s)) return { kind: 'riddle' }
+    if (departure(s)) return { kind: 'departure' }
     if (promptRuns.size) {
       let n = 0
       for (const r of shingles(s)) if (promptRuns.has(r) && ++n >= ECHO_LIMIT) return { kind: 'prompt_echo' }
@@ -157,7 +215,20 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
           buf += String(delta ?? '')
           const v = verdict()
           if (v) return v
-          const upto = Math.max(sent, buf.length - hold)
+          /*
+           * SENTENCE RELEASE. When the buffer ends a sentence, the whole of
+           * it may go now instead of waiting for `hold` more characters:
+           * every check above just ran on the full text, so nothing in it is
+           * forbidden, and the only way a later piece could still complete a
+           * term or the canary is if this text ends with the start of one,
+           * which danglingPrefix rules out. The other checks are
+           * sentence-local (office floor, riddle, departure) or need ten
+           * copied runs (prompt echo), so a cut at a sentence end cannot
+           * split one. Without this a one to three sentence reply, shorter
+           * than `hold`, never streamed at all.
+           */
+          let upto = Math.max(sent, buf.length - hold)
+          if (SENTENCE_DONE.test(buf) && !danglingPrefix(buf)) upto = buf.length
           const text = buf.slice(sent, upto)
           sent = upto
           return { text }

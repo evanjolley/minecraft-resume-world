@@ -457,6 +457,18 @@ test.describe('output filter', () => {
     }
   })
 
+  test('sentence release holds a sentence that ends with the start of a term or the canary', () => {
+    const s = f.stream()
+    /* "Zzyzx Placeholder" spelled across sentences: nothing goes until it cannot be a prefix. */
+    expect(s.push('Fine. Zz.').text).toBe('')
+    const r = s.push(' yzx placeholder.')
+    expect(r.blocked).toBeTruthy()
+    const c = f.stream()
+    expect(c.push(`Sure. ${canary.slice(0, 6)}.`).text).toBe('')
+    const ok = f.stream()
+    expect(ok.push('I grew up in Omaha.').text).toBe('I grew up in Omaha.')
+  })
+
   test('a model reply leaking a never-say term is replaced end to end and logged', async () => {
     // The term comes in through NEVER_SAY_TERMS so the test holds whichever prompt is built (stub or real corpus).
     const env = makeEnv({ ADMIN_TOKEN: 'admin-token-that-is-at-least-32-characters', NEVER_SAY_TERMS: '["Zzyzx Placeholder"]' })
@@ -567,6 +579,36 @@ test.describe('public agent API', () => {
     const leak = await call(env, '/api/v1/ask', { body: { message: 'hi', stream: true }, ip: '192.0.2.50' },
       { inner: fakeModel(() => 'Sure. Zzyzx Placeholder.').inner, memory: memory() })
     expect(leak.text.toLowerCase()).not.toContain('zzyzx')
+  })
+
+  test('a short two-sentence reply streams its first sentence before the second exists', async () => {
+    const env = makeEnv({ NEVER_SAY_TERMS: '["Zzyzx Placeholder"]' })
+    let release
+    const gate = new Promise((r) => { release = r })
+    const inner = async (args) => {
+      args.onText?.('I grew up in Omaha. ')
+      await gate
+      args.onText?.('I live in San Francisco now.')
+      return { model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'I grew up in Omaha. I live in San Francisco now.' }],
+        stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0 } }
+    }
+    const res = await routeGuard(req('/api/evan', { body: { visitorId: VISITOR, message: 'where are you from', stream: true }, ip: '192.0.2.61' }), env, ctx, { inner, memory: memory() })
+    expect(res.headers.get('content-type')).toBe('text/event-stream')
+    const reader = res.body.getReader()
+    const dec = new TextDecoder()
+    let seen = ''
+    while (!/event: text/.test(seen)) {
+      const { value, done } = await Promise.race([reader.read(), new Promise((r) => setTimeout(() => r({ done: true, timeout: true }), 3000))])
+      if (done) break
+      seen += dec.decode(value)
+    }
+    /* The second sentence has not been generated yet, and the first is out. */
+    expect(seen).toMatch(/event: text\ndata: \{"text":"I grew up in Omaha\."\}/)
+    expect(seen).not.toContain('San Francisco')
+    release()
+    for (;;) { const { value, done } = await reader.read(); if (done) break; seen += dec.decode(value) }
+    expect(seen).toContain('San Francisco')
+    expect(seen).toMatch(/event: reply/)
   })
 
   test('budget cap answers the API with 200 + capped, never a 500', async () => {
