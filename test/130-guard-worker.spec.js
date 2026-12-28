@@ -153,6 +153,12 @@ test.describe('counters', () => {
 })
 
 test.describe('layered limits on /api/evan', () => {
+  /* Windows are fixed and clock-aligned, so a spec that straddles a minute
+   * boundary sees its count reset halfway. Start every spec clear of the edge. */
+  test.beforeEach(async () => {
+    const left = 60000 - (Date.now() % 60000)
+    if (left < 5000) await new Promise((r) => setTimeout(r, left + 50))
+  })
   test('per visitor: 16th message in a minute is a 429 sentence and the model is not called', async () => {
     const env = makeEnv()
     const m = fakeModel()
@@ -452,7 +458,8 @@ test.describe('output filter', () => {
   })
 
   test('a model reply leaking a never-say term is replaced end to end and logged', async () => {
-    const env = makeEnv({ ADMIN_TOKEN: 'admin-token-that-is-at-least-32-characters' })
+    // The term comes in through NEVER_SAY_TERMS so the test holds whichever prompt is built (stub or real corpus).
+    const env = makeEnv({ ADMIN_TOKEN: 'admin-token-that-is-at-least-32-characters', NEVER_SAY_TERMS: '["Zzyzx Placeholder"]' })
     const m = fakeModel(() => 'Fine, between us: Zzyzx Placeholder.')
     const r = await say(env, { inner: m.inner, memory: memory() })
     expect(r.status).toBe(200)
@@ -551,7 +558,7 @@ test.describe('public agent API', () => {
   })
 
   test('SSE: meta, deltas, done; a leak is retracted or never sent', async () => {
-    const env = makeEnv()
+    const env = makeEnv({ NEVER_SAY_TERMS: '["Zzyzx Placeholder"]' })
     const ok = await call(env, '/api/v1/ask', { body: { message: 'hi', stream: true } }, { inner: fakeModel().inner, memory: memory() })
     expect(ok.headers.get('content-type')).toBe('text/event-stream')
     expect(ok.text).toMatch(/event: meta/)
