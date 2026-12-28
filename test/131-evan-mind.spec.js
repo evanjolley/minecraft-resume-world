@@ -134,6 +134,30 @@ test('remote planner backs off after a 429 and makes no call while backed off', 
   expect(calls).toBe(2)
 })
 
+test('remote planner sends the chat visitor and ticket, falls back on a 401, and retries once a ticket arrives', async () => {
+  const sent = []
+  let ticket = {}
+  let now = 0
+  const r = remotePlanner({
+    clock: () => now,
+    visitorId: () => 'visitor-abc',
+    headers: () => ticket,
+    fetch: async (url, init) => {
+      sent.push({ url, headers: init.headers, body: JSON.parse(init.body) })
+      if (!init.headers['x-evan-ticket']) return { ok: false, status: 401, headers: { get: () => null }, json: async () => ({ fallback: 'local' }) }
+      return { ok: true, status: 200, json: async () => ({ goal: 'wait', args: {} }) }
+    },
+  })
+  expect(await r.plan(summary())).toBeNull()
+  expect(sent[0]).toMatchObject({ url: '/api/evan/goal', body: { visitorId: 'visitor-abc' } })
+  expect(await r.plan(summary())).toBeNull() // backed off: no call
+  expect(sent).toHaveLength(1)
+  ticket = { 'x-evan-ticket': 't1' } // chat minted one
+  expect(r.available).toBe(true)
+  expect(await r.plan(summary())).toMatchObject({ goal: 'wait' })
+  expect(sent).toHaveLength(2)
+})
+
 /* ------------------------------------------------------------------ *
  * The Worker handler, upstream mocked
  * ------------------------------------------------------------------ */

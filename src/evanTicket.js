@@ -82,3 +82,14 @@ export async function ticketHeaders(visitorId, f = globalThis.fetch) {
 
 /** The Worker said the ticket is missing or stale: drop it so the next call mints one. */
 export function dropTicket() { ticket = null }
+
+/**
+ * The ticket chat already holds, never a new one: for the goal planner
+ * (src/evanMind/planner.js), which runs every few seconds on its own and must
+ * not pop a challenge for a visitor who has not said anything. {} when there
+ * is no live ticket, and the guard's 401 then sends the planner to its local
+ * rules until chat has minted one.
+ */
+export function heldTicketHeaders() {
+  return ticket && ticket.exp - Date.now() > 60_000 ? { 'x-evan-ticket': ticket.ticket } : {}
+}

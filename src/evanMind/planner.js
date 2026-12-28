@@ -115,22 +115,33 @@ export function localPlan(s, random = Math.random) {
  * A planner that asks the Worker, with backoff. Resolves to a validated goal
  * or null (caller falls back to localPlan). Never throws.
  */
-export function remotePlanner({ url = '/api/evan/goal', fetch: f = globalThis.fetch, timeoutMs = 4000, clock = () => Date.now() } = {}) {
+export function remotePlanner({
+  url = '/api/evan/goal', fetch: f = globalThis.fetch, timeoutMs = 4000, clock = () => Date.now(),
+  visitorId = null, headers = () => ({}),
+} = {}) {
   let backoffUntil = 0
   let failures = 0
+  let heldAt401 = null
+  /* Refused for want of a ticket, and chat has since minted one: try again
+   * now rather than sitting out the rest of the backoff. */
+  const ticketArrived = () => heldAt401 !== null && JSON.stringify(headers() ?? {}) !== heldAt401
   return {
-    get available() { return clock() >= backoffUntil },
+    get available() { return clock() >= backoffUntil || ticketArrived() },
     async plan(summary) {
-      if (clock() < backoffUntil) return null
+      if (clock() < backoffUntil && !ticketArrived()) return null
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null
       const timer = setTimeout(() => ctl?.abort(), timeoutMs)
       try {
+        /* The guard (worker/guard/goal.js) wants the same visitor and the
+         * same chat ticket as /api/evan; it refuses with fallback 'local'. */
+        const h = headers() ?? {}
         const res = await f(url, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ summary }),
+          headers: { 'content-type': 'application/json', ...h },
+          body: JSON.stringify({ summary, ...(visitorId ? { visitorId: visitorId() } : {}) }),
           signal: ctl?.signal,
         })
+        heldAt401 = res.status === 401 ? JSON.stringify(h) : null
         if (!res.ok) {
           failures++
           /* 429: the limiter said so; respect Retry-After. 503: no brain. */
@@ -140,8 +151,10 @@ export function remotePlanner({ url = '/api/evan/goal', fetch: f = globalThis.fe
         }
         const j = await res.json()
         failures = 0
+        backoffUntil = 0
         return validateGoal(j, { poiIds: (summary.pois ?? []).map((p) => p.id) })
       } catch {
+        heldAt401 = null
         failures++
         backoffUntil = clock() + Math.min(120_000, 5000 * 2 ** failures)
         return null

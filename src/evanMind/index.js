@@ -31,15 +31,16 @@ const TELEPORT_JUMP = 12
  * @param {Function} [a.fluidAt]
  * @param {object} a.pois         createPoiDirectory()
  * @param {'local'|'remote'|object} [a.planner]
+ * @param {object} [a.plannerOptions]  for remotePlanner: { visitorId, headers }
  * @param {() => number} [a.clock]   ms
  * @param {() => number} [a.random]
  */
 export function createEvanMind({
   npc, playerPos, solidAt, fluidAt = () => false, pois,
-  planner = 'local', clock = () => performance.now(), random = Math.random,
+  planner = 'local', plannerOptions = {}, clock = () => performance.now(), random = Math.random,
 }) {
   const motor = createMotor({ npc, solidAt, fluidAt, random })
-  let remote = planner === 'remote' ? remotePlanner() : (planner && typeof planner === 'object' ? planner : null)
+  let remote = planner === 'remote' ? remotePlanner(plannerOptions) : (planner && typeof planner === 'object' ? planner : null)
 
   const state = {
     running: false,
@@ -211,6 +212,13 @@ export function createEvanMind({
     start() {
       if (state.running) return
       state.running = true
+      /* Observations from before a stop are stale: the visitor may be
+       * anywhere now, and reading that gap as a teleport on the first tick
+       * would override whatever goal is set right after start(). */
+      state.player.last = null
+      state.player.idleS = 0
+      state.events = []
+      state.tooCloseAt = -Infinity
       npc.setDrive((secs) => tick(secs))
     },
     stop() {
@@ -227,11 +235,13 @@ export function createEvanMind({
     },
     /** Any other world event, e.g. 'player_teleported' from the hub module. */
     event: emit,
+    /** Put him down beside the visitor (a trip he came on with them). */
+    joinPlayer: () => ctx.relocateNear(playerPos()),
     /** Force a goal (console, specs, or a chat tool later). */
     setGoal: (g, source = 'manual') => adopt(g, source),
     think: () => think(true),
     usePlanner(p) {
-      remote = p === 'remote' ? remotePlanner() : p === 'local' ? null : p
+      remote = p === 'remote' ? remotePlanner(plannerOptions) : p === 'local' ? null : p
     },
     summarize,
     motor,

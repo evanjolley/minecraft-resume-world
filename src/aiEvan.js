@@ -620,9 +620,13 @@ export function localVisitorId(storage = globalThis.localStorage) {
  * @param {function} [opts.fetch]
  */
 export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/evan', fetch: f = globalThis.fetch } = {}) {
-  return async ({ messages, tools }) => {
+  return async ({ messages, tools, stream }) => {
     const last = messages[messages.length - 1]
     const body = { visitorId: visitorId(), tools: (tools ?? []).map((t) => t.name) }
+    /* STREAMING when the caller can show text as it comes (agent.js passes
+     * `stream` callbacks). The server answers SSE; a server that ignores
+     * the flag answers JSON, and that is read below exactly as before. */
+    if (stream) body.stream = true
     if (typeof last?.content === 'string') body.message = last.content
     else body.toolResults = (last?.content ?? []).filter((b) => b.type === 'tool_result')
     let res
@@ -641,12 +645,69 @@ export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/ev
     }
     /* 503 carries a sentence ("no brain wired up"), so it is read, not replaced. */
     if (!res.ok && res.status >= 500 && res.status !== 503) return offline('Something broke on my end. One more time?')
+    if (stream && res.ok && res.body && /text\/event-stream/.test(res.headers.get('content-type') ?? '')) {
+      return readEvanStream(res, stream)
+    }
     try {
       return await res.json()
     } catch {
       return offline('That came back garbled. Try again?')
     }
   }
+}
+
+/**
+ * Read /api/evan's server-sent events (worker/guard/evan.js):
+ *
+ *   event: text     { text }   whole sentences, ready to show
+ *   event: retract  {}         drop everything shown for this turn
+ *   event: reply    { ... }    the whole reply, authoritative
+ *
+ * `text` and `retract` go straight to the caller's callbacks; the `reply` is
+ * what this returns, so agent.js's loop is unchanged. A stream that ends
+ * without a reply (the connection dropped) returns an honest sentence, with
+ * a retract first so a half-shown line does not stand as if it were whole.
+ *
+ * Rejected: EventSource. It only does GET, and this is a POST with a body.
+ *
+ * @param {Response} res
+ * @param {{ text: (t: string) => void, retract: () => void }} cb
+ */
+export async function readEvanStream(res, cb) {
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  let reply = null
+  const handle = (block) => {
+    let ev = 'message'
+    const data = []
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) ev = line.slice(6).trim()
+      else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
+    }
+    if (!data.length) return
+    let d
+    try { d = JSON.parse(data.join('\n')) } catch { return }
+    if ((ev === 'text' || ev === 'delta') && typeof d?.text === 'string') cb.text?.(d.text)
+    else if (ev === 'retract') cb.retract?.()
+    else if (ev === 'reply') reply = d
+  }
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+      let i
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        handle(buf.slice(0, i))
+        buf = buf.slice(i + 2)
+      }
+    }
+    if (buf.trim()) handle(buf)
+  } catch { /* fall through: no reply */ }
+  if (reply) return reply
+  cb.retract?.()
+  return offline('I lost my connection there. Say that again?')
 }
 
 /** Ask the server to forget this visitor. For a "forget me" button or command. */

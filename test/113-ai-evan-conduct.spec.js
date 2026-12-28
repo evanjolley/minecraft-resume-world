@@ -11,6 +11,7 @@ import { CONDUCT_TOOL, CONDUCT_RULES, WARNING_LINE } from '../worker/agent/condu
 import { issueSession, newVisitorId } from '../worker/account/session.js'
 import { createGate } from '../worker/allowlist.js'
 import { evanPresence, evanStatus } from '../src/aiEvan.js'
+import { HUB } from '../src/poi.js'
 
 /*
  * ONE WARNING, THEN EVAN LEAVES THE GAME (worker/agent/conduct.js).
@@ -358,7 +359,8 @@ test('the boot check says "no brain" for a keyless deploy, no Worker, or no answ
  * In the world
  * ------------------------------------------------------------------ */
 
-const NEAR_EVAN = [1.5, SURFACE_Y, -2.5]
+/* A block west of Evan, who stands at the hub spawn + (2, -3) (main.js EVAN_XZ). */
+const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
 async function chat(page, line) {
   await page.keyboard.press('KeyT')
@@ -381,7 +383,7 @@ test('in the world: warned once, then "Evan left the game" in yellow and the bod
     const res = await handleEvan(new Request('http://localhost/api/evan', {
       method: 'POST', body: req.postData(), headers: { 'content-type': 'application/json' },
     }), {}, { memory, upstream: mockUpstream, chunks: [] })
-    await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
+    await route.fulfill({ status: res.status, contentType: res.headers.get('content-type') ?? 'application/json', body: await res.text() })
   })
   try {
     await page.evaluate(() => {
