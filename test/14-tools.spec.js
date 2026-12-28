@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, HEADING, aim, holdMouse, targetedBlock, getBlock, setBlock,
-  waitTicks, useGamemode,
+  waitTicks, useGamemode, SPAWN,
 } from './helpers/world.js'
 
 /*
@@ -31,7 +31,11 @@ import {
 /** Eye level, two and a half blocks east. Same rig as 13-drops, and it moved
  *  with that one when the terrain asset stopped being mirrored in X: east is
  *  -X in this engine, so the description held and the sign flipped. */
-const TARGET = [-3, SURFACE_Y + 1, 0]
+const TARGET = [-3, SURFACE_Y + 1, Math.floor(SPAWN[2])]
+/* The hub is the world now (resetWorld puts you at SPAWN): the rig sits on the
+ * spawn row, as 13-drops' does, and clears its own air and floor. */
+const RIG_MIN = [-4, SURFACE_Y - 1, TARGET[2] - 1]
+const RIG_MAX = [0, SURFACE_Y + 2, TARGET[2] + 1]
 
 /** Minecraft's break times for stone, in seconds, by tool. */
 const STONE = {
@@ -69,7 +73,15 @@ async function hold(page, key) {
 }
 
 async function aimAtTarget(page, terrain, id) {
-  await terrain.keep(TARGET, TARGET)
+  await terrain.keep(RIG_MIN, RIG_MAX)
+  await page.evaluate(([min, max, floorId]) => {
+    for (let x = min[0]; x <= max[0]; x++) {
+      for (let z = min[2]; z <= max[2]; z++) {
+        window.noa.setBlock(floorId, x, min[1], z)
+        for (let y = min[1] + 1; y <= max[1]; y++) window.noa.setBlock(0, x, y, z)
+      }
+    }
+  }, [RIG_MIN, RIG_MAX, ID.stone])
   await setBlock(page, id, ...TARGET)
   await aim(page, { heading: HEADING.eastMinusX, pitch: 0 })
   expect(await targetedBlock(page)).toMatchObject({ position: TARGET })

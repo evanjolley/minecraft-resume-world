@@ -131,11 +131,9 @@ const CANNOT_EXIST = [
   'bow',            // needs string
   'gunpowder',      // a creeper drop, and there are no mobs
   'hay_block',      // needs wheat; a closed pair, see above
-  'paper',          // needs sugar_cane
   'slime_ball',     // a slime drop, and there are no mobs
   'slime_block',    // needs slime_ball; a closed pair, see above
   'string',         // a spider drop, and there are no mobs
-  'sugar_cane',     // an item with no block anyone can break
   'wheat',          // no crop block, so the hay pair has no way in
 ]
 

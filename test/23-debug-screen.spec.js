@@ -524,10 +524,41 @@ const GLOWSTONE = 129
  * reach it at about 5. If that ever happens this fails with "the player was
  * already standing in light", which names the problem correctly.
  */
-const DARK_SKY_XZ = [1 - 87 + 0.5, 126 - 56 + 0.5]
+
+/*
+ * THE HUB MOVED IT AGAIN. The world is the hub island now (src/poi.js HUB,
+ * 128 x 128 about the origin), and DARK_SKY_XZ is outside it. So the spot is
+ * FOUND rather than written down: the first walkable column near spawn whose
+ * standing cell the engine itself says is sky 15, block 0. Same property the
+ * note above asks for, checked against the engine instead of remembered.
+ */
+async function findDarkSky(page) {
+  return page.evaluate((top) => {
+    const noa = window.noa, bl = window.blockLight
+    const solid = (x, y, z) => noa.registry.getBlockSolidity(noa.getBlock(x, y, z))
+    for (let r = 4; r <= 56; r += 4) {
+      for (let x = -r; x <= r; x += 4) {
+        for (const z of [-r, r]) {
+          for (const [cx, cz] of [[x, z + 11], [z, x + 11]]) {
+            let y = top
+            while (y > top - 30 && !solid(cx, y, cz)) y--
+            if (y <= top - 30) continue
+            const feet = y + 1
+            if (solid(cx, feet + 1, cz) || noa.getBlock(cx, feet, cz) !== 0) continue
+            if (bl.getSkyLight(cx, feet, cz) === 15 && bl.getBlockLight(cx, feet, cz) === 0
+              && bl.getBlockLight(cx, feet + 1, cz) === 0) return [cx + 0.5, feet, cz + 0.5]
+          }
+        }
+      }
+    }
+    return null
+  }, SURFACE_Y + 20)
+}
 
 async function standUnderOpenSky(page) {
-  await teleport(page, DARK_SKY_XZ[0], SURFACE_Y + 1, DARK_SKY_XZ[1])
+  const spot = await findDarkSky(page)
+  if (!spot) throw new Error('no column near spawn is under open sky with no block light')
+  await teleport(page, spot[0], spot[1], spot[2])
   await settleOnGround(page)
   await waitTicks(page, 3)
 }
