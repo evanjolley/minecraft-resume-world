@@ -56,18 +56,19 @@ test('a long fall follows vanilla gravity AND its 0.98 vertical drag', async ({ 
 })
 
 /*
- * Climbables and cobweb. Their movement (ladder 0.15 b/tick climb, cobweb
- * 0.25 x 0.05 x 0.25 stuck-in multiplier, scaffolding sneak descent) only
- * matters if the block can exist. None of them is in this world's block
- * table, so the fidelity row is "not reachable"; this test is what turns
- * that row back OPEN the day one is added without its movement.
+ * Climbables, cobweb, honey and slime now have their movement model
+ * (src/blockMovement.js, measured in 133-fidelity-blocks-movement). This
+ * guards the other direction: every such block the world gains must be one
+ * the model knows.
  */
-test('no climbable or cobweb block exists without its movement model', async ({ page }) => {
-  const present = await page.evaluate(async () => {
+test('every climbable, sticky or bouncy block has its movement model', async ({ page }) => {
+  const missing = await page.evaluate(async () => {
     const { BLOCK_BY_ID } = await import('/src/blocks.js')
+    const { MODELLED_KEYS } = await import('/src/blockMovement.js')
     const keys = [...BLOCK_BY_ID.values()].map((b) => b.key)
-    return ['ladder', 'vine', 'cobweb', 'scaffolding', 'honey_block', 'twisting_vines', 'weeping_vines']
-      .filter((k) => keys.includes(k))
+    return ['ladder', 'vine', 'cobweb', 'scaffolding', 'honey_block', 'slime_block', 'twisting_vines',
+      'weeping_vines', 'cave_vines', 'sweet_berry_bush', 'hay_block']
+      .filter((k) => keys.includes(k) && !MODELLED_KEYS.includes(k))
   })
-  expect(present, 'add the movement model in physics.js and a fidelity row before adding these').toEqual([])
+  expect(missing, 'add these to blockMovement.js').toEqual([])
 })

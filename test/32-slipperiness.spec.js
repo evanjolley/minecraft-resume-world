@@ -41,7 +41,9 @@ const VANILLA = {
   ice: { id: 69, speed: 4.1575 },
   packed_ice: { id: 70, speed: 4.1575 },
   blue_ice: { id: 71, speed: 4.3773 },
-  slime_block: { id: 334, speed: 3.0399 },
+  // SlimeBlock.stepOn also multiplies horizontal by 0.4 every grounded
+  // tick, which lands in the retention: a / (1 - 0.8*0.91*0.4) * 20.
+  slime_block: { id: 334, speed: 1.1666 },
   soul_sand: { id: 127, speed: 2.5078 },
 }
 

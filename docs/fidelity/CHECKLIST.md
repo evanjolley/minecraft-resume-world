@@ -116,7 +116,7 @@ test/screenshots/ui-*.png.
 | Options: FOV slider and Difficulty on top, 2 x 150 grid of the 1.21 entries, Done 200 | CLOSED, test/131 |
 | FOV slider drives the camera's vertical FOV (30..110, Normal at 70) | CLOSED, test/131 |
 | Video Settings: render distance (2..32 vanilla chunks, mapped to 32-block noa chunks), GUI scale (Auto = largest fitting 320x240), view bobbing, fullscreen live; graphics, smooth lighting etc. shown disabled | CLOSED, test/131. Default render distance 8 (vanilla 12) recorded deviation for the chunk budget |
-| View bobbing | hand bob only: this world has no camera bob, so OFF stops the hand bob | CLOSED as recorded deviation |
+| View bobbing | hand bob only: this world has no camera bob, so OFF stops the hand bob | OPEN: the toggle should drive the camera bob once it exists |
 | Controls > Mouse Settings: sensitivity on vanilla's (s*0.6+0.2)^3 curve normalised at 100%, invert mouse | CLOSED, test/131 |
 | Controls > Key Binds: vanilla categories and order; noa-routed actions (move, jump, sneak, sprint, attack, use, pick, inventory) rebind and Reset; keys listened for directly (Q, 1-9, T, /, F3, F5) are shown greyed | CLOSED, test/131; the greyed ones recorded |
 | Music & Sounds: Master full width, then the nine SoundSource sliders | CLOSED, test/131 |
@@ -171,9 +171,9 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | Air drag horizontal | 0.91/tick (MC src `travelInAir`) | noa airDrag plus sprint-jump clamp (see physics.js) | CLOSED | 24-air-control; 20-slope-jump |
 | Air control | 0.02 vs 0.1/tick = 1:5 (MC src `getFlyingSpeed`) | airMoveMult 0.2, measured ratio 0.2000 | CLOSED | 24-air-control "steering in the air is one fifth" |
 | Ice / packed / blue ice | friction 0.98 / 0.98 / 0.989 (MC src `Blocks`) | SURFACE_PHYSICS table, exact recurrence | CLOSED | 32-slipperiness ice tests |
-| Slime block slipperiness | friction 0.8 (MC src) | 0.8 in SURFACE_PHYSICS | CLOSED | 32-slipperiness (table + ice recurrence); slime bounce is not modelled, see note 1 |
+| Slime block | friction 0.8; stepOn x(0.4 + abs(vy)*0.2) when abs(vy) < 0.1 and not sneaking; bounce reverses vy; fallOn 0 damage unless sneaking (MC src `SlimeBlock`) | all four, walk 1.1666 b/s | CLOSED (fixed this pass) | 32-slipperiness slime 1.1666; 133-fidelity-blocks-movement "slime bounces..." |
 | Soul sand | speedFactor 0.4 (MC src `Blocks.SOUL_SAND`) | 0.4 | CLOSED | 32-slipperiness / 34-nether |
-| Honey, cobweb, ladder, vine, scaffolding | honey 0.4 speed + 0.5 jump; cobweb 0.25x0.05x0.25 stuck; climb 0.15 b/tick, 0.2 up when pushing (MC src `onClimbable`, `makeStuckInBlock`) | blocks do not exist in this world | CLOSED (not reachable) | 131-fidelity-movement "no climbable or cobweb block exists without its movement model" fails the day one is added |
+| Honey, cobweb, ladder, vine, scaffolding, hay | climb: x,z clamp 0.15, y >= -0.15, 0.2 when pushing or jumping -> 2.352 b/s up, 3.0 down, sneak holds, fall resets (`handleOnClimbable`); cobweb 0.25x0.05x0.25 (`makeStuckInBlock`), berry bush 0.8x0.75x0.8; honey jumpFactor 0.5, side slide -0.05/tick (`HoneyBlock`), fallOn 0.2; hay fallOn 0.2 | src/blockMovement.js by key or a def field (`climbable`), applied in physics.js `createBlockMoves`; ladder/cobweb/honey blocks themselves come from the blocks pass | CLOSED (fixed this pass) | 133-fidelity-blocks-movement climb 2.42 up / 3.0 down / sneak hold, cobweb fall and walk, honey slide 1.0; 131 "every climbable, sticky or bouncy block has its movement model" |
 | Jump velocity / apex | 0.42 b/tick, apex 1.2522 (MCPK) | impulse 9.82 calibrated, apex measured 1.2542 | CLOSED | 02-physics "a jump peaks at Minecraft height" |
 | Hold-to-jump-higher, air jumps | none (MC src `jumpFromGround` single impulse) | jumpForce 0, airJumps 0 | CLOSED | 02-physics "holding jump...", "airJumps is 0" |
 | Sprint-jump boost | +0.2 b/tick along body yaw (MC src `jumpFromGround`) | +4 b/s along look | CLOSED | 02-physics "sprint-jumping is faster"; 24-air-control "goes where you LOOK"; 03 "boost lands on every hop" |
@@ -181,12 +181,12 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | Step height | 0.6 (MC src `maxUpStep`) | autostep off; slabs/stairs stepped by shape solver | CLOSED | 17-non-cube "walks up onto a slab", "a full cube is still not steppable" |
 | Gravity | 0.08 b/tick^2 = 32 b/s^2 | 32 | CLOSED | 02-physics apex; 131 fall |
 | Vertical air drag, terminal velocity | `(v - 0.08) * 0.98` per tick, terminal 3.92 b/tick (78.4 b/s); 13.25 blocks at 1 s, 48.16 at 2 s, 43.46 b/s at 2 s (MC src `travelInAir`) | was free fall (64 b/s at 2 s); now 0.98/tick net of noa's own drag: 43.60 b/s and 50.65 blocks at 2 s | CLOSED (fixed this pass) | 131-fidelity-movement "a long fall follows vanilla gravity AND its 0.98 vertical drag" |
-| Fall damage | `ceil(fallDistance - safe_fall_distance(3))` (MC src `calculateFallDamage`) | `floor(fallen - 3)` | CLOSED (with known 1-point divergence, note 2) | 08-death "a survivable fall costs nothing and a long one costs half a heart per block" |
+| Fall damage | `ceil((fallDistance - safe_fall_distance(3)) * blockMultiplier)` (MC src `calculateFallDamage`, `Block.fallOn`) | same | CLOSED (fixed this pass) | 08-death 3.0 free, 3.4 costs 1, 10.5 costs 8; 11-commands fallDamage |
 | Water movement | gravity 0.005 (/16 under 1.21's `getEffectiveGravity` 0.08/16 sinking), retention 0.8, swim up 0.04 (MC src `travelInFluid`, `jumpInLiquid`) | WATER_GRAVITY 2, retention-derived drag, SWIM_UP 16 | CLOSED | 19-fluids "you sink at...", "holding jump swims up", "swimming forward is less than half walking speed"; 30-water-entry |
 | Lava movement | retention 0.5, gravity /4 | LAVA_* | CLOSED | 19-fluids "lava is four times as thick as water"; 30-water-entry lava |
 | Fluid jump threshold | 0.4 (MC src `getFluidJumpThreshold`) | 0.4 | CLOSED | 75-water-jump |
 | Sneak in water sinks | `goDownInWater` 0.04/tick | SINK_DOWN_ACCEL 16 | CLOSED | 30-water-entry "holding sneak sinks you nine times faster" |
-| Sprint-swimming / swim pose / crawl, 0.4 eye | swimming pose, 0.9 retention -> 3.918 b/s, eye 0.4 (MC src `updateSwimming`, `Pose.SWIMMING`) | not implemented; sprint in water gives the 2 b/s plain swim | CLOSED as divergence (note 3) | 19-fluids "swimming forward is less than half walking speed" pins the current model |
+| Sprint-swimming / swim pose / crawl, 0.4 eye | swimming pose, 0.9 retention -> 3.918 b/s, eye 0.4 (MC src `updateSwimming`, `Pose.SWIMMING`) | not implemented; sprint in water gives the 2 b/s plain swim | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | 19-fluids "swimming forward is less than half walking speed" pins the current model |
 | Creative flight speed | flyingSpeed 0.05 -> 10.89 b/s, sprint x2 -> 21.78 (MC src `Abilities`) | 10.89 / 21.78 | CLOSED | 10-gamemode "flight runs at Minecraft's speed, and sprinting doubles it" |
 | Flight vertical speed and decay | 0.15/tick vs 0.6 retention -> 7.5 b/s; horizontal 0.91 (MC src `Player.travel`) | FLY_VERTICAL 7.5, FLY_RETENTION 0.91, 0.6 | CLOSED | 33-flight-decay |
 | Flight toggle | double-tap jump within 7 ticks; landing clears flying | 350 ms; landing clears | CLOSED | 10-gamemode "double-tapping jump...", "landing ends creative flight" |
@@ -195,8 +195,8 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | FOV sprint | `getFieldOfViewModifier`: (1.3 + 1) / 2 = x1.15 -> 80.5 deg | was x1.1 (77 deg); now x1.15 | CLOSED (fixed this pass) | 03 "holding ctrl ... kicks FOV to 80.5" |
 | FOV flying / sprint-flying | flying x1.1 (77), sprint-flying x1.265 (88.55); eased 0.5/tick | was unchanged while flying; now both, ease 13.9/s | CLOSED (fixed this pass) | 130-fidelity-animation "FOV: x1.1 flying, x1.265 sprint-flying" |
 | Eye height standing / sneaking | 1.62 / 1.27 (MC src `Player` dimensions) | 1.62 / 1.27, eased | CLOSED | 03 "the eye drops 1.62 -> 1.27 and returns" |
-| Eye height swimming | 0.4 | no swim pose (note 3) | CLOSED as divergence | as above |
-| View bobbing (camera) | `GameRenderer.bobView`: translate sin(walkDist*PI)*bob*0.5, -abs(cos)*bob, roll/pitch 3 deg / 5 deg | applied to the held viewmodel only, distance-driven | CLOSED as divergence (note 4) | 29-first-person-arm screenshots; 15-held-item first person chain |
+| Eye height swimming | 0.4 | no swim pose (note 3) | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | as above |
+| View bobbing (camera) | `GameRenderer.bobView`: translate sin(walkDist*PI)*bob*0.5, -abs(cos)*bob, roll/pitch 3 deg / 5 deg | applied to the held viewmodel only, distance-driven | OPEN: camera bobView not applied yet | 29-first-person-arm screenshots; 15-held-item first person chain |
 
 ## Animation
 
@@ -210,22 +210,22 @@ Owner: physics agent. Files: `src/playerModel.js`, `src/perspective.js`, `src/sw
 | Idle arm sway | `AnimationUtils.bobModelPart`: zRot += m(cos(age*0.09)*0.05+0.05), xRot += m sin(age*0.067)*0.05, m = +1 right / -1 left | was missing; now exact | CLOSED (fixed this pass) | 130 "the arms only breathe" checks both formulas live |
 | Arm holding an item | `ArmPose.ITEM`: xRot = xRot*0.5 - PI/10 | was missing (arm hung, full swing); now exact | CLOSED (fixed this pass) | 130 "holding an item raises the arm 18 degrees" |
 | Attack swing (third person) | `setupAttackAnimation`: body yRot sin(sqrt(t)*2PI)*0.2, quartic ease, 1.2 reach, aim -(headX-0.7)*0.75, zRot -0.4 | transcribed verbatim | CLOSED | 15-held-item "third person matches the Minecraft chain" + screenshots mid-swing |
-| Swing duration | 6 ticks (`getCurrentSwingDuration`) | 1/3.2 s = 6.25 ticks | CLOSED (0.25 tick, recorded) | swing.js rate 3.2/s; 29 "the punch still follows the vanilla swing" |
+| Swing duration | 6 ticks (`getCurrentSwingDuration`) | 6 ticks (SWING_TICKS, 20/6 per s) | CLOSED (fixed this pass) | swing.js; 29 "the punch still follows the vanilla swing" |
 | First-person arm and item swing | `renderPlayerArm` / `applyItemArmAttackTransform` chains | transcribed | CLOSED | 29-first-person-arm "matches the Minecraft chain, corner for corner"; 15 "first person matches the Minecraft chain" |
-| First-person equip animation | `equippedProgress` dips 0.6 on item change | not modelled | CLOSED as divergence (note 5) | 15-held-item pins rest pose |
+| First-person equip animation | `equippedProgress` dips 0.6 on item change | not modelled | OPEN: equippedProgress dip not animated yet | 15-held-item pins rest pose |
 | Sneak pose | body xRot 0.5, arms +0.4, legs z+4 y+0.2, head y+4.2, body/arms y+3.2 | identical | CLOSED | 03 "the crouched player model reads as crouched" |
 | Crouch pose while flying | `updatePlayerPose`: CROUCHING only if `!abilities.flying` | was crouching whenever Shift was held, so descending flight hunched the model; now standing | CLOSED (fixed this pass) | 130 "descending with Shift does not crouch the model" |
 | Creative flying pose | no special pose; the walk cycle runs off horizontal travel (amp clamps to 1) | same, with the cadence fix the legs no longer windmill at 43 rad/s sprint-flying (old distance*2) | CLOSED | 130 "strafing turns the torso..." asserts amp 1 in flight |
 | Body yaw follow | `LivingEntity.tick` + `tickHeadTurn`: body lerps 0.3/tick toward travel (flipped past 95 deg), head clamped 75, pulled back 0.2/tick past 50 | was snapping toward camera heading when moving; now the vanilla rule | CLOSED (fixed this pass) | 130 "strafing turns the torso into the strafe" |
 | Head pitch / yaw | head xRot = pitch, yRot = yaw - body | same | CLOSED | 25-orientation; 03 crouch screenshot |
-| Swimming / crawling pose | `swimAmount` lerp of arms and body | no swim pose (Movement note 3) | CLOSED as divergence | 19-fluids pins current model |
+| Swimming / crawling pose | `swimAmount` lerp of arms and body | no swim pose (Movement note 3) | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | 19-fluids pins current model |
 | F5 perspectives | first, third back, third front at 4 blocks | same | CLOSED | 10-gamemode "the player model is not drawn" (spectator), 15 "from behind" screenshots |
 | Elytra | not needed | n/a | CLOSED (out of scope) | none |
 
 ### Notes
 
-1. Slime bounce (`Block.updateEntityAfterFallOn` reversing vy) and honey wall-slide are not modelled. Slime blocks are only reachable through the creative picker.
-2. Fall damage uses `floor`, vanilla uses `ceil`, so a fall of 3.4 blocks costs 0 here and 1 in vanilla; whole-block drops agree. `src/survival.js` belongs to another pass and 08-death pins the current numbers, so this pass records the gap rather than changing it.
+1. Slime bounce and honey slide are modelled as of the movement-ui pass (src/blockMovement.js).
+2. Fall damage now uses `ceil` like vanilla.
 3. Sprint-swimming and the swimming pose need a pose state machine and a 0.6-tall hitbox. This world's water is lakes and moats, so it is left as a recorded divergence.
 4. Vanilla bobs the CAMERA (`bobView`); here only the viewmodel bobs. Moving the camera interacts with noa's camera-target follow and the third-person rig.
 5. The first-person equip dip on hotbar change is not animated.

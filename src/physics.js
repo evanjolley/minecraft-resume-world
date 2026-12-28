@@ -1,6 +1,7 @@
 import { createEmitter } from './emitter.js'
 import { SURFACE_PHYSICS } from './blocks.js'
 import { everyBody } from './entityBox.js'
+import { blockMovement, blocksInside, blockUnder } from './blockMovement.js'
 import { settings } from './settings.js'
 
 /*
@@ -538,6 +539,9 @@ function createDrive(noa, move) {
     /** The non-default surface under the feet, or null for ordinary ground. */
     surface: () => SURFACE_PHYSICS.get(under()) ?? null,
 
+    /** The block id under the feet. */
+    under,
+
     /**
      * Drive x and z toward `speed` along the movement heading.
      *
@@ -563,6 +567,130 @@ function createDrive(noa, move) {
     vertical(b, dtSec, retain, target) {
       driveAxis(b, 1, dtSec, retain, target, dragOf(b))
     },
+  }
+}
+
+/*
+ * Being INSIDE or landing ON a block that changes movement: climbing,
+ * cobwebs, slime bounce and honey slide. The vanilla rules and their numbers
+ * are in blockMovement.js; this is how they land on noa's continuous body.
+ *
+ * THE GRAVITY PRE-COMPENSATION is the one non-obvious move, and every branch
+ * uses it. This tick handler runs AFTER noa's physics step, and the next step
+ * adds -g*dt before it moves the body. A velocity that should be the one the
+ * body moves with next step is therefore written as `target + g*dt`, which is
+ * also why the climb holds dead still while sneaking instead of creeping down.
+ *
+ * Jump impulses are dropped while climbing or stuck: noa's movement system
+ * queues them after physics, and vanilla's climb replaces the jump's 0.42 with
+ * its own 0.2 on the very next tick.
+ *
+ * Rejected: switching gravity off (gravityMultiplier 0) while on a ladder.
+ * Three other writers already share that field (see the levitation loop
+ * below), and vanilla does not switch gravity off either: it lets it act and
+ * overwrites the result.
+ */
+const CLIMB_UP = (0.2 - 0.08) * 0.98 * 20   // 2.352 b/s, the wiki's 2.35
+const CLIMB_DOWN = 0.15 * 20               // 3.0 b/s
+const CLIMB_SIDE = 0.15 * 20               // per axis
+const HONEY_SLIDE = 0.05 * 20              // 1.0 b/s
+const GROUND_ACCEL_SHARE = 1 - MC.AIR_FRICTION * MC.DEFAULT_FRICTION  // 0.454
+
+function createBlockMoves(noa, move, drive) {
+  const player = noa.playerEntity
+  let wasAirborne = false
+  let lastVy = 0
+  let climbing = false
+  let stuck = false
+
+  const feetBlock = (p) => noa.getBlock(Math.floor(p[0]), Math.floor(p[1] + 1e-3), Math.floor(p[2]))
+
+  function tick(body, secs, S, sneaking, inFluid) {
+    const dat = noa.ents.getPositionData(player)
+    const p = dat.position
+    const g = MC.GRAVITY * body.gravityMultiplier * secs
+    const grounded = body.atRestY() < 0
+    let ownsHorizontal = false
+    let resetFall = false
+
+    // Climbable: the block at the feet (LivingEntity.onClimbable).
+    climbing = !!blockMovement(feetBlock(p))?.climbable
+    if (climbing) {
+      body._impulses[1] = 0
+      body.velocity[0] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[0]))
+      body.velocity[2] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[2]))
+      /*
+       * Only a RULE that fires writes vy (pre-compensated). Left alone, the
+       * velocity keeps falling under gravity until the -3 b/s clamp, which
+       * is vanilla's 0.1176 b/tick climb decaying when you let go.
+       */
+      const vy = body.velocity[1]
+      const pushing = (body.resting[0] !== 0 || body.resting[2] !== 0) && move.running
+      let target = null
+      if (pushing || S.jump) target = CLIMB_UP
+      else if (sneaking && vy - g < 0) target = 0
+      else if (vy - g < -CLIMB_DOWN) target = -CLIMB_DOWN
+      // Standing at the foot of a ladder: leave the ground contact alone.
+      if (target !== null && !(grounded && target <= 0)) body.velocity[1] = target + g
+      resetFall = true
+    }
+
+    // Stuck in a cobweb or berry bush (Entity.makeStuckInBlock).
+    let stuckIn = null
+    for (const id of blocksInside(noa, p, dat.width, dat.height)) {
+      const m = blockMovement(id)?.stuckIn
+      if (m) { stuckIn = m; break }
+    }
+    stuck = !!stuckIn
+    if (stuckIn) {
+      body._impulses[1] = 0
+      /*
+       * Vanilla zeroes the velocity every tick, so what moves you is ONE
+       * tick of input acceleration (0.098 b/tick walking on ground, a fifth
+       * of that in the air or water) and one tick of gravity, each scaled by
+       * the multiplier. Expressed as a velocity: accel * 20 * m.
+       */
+      const share = GROUND_ACCEL_SHARE * (grounded && !inFluid ? 1 : MC.AIR_CONTROL)
+      drive.horizontal(body, secs, 0, move.maxSpeed * share * stuckIn[0])
+      ownsHorizontal = true
+      if (!grounded) body.velocity[1] = -0.08 * 0.98 * stuckIn[1] * MC.TICKS_PER_SECOND + g
+      resetFall = true
+    }
+
+    // Honey: falling against a side (HoneyBlock.isSlidingDown).
+    // Compared one tick of gravity ahead: vanilla checks vy after gravity,
+    // and a held slide sits at exactly -1 b/s here, which must keep sliding.
+    if (!grounded && !climbing && !stuck && body.velocity[1] - g < -0.08 * 20) {
+      const wide = blocksInside(noa, p, dat.width + 0.05, Math.min(dat.height, 0.9))
+      let slide = false
+      for (const id of wide) if (blockMovement(id)?.slide) { slide = true; break }
+      if (slide) {
+        const vy = body.velocity[1]
+        if (vy < -0.13 * 20) {
+          const k = -HONEY_SLIDE / vy
+          body.velocity[0] *= k
+          body.velocity[2] *= k
+        }
+        body.velocity[1] = -HONEY_SLIDE + g
+        resetFall = true
+      }
+    }
+
+    // Slime: the landing bounce (SlimeBlock.updateEntityMovementAfterFallOn).
+    if (grounded && wasAirborne && !sneaking && lastVy < -1) {
+      if (blockMovement(blockUnder(noa, p))?.bounce) body.velocity[1] = -lastVy
+    }
+
+    wasAirborne = !grounded
+    lastVy = body.velocity[1]
+    body.mcFallReset = resetFall
+    return { ownsHorizontal }
+  }
+
+  return {
+    tick,
+    get climbing() { return climbing },
+    get stuck() { return stuck },
   }
 }
 
@@ -748,6 +876,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
 
   const drive = createDrive(noa, move)
   const flight = createFlight(noa, move, drive)
+  const blockMoves = createBlockMoves(noa, move, drive)
 
   let sprinting = false
   let lastForwardPress = -Infinity
@@ -852,6 +981,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      * re-derived it from a target height would throw that away.
      */
     move.jumpImpulse = JUMP_IMPULSE * effects.jumpMultiplier(noa.playerEntity)
+      * (blockMovement(blockUnder(noa, noa.ents.getPositionData(noa.playerEntity).position))?.jumpFactor ?? 1)
 
     const body = noa.ents.getPhysics(noa.playerEntity).body
 
@@ -907,6 +1037,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       body.velocity[1] *= MC.VERTICAL_AIR_RETENTION ** (secs * MC.TICKS_PER_SECOND) / already
     }
 
+    const inBlock = flight.flying ? null
+      : blockMoves.tick(body, dt / 1000, S, sneaking, swim !== null)
+
     /*
      * Ice, slime and soul sand. The lookup misses for every ordinary block,
      * and a miss releases the takeover and leaves walking exactly as it was
@@ -918,8 +1051,19 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      */
     const surface = flight.flying || swim !== null || body.atRestY() >= 0
       ? null : drive.surface()
-    if (surface) {
-      const { retain, speedMult } = surfaceModel(surface)
+    if (inBlock?.ownsHorizontal) {
+      // A cobweb is driving the horizontal this tick (see createBlockMoves).
+    } else if (surface) {
+      /*
+       * SlimeBlock.stepOn multiplies horizontal velocity by 0.4 + |vy|*0.2
+       * every tick you stand on it without sneaking, which lands in the
+       * retention term exactly like the speed factor does. Walking on slime
+       * is 1.17 b/s in vanilla, not the 3.04 friction alone gives.
+       */
+      const under = blockMovement(drive.under())
+      const vyTick = Math.abs(body.velocity[1]) / MC.TICKS_PER_SECOND
+      const stepOn = under?.stepOn && !sneaking && vyTick < 0.1 ? under.stepOn + vyTick * 0.2 : 1
+      const { retain, speedMult } = surfaceModel({ ...surface, speedFactor: surface.speedFactor * stepOn })
       drive.horizontal(body, dt / 1000, retain, move.maxSpeed * speedMult)
     } else if (!flight.flying) {
       drive.release()
@@ -1150,6 +1294,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   return {
     isSprinting: () => sprinting,
     flight,
+    blockMoves,
     /** Hand the movement system something that knows about status effects. */
     setEffects(next) { effects = next },
     ...installMovementFeedback(noa),

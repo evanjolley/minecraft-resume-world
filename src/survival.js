@@ -1,4 +1,5 @@
 import { MC } from './physics.js'
+import { blockMovement, blockUnder } from './blockMovement.js'
 import { createEmitter } from './emitter.js'
 
 /*
@@ -237,8 +238,11 @@ export function createSurvival(noa, {
 
   /*
    * Fall damage. Minecraft measures the distance from the highest point
-   * reached since you last touched ground, and deals floor(distance - 3)
-   * half-hearts on landing. The subtle part is WHERE you reset the peak:
+   * reached since you last touched ground, and deals ceil(distance - 3)
+   * half-hearts on landing (LivingEntity.calculateFallDamage in 1.21 rounds
+   * UP, so 3.4 blocks costs one; whole-block drops lose a centimetre to the
+   * first airborne sample, which ceil absorbs: 4.0 measures 3.99 and still
+   * costs one, 3.0 measures 2.99 and costs nothing). The subtle part is WHERE you reset the peak:
    * it has to be the moment you touch ground, not the moment you jump,
    * otherwise a jump off a ledge measures from the ledge instead of from
    * the top of the jump arc and under-reports by the jump height.
@@ -255,7 +259,16 @@ export function createSurvival(noa, {
         // Not MC.FALL_SAFE_BLOCKS directly: Jump Boost raises the safe
         // distance by a block a level, which is how it stops you hurting
         // yourself landing from the jump it just gave you.
-        const excess = Math.floor(fallen - safeFallBlocks())
+        /*
+         * Block.fallOn's multiplier: hay bales and honey take 80% off, slime
+         * takes all of it unless you land sneaking (which also skips the
+         * bounce). Applied inside the ceil, the way calculateFallDamage does.
+         */
+        const pos = noa.ents.getPositionData(player).position
+        const landedOn = blockMovement(blockUnder(noa, pos))
+        let mult = landedOn?.fallDamage ?? 1
+        if (landedOn?.bounce && noa.inputs.state.sneak) mult = 1
+        const excess = Math.ceil((fallen - safeFallBlocks()) * mult - 1e-9)
         // `fallen` rides along because vanilla's death message splits on it:
         // over five blocks is "fell from a high place", under is "hit the
         // ground too hard". The DAMAGE does not care, so this is the only
@@ -263,6 +276,9 @@ export function createSurvival(noa, {
         if (excess > 0) state.damage(excess, 'fall', { fallDistance: fallen })
         peakY = null
       }
+    } else if (body().mcFallReset) {
+      // Climbing, a cobweb or a honey slide: vanilla resets fallDistance.
+      peakY = y
     } else {
       peakY = peakY === null ? y : Math.max(peakY, y)
     }
