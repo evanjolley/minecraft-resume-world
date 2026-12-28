@@ -385,36 +385,15 @@ on effort.
    system driven off the registry's onSet/onUnset hooks, which has to
    reimplement noa's origin rebasing because noa offers no hook to shift our
    matrices when it shifts its own.
-5. **Sneaking does not shrink you.** `MC.SNEAK_HEIGHT` (1.5) sits in
-   `src/physics.js` and is read by nothing — still true, checked. `SNEAK_EYE_HEIGHT`
-   beside it IS read, so Shift already drops the camera, slows you and turns on
-   the edge protection — everything sneaking does EXCEPT the part that changes
-   what you can walk through. Vanilla shrinks the collision box from 1.8 to
-   1.5, which is how you get under a two-high gap with a slab in it. Here the
-   box stays 1.8 and you simply stop. Nobody has noticed because there is
-   nothing to crawl under yet; the day a build has a crawlspace in it, this is
-   the bug. The constant is already correct and already named — what is
-   missing is writing it into the player's position component on the sneak
-   transition, which `installSpeedModes` is already easing the eye height
-   across. The catch is standing up: vanilla refuses to un-sneak while
-   something is over your head, and without that check you would unsneak inside
-   a block.
-6. **Movement is systematically 0.664% slow, and it is one line.** noa's
-   movement component pushes toward the target with `responsiveness * (S - v)`
-   while voxel-physics-engine drags back with `drag * v`, and those balance
-   below `S` rather than at it. With `move.responsiveness = 15` and noa's
-   default `airDrag = 0.1` at a 30 Hz tick the steady state is
-   `S * (1-k)r / (1 - (1-k)(1-r))` with `k = 0.1/30` and `r = 15/30`, which is
-   `S * 0.993355`. Measured on a flat stone pad, three identical runs per case
-   with zero variance to four decimals, walk reads 4.28831 against 4.317,
-   sprint 5.57471 against 5.612 and sneak 1.28639 against 1.295. Three speeds,
-   one ratio, agreeing with the prediction to five digits. The note here used
-   to say `S * 15/15.1`, which is the same thing taken continuously and is
-   right to four. `src/fluids.js:620-638` already solves it exactly in
-   `maxSpeed()` and inflates its own target to compensate, so the correction
-   exists in this codebase, in one place, and `physics.js` does not use it.
-   The lines are the `move.maxSpeed` chain at `src/physics.js:738-744` and the
-   `move.maxSpeed = MC.WALK_SPEED` at `src/physics.js:275`.
+5. **Sneaking shrinks you. FIXED 2026-12-28.** The box is 1.5 blocks while
+   crouched and 1.8 standing, and you stay crouched under a low ceiling after
+   letting go of Shift, as in vanilla. `updateCrouch` in `src/physics.js`,
+   tested under a roof of top slabs in `test/03-sprint-sneak.spec.js`.
+6. **Movement was 0.664% slow. FIXED 2026-12-28.** noa's drag settled every
+   gear just below its target. `landSpeed` in `src/physics.js` sets the target
+   high enough to cancel that, for the player, Evan and the mobs, and
+   `fluids.js` now shares the same formula. `test/02-physics.spec.js` holds
+   walk, sprint and sneak to 0.3%. The measurements below predate the fix.
 
    **The 0.664% is the whole of it, and it is not what broke the parkour.**
    Measured 2026-09-16, after the parkour agent reported a separate and larger
@@ -445,12 +424,6 @@ on effort.
    have. The gap widths are worth re-testing, because a flat two-air crossing
    succeeded from a standing start as well as from a run-up, which means the
    course's one-air gaps could probably be two.
-
-   Held back deliberately: it changes a calibrated constant, so it is Evan's
-   call whether the suite's measured numbers should move. The sprint-jump
-   clamp landed in this same file and deliberately did not touch it — the
-   clamp states a ceiling the existing constants already imply, where this
-   would move the constants themselves.
 7. **A credits surface — blocks deployment, not optional.** Confirmed still
    accurate. Pixel Perfection CE is CC BY-SA 4.0, Monocraft is SIL OFL 1.1,
    and the sound set is a mix of CC0, CC BY and CC BY-SA; all of them except

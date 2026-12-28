@@ -1666,6 +1666,28 @@ function fitsAt(noa, boxes, base, max, y) {
 }
 
 /**
+ * Would this body fit where its feet are if it were `height` tall?
+ *
+ * Vanilla's canPlayerFitWithinBlocksAndEntitiesWhen, which decides whether a
+ * crouching player may stand up. It has to see slabs and stairs as well as
+ * cubes, because a 1.5-block gap only exists under a slab.
+ *
+ * The box is deflated by EPS on every side: a body resting on a floor or
+ * pressed against a wall touches it, and touching is not overlapping.
+ */
+export function bodyFitsHeight(noa, body, height) {
+  const { base, max } = body.aabb
+  const lo = [base[0] + EPS, base[1] + EPS, base[2] + EPS]
+  const hi = [max[0] - EPS, base[1] + height - EPS, max[2] - EPS]
+  // One voxel lower than the feet, like resolveBody, for boxes taller than 1.
+  const from = [Math.floor(lo[0]), Math.floor(lo[1]) - 1, Math.floor(lo[2])]
+  // A spectator's noclip swaps testSolid out, and shapes must not block one.
+  const boxes = shapeLookup && noa.physics.testSolid === solidTestSeen
+    ? collectBoxes(noa, shapeLookup, from, hi.map(Math.floor), []) : []
+  return fitsAt(noa, boxes, lo, hi, lo[1])
+}
+
+/**
  * The top of the sub-box the body is standing on, or null.
  *
  * "Standing on" is a box whose top is exactly underfoot, which is the one
@@ -1848,6 +1870,8 @@ function applyStandingFriction(body, dvFromGravity) {
  * see a staircase as empty air and fall straight through it.
  */
 let shapeLookup = []
+/** The solidity test in force when nobody is noclipping. */
+let solidTestSeen = null
 
 /**
  * The sub-boxes a block id COLLIDES as: undefined for cubes, for air, and for
@@ -2351,6 +2375,7 @@ export function installNonCubeCollision(noa, shapeById, passThrough = new Set(),
    * else is driving solidity now".
    */
   const realSolidTest = physics.testSolid
+  solidTestSeen = realSolidTest
 
   const prev = new WeakMap()
   /** body -> the sub-box top it was resting on at the end of the last tick. */

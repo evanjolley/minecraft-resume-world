@@ -1,5 +1,5 @@
 import { EFFECT_BY_KEY } from './effects.js'
-import { MC } from './physics.js'
+import { MC, isCrouching } from './physics.js'
 import { entitiesInBox, entityBox } from './entityBox.js'
 /* The cycle. See the note at the top of the file: this binding is in the
  * temporal dead zone while items.js is still evaluating, so it may only be
@@ -813,7 +813,7 @@ export function installPotions(noa, {
    */
   function throwSplash(id, itemKey) {
     const p = noa.ents.getPositionData(noa.playerEntity).position
-    const eye = [p[0], p[1] + (noa.inputs.state.sneak ? MC.SNEAK_EYE_HEIGHT : MC.EYE_HEIGHT), p[2]]
+    const eye = [p[0], p[1] + (isCrouching() ? MC.SNEAK_EYE_HEIGHT : MC.EYE_HEIGHT), p[2]]
     // MINUS the offset, because noa's pitch is already inverted relative to
     // Minecraft's: vanilla adds -20 to an xRot that is positive looking down.
     const pitch = noa.camera.pitch + THROW_PITCH_OFFSET

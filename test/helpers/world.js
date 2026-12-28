@@ -701,6 +701,19 @@ export const teleport = async (page, x, y, z) => {
 
 /** Eye height: noa points the camera at a follower entity, so this is where
  *  the sneak crouch actually shows up. */
+/**
+ * The ground speed the current gear settles at, in blocks/second.
+ *
+ * `move.maxSpeed` itself is set slightly above Minecraft's number so that
+ * noa's drag brings the player down onto it, so this divides that back out.
+ */
+export const gearSpeed = (page) => page.evaluate(async () => {
+  const { landSpeed } = await import('/src/physics.js')
+  const { noa, game: { move } } = window
+  const { body } = noa.ents.getPhysics(noa.playerEntity)
+  return move.maxSpeed / landSpeed(noa, body, move, 1)
+})
+
 export const eyeHeight = (page) =>
   page.evaluate(() => window.noa.ents
     .getState(window.noa.camera.cameraTarget, 'followsEntity').offset[1])
@@ -840,7 +853,7 @@ export async function readApex(page) {
  * there is nothing left to retry.
  *
  * Rejected: widening TOL in the spec. The residual after this fix is a real
- * -0.664% on every ground speed (see 02-physics.spec.js), not noise.
+ * -0.664% on every ground speed, not noise, and physics.js now corrects it.
  */
 export async function measureSpeed(page, keys, { warmupMs = 900, sampleMs = 700 } = {}) {
   for (const k of keys) await page.keyboard.down(k)

@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
-  look, HEADING, tapKey, waitTicks, eyeHeight, fovDegrees, teleport, position,
-  settleOnGround, PAD_X0, PAD_Y, PAD_Z, padEdgeX,
+  look, HEADING, tapKey, waitTicks, eyeHeight, fovDegrees, gearSpeed, teleport, position,
+  settleOnGround, snapshotRegion, PAD_X0, PAD_Y, PAD_Z, padEdgeX,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -10,7 +10,7 @@ const WALK = 4.317, SPRINT = 5.612, SNEAK = 1.295
 const BASE_FOV = 70, SPRINT_FOV = 80.5
 const EYE = 1.62, SNEAK_EYE = 1.27
 
-const maxSpeed = (page) => page.evaluate(() => window.game.move.maxSpeed)
+const maxSpeed = gearSpeed
 
 /* The FOV and eye-height eases run at ~9/s and ~14/s, so a second of held
  * input puts both within a rounding error of target. Waiting on the eased
@@ -221,6 +221,96 @@ test.describe('sneak', () => {
 
       expect(x, `x was ${x.toFixed(3)}`).toBeGreaterThan(EDGE_X + 1)
       expect(y, `y was ${y.toFixed(3)} -- did not fall`).toBeLessThan(PAD_Y - 5)
+    })
+
+  /*
+   * The collision box: 1.8 standing, 1.5 crouched. A lane roofed with top
+   * slabs is a gap of exactly 1.5, which is the one a standing player cannot
+   * enter and a crouched one can.
+   */
+  const ROOF = [PAD_X0 + 3, PAD_X0 + 5]
+  const boxHeight = (page) => page.evaluate(() => {
+    const { ents, playerEntity } = window.noa
+    const { vec, base, max } = ents.getPhysics(playerEntity).body.aabb
+    return {
+      data: ents.getPositionData(playerEntity).height,
+      body: vec[1],
+      extent: max[1] - base[1],
+    }
+  })
+  const withRoof = async (page, flatGround, run) => {
+    await flatGround.build({ length: 14 })
+    const restore = await snapshotRegion(page,
+      [ROOF[0], PAD_Y + 1, PAD_Z - 1], [ROOF[1], PAD_Y + 1, PAD_Z + 1])
+    try {
+      await page.evaluate(([x0, x1, y, z0]) => {
+        const id = window.game.ids.stone_brick_slab_top
+        if (!id) throw new Error('no top slab id')
+        for (let x = x0; x <= x1; x++)
+          for (let z = z0 - 1; z <= z0 + 1; z++) window.noa.world.setBlockID(id, x, y, z)
+      }, [...ROOF, PAD_Y + 1, PAD_Z])
+      await teleport(page, PAD_X0 + 0.5, PAD_Y, PAD_Z + 0.5)
+      await settleOnGround(page)
+      await look(page, { heading: HEADING.westPlusX })
+      await run()
+    } finally {
+      for (const k of ['KeyW', 'ShiftLeft']) await page.keyboard.up(k)
+      await restore()
+    }
+  }
+
+  test('sneaking shrinks the collision box to 1.5 and standing restores it',
+    async ({ page }) => {
+      await page.keyboard.down('ShiftLeft')
+      await waitTicks(page, 3)
+      const low = await boxHeight(page)
+      await page.keyboard.up('ShiftLeft')
+      await waitTicks(page, 3)
+      const tall = await boxHeight(page)
+      for (const k of ['data', 'body', 'extent']) {
+        expect(low[k], `crouched ${k}`).toBeCloseTo(1.5, 3)
+        expect(tall[k], `standing ${k}`).toBeCloseTo(1.8, 3)
+      }
+    })
+
+  test('a 1.5-block gap stops a standing player', async ({ page, flatGround }) => {
+    await withRoof(page, flatGround, async () => {
+      await page.keyboard.down('KeyW')
+      await page.waitForTimeout(1500)
+      const [x] = await position(page)
+      expect(x, `x was ${x.toFixed(3)}`).toBeCloseTo(ROOF[0] - 0.3, 1)
+    })
+  })
+
+  test('a sneaking player fits under it, and cannot stand up until clear',
+    async ({ page, flatGround }) => {
+      await withRoof(page, flatGround, async () => {
+        await page.keyboard.down('ShiftLeft')
+        await page.keyboard.down('KeyW')
+        await expect.poll(async () => (await position(page))[0], { timeout: 15000 })
+          .toBeGreaterThan(ROOF[0] + 1)
+        await page.keyboard.up('KeyW')
+
+        // Shift released under the roof: still crouched, still slow, not
+        // pushed anywhere.
+        await page.keyboard.up('ShiftLeft')
+        await page.waitForTimeout(EASE_MS)
+        const [x, y] = await position(page)
+        expect(x).toBeLessThan(ROOF[1] + 0.7)
+        expect(y).toBeCloseTo(PAD_Y, 2)
+        expect((await boxHeight(page)).body).toBeCloseTo(1.5, 3)
+        expect(await eyeHeight(page)).toBeCloseTo(SNEAK_EYE, 2)
+        expect(await maxSpeed(page)).toBeCloseTo(SNEAK, 3)
+
+        // Walk out with Shift up, and stand on the far side.
+        await page.keyboard.down('KeyW')
+        await expect.poll(async () => (await position(page))[0], { timeout: 15000 })
+          .toBeGreaterThan(ROOF[1] + 1.4)
+        await page.keyboard.up('KeyW')
+        await waitTicks(page, 3)
+        expect((await boxHeight(page)).body).toBeCloseTo(1.8, 3)
+        expect(await maxSpeed(page)).toBeCloseTo(WALK, 3)
+      })
     })
 
   test('the crouched player model reads as crouched', async ({ page }) => {

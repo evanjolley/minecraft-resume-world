@@ -3,6 +3,7 @@ import { SURFACE_PHYSICS } from './blocks.js'
 import { everyBody } from './entityBox.js'
 import { blockMovement, blocksInside, blockUnder } from './blockMovement.js'
 import { settings } from './settings.js'
+import { bodyFitsHeight } from './blockMeshes.js'
 
 /*
  * Minecraft Java Edition movement, mapped onto noa's physics.
@@ -281,6 +282,39 @@ const JUMP_IMPULSE = 9.82
  */
 const SPRINT_JUMP_LAUNCH = MC.SPRINT_SPEED + MC.SPRINT_JUMP_BOOST
 
+/**
+ * The maxSpeed that makes noa's movement component SETTLE at `speed`.
+ *
+ * Per step the component adds `r*(S - v)` and drag then multiplies by `1 - k`,
+ * with r = responsiveness*dt/mass and k = drag*dt/mass, so the steady state is
+ * below S:
+ *
+ *   v = (1-k) * (v*(1-r) + r*S)
+ *   S = v * (1 - (1-k)(1-r)) / ((1-k) * r)
+ *
+ * On land that is 0.664%: walking measured 4.2883 against Minecraft's 4.317.
+ * In water, where the drag is far heavier, it is 20%.
+ */
+export function settlingSpeed(speed, responsiveness, drag, dtSec, mass = 1) {
+  const k = (drag * dtSec) / mass
+  const r = (responsiveness * dtSec) / mass
+  return (speed * (1 - (1 - k) * (1 - r))) / ((1 - k) * r)
+}
+
+/** settlingSpeed for a body on land or in the air, at noa's own tick rate. */
+export function landSpeed(noa, body, move, speed) {
+  const drag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
+  return settlingSpeed(speed, move.responsiveness, drag, 1 / noa.tickRate, body.mass)
+}
+
+/*
+ * Is the player in the crouching pose? NOT the same as "is Shift down": you
+ * stay crouched under a low ceiling after letting go, and Shift is descend
+ * while flying. Anything drawing or aiming from the player's eyes wants this.
+ */
+let crouching = false
+export const isCrouching = () => crouching
+
 export function installPhysics(noa) {
   // noa's global gravity, not the engine option, so the number stays next to
   // the comment explaining where it came from.
@@ -316,12 +350,13 @@ export function installPhysics(noa) {
   // gravity, the tick rate, or air drag.
   move.jumpImpulse = JUMP_IMPULSE
 
-  move.maxSpeed = MC.WALK_SPEED
-
   // How hard we push toward maxSpeed. Minecraft reaches full walking speed
   // in a few ticks, so this wants to be brisk rather than floaty.
   move.moveForce = 40
   move.responsiveness = 15
+
+  move.maxSpeed = landSpeed(
+    noa, noa.ents.getPhysics(noa.playerEntity).body, move, MC.WALK_SPEED)
 
   // Air control. Minecraft lets you steer mid-jump but barely: ground
   // acceleration is 0.1/tick against 0.02 in air, roughly a 1:5 ratio.
@@ -913,8 +948,15 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      * While flying, Shift is descend rather than sneak. Every sneak rule below
      * -- the slow walk, the camera drop, the edge protection -- would fight
      * that, so sneak is read through this instead of off S directly.
+     *
+     * TWO QUESTIONS, as in vanilla. `sneaking` is the pose (LocalPlayer's
+     * `crouching`): the small box, the low eye, the slow walk, no sprint. It
+     * holds after Shift is released for as long as 1.8 blocks do not fit.
+     * The edge protection below asks about the KEY instead, which is
+     * Player.isStayingOnGroundSurface.
      */
-    const sneaking = S.sneak && !flight.flying
+    const shiftHeld = S.sneak && !flight.flying
+    const sneaking = updateCrouch(noa, shiftHeld)
 
     if (S.sprint && forward) sprinting = true
 
@@ -973,6 +1015,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      */
     const speedEffect = effects.speedMultiplier(noa.playerEntity)
     move.maxSpeed *= speedEffect
+    /** What Minecraft says, before correcting for noa: the surface drive below
+     *  writes velocity itself and must not be corrected twice. */
+    const gear = move.maxSpeed
 
     /*
      * Jump Boost, as a scale on the CALIBRATED impulse rather than a recompute
@@ -984,6 +1029,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       * (blockMovement(blockUnder(noa, noa.ents.getPositionData(noa.playerEntity).position))?.jumpFactor ?? 1)
 
     const body = noa.ents.getPhysics(noa.playerEntity).body
+
+    // swim arrives already corrected for its own, much heavier, drag.
+    if (!flight.flying && swim === null) move.maxSpeed = landSpeed(noa, body, move, gear)
 
     /*
      * Exactly one thing owns the horizontal each tick, and it is decided
@@ -1064,7 +1112,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       const vyTick = Math.abs(body.velocity[1]) / MC.TICKS_PER_SECOND
       const stepOn = under?.stepOn && !sneaking && vyTick < 0.1 ? under.stepOn + vyTick * 0.2 : 1
       const { retain, speedMult } = surfaceModel({ ...surface, speedFactor: surface.speedFactor * stepOn })
-      drive.horizontal(body, dt / 1000, retain, move.maxSpeed * speedMult)
+      drive.horizontal(body, dt / 1000, retain, gear * speedMult)
     } else if (!flight.flying) {
       drive.release()
     }
@@ -1200,7 +1248,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       }
     }
 
-    if (sneaking) preventWalkingOffEdge(noa)
+    if (shiftHeld) preventWalkingOffEdge(noa)
   })
 
   /*
@@ -1386,6 +1434,31 @@ function installMovementFeedback(noa) {
     /** @param fn ({ position, blockId, speed }) => void, speed in blocks/sec downward. */
     onLand: land.on,
   }
+}
+
+/**
+ * Decide the pose for this tick and size the player's box to match.
+ *
+ * LocalPlayer.aiStep: crouching when a 1.5-block box fits AND either Shift is
+ * held or a 1.8-block one does not. The first half keeps a player embedded in
+ * a block standing rather than stuck in a crouch.
+ *
+ * The physics body holds its own copy of the size, so both are written. Only
+ * the top moves; the feet stay where they are in either direction.
+ */
+function updateCrouch(noa, shiftHeld) {
+  const player = noa.playerEntity
+  const { body } = noa.ents.getPhysics(player)
+  crouching = bodyFitsHeight(noa, body, MC.SNEAK_HEIGHT) &&
+    (shiftHeld || !bodyFitsHeight(noa, body, MC.PLAYER_HEIGHT))
+
+  const height = crouching ? MC.SNEAK_HEIGHT : MC.PLAYER_HEIGHT
+  if (noa.ents.getPositionData(player).height !== height) {
+    noa.ents.setEntitySize(player, MC.PLAYER_WIDTH, height, MC.PLAYER_WIDTH)
+    body.aabb.vec[1] = height
+    body.aabb.max[1] = body.aabb.base[1] + height
+  }
+  return crouching
 }
 
 /*

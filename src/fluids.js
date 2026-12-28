@@ -1,4 +1,4 @@
-import { MC } from './physics.js'
+import { MC, settlingSpeed } from './physics.js'
 /*
  * The one thing this file imports from the block table, and it is not the
  * table: FLUID_FLOW is sixteen rows of {key, fluid, level, falling} saying
@@ -683,9 +683,15 @@ export function createFluids(noa, move) {
      * moves. `ratioInFluid` is noa's from the step just run rather than one
      * computed here, because it has to be the same number noa scaled by or
      * the two do not cancel.
+     *
+     * Crouching displaces less water, 1.5 blocks of box against 1.8, and
+     * Minecraft does not care. The density is global and Evan shares it, so
+     * the shortfall is made up here on the player rather than by raising it.
      */
-    if (b.inFluid && b.ratioInFluid < 1) {
-      b.applyForce([0, (MC.GRAVITY - t.down) * (1 - b.ratioInFluid) * mass, 0])
+    const [w, h, d] = b.aabb.vec
+    const share = b.ratioInFluid * (w * h * d) / volume
+    if (b.inFluid && share < 1) {
+      b.applyForce([0, (MC.GRAVITY - t.down) * (1 - share) * mass, 0])
     }
 
     /*
@@ -753,22 +759,10 @@ export function createFluids(noa, move) {
     maxSpeed() {
       const t = atFeet && TUNING[atFeet]
       if (!t) return null
-      /*
-       * Solved, not fudged. Per step the movement component adds
-       * `r*(S - v)` to the velocity and then drag multiplies it by `1 - k`,
-       * with r = responsiveness*dt/mass and k = drag*dt/mass. Steady state:
-       *
-       *   v = (1-k) * (v*(1-r) + r*S)
-       *   S = v * (1 - (1-k)(1-r)) / ((1-k) * r)
-       *
-       * The first version used the continuous approximation
-       * `S = v*(responsiveness + drag)/responsiveness`, which ignores that
-       * both effects land once per step rather than continuously and reads
-       * about 2.5% slow -- inside feel, outside the suite's 1.5% tolerance.
-       */
-      const k = (dragFor(t.down, t.sink) * dt) / mass
-      const r = (move.responsiveness * dt) / mass
-      return (t.forward * (1 - (1 - k) * (1 - r))) / ((1 - k) * r)
+      // Solved exactly by physics.js's settlingSpeed, not approximated: the
+      // continuous form reads about 2.5% slow at this much drag.
+      return settlingSpeed(
+        t.forward, move.responsiveness, dragFor(t.down, t.sink), dt, mass)
     },
   }
 }
