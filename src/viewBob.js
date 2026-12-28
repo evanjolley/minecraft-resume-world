@@ -63,4 +63,3 @@ export function bobViewAt(partial) {
   }
 }
 
-export const viewBobState = () => ({ ...state })

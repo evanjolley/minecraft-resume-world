@@ -100,6 +100,8 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, emi
     if (r?.capped) state.capped = { scope: r.capped, retryAfter: r.retryAfter }
     return r
   }
+  upstream.prepare = metered.prepare
+  upstream.discard = metered.discard
 
   /* The stream filter over everything the turn releases. It holds back a
    * window of text so a forbidden string is whole before any of it leaves. */
@@ -148,17 +150,6 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, emi
   if (state.capped) reply = { ...reply, capped: state.capped.scope }
   emit('reply', reply)
   return { status, reply, capped: state.capped, blocked: state.blocked, spentUsd: state.spentUsd, filter }
-}
-
-/** The JSON form, for callers that want the whole reply (no model streaming). */
-export async function askBrain(a) {
-  const t = await openTurn(a)
-  if (t.response) {
-    let reply
-    try { reply = await t.response.clone().json() } catch { reply = {} }
-    return { status: t.response.status, reply, capped: null, blocked: null, spentUsd: 0, response: t.response }
-  }
-  return t.run(() => {}, { stream: false })
 }
 
 function loggingGate(filter, env, ctx, state, meta) {

@@ -31,6 +31,7 @@
     "prompt:check": "node scripts/build-prompt.mjs --check",
     "prompt:ci": "node scripts/build-prompt.mjs --allow-stub",
     "test": "playwright test -c test/playwright.config.js",
+    "test:shots": "SHOTS=1 playwright test -c test/playwright.config.js shots photograph",
     "smoke": "playwright test -c test/playwright.config.js test/01-world.spec.js test/43-browsers.spec.js --project=chromium",
     "build:deploy": "node scripts/build-deploy.mjs",
     "deploy": "npm run prompt && npm run build:deploy && npx --yes wrangler@4 deploy",
@@ -39,7 +40,8 @@
     "eval": "node scripts/eval/run.mjs",
     "redteam": "node scripts/eval/redteam/run.mjs",
     "redteam:live": "node scripts/eval/redteam/run.mjs --live",
-    "mint-api-key": "node scripts/mint-api-key.mjs"
+    "mint-api-key": "node scripts/mint-api-key.mjs",
+    "knip": "npx --yes knip@5 --no-progress"
   },
   "dependencies": {
     "@babylonjs/core": "^6.49.0",

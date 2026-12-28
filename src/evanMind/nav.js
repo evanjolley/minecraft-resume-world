@@ -21,7 +21,6 @@
  * hub-and-spoke rebuild moves every POI; A* over live voxels never goes stale.
  */
 
-export const STEP_UP = 1
 export const DROP_DOWN = 3
 export const WATER_DROP = 6
 

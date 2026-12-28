@@ -8,9 +8,16 @@
  * the world) are defined in src/evanToolDefs.js and run in the browser.
  */
 import { CLIENT_TOOL_DEFS, CLIENT_TOOL_NAMES, TOUR_PLACES } from '../../src/evanToolDefs.js'
-import { CHAPTERS } from '../../src/builds/plots.js'
 import { searchKnowledge, renderHits, chapterNotes } from './knowledge.js'
 import { CONDUCT_TOOL } from './conduct.js'
+
+/** One row per chapter, from the tour places. The old overworld plot table
+ *  (src/builds/plots.js) is archive geometry and stays out of the Worker. */
+export const CHAPTERS = TOUR_PLACES.map((p) => ({
+  id: p.chapter,
+  n: Number(p.chapter.slice(2)),
+  label: `${p.name}, ${p.label}`,
+}))
 
 export const SERVER_TOOLS = [
   {

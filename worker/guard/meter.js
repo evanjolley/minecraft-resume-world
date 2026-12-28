@@ -53,20 +53,22 @@ export function ledgerClient(env, storage, name = 'global') {
 export function nestedLedger(inner, outer, { dailyUsd, monthlyUsd }) {
   if (!inner || !outer) return null
   return {
+    /* Inner and outer at once: one round trip instead of two. If either
+     * refuses or is unreachable, the other's hold is given back at 0 before
+     * the refusal or the error goes out, so nothing expires into spend
+     * (test/140-concurrency). */
     async reserve(a) {
-      const r1 = await inner.reserve({ ...a, dailyUsd, monthlyUsd })
-      if (!r1.ok) return r1
-      let r2
-      try {
-        r2 = await outer.reserve(a)
-      } catch (e) {
-        /* The global ledger unreachable: give the inner hold back now rather
-         * than let it expire into spend (test/140-concurrency). */
-        await inner.settle({ id: r1.id, usd: 0 }).catch(() => {})
-        throw e
-      }
-      if (!r2.ok) { await inner.settle({ id: r1.id, usd: 0 }).catch(() => {}); return r2 }
-      return { ok: true, id: `${r1.id}|${r2.id}` }
+      const [s1, s2] = await Promise.allSettled([inner.reserve({ ...a, dailyUsd, monthlyUsd }), outer.reserve(a)])
+      const r1 = s1.status === 'fulfilled' ? s1.value : null
+      const r2 = s2.status === 'fulfilled' ? s2.value : null
+      if (r1?.ok && r2?.ok) return { ok: true, id: `${r1.id}|${r2.id}` }
+      await Promise.all([
+        r1?.ok && inner.settle({ id: r1.id, usd: 0 }).catch(() => {}),
+        r2?.ok && outer.settle({ id: r2.id, usd: 0 }).catch(() => {}),
+      ])
+      if (s1.status === 'rejected') throw s1.reason
+      if (s2.status === 'rejected') throw s2.reason
+      return r1.ok ? r2 : r1
     },
     async settle({ id, usd }) {
       const [a, b] = String(id).split('|')
@@ -83,7 +85,23 @@ export function nestedLedger(inner, outer, { dailyUsd, monthlyUsd }) {
  * @param {object} o.cfg       guardConfig(env)
  */
 export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}, onSpend }) {
-  return async (args) => {
+  const estimate = (args, extraChars = 0) => estimateUsd(args.model || model, {
+    chars: JSON.stringify([args.staticSystem ?? args.system, args.memoryBlock, args.messages, args.tools]).length + extraChars,
+    maxTokens: cfg.caps.maxOutputTokens,
+  })
+  /* One idempotency key per reservation, so the reserve can be retried once
+   * when its response is lost without holding the budget twice. The settle
+   * is idempotent by reservation id (cores.js ledgerSettle). */
+  const reserve = (usd) => {
+    const a = { usd, dailyUsd: cfg.dailyUsd, monthlyUsd: cfg.monthlyUsd, ttlMs: cfg.caps.reservationTtlMs, key: crypto.randomUUID() }
+    return ledger.reserve(a).catch(() => ledger.reserve(a))
+  }
+  const release = (id) => ledger.settle({ id, usd: 0 }).catch(() => {})
+
+  /* An early reservation for the turn's first call (prepare below). */
+  let early = null
+
+  const metered = async (args) => {
     /* The kill switch var, here as well as at the routes, so a model call
      * that does not come through a route (the visit summariser) obeys it. */
     if (cfg.killSwitch) {
@@ -94,24 +112,36 @@ export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}
       logEvent(env, ctx, { type: 'guard_error', what: 'no_ledger', ...meta })
       return { error: CAP_LINES.ledger, status: 503 }
     }
-    const chars = JSON.stringify([args.staticSystem ?? args.system, args.memoryBlock, args.messages, args.tools]).length
     /* The brain routes per turn (models.js routeTurn), so the model this
      * call will use is the one in its args when there is one. */
     const callModel = args.model || model
-    const est = estimateUsd(callModel, { chars, maxTokens: cfg.caps.maxOutputTokens })
+    const est = estimate(args)
     let r
-    /* One idempotency key per model call, so the reserve can be retried once
-     * when its response is lost without holding the budget twice. The
-     * settle is idempotent by reservation id (cores.js ledgerSettle). */
-    const key = crypto.randomUUID()
-    const reserveArgs = { usd: est, dailyUsd: cfg.dailyUsd, monthlyUsd: cfg.monthlyUsd, ttlMs: cfg.caps.reservationTtlMs, key }
+    let swapped = null
     try {
-      r = await ledger.reserve(reserveArgs).catch(() => ledger.reserve(reserveArgs))
+      const held = early && await early.p
+      early = null
+      if (held?.r.ok && held.usd < est) {
+        /* The early hold was too small (a long history, or the route picked
+         * a dearer model): hold the real estimate, then give the early one
+         * back while the model runs, so the hold is never under the
+         * estimate. In that order, not at once: a Map-backed ledger has no
+         * input gate, and two writes at once would lose one. */
+        r = await reserve(est)
+        swapped = release(held.r.id)
+      } else if (held && !held.r.ok && held.r.scope !== 'kill' && held.usd > est) {
+        /* Refused with the allowance in it: ask again with the real
+         * estimate, which is all the call would have asked for. */
+        r = await reserve(est)
+      } else {
+        r = held ? held.r : await reserve(est)
+      }
     } catch (e) {
       logEvent(env, ctx, { type: 'guard_error', what: 'ledger_unreachable', ...meta })
       return { error: CAP_LINES.ledger, status: 503 }
     }
     if (!r.ok) {
+      await swapped
       logEvent(env, ctx, { type: r.scope === 'kill' ? 'kill' : 'budget', scope: r.scope, ...meta })
       return { error: CAP_LINES[r.scope] ?? CAP_LINES.daily, status: 503, capped: r.scope, retryAfter: r.retryAfter }
     }
@@ -120,6 +150,7 @@ export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}
       reply = await inner(args)
     } catch (e) {
       /* Unknown whether it was billed: settle at the estimate. */
+      await swapped
       await ledger.settle({ id: r.id, usd: est }).catch(() => {})
       throw e
     }
@@ -127,8 +158,34 @@ export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}
      * the model the API says actually ran (a fallback can change it). */
     const usd = reply?.error ? 0
       : Number.isFinite(reply?.cost) ? reply.cost : costOf(reply?.model || callModel, reply?.usage)
+    await swapped
     await ledger.settle({ id: r.id, usd }).catch(() => ledger.settle({ id: r.id, usd })).catch(() => {})
     onSpend?.(usd)
     return reply
   }
+
+  /*
+   * PREPARE: start the first call's reservation while the turn is still
+   * reading its memory, so the two Durable Object round trips overlap
+   * instead of running in series (worker/agent/turn.js). `args` is what is
+   * known before memory answers; `allowanceChars` stands in for the history
+   * and memory block it has not read yet. The first metered call uses this
+   * hold, or swaps it for a bigger one when its real estimate is larger.
+   * A turn that ends without a model call must call discard().
+   */
+  metered.prepare = (args, allowanceChars = 0) => {
+    if (cfg.killSwitch || !ledger || early) return
+    const usd = estimate(args, allowanceChars)
+    const p = reserve(usd).then((r) => ({ r, usd }))
+    p.catch(() => {})
+    early = { p }
+  }
+  metered.discard = async () => {
+    if (!early) return
+    const { p } = early
+    early = null
+    const held = await p.catch(() => null)
+    if (held?.r.ok) await release(held.r.id)
+  }
+  return metered
 }

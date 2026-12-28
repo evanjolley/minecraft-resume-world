@@ -42,6 +42,12 @@ function lastVisitorLine(history) {
   return ''
 }
 
+/* What the early reservation assumes for the history and memory block it
+ * has not read yet (about 8k tokens). A longer history swaps the hold for
+ * a bigger one at the first call, so this only sets how often that costs
+ * a round trip, never how much a call may spend. */
+const HISTORY_ALLOWANCE_CHARS = 24_000
+
 export const TURN_CAPS = {
   /* Model calls inside one request while resolving server tools. */
   maxServerCalls: 4,
@@ -60,8 +66,22 @@ export const TURN_CAPS = {
  * @param {boolean} [a.account]  signed in with a passkey on this request
  */
 export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = '' }) {
-  const begun = await memory.begin({ now, delta, account })
-  if (!begun.ok) return { status: begun.status, reply: begun.left ? gone() : say(begun.refuse) }
+  /* The first call's spend reservation starts now, alongside begin(), so the
+   * two Durable Object round trips overlap (worker/guard/meter.js prepare).
+   * Every way out below that makes no model call gives it back. */
+  const tools = toolsFor(clientTools)
+  upstream.prepare?.({ staticSystem, messages: [delta], tools }, HISTORY_ALLOWANCE_CHARS)
+  let begun
+  try {
+    begun = await memory.begin({ now, delta, account })
+  } catch (e) {
+    await upstream.discard?.()
+    throw e
+  }
+  if (!begun.ok) {
+    await upstream.discard?.()
+    return { status: begun.status, reply: begun.left ? gone() : say(begun.refuse) }
+  }
 
   /* The name shortcut, before any model call (FIRE_AND_FORGET above). */
   if (Array.isArray(delta.content) && delta.content.length
@@ -72,6 +92,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     const answered = new Set(delta.content.map((r) => r.tool_use_id))
     const spoke = blocks.some((b) => b.type === 'text' && b.text?.trim())
     if (spoke && calls.length && calls.every((c) => FIRE_AND_FORGET.has(c.name) && answered.has(c.id))) {
+      await upstream.discard?.()
       await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended: [], usage: null, observed: begun.observed })
       return { status: 200, reply: { content: [], stop_reason: 'end_turn', skipped: 'fire-and-forget' } }
     }
@@ -87,7 +108,6 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
 
-  const tools = toolsFor(clientTools)
   const work = [...begun.history, ...begun.incoming]
   const appended = []
   const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
@@ -116,6 +136,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         return { status: reply.status ?? 502, reply: say(reply.error) }
       }
       addUsage(usage, reply.usage)
+      logCache(route, reply)
       const content = reply.content ?? []
 
       /*
@@ -208,6 +229,8 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     await memory.release()
     throw err
   } finally {
+    /* A hold the loop never used (it threw before the first call). */
+    await upstream.discard?.()
     /* "Forget me" is honoured after the commit, so nothing written by this
      * turn survives it. */
     if (forget) await memory.forget()
@@ -248,6 +271,19 @@ function cleanVoice(reply) {
     reply.content.unshift({ type: 'text', text: 'Hm, let me try that again. Ask me one more time?' })
   }
   return reply
+}
+
+/* One line per model call, so cache hits per tier can be read from the
+ * Worker logs: a fast tier that never reads from cache means its shared
+ * prefix fell under the model's minimum or something in it changes per turn
+ * (test/110 checks the layout). */
+function logCache(route, reply) {
+  const u = reply?.usage
+  if (!u) return
+  try {
+    console.log(JSON.stringify({ evt: 'cache', tier: route.tier, model: reply.model || route.model,
+      read: u.cache_read_input_tokens ?? 0, write: u.cache_creation_input_tokens ?? 0, input: u.input_tokens ?? 0 }))
+  } catch { /* logging never breaks a turn */ }
 }
 
 function addUsage(acc, u) {

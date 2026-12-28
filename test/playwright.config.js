@@ -42,9 +42,14 @@ const FIXED_SURFACE = {
   deviceScaleFactor: 1,
 }
 
+const SHOT_SPECS = ['**/*-shots.spec.js', '**/88-photograph.spec.js']
+
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.js',
+  /* The photo specs take pictures for a person to look at and run for
+   * minutes. `npm test` skips them; `npm run test:shots` runs only them. */
+  testIgnore: process.env.SHOTS ? [] : SHOT_SPECS,
 
   // Generous because the FIRST boot under software GL is the slow part
   // (chunk generation + meshing); everything after it reuses that page.

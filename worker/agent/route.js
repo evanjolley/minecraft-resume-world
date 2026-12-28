@@ -21,7 +21,6 @@ import { createGate } from '../allowlist.js'
 import { runTurnCore, NO_BRAIN_LINE, STUB_LINE } from './entry.js'
 import { TOUR_RULES } from './tools.js'
 import { CONDUCT_RULES, STANDING } from './conduct.js'
-import { MemoryStore } from './memory.js'
 import { memoryClient } from './visitorMemory.js'
 import { mockUpstream } from './mock.js'
 import { requestVisitorId, bodyVisitorId } from '../account/session.js'
@@ -207,9 +206,4 @@ export async function handleEvan(request, env = {}, deps = {}) {
 
   const { status, reply } = await runTurnCore(turnArgs)
   return json(reply, status)
-}
-
-/** For tests: an in-process store with the same surface as memoryClient. */
-export function localMemory(sql) {
-  return new MemoryStore(sql)
 }

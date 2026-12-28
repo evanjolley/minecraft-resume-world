@@ -83,6 +83,8 @@ export async function runTurnCore({
     }
     return r
   }
+  upstream.prepare = base.prepare
+  upstream.discard = base.discard
 
   const { status, reply } = await runTurn({
     memory, delta: delta ?? deltaOf(messages), clientTools, upstream, staticSystem: system, chunks, gate: g,

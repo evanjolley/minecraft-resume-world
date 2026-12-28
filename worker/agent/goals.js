@@ -35,7 +35,7 @@ import { chat as defaultChat } from './models.js'
  * Workers AI pricing table (checked 2026-12-28); its fp8-fast sibling is,
  * and is the cheapest 8B there ($0.045 in / $0.384 out per million). */
 export const GOAL_MODEL = 'cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast'
-export const GOAL_MODEL_ALTERNATIVES = ['or:google/gemini-2.5-flash-lite', 'or:meta-llama/llama-3.1-8b-instruct', 'claude-haiku-5-5']
+/* Also tried: or:google/gemini-2.5-flash-lite, or:meta-llama/llama-3.1-8b-instruct, claude-haiku-5-5. */
 export const MAX_SUMMARY_BYTES = 4096
 const MAX_TOKENS = 120
 

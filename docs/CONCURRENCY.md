@@ -69,6 +69,17 @@ The existing test/60 caught one of my own first attempts: answering a replayed
 registration with 200 would mint an account session from a guest token plus a
 captured body. A replay is still refused.
 
+## Order before the first token
+
+A world turn reserves its first model call's spend at the same time as it
+reads visitor memory (worker/agent/turn.js, `prepare` in worker/guard/meter.js),
+and the goal planner's sub-ledger and the global ledger reserve at once. Any
+way out without a model call (lease refused, fire-and-forget, a throw) gives
+the early hold back at 0; a call whose real estimate is larger swaps the hold
+for one that is not smaller than the estimate. In process with every Durable
+Object hop held 20 ms (`node test/helpers/pretoken-bench.mjs 20`), the time
+from request to model call went from 68 ms (3.4 hops) to 46 ms (2.3 hops).
+
 ## Accepted by design
 
 - The same chat message sent again after the first answer is a new turn and

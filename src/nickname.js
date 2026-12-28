@@ -104,4 +104,3 @@ export function checkNickname(raw) {
   return { ok: true, name }
 }
 
-export const isAllowedNickname = (name) => checkNickname(name).ok

@@ -157,7 +157,6 @@ export const EFFECTS = [
 ]
 
 export const EFFECT_BY_KEY = new Map(EFFECTS.map(e => [e.key, e]))
-export const EFFECT_BY_ID = new Map(EFFECTS.map(e => [e.id, e]))
 
 /*
  * `/effect give` with no duration. Vanilla's EffectCommand defaults to 30

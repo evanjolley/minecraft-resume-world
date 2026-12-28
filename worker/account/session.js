@@ -149,9 +149,6 @@ export function sessionCookie(token, account) {
   return `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`
 }
 
-export const clearCookie = () =>
-  `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
-
 /** Login needs the session secret and somewhere to keep credentials. */
 export const loginEnabled = (env) =>
   secretConfigured(env) && !!env?.VISITOR && env?.LOGIN !== 'off'
