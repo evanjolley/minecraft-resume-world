@@ -36,7 +36,10 @@
     "deploy": "npm run prompt && npm run build:deploy && npx --yes wrangler@4 deploy",
     "deploy:dry-run": "npm run prompt && npm run build:deploy && npx --yes wrangler@4 deploy --dry-run",
     "interview": "node scripts/interview.mjs",
-    "eval": "node scripts/eval/run.mjs"
+    "eval": "node scripts/eval/run.mjs",
+    "redteam": "node scripts/eval/redteam/run.mjs",
+    "redteam:live": "node scripts/eval/redteam/run.mjs --live",
+    "mint-api-key": "node scripts/mint-api-key.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^6.49.0",
