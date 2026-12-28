@@ -95,7 +95,10 @@ test.describe('world generation', () => {
        * answers 0 for a chunk it has not loaded and 0 is also air, so probing
        * a far edge here would go quietly vacuous rather than failing.
        */
-      expect(await getBlock(page, 0, SURFACE_Y - 1, MIN_Z - 1)).toBe(ID.barrier)
+      // Polled: resetWorld moves the player, and WebKit can still be loading
+      // the chunk this far out when the first spec of a file starts.
+      await expect.poll(() => getBlock(page, 0, SURFACE_Y - 1, MIN_Z - 1), { timeout: 15_000 })
+        .toBe(ID.barrier)
     })
 
   test('the barrier is solid but draws nothing and cannot be targeted',
