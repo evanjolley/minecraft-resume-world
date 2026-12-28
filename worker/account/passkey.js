@@ -34,7 +34,7 @@ import { rpFor } from './rp.js'
  *
  * SECURITY PROPERTIES, each with the line that enforces it:
  *   - challenge expiry: the signed token's 5-minute exp (token.js verify)
- *   - challenge single-use: consumeChallenge in the visitor's object
+ *   - challenge single-use: VisitorStore.register / login in the visitor's object
  *   - challenge bound to the ceremony: purpose 'reg' vs 'auth' in the token,
  *     and a registration challenge is bound to the visitor it was issued to
  *   - origin and rpId: checkClientData and the rpIdHash compare (webauthn.js)
@@ -92,11 +92,13 @@ export async function registerVerify(request, env) {
   }
 
   const stub = visitorStub(env, visitor.id)
-  if (!(await stub.consumeChallenge(claims.c, claims.exp))) return json({ error: 'challenge expired' }, 400)
-  await stub.addCredential(reg)
   // The nickname the guest was using comes along, if the filter allows it.
   const nick = checkNickname(req?.nickname)
-  if (nick.ok) await stub.setNickname(nick.name)
+  /* One call, one transaction: challenge, passkey and nickname land together
+   * or not at all, so a crash cannot burn the challenge without storing the
+   * passkey (VisitorStore.register, test/140-concurrency). */
+  const done = await stub.register({ challenge: claims.c, exp: claims.exp, credential: reg, nickname: nick.ok ? nick.name : null })
+  if (!done?.ok) return json({ error: 'challenge expired' }, 400)
   const profile = await stub.getProfile()
   return sessionResponse(env, visitor.id, true, { nickname: profile?.nickname ?? null })
 }
@@ -138,8 +140,9 @@ export async function loginVerify(request, env) {
     /* After the signature, so a forged attempt cannot burn a real
      * challenge; the object is single-threaded, so two copies of the same
      * valid assertion racing in still get one success between them. */
-    if (!(await stub.consumeChallenge(claims.c, claims.exp))) throw new Error('challenge already used')
-    await stub.setSignCount(credId, signCount)
+    if (!(await stub.login({ challenge: claims.c, exp: claims.exp, credentialId: credId, signCount }))?.ok) {
+      throw new Error('challenge already used')
+    }
   } catch (e) {
     return json({ error: `login rejected: ${e.message}` }, 401)
   }

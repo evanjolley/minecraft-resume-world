@@ -32,7 +32,10 @@ export async function handleAdopt(request, env) {
   const mem = (id) => memoryClient(env.VISITOR_MEMORY.get(env.VISITOR_MEMORY.idFromName(id)))
   const from = mem(guest.id)
   const dump = await from.export()
-  const out = await mem(me.id).import({ dump })
+  /* `from` makes the import idempotent: a double click, or a retry after a
+   * crash between the import and the forget below, imports nothing twice
+   * (MemoryStore.importAll, test/140-concurrency). */
+  const out = await mem(me.id).import({ dump, from: guest.id })
   if (out?.ok) await from.forget()
   return json({ moved: !!out?.ok, visits: out?.visits ?? 0 })
 }

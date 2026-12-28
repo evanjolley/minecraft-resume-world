@@ -55,6 +55,12 @@ export class VisitorMemory {
     this.state = state
     this.env = env
     this.store = new MemoryStore(doSql(state.storage.sql))
+    /* Every write method runs in one SQLite transaction, so an exception
+     * halfway through commit() or importAll() leaves nothing half written
+     * (test/140-concurrency). The summariser's apply uses it too. */
+    this.atomic = typeof state.storage.transactionSync === 'function'
+      ? (fn) => state.storage.transactionSync(fn) : (fn) => fn()
+    this.store.atomic = this.atomic
   }
 
   async fetch(request) {
@@ -64,10 +70,10 @@ export class VisitorMemory {
     const now = Date.now()
     let out
     if (method === 'snapshot' || method === 'render') out = this.store[method](now)
-    else if (method === 'forget' || method === 'release') out = this.store[method]()
+    else if (method === 'forget' || method === 'release') out = this.atomic(() => this.store[method]())
     else if (method === 'export') out = this.store.exportAll()
-    else if (method === 'import') out = this.store.importAll(args.dump, now)
-    else out = this.store[method]({ now, ...args })
+    else if (method === 'import') out = this.atomic(() => this.store.importAll(args.dump, now, args.from))
+    else out = this.atomic(() => this.store[method]({ now, ...args }))
     if (method === 'commit' || method === 'forget' || method === 'import') await this.schedule(now)
     return Response.json(out ?? null)
   }
@@ -81,7 +87,7 @@ export class VisitorMemory {
 
   async alarm() {
     const now = Date.now()
-    if (this.store.expire(now)) {
+    if (this.atomic(() => this.store.expire(now))) {
       /* Nothing left; deleteAll also clears the alarm and the object's
        * storage entirely, so an expired visitor costs nothing afterwards. */
       await this.state.storage.deleteAll()
