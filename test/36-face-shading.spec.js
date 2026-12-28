@@ -3,6 +3,7 @@ import {
   waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
+import { HUB } from '../src/poi.js'
 
 /*
  * FACE SHADING -- does a block's east side look the same as its west side.
@@ -45,9 +46,18 @@ import { shot } from './helpers/shots.js'
 const MC_NS = 0.8    // north and south, the Z pair
 const MC_EW = 0.6    // east and west, the X pair
 
-/** Where the test build goes -- flat stone platform, one free-standing column. */
-const CX = 6
-const CZ = 6
+/**
+ * Where the test build goes -- flat stone platform, one free-standing column.
+ *
+ * OUT OF THE HUB'S LAMPLIGHT. This sat at (6, 6), five blocks from the
+ * fountain's sea lanterns, and at midnight their block light reached the four
+ * faces unevenly -- whichever face looked at the fountain got more -- so the
+ * night ratio drifted to 1.39 against noon's 1.33. That is a lamp doing what a
+ * lamp does, not the face table changing, so the column moved to open ground
+ * with no block light in reach and the guard in beforeEach keeps it there.
+ */
+const CX = HUB.spawnX + 30
+const CZ = HUB.spawnZ + 19
 const BASE = SURFACE_Y // platform top surface sits at BASE, column on top of it
 const EYE = BASE + 1.62 // roughly noa's eye height above the platform
 
@@ -161,6 +171,14 @@ test.describe('block face shading', () => {
   test.beforeEach(async ({ page, terrain }) => {
     await terrain.keep([CX - 4, BASE, CZ - 4], [CX + 4, BASE + 5, CZ + 4])
     await build(page)
+    const lit = await page.evaluate(([cx, cz, y]) => {
+      let most = 0
+      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+        most = Math.max(most, window.blockLight.getBlockLight(cx + dx + 0.5, y + 2.5, cz + dz + 0.5))
+      }
+      return most
+    }, [CX, CZ, BASE])
+    expect(lit, 'block light reaches the column -- the ratios would be a lamp').toBe(0)
   })
 
   test('opposite faces of a block shade identically', async ({ page }) => {
