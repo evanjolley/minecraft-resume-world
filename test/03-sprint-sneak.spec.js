@@ -6,7 +6,8 @@ import {
 import { shotRegion } from './helpers/shots.js'
 
 const WALK = 4.317, SPRINT = 5.612, SNEAK = 1.295
-const BASE_FOV = 70, SPRINT_FOV = 77
+// 70 * 1.15: getFieldOfViewModifier, (1.3 + 1) / 2 for the sprint attribute.
+const BASE_FOV = 70, SPRINT_FOV = 80.5
 const EYE = 1.62, SNEAK_EYE = 1.27
 
 const maxSpeed = (page) => page.evaluate(() => window.game.move.maxSpeed)
@@ -22,7 +23,7 @@ test.describe('sprint', () => {
     await look(page, { heading: HEADING.westPlusX })
   })
 
-  test('holding ctrl while moving forward engages sprint and kicks FOV to 77',
+  test('holding ctrl while moving forward engages sprint and kicks FOV to 80.5',
     async ({ page }) => {
       expect(await fovDegrees(page)).toBeCloseTo(BASE_FOV, 1)
 

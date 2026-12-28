@@ -351,9 +351,22 @@ export function installPhysics(noa) {
  * Minecraft tells you it engaged.
  */
 
-// Minecraft's default vertical FOV, and the multiplier it applies to sprint.
+/*
+ * Minecraft's default vertical FOV, and AbstractClientPlayer.getFieldOfViewModifier:
+ *
+ *   f = 1;  if (abilities.flying) f *= 1.1F;
+ *   f *= (MOVEMENT_SPEED attribute / walkingSpeed + 1) / 2;
+ *
+ * Sprinting is a +30% attribute modifier, so the sprint term is
+ * (1.3 + 1) / 2 = 1.15 -- not 1.1, which is the FLYING term. Flying alone
+ * is x1.1 (77 deg), sprinting x1.15 (80.5 deg), sprint-flying x1.265
+ * (88.55 deg). GameRenderer eases toward it at 0.5 per tick, which is a
+ * continuous rate of -ln(0.5) * 20 = 13.9/s.
+ */
 const BASE_FOV_DEG = 70
-const SPRINT_FOV_MULT = 1.1
+const SPRINT_FOV_MULT = 1.15
+const FLYING_FOV_MULT = 1.1
+const FOV_EASE_PER_SEC = 13.9
 const DOUBLE_TAP_MS = 350
 
 /* ------------------------------------------------------------------ *
@@ -886,8 +899,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     follow.offset[1] = eyeHeight
 
     // Ease the FOV rather than snapping it, the way Minecraft does.
-    const targetFov = sprinting ? baseFov * SPRINT_FOV_MULT : baseFov
-    camera.fov += (targetFov - camera.fov) * Math.min(1, (dt / 1000) * 9)
+    const targetFov = baseFov
+      * (sprinting ? SPRINT_FOV_MULT : 1) * (flight.flying ? FLYING_FOV_MULT : 1)
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-(dt / 1000) * FOV_EASE_PER_SEC))
 
     /*
      * Sprint-jumping. Minecraft adds a forward impulse on the tick a sprint

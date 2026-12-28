@@ -307,34 +307,51 @@ export function createFirstPersonArm(noa, material) {
 }
 
 /*
- * THE STRIDE CLOCK, which is what actually makes the legs move.
+ * THE STRIDE CLOCK, which is what actually makes the legs (and arms) move.
  *
- * `limbSwing` is a DISTANCE, not a time. Minecraft's LivingEntity accumulates
- * `walkDist` from how far the body moved this tick, and HumanoidModel reads
- * that -- which is why sprinting quickens the stride and why standing still
- * leaves the legs where they are instead of pedalling on the spot. Driving it
- * off a timer is the one wrong answer that still looks animated.
+ * Transcribed from Minecraft 1.21's WalkAnimationState and
+ * LivingEntity.calculateEntityAnimation, per 20 Hz tick:
  *
- * `limbSwingAmount` is the AMPLITUDE, chased rather than set, so the legs open
- * and close over a few frames instead of snapping to full stride on the tick
- * you start walking. 0.9 is vanilla's cap.
+ *   f = horizontal distance moved this tick              (blocks)
+ *   target = min(f * 4, 1)
+ *   speed += (target - speed) * 0.4                      // the amplitude
+ *   position += speed                                    // the phase
  *
- * It lives here, next to poseModel, because it is half of the same animation:
- * poseModel is the shape of a step and this is when the step happens.
- * perspective.js still has these three lines inline and should be moved onto
- * this function -- that file belongs to another pass, so for now the two are
- * the same arithmetic in two places and this comment is the thing that says
- * so. Rejected: leaving it inline in npc.js too, which is how the constant
- * 2.0 would have become three numbers that only look the same.
+ * Two things the hand-rolled version this replaced got wrong, and together
+ * they were "the arms aren't moving the right way":
+ *
+ *   1. The PHASE advances by the amplitude, not by distance * 2. At walking
+ *      speed (0.216 b/tick) the amplitude settles at 0.863 and the phase runs
+ *      17.3 per second -- a full arm swing 1.83 times a second. The old
+ *      `speed * secs * 2.0` ran 8.6 per second, half vanilla's cadence, so
+ *      every arm and leg swung in slow motion and slid against the ground.
+ *   2. The AMPLITUDE caps at 1.0 (reached at 5 b/s, so sprinting is full
+ *      swing), not at 0.9 off walking speed.
+ *
+ * It is still a function of distance travelled -- standing still drives the
+ * target to 0 and the phase stops once the amplitude has decayed -- so the
+ * legs never pedal on the spot.
+ *
+ * noa ticks at 30 Hz, so the per-tick 0.4 is resampled as a continuous rate:
+ * retention 0.6 per 1/20 s is 0.6^(secs * 20) per tick of any length.
  *
  * @param {{ swing: number, amount: number }} stride  mutated in place
  * @param {number} speed  horizontal speed, blocks/sec
  * @param {number} secs   tick length
  */
+export const STRIDE = {
+  /** blocks/tick -> target amplitude, LivingEntity.calculateEntityAnimation */
+  DISTANCE_GAIN: 4,
+  /** WalkAnimationState.update's lerp factor, per Minecraft tick */
+  LERP: 0.4,
+}
 export function advanceStride(stride, speed, secs) {
-  stride.swing += speed * secs * 2.0
-  const target = Math.min(speed / MC.WALK_SPEED, 1) * 0.9
-  stride.amount += (target - stride.amount) * Math.min(1, secs * 10)
+  const ticks = secs * MC.TICKS_PER_SECOND
+  const perTick = speed / MC.TICKS_PER_SECOND
+  const target = Math.min(perTick * STRIDE.DISTANCE_GAIN, 1)
+  stride.amount += (target - stride.amount) * (1 - (1 - STRIDE.LERP) ** ticks)
+  if (stride.amount < 1e-4 && target === 0) stride.amount = 0
+  stride.swing += stride.amount * ticks
   return stride
 }
 
@@ -345,7 +362,10 @@ export function advanceStride(stride, speed, secs) {
  * stride stays in step with actual movement instead of drifting when you
  * sprint or stop.
  */
-export function poseModel(parts, { limbSwing, limbSwingAmount, crouching, headPitch, headYaw, attack = 1 }) {
+export function poseModel(parts, {
+  limbSwing, limbSwingAmount, crouching, headPitch, headYaw, attack = 1,
+  holding = false, ageInTicks = null,
+}) {
   const { head, body, armRight, armLeft, legRight, legLeft, cape } = parts
 
   /*
@@ -382,6 +402,18 @@ export function poseModel(parts, { limbSwing, limbSwingAmount, crouching, headPi
   legLeft.pivot.rotation.x = swingOpp * 1.4 * limbSwingAmount
   armRight.pivot.rotation.y = armRight.pivot.rotation.z = 0
   armLeft.pivot.rotation.y = armLeft.pivot.rotation.z = 0
+
+  /*
+   * HOLDING SOMETHING, HumanoidModel.poseRightArm's ArmPose.ITEM:
+   *
+   *   rightArm.xRot = rightArm.xRot * 0.5F - (float)Math.PI / 10F;
+   *
+   * The arm carrying an item is raised 18 degrees forward and swings HALF as
+   * far as the empty one. Without it a sword hangs straight down at your side
+   * and swings like an empty arm. Applied before the attack animation, as
+   * vanilla orders it, so a punch starts from the carrying pose.
+   */
+  if (holding) armRight.pivot.rotation.x = armRight.pivot.rotation.x * 0.5 - Math.PI / 10
 
   /*
    * Punch, transcribed from HumanoidModel.setupAttackAnimation rather than
@@ -446,5 +478,25 @@ export function poseModel(parts, { limbSwing, limbSwingAmount, crouching, headPi
     body.pivot.position.y = 24
     armRight.pivot.position.y = 22
     armLeft.pivot.position.y = 22
+  }
+
+  /*
+   * IDLE SWAY, AnimationUtils.bobModelPart, applied last as vanilla does:
+   *
+   *   part.zRot += m * (cos(age * 0.09) * 0.05 + 0.05)
+   *   part.xRot += m * sin(age * 0.067) * 0.05
+   *
+   * with m = 1 for the right arm and -1 for the left. It is why a Minecraft
+   * player standing still never looks frozen: both arms breathe a few
+   * degrees out from the body on a ~3.5 s cycle. `ageInTicks` is optional so
+   * a caller that has no clock (a test pose) gets the exact static pose.
+   */
+  if (ageInTicks !== null) {
+    const z = Math.cos(ageInTicks * 0.09) * 0.05 + 0.05
+    const x = Math.sin(ageInTicks * 0.067) * 0.05
+    armRight.pivot.rotation.z += z
+    armRight.pivot.rotation.x += x
+    armLeft.pivot.rotation.z -= z
+    armLeft.pivot.rotation.x -= x
   }
 }
