@@ -72,6 +72,8 @@ import { installNPC } from './npc.js'
 import { installDebugScreen } from './debugScreen.js'
 import { createEvanTools, stubBackend, evanBackend, evanStatus, localVisitorId, LINES } from './aiEvan.js'
 import { createGuide, plotStops } from './tour.js'
+import { createEvanMind } from './evanMind/index.js'
+import { createPoiDirectory, registerPoiProvider } from './evanMind/poi.js'
 import { CHAPTERS, toLandWorld } from './builds/plots.js'
 import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
@@ -850,6 +852,7 @@ const chat = installChat(noa, {
   send: (text) => {
     chat.addMessage({ text, from: roster.get(LOCAL_ID) })
     aiEvan.hear(text)
+    evanMind.heard(text)
   },
   // Chat has to give the mouse back so you can see what you type, and take it
   // again on close. requestLockPersistently is menu.js's workaround for the
@@ -1144,6 +1147,36 @@ chat.announceJoin(roster.displayNameOf(LOCAL_ID))
 if (BOOT_BRAIN === 'evan') bootCheck = checkEvanAtBoot()
 
 /*
+ * HIS MIND (src/evanMind): goals every few seconds, Minecraft movement every
+ * tick. The remote planner (a cheap model at /api/evan/goal) only when the
+ * Worker is there; the local rules otherwise, and always as the fallback.
+ *
+ * OFF under automation by default, like natural mob spawning (mobs.js): a
+ * man who wanders off would move under every older spec that walks up to
+ * where he was dropped. Specs that test him call game.evanMind.start().
+ * `?mind=on|off` overrides either way.
+ */
+const evanPois = createPoiDirectory({ stops: () => (currentDimension() === 'overworld' ? TOUR_STOPS : null), spawn: () => SPAWN })
+/* LIVE voxels where the chunk is loaded, so a wall the visitor just built or
+ * a hole they just dug is in his map; the patch (unedited world) beyond. */
+const liveBlockAt = (x, y, z) => {
+  const chunk = noa.world._getChunkByCoords?.(x, y, z)
+  return chunk ? noa.getBlock(x, y, z) : blockAt(x, y, z)
+}
+const evanMind = createEvanMind({
+  npc: aiEvan,
+  playerPos: () => noa.ents.getPosition(noa.playerEntity),
+  solidAt: (x, y, z) => noa.registry.getBlockSolidity(liveBlockAt(x, y, z)),
+  fluidAt: (x, y, z) => noa.registry.getBlockFluidity(liveBlockAt(x, y, z)),
+  pois: evanPois,
+  planner: apiEnabled() ? 'remote' : 'local',
+})
+{
+  const asked = new URLSearchParams(location.search).get('mind')
+  if (asked === 'on' || (asked !== 'off' && !navigator.webdriver)) evanMind.start()
+}
+
+/*
  * Your saved inventory, time, game mode and place in the world, if there is
  * a save. After every system it touches exists. See persistence.js.
  */
@@ -1380,6 +1413,8 @@ window.game = {
   roster, aiEvan, LOCAL_ID, EVAN_ID,
   // The tour: the plot stops and the guide that leads to them (src/tour.js).
   guide, TOUR_STOPS, useBrain, evanLeaves,
+  // His mind and its POI directory (src/evanMind).
+  evanMind, evanPois, registerPoiProvider,
   /*
    * A GETTER, and it has to be. This used to be a frozen `[x, y, z]` written
    * at boot; he has a physics body now, so the constant would go stale the

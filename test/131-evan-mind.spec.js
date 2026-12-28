@@ -1,0 +1,402 @@
+import { test, expect } from './fixtures.js'
+import { ID, settleOnGround } from './helpers/world.js'
+
+import { findRoute } from '../src/evanMind/nav.js'
+import { localPlan, shouldThink, signature, remotePlanner, THINK_EVERY_MS } from '../src/evanMind/planner.js'
+import { validateGoal, GOAL_NAMES } from '../src/evanMind/goalMenu.js'
+import { handleGoal, goalRequest, checkSchema, GOAL_MODEL, MAX_SUMMARY_BYTES } from '../worker/agent/goals.js'
+
+/*
+ * AI EVAN'S MIND (src/evanMind): navigation on hand-drawn grids, the goal
+ * layer's rules and cost gate, the /api/evan/goal handler with a mocked
+ * upstream, and then the real body in the real engine on an arena built in
+ * mid-air: around a wall, up stairs, across a gap, out of the visitor's way,
+ * to a POI, out of a trap, and onto a new goal when something happens.
+ */
+
+/* ------------------------------------------------------------------ *
+ * Pure: navigation
+ * ------------------------------------------------------------------ */
+
+function grid(solids = [], { fluids = [], holes = [] } = {}) {
+  const S = new Set(solids)
+  const F = new Set(fluids)
+  const H = new Set(holes)
+  return {
+    solidAt: (x, y, z) => (y === 0 && !H.has(`${x},${z}`)) || y < -20 || S.has(`${x},${y},${z}`),
+    fluidAt: (x, y, z) => F.has(`${x},${y},${z}`),
+  }
+}
+
+test('nav: a 2-block gap with nothing below is crossed with a sprint-jump', () => {
+  const holes = []
+  for (let z = -60; z <= 60; z++) for (const x of [5, 6]) holes.push(`${x},${z}`)
+  const g = grid([], { holes })
+  const p = findRoute({ from: [0.5, 1, 0.5], to: [10.5, 0.5], ...g, radius: 0.5 })
+  expect(p).not.toBeNull()
+  expect(p.some((n) => n.move === 'jump')).toBe(true)
+  for (const n of p) expect(n.x === 5 || n.x === 6).toBe(false)
+  /* With jumps off there is no way across inside a sane search budget. */
+  expect(findRoute({ from: [0.5, 1, 0.5], to: [10.5, 0.5], ...g, radius: 0.5, gaps: false, maxNodes: 4000 })).toBeNull()
+})
+
+test('nav: a water channel is swum, and dry land is preferred when it is close', () => {
+  const fluids = []
+  const holes = []
+  for (let z = -30; z <= 30; z++) for (const x of [5, 6, 7]) { holes.push(`${x},${z}`); fluids.push(`${x},0,${z}`) }
+  const g = grid([`5,-1,0`], { holes, fluids }) // channel bed
+  const solid = (x, y, z) => g.solidAt(x, y, z) || (y === -1)
+  const p = findRoute({ from: [0.5, 1, 0.5], to: [10.5, 0.5], solidAt: solid, fluidAt: g.fluidAt, radius: 0.5 })
+  expect(p).not.toBeNull()
+  expect(p.some((n) => n.water)).toBe(true)
+})
+
+test('nav: stairs of one block are climbed, a two-block wall is not', () => {
+  const s = []
+  for (let z = -30; z <= 30; z++) {
+    for (let x = 4; x <= 20; x++) for (let y = 1; y <= Math.min(3, x - 3); y++) s.push(`${x},${y},${z}`)
+  }
+  const p = findRoute({ from: [0.5, 1, 0.5], to: [12.5, 0.5], ...grid(s), radius: 0.5 })
+  expect(p.at(-1).y).toBe(4)
+  expect(p.filter((n) => n.move === 'up')).toHaveLength(3)
+})
+
+test('nav: extraCost steers him around the visitor rather than through them', () => {
+  const g = grid()
+  const extraCost = (x, y, z) => (x === 5 && Math.abs(z) <= 1 ? 50 : 0)
+  const p = findRoute({ from: [0.5, 1, 0.5], to: [10.5, 0.5], ...g, radius: 0.5, extraCost })
+  for (const n of p) expect(n.x === 5 && Math.abs(n.z) <= 1).toBe(false)
+})
+
+/* ------------------------------------------------------------------ *
+ * Pure: the goal layer
+ * ------------------------------------------------------------------ */
+
+const POIS = [{ id: 'spawn', label: 'spawn' }, { id: 'ch1', label: 'Millard North' }, { id: 'ch2', label: 'Patronus' }]
+const summary = (over = {}) => ({
+  t: 0,
+  player: { pos: [0, 0, 0], poi: null, dist: 6, idleS: 0, moving: true, ...(over.player ?? {}) },
+  evan: { pos: [0, 0, 0], poi: null },
+  goal: null, visited: [], recentChat: [], events: [], pois: POIS, history: [],
+  ...over,
+  ...(over.player ? { player: { pos: [0, 0, 0], poi: null, dist: 6, idleS: 0, moving: true, ...over.player } } : {}),
+})
+
+test('local planner: chat naming a place leads there; plain chat makes him stop and face you', () => {
+  expect(localPlan(summary({ events: ['player_spoke'], recentChat: ['can you show me millard north?'] })))
+    .toMatchObject({ goal: 'guide_to', args: { poi: 'ch1' } })
+  expect(localPlan(summary({ events: ['player_spoke'], recentChat: ['hi there'] })).goal).toBe('wait')
+})
+
+test('local planner: a far teleport is followed, idling offers the next stop, crowding gets space', () => {
+  expect(localPlan(summary({ events: ['player_teleported'], player: { dist: 80 } })).goal).toBe('teleport_with_player')
+  expect(localPlan(summary({ player: { idleS: 30 } })).goal).toBe('lead_tour_step')
+  expect(localPlan(summary({ events: ['player_too_close'], player: { dist: 0.5 } })).goal).toBe('give_space')
+})
+
+test('local planner: never a follow bot -- no third follow_loosely in a row while in range', () => {
+  const s = summary({ player: { dist: 15 }, history: ['follow_loosely', 'follow_loosely'] })
+  for (let i = 0; i < 20; i++) expect(localPlan(s, () => i / 20).goal).not.toBe('follow_loosely')
+})
+
+test('cost gate: no planning call when nothing changed; events and finished goals always think', () => {
+  const s = summary()
+  const sig = signature(s)
+  const base = { lastAt: 0, lastSig: sig, sig, events: [], goalStatus: 'running', goal: 'wander_near' }
+  expect(shouldThink({ ...base, now: THINK_EVERY_MS - 1 })).toBe(false)
+  expect(shouldThink({ ...base, now: THINK_EVERY_MS + 1 })).toBe(false) // same signature, not quiet long enough
+  expect(shouldThink({ ...base, now: 1, events: ['player_spoke'] })).toBe(true)
+  expect(shouldThink({ ...base, now: 1, goalStatus: 'done' })).toBe(true)
+  /* A committed guide_to is only interrupted by speech or a teleport. */
+  expect(shouldThink({ ...base, goal: 'guide_to', now: 99_999, events: ['player_idle'] })).toBe(false)
+  expect(shouldThink({ ...base, goal: 'guide_to', now: 1, events: ['player_spoke'] })).toBe(true)
+})
+
+test('goal validation: unknown goals and invented POIs are refused', () => {
+  expect(validateGoal({ goal: 'mine_diamonds' })).toBeNull()
+  expect(validateGoal({ goal: 'guide_to', args: { poi: 'mars' } }, { poiIds: ['ch1'] })).toBeNull()
+  expect(validateGoal({ goal: 'emote', args: { emote: 'dab' } }).args.emote).toBe('wave')
+  expect(GOAL_NAMES).toHaveLength(10)
+})
+
+test('remote planner backs off after a 429 and makes no call while backed off', async () => {
+  let calls = 0
+  let now = 0
+  const r = remotePlanner({
+    clock: () => now,
+    fetch: async () => { calls++; return { ok: false, status: 429, headers: { get: () => '30' } } },
+  })
+  expect(await r.plan(summary())).toBeNull()
+  expect(await r.plan(summary())).toBeNull()
+  expect(calls).toBe(1)
+  now = 31_000
+  await r.plan(summary())
+  expect(calls).toBe(2)
+})
+
+/* ------------------------------------------------------------------ *
+ * The Worker handler, upstream mocked
+ * ------------------------------------------------------------------ */
+
+const post = (body) => new Request('https://x/api/evan/goal', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) })
+const says = (text) => async () => ({ content: [{ type: 'text', text }], usage: { input_tokens: 900, output_tokens: 20 }, model: 'm' })
+
+test('/api/evan/goal: model from config (Workers AI by default), strict JSON parsed and validated', async () => {
+  let sent
+  const chat = async (req) => { sent = req; return says('```json\n{"goal":"guide_to","poi":"ch1","reason":"asked"}\n```')() }
+  const res = await handleGoal(post({ summary: summary() }), {}, { chat })
+  expect(res.status).toBe(200)
+  expect(await res.json()).toMatchObject({ goal: 'guide_to', args: { poi: 'ch1' } })
+  expect(sent.model).toBe(GOAL_MODEL)
+  expect(GOAL_MODEL.startsWith('cf:')).toBe(true)
+  expect(sent.maxTokens).toBeLessThanOrEqual(200)
+  expect(goalRequest(summary(), { GOAL_MODEL: 'or:google/gemini-2.5-flash-lite' }).model).toBe('or:google/gemini-2.5-flash-lite')
+})
+
+test('/api/evan/goal: invented POI, extra keys, prose, oversize body and upstream 429 all fall back', async () => {
+  const env = {}
+  expect((await handleGoal(post({ summary: summary() }), env, { chat: says('{"goal":"guide_to","poi":"the moon"}') })).status).toBe(502)
+  expect((await handleGoal(post({ summary: summary() }), env, { chat: says('{"goal":"wait","say":"hi"}') })).status).toBe(502)
+  expect((await handleGoal(post({ summary: summary() }), env, { chat: says('I think he should wait.') })).status).toBe(502)
+  expect((await handleGoal(post('x'.repeat(MAX_SUMMARY_BYTES + 1)), env)).status).toBe(413)
+  const r = await handleGoal(post({ summary: summary() }), env, { chat: async () => ({ error: 'slow down', status: 429 }) })
+  expect(r.status).toBe(429)
+  expect(r.headers.get('retry-after')).toBe('30')
+  expect((await r.json()).fallback).toBe('local')
+  expect(checkSchema({ goal: 'wait' })).toBe(true)
+  expect(checkSchema({ goal: 'emote', emote: 'dab' })).toBe(false)
+})
+
+/* ------------------------------------------------------------------ *
+ * In the engine: an arena in mid-air
+ * ------------------------------------------------------------------ */
+
+const AY = 200 // feet height on the arena
+const AX0 = 0
+const AX1 = 26
+const AZ0 = -8
+const AZ1 = 8
+
+/** Build a stone floor at AY-1 with clear air, player standing on it at (px, pz). */
+async function arena(page, { px = 1.5, pz = -6.5, holes = [], solids = [], water = [] } = {}) {
+  await page.evaluate(([x, y, z]) => {
+    const noa = window.noa
+    noa.ents.setPosition(noa.playerEntity, [x, y, z])
+    const body = noa.ents.getPhysics(noa.playerEntity).body
+    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
+    window.__arenaGravity = body.gravityMultiplier
+    body.gravityMultiplier = 0
+  }, [px, AY, pz])
+  await page.waitForFunction(([x0, x1, y, z0, z1, stone]) => {
+    const n = window.noa
+    let ok = true
+    for (const x of [x0, x1]) for (const z of [z0, z1]) {
+      n.setBlock(stone, x, y - 1, z)
+      if (n.getBlock(x, y - 1, z) !== stone) ok = false
+    }
+    return ok
+  }, [AX0, AX1, AY, AZ0, AZ1, ID.stone], { timeout: 20_000, polling: 100 })
+  await page.evaluate(([x0, x1, y, z0, z1, stone, holes, solids, water, waterId]) => {
+    const n = window.noa
+    const H = new Set(holes.map((h) => h.join(',')))
+    for (let x = x0 - 1; x <= x1 + 1; x++) {
+      for (let z = z0 - 1; z <= z1 + 1; z++) {
+        for (let dy = -4; dy <= 6; dy++) n.setBlock(0, x, y + dy, z)
+        if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && !H.has(`${x},${z}`)) n.setBlock(stone, x, y - 1, z)
+      }
+    }
+    for (const [x, yy, z] of solids) n.setBlock(stone, x, yy, z)
+    for (const [x, yy, z] of water) n.setBlock(waterId, x, yy, z)
+    const body = n.ents.getPhysics(n.playerEntity).body
+    body.gravityMultiplier = window.__arenaGravity ?? 1
+  }, [AX0, AX1, AY, AZ0, AZ1, ID.stone, holes, solids, water, 0])
+  await settleOnGround(page)
+  await page.evaluate(() => window.game.survival.clearFallTracking())
+}
+
+async function clearArena(page) {
+  await page.evaluate(([x0, x1, y, z0, z1]) => {
+    const g = window.game
+    g.evanMind.stop()
+    g.registerPoiProvider(null)
+    const n = window.noa
+    for (let x = x0 - 1; x <= x1 + 1; x++) {
+      for (let z = z0 - 1; z <= z1 + 1; z++) for (let dy = -4; dy <= 6; dy++) n.setBlock(0, x, y + dy, z)
+    }
+    g.aiEvan._reset()
+  }, [AX0, AX1, AY, AZ0, AZ1])
+  /* Hand the next spec an Evan standing at home, not one mid-drop. */
+  await page.waitForFunction(() => {
+    const e = window.game.aiEvan
+    const y = e.position[1]
+    const still = window.__evanLastY !== undefined && Math.abs(window.__evanLastY - y) < 1e-4
+    window.__evanLastY = y
+    return e.grounded && still
+  }, null, { timeout: 10_000, polling: 250 })
+}
+
+/** Drop Evan onto the arena at (x, z) and wait for him to land. */
+async function placeEvan(page, x, z) {
+  await page.evaluate(([a, y, b]) => window.game.aiEvan.relocate([a, y, b]), [x, AY, z])
+  await page.waitForFunction((y) => {
+    const e = window.game.aiEvan
+    return e.onGround && Math.abs(e.position[1] - y) < 0.2
+  }, AY, { timeout: 10_000 })
+}
+
+/** Drive the motor directly and sample his path. */
+async function motorGo(page, x, z, opts = {}) {
+  return page.evaluate(async ([tx, tz, o]) => {
+    const g = window.game
+    g.aiEvan.setDrive((secs) => g.evanMind.motor.tick(secs))
+    const samples = []
+    const timer = setInterval(() => samples.push([...g.aiEvan.position]), 50)
+    const r = await Promise.race([
+      g.evanMind.motor.go([tx, tz], o),
+      new Promise((res) => setTimeout(() => res({ arrived: false, reason: 'test timeout' }), 25_000)),
+    ])
+    clearInterval(timer)
+    const progress = g.evanMind.motor.progress
+    g.evanMind.motor.stop()
+    g.aiEvan.setDrive(null)
+    return { r, samples, end: [...g.aiEvan.position], progress }
+  }, [x, z, opts])
+}
+
+test.describe('in the engine', () => {
+  test.describe.configure({ timeout: 90_000 })
+  test.afterEach(async ({ page }) => clearArena(page))
+
+  test('he walks around a wall, never through it', async ({ page }) => {
+    const solids = []
+    for (let z = AZ0 + 2; z <= AZ1; z++) for (let y = AY; y < AY + 3; y++) solids.push([12, y, z])
+    await arena(page, { solids })
+    await placeEvan(page, 4.5, 4.5)
+    const { r, samples, end } = await motorGo(page, 20.5, 4.5)
+    expect(r.arrived, JSON.stringify(r)).toBe(true)
+    expect(Math.hypot(end[0] - 20.5, end[2] - 4.5)).toBeLessThan(1.6)
+    for (const [x, , z] of samples) expect(Math.floor(x) === 12 && z >= AZ0 + 2).toBe(false)
+  })
+
+  test('he climbs one-block steps onto a platform', async ({ page }) => {
+    const solids = []
+    for (let z = AZ0; z <= AZ1; z++) {
+      for (let x = 10; x <= AX1; x++) for (let y = AY; y < AY + Math.min(3, x - 9); y++) solids.push([x, y, z])
+    }
+    await arena(page, { solids })
+    await placeEvan(page, 4.5, 0.5)
+    const { r, end } = await motorGo(page, 16.5, 0.5)
+    expect(r.arrived, JSON.stringify(r)).toBe(true)
+    expect(end[1]).toBeGreaterThan(AY + 2.5)
+  })
+
+  test('he sprint-jumps a two-block gap instead of falling in', async ({ page }) => {
+    const holes = []
+    for (let z = AZ0; z <= AZ1; z++) for (const x of [12, 13]) holes.push([x, z])
+    await arena(page, { holes })
+    await placeEvan(page, 6.5, 0.5)
+    const { r, samples, end } = await motorGo(page, 18.5, 0.5)
+    expect(r.arrived, JSON.stringify(r)).toBe(true)
+    expect(end[1]).toBeGreaterThan(AY - 0.2)
+    expect(Math.min(...samples.map((s) => s[1]))).toBeGreaterThan(AY - 1)
+  })
+
+  test('he recovers when a wall appears across his route mid-walk', async ({ page }) => {
+    await arena(page)
+    await placeEvan(page, 3.5, 0.5)
+    const run = motorGo(page, 22.5, 0.5)
+    await page.waitForFunction(() => window.game.aiEvan.position[0] > 8, null, { timeout: 15_000 })
+    /* A wall straight across, with a gap at the far edge only. */
+    await page.evaluate(([y, z0, z1, stone]) => {
+      const x = Math.floor(window.game.aiEvan.position[0]) + 2
+      for (let z = z0; z < z1; z++) for (let dy = 0; dy < 3; dy++) window.noa.setBlock(stone, x, y + dy, z)
+    }, [AY, AZ0, AZ1, ID.stone])
+    const { r, end, samples } = await run
+    expect(r.arrived, JSON.stringify(r)).toBe(true)
+    expect(Math.hypot(end[0] - 22.5, end[2] - 0.5)).toBeLessThan(1.6)
+    /* He went round by the gap at the high-z edge. */
+    expect(Math.max(...samples.map((s) => s[2]))).toBeGreaterThan(AZ1 - 1.5)
+  })
+
+  test('with the mind on: he never stands inside the visitor, and steps aside when crowded', async ({ page }) => {
+    await arena(page, { px: 12.5, pz: 0.5 })
+    await placeEvan(page, 4.5, 0.5)
+    await page.evaluate(() => {
+      const g = window.game
+      g.evanMind.usePlanner('local')
+      g.evanMind.start()
+      g.evanMind.setGoal({ goal: 'follow_loosely' })
+    })
+    const dists = await page.evaluate(async () => {
+      const g = window.game
+      const out = []
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 100))
+        const p = window.noa.ents.getPosition(window.noa.playerEntity)
+        const e = g.aiEvan.position
+        out.push(Math.hypot(p[0] - e[0], p[2] - e[2]))
+      }
+      return out
+    })
+    expect(Math.min(...dists)).toBeGreaterThan(1.2)
+    /* Now the visitor walks right into him. */
+    await page.evaluate(() => {
+      const e = window.game.aiEvan.position
+      window.noa.ents.setPosition(window.noa.playerEntity, [e[0] + 0.3, e[1], e[2]])
+    })
+    await page.waitForFunction(() => {
+      const p = window.noa.ents.getPosition(window.noa.playerEntity)
+      const e = window.game.aiEvan.position
+      return Math.hypot(p[0] - e[0], p[2] - e[2]) > 1.8
+    }, null, { timeout: 8000 })
+  })
+
+  test('with the mind on: guide_to a POI walks there and waits for a visitor who keeps up', async ({ page }) => {
+    await arena(page, { px: 2.5, pz: 2.5 })
+    await placeEvan(page, 3.5, 0.5)
+    await page.evaluate(([y]) => {
+      const g = window.game
+      g.registerPoiProvider({ list: () => [{ id: 'test_poi', label: 'Test Plaza', x: 23.5, y, z: 0.5, features: [] }] })
+      g.evanMind.usePlanner('local')
+      g.evanMind.start()
+      g.evanMind.setGoal({ goal: 'guide_to', args: { poi: 'test_poi' } })
+    }, [AY])
+    /* The visitor tags along two blocks behind. */
+    const result = await page.evaluate(async () => {
+      const g = window.game
+      const n = window.noa
+      for (let i = 0; i < 200; i++) {
+        await new Promise((r) => setTimeout(r, 100))
+        const e = g.aiEvan.position
+        const p = n.ents.getPosition(n.playerEntity)
+        if (Math.hypot(p[0] - e[0], p[2] - e[2]) > 3) n.ents.setPosition(n.playerEntity, [e[0] - 2, e[1] + 0.1, e[2] + 1.5])
+        if (g.evanMind.goal?.status !== 'running' || g.evanMind.goal?.goal !== 'guide_to') break
+      }
+      return { goal: g.evanMind.state.decisions.find((d) => d.goal === 'guide_to'), pos: [...g.aiEvan.position], history: g.evanMind.state.history }
+    })
+    expect(result.goal).toBeTruthy()
+    expect(Math.hypot(result.pos[0] - 23.5, result.pos[2] - 0.5), JSON.stringify(result)).toBeLessThan(2.5)
+  })
+
+  test('with the mind on: goals switch on events -- chat about a place, a far teleport', async ({ page }) => {
+    await arena(page, { px: 8.5, pz: 0.5 })
+    await placeEvan(page, 4.5, 4.5)
+    await page.evaluate(([y]) => {
+      const g = window.game
+      g.registerPoiProvider({ list: () => [{ id: 'test_poi', label: 'Test Plaza', x: 23.5, y, z: 0.5, features: [] }] })
+      g.evanMind.usePlanner('local')
+      g.evanMind.start()
+      g.evanMind.setGoal({ goal: 'wander_near' })
+      g.evanMind.heard('can you show me the test plaza?')
+    }, [AY])
+    await page.waitForFunction(() => window.game.evanMind.goal?.goal === 'guide_to', null, { timeout: 3000 })
+
+    /* The visitor jumps to the other end of the arena: he comes too. */
+    await page.evaluate(([y]) => window.noa.ents.setPosition(window.noa.playerEntity, [24.5, y + 0.1, -6.5]), [AY])
+    await page.waitForFunction(() => window.game.evanMind.state.decisions.some((d) => d.goal === 'teleport_with_player')
+      || window.game.evanMind.state.eventLog.some((e) => e.type === 'player_teleported'), null, { timeout: 3000 })
+    const ev = await page.evaluate(() => window.game.evanMind.state.eventLog.map((e) => e.type))
+    expect(ev).toContain('player_teleported')
+    expect(ev).toContain('player_spoke')
+  })
+})
