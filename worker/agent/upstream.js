@@ -8,6 +8,8 @@
  * applies.
  */
 
+import { buildBody, chat } from './models.js'
+
 const API = 'https://api.anthropic.com/v1/messages'
 
 /*
@@ -72,21 +74,20 @@ const chatModel = (env) => env?.AGENT_MODEL || CHAT_MODEL
  * memory, which differs per visitor and so sits AFTER the breakpoint, where
  * it cannot invalidate anyone else's cache.
  */
-export function chatBody({ env, staticSystem, memoryBlock, messages, tools }) {
-  const model = chatModel(env)
-  return {
-    model,
-    max_tokens: MAX_TOKENS,
-    output_config: { effort: 'low' },
-    /* "default" routes by refusal category, so there is no model list to keep. */
-    ...(hasFallback(model) ? { fallbacks: 'default' } : {}),
+export function chatBody({ env, staticSystem, memoryBlock, messages, tools, model = null, context = '' }) {
+  return buildBody({
+    model: model ?? chatModel(env),
+    maxTokens: MAX_TOKENS,
+    effort: 'low',
     system: [
       { type: 'text', text: staticSystem, cache_control: { type: 'ephemeral', ttl: '1h' } },
-      { type: 'text', text: memoryBlock },
+      ...(memoryBlock ? [{ type: 'text', text: memoryBlock }] : [{ type: 'text', text: '(no memory of this visitor yet)' }]),
     ],
     messages: withTailBreakpoint(messages),
     tools,
-  }
+    /* Retrieval for this turn, after the last breakpoint (models.js buildBody). */
+    context,
+  })
 }
 
 /*
@@ -115,24 +116,19 @@ function withTailBreakpoint(messages) {
   return [...messages.slice(0, -1), { ...last, content: blocks }]
 }
 
+/**
+ * One chat call. Streams when `onText` is given (models.js readStream) and
+ * returns the assembled reply either way. Falls back to OpenRouter on an
+ * Anthropic outage when OPENROUTER_API_KEY is set (models.js chat).
+ */
 export async function callChat(args) {
-  const res = await fetch(API, {
-    method: 'POST', headers: headers(args.env, chatModel(args.env)), body: JSON.stringify(chatBody(args)),
+  /* Context goes in once, by chat(), not also by chatBody. */
+  const body = chatBody({ ...args, context: '' })
+  const r = await chat({
+    env: args.env, model: body.model, system: body.system, messages: body.messages,
+    tools: body.tools, context: args.context ?? '', maxTokens: body.max_tokens, onText: args.onText ?? null,
   })
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '')
-    /* Status and a slice of the error only. Never the request body: it holds
-     * a visitor's words, and logging them is a storage decision made by
-     * accident (02-operations.md 7.2). */
-    console.error('anthropic', res.status, detail.slice(0, 300))
-    return {
-      error: res.status === 429
-        ? 'I am getting a lot of questions right now. Try me in a minute?'
-        : 'Something went wrong in my head there. Try again?',
-      status: 502,
-    }
-  }
-  return res.json()
+  return r
 }
 
 /** The summariser, for consolidation. Returns the JSON text. */
