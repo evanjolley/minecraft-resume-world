@@ -518,7 +518,12 @@ const authority = createAuthority({
      */
     get playerName() { return roster.displayNameOf(LOCAL_ID) },
     applyGamemode: (mode) => gamemode.apply(mode),
-    setBlock: (id, x, y, z) => noa.setBlock(id, x, y, z),
+    /* `defaultState`: a command write (/setblock, /fill) places the block's
+     * default state, as vanilla's BlockStateArgument does, instead of asking
+     * the placement hook which way the camera faces. */
+    setBlock: (id, x, y, z, opts) => (opts?.defaultState && noa.withDefaultState
+      ? noa.withDefaultState(() => noa.setBlock(id, x, y, z))
+      : noa.setBlock(id, x, y, z)),
     /*
      * Read-only, and the authority's only window on the world. It needs it to
      * say WHAT it just destroyed -- see onBlockDestroyed there. A server

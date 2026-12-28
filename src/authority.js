@@ -349,7 +349,7 @@ export function createAuthority({ world, storage = globalThis.localStorage } = {
         if (inTheWay.length) return deny('There is something in the way')
       }
       const was = world.getBlock?.(position[0], position[1], position[2]) ?? 0
-      world.setBlock(id, position[0], position[1], position[2])
+      world.setBlock(id, position[0], position[1], position[2], { defaultState: cause === 'command' })
       announceDestroyed(was, id, position, cause)
       return allow()
     },
@@ -371,7 +371,7 @@ export function createAuthority({ world, storage = globalThis.localStorage } = {
         for (let y = min[1]; y <= max[1]; y++) {
           for (let z = min[2]; z <= max[2]; z++) {
             const was = world.getBlock?.(x, y, z) ?? 0
-            world.setBlock(id, x, y, z)
+            world.setBlock(id, x, y, z, { defaultState: true })
             // /fill destroys tile entities too. It is the same announcement,
             // with the same `cause`, which is the whole point of putting it
             // here rather than in interact.js -- see the note above.
@@ -388,7 +388,7 @@ export function createAuthority({ world, storage = globalThis.localStorage } = {
      * and `query` reads daytime, gametime or day without changing anything.
      */
     async requestTime({ set = null, add = null, query = null }) {
-      if (!isOperator()) return NOT_ALLOWED
+      // Not operator-gated: the visitor's own private clock (commands.js /time).
       const dayTime = () => world.getDayTime?.() ?? world.getTime()
       if (query) {
         const n = query === 'gametime' ? (world.getGameTime?.() ?? 0)

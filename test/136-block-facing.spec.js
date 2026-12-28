@@ -288,3 +288,36 @@ test('unoriented cubes draw a turned-back top that keeps tint and animation', as
   expect(info.grass).toEqual(info.grassBase)
   expect(info.leaves[1]).toBeGreaterThan(info.leaves[2])
 })
+
+test('/fill and /setblock place the default state, not the placement hook\'s', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  // Aim like a click on an east/west face and look east, so the hook (if it
+  // ran) would turn the log to axis=x and the stairs to face east.
+  await look(page, { heading: HEADING.east, pitch: 0 })
+  const out = await page.evaluate(async ([x, yy, z]) => {
+    const { BLOCK_TYPES } = await import('/src/blocks.js')
+    const id = (k) => BLOCK_TYPES.find(b => b.key === k).id
+    const noa = window.noa
+    noa.targetedBlock = { normal: [1, 0, 0], position: [x, yy, z] }
+    noa._pickResult = { position: [x + 0.5, yy + 0.7, z + 0.5] }
+    const a = window.game.authority
+    const fill = await a.requestFill({ from: [x, yy, z], to: [x + 1, yy, z], id: id('oak_log') })
+    const set = await a.requestBlockChange({ id: id('stone_stairs'), position: [x, yy, z + 2], cause: 'command' })
+    const fur = await a.requestBlockChange({ id: id('furnace'), position: [x + 1, yy, z + 2], cause: 'command' })
+    // A click still goes through the hook.
+    const placed = await a.requestBlockChange({ id: id('oak_log'), position: [x, yy, z + 4], cause: 'place' })
+    noa.targetedBlock = null
+    const key = (p) => BLOCK_TYPES.find(b => b.id === noa.getBlock(...p)).key
+    return {
+      ok: [fill.ok, set.ok, fur.ok, placed.ok],
+      fill: [key([x, yy, z]), key([x + 1, yy, z])],
+      stairs: key([x, yy, z + 2]), furnace: key([x + 1, yy, z + 2]), placed: key([x, yy, z + 4]),
+    }
+  }, [CX, y, CZ])
+  expect(out.ok).toEqual([true, true, true, true])
+  expect(out.fill).toEqual(['oak_log', 'oak_log'])
+  expect(out.stairs).toBe('stone_stairs')
+  expect(out.furnace).toBe('furnace')
+  expect(out.placed).toBe('oak_log_x')
+})
