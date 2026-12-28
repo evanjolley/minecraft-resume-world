@@ -33,6 +33,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS credentials (
     id TEXT PRIMARY KEY, public_key TEXT NOT NULL,
     sign_count INTEGER NOT NULL, created INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS used_challenges (c TEXT PRIMARY KEY, exp INTEGER NOT NULL);
 `
 
 /**
@@ -81,6 +82,30 @@ export class VisitorStore {
 
   setSignCount(id, signCount) {
     this.sql.exec('UPDATE credentials SET sign_count = ? WHERE id = ?', signCount, id)
+  }
+
+  /*
+   * SINGLE-USE CHALLENGES. The challenge itself travels as a signed,
+   * five-minute token (worker/account/passkey.js), which proves the server
+   * issued it but not that it has not been used already. So the first
+   * ceremony to complete with a challenge records it here, in the object of
+   * the visitor it was spent on, and any second use inside the five minutes
+   * is refused. Rows are pruned once their token could no longer verify, so
+   * the table never holds more than a few minutes of sign-ins.
+   *
+   * Rejected: a global "used" table. A replayed assertion is only useful
+   * against the account it was made for, and that account's own object is
+   * already the one every login for it goes through, single-threaded.
+   *
+   * @returns {boolean} true the first time, false on any reuse
+   */
+  consumeChallenge(c, exp) {
+    const now = Date.now()
+    this.sql.exec('DELETE FROM used_challenges WHERE exp < ?', now)
+    if (typeof c !== 'string' || !c) return false
+    if (this.sql.exec('SELECT c FROM used_challenges WHERE c = ?', c).toArray().length) return false
+    this.sql.exec('INSERT INTO used_challenges (c, exp) VALUES (?, ?)', c, Number(exp) || now)
+    return true
   }
 
   credentialCount() {
@@ -134,7 +159,7 @@ export class VisitorStore {
 
   /** "Forget me": every row this visitor has, passkeys included. */
   forget() {
-    for (const table of ['kv', 'worlds', 'credentials']) this.sql.exec(`DELETE FROM ${table}`)
+    for (const table of ['kv', 'worlds', 'credentials', 'used_challenges']) this.sql.exec(`DELETE FROM ${table}`)
     return { forgotten: true }
   }
 }

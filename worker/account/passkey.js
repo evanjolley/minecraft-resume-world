@@ -5,6 +5,7 @@ import {
   getVisitor, sessionResponse, json, loginEnabled, visitorStub, isVisitorId,
 } from './session.js'
 import { checkNickname } from '../../src/nickname.js'
+import { rpFor } from './rp.js'
 
 /*
  * PASSKEY LOGIN. Four endpoints, two ceremonies, no stored challenges.
@@ -27,22 +28,21 @@ import { checkNickname } from '../../src/nickname.js'
  * on login, the handle is the visitor id, and the visitor id names the
  * Durable Object holding the public key. One lookup, no global table.
  *
- * The relying party id defaults to the request's hostname. That is the part
- * to get right before launch: a passkey is bound to its rp id, so passkeys
- * made on world.<something>.workers.dev will not work on world.evanjolley.com.
- * Set PASSKEY_RP_ID (and PASSKEY_ORIGIN) once the domain is final, or keep
- * LOGIN=off until it is. See docs/decisions.md.
+ * THE RELYING PARTY is evanjolley.com, not the host the page is on, so a
+ * passkey made on world.evanjolley.com survives the move to the apex.
+ * worker/account/rp.js has the rule, the allow-list and the vars.
+ *
+ * SECURITY PROPERTIES, each with the line that enforces it:
+ *   - challenge expiry: the signed token's 5-minute exp (token.js verify)
+ *   - challenge single-use: consumeChallenge in the visitor's object
+ *   - challenge bound to the ceremony: purpose 'reg' vs 'auth' in the token,
+ *     and a registration challenge is bound to the visitor it was issued to
+ *   - origin and rpId: checkClientData and the rpIdHash compare (webauthn.js)
+ *   - user verification: required in the options AND the UV flag checked
+ *   - counter: a counter that has ever moved must keep moving (webauthn.js)
  */
 
 const CHALLENGE_TTL = 5 * 60 * 1000
-
-const rpFor = (request, env) => {
-  const url = new URL(request.url)
-  return {
-    rpId: env.PASSKEY_RP_ID || url.hostname,
-    origin: env.PASSKEY_ORIGIN || url.origin,
-  }
-}
 
 async function body(request) {
   try { return await request.json() } catch { return null }
@@ -67,7 +67,7 @@ export async function registerOptions(request, env) {
       user: { id: bytesToB64url(utf8(visitor.id)), name: label, displayName: label },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -8 },
         { type: 'public-key', alg: -257 }],
-      authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+      authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
       attestation: 'none',
       timeout: CHALLENGE_TTL,
     },
@@ -92,6 +92,7 @@ export async function registerVerify(request, env) {
   }
 
   const stub = visitorStub(env, visitor.id)
+  if (!(await stub.consumeChallenge(claims.c, claims.exp))) return json({ error: 'challenge expired' }, 400)
   await stub.addCredential(reg)
   // The nickname the guest was using comes along, if the filter allows it.
   const nick = checkNickname(req?.nickname)
@@ -108,7 +109,7 @@ export async function loginOptions(request, env) {
     { purpose: 'auth', ttlMs: CHALLENGE_TTL })
   return json({
     challengeToken,
-    publicKey: { challenge, rpId, userVerification: 'preferred', timeout: CHALLENGE_TTL,
+    publicKey: { challenge, rpId, userVerification: 'required', timeout: CHALLENGE_TTL,
       allowCredentials: [] },
   })
 }
@@ -125,12 +126,19 @@ export async function loginVerify(request, env) {
 
   const stub = visitorStub(env, visitorId)
   const credId = String(req.credential.rawId ?? req.credential.id ?? '')
+  if (req.credential.id && req.credential.rawId && req.credential.id !== req.credential.rawId) {
+    return json({ error: 'unknown passkey' }, 401)
+  }
   const stored = await stub.getCredential(credId)
   if (!stored) return json({ error: 'unknown passkey' }, 401)
 
   try {
     const { signCount } = await verifyAssertion(req.credential, stored,
       { challenge: claims.c, ...rpFor(request, env) })
+    /* After the signature, so a forged attempt cannot burn a real
+     * challenge; the object is single-threaded, so two copies of the same
+     * valid assertion racing in still get one success between them. */
+    if (!(await stub.consumeChallenge(claims.c, claims.exp))) throw new Error('challenge already used')
     await stub.setSignCount(credId, signCount)
   } catch (e) {
     return json({ error: `login rejected: ${e.message}` }, 401)

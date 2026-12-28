@@ -1,5 +1,6 @@
 import { MAX_NAME_LENGTH } from './nickname.js'
-import { clearLocal } from './persistence.js'
+import { clearLocal, writeLocal } from './persistence.js'
+import { forgetVisitor, localVisitorId } from './aiEvan.js'
 
 /*
  * THE PROFILE SCREEN: your name, and signing in.
@@ -45,12 +46,19 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     </div>
     <div id="profile-confirm" class="hidden" role="alertdialog" aria-labelledby="profile-confirm-title">
       <h1 id="profile-confirm-title">Forget everything?</h1>
-      <p class="profile-status">This deletes your saved world, your name, your passkey sign-in and
-        everything AI Evan remembers about you, in this browser and on the server.
-        It cannot be undone.</p>
+      <p class="profile-status">Your world, name, passkey and what AI Evan remembers
+        are deleted here and on the server. This cannot be undone.</p>
       <div class="button-row profile-bottom">
         <button id="profile-forget-yes" class="mc-button">Forget Everything</button>
         <button id="profile-forget-no" class="mc-button">Cancel</button>
+      </div>
+    </div>
+    <div id="profile-choice" class="hidden" role="alertdialog" aria-labelledby="profile-choice-title">
+      <h1 id="profile-choice-title">Which world?</h1>
+      <p class="profile-status">Your account already has a world. The other one is deleted.</p>
+      <div class="button-row profile-bottom">
+        <button id="profile-choice-account" class="mc-button">Account World</button>
+        <button id="profile-choice-local" class="mc-button">This World</button>
       </div>
     </div>`
   pause.appendChild(panel)
@@ -79,6 +87,9 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     #profile-confirm { position: absolute; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 12px; background: rgba(0,0,0,0.92); }
     #profile-confirm.hidden { display: none; }
+    #profile-choice { position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px; background: rgba(0,0,0,0.92); }
+    #profile-choice.hidden { display: none; }
     #profile-confirm h1 { color: #ff5555; }`
   document.head.appendChild(style)
 
@@ -137,10 +148,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
 
   function render() {
     const st = account.state
-    status.textContent = st.account
-      ? 'Signed in. Your world and your conversations with Evan follow you to any device you sign in on.'
-      : 'Playing as a guest. Your world is saved in this browser.'
-        + (st.login ? ' Sign in to keep it on every device.' : '')
+    status.textContent = st.account ? 'Signed in' : 'Guest'
     auth.replaceChildren()
     if (!st.login || !account.passkeysSupported()) return
     if (st.account) {
@@ -150,36 +158,107 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     }
   }
 
+  /*
+   * SIGN UP keeps the visitor id (worker/account/passkey.js), so nothing
+   * moves: the world, the name, visited chapters and AI Evan's memory are
+   * all already keyed by it. The local save is pushed straight after.
+   */
   async function register() {
     busy(true); error.textContent = ''
     const res = await account.register(roster.displayNameOf(localId))
     busy(false)
     if (!res.ok) { error.textContent = res.error; return }
     await persist?.sync()
-    say('Signed in. Your world now follows you.')
-    render()
-  }
-
-  async function signIn() {
-    busy(true); error.textContent = ''
-    const res = await account.login()
-    if (!res.ok) { busy(false); error.textContent = res.error; return }
-    if (res.switched) {
-      // This browser was showing someone else's (a guest's) world. Load theirs.
-      persist?.pause()
-      await clearLocal()
-      location.reload()
-      return
-    }
-    busy(false)
-    await persist?.sync()
     say('Signed in.')
     render()
   }
 
-  async function signOut() {
+  const hasProgress = (save) => Object.values(save?.worlds ?? {})
+    .some((w) => (w?.edits?.length ?? 0) > 0)
+
+  /*
+   * SIGN IN can land on a DIFFERENT visitor id (a passkey made on another
+   * device), and then two worlds exist: the guest's, on screen, and the
+   * account's, on the server. Saving is paused BEFORE the passkey prompt,
+   * not after: the 30-second sync and the pagehide flush both stamp the save
+   * with whoever is signed in at that moment, so a sync that fired between
+   * the login and the reload would merge the guest's world into the account
+   * without anyone choosing that.
+   */
+  let pendingLocal = null
+  let pendingRev = 0
+
+  async function signIn() {
+    busy(true); error.textContent = ''
+    await persist?.saveLocal()
+    const local = persist?.buildSave?.() ?? null
+    persist?.pause()
+    const res = await account.login()
+    if (!res.ok) { busy(false); persist?.resume(); error.textContent = res.error; return }
+    if (!res.switched) {
+      busy(false); persist?.resume()
+      await persist?.sync()
+      say('Signed in.')
+      render()
+      return
+    }
+    const remote = await account.call('/api/world', { method: 'GET' }).catch(() => null)
+    if (!remote?.ok) {
+      busy(false)
+      error.textContent = 'Could not load your world. Reload to try again.'
+      return
+    }
+    const remoteSave = remote.data?.save ?? null
+    if (!hasProgress(local)) return loadAccountWorld()
+    if (!hasProgress(remoteSave)) return keepThisWorld(local, remote.data?.rev ?? 0)
+    // Both have something. The visitor decides; nothing is merged silently.
+    pendingLocal = local
+    pendingRev = remote.data?.rev ?? 0
+    busy(false)
+    $('profile-choice').classList.remove('hidden')
+    $('profile-choice-account').focus()
+  }
+
+  async function loadAccountWorld() {
     busy(true)
-    await persist?.sync()
+    await clearLocal()
+    location.reload()
+  }
+
+  async function keepThisWorld(local, rev) {
+    busy(true)
+    const save = { ...local, updatedAt: Date.now() }
+    const res = await account.call('/api/world', { method: 'PUT', body: { baseRev: rev, save } })
+      .catch(() => null)
+    if (!res?.ok) {
+      busy(false)
+      error.textContent = 'Could not save this world to your account. Try again?'
+      return
+    }
+    await writeLocal({ save, syncedRev: res.data.rev, dirty: false, owner: account.state.visitor })
+    // The guest's name, if the account never had one.
+    const name = roster.displayNameOf(localId)
+    if (!account.state.nickname && name && name !== 'Guest') await account.saveNickname(name)
+    location.reload()
+  }
+
+  $('profile-choice-account').addEventListener('click', () => loadAccountWorld())
+  $('profile-choice-local').addEventListener('click', () => keepThisWorld(pendingLocal, pendingRev))
+
+  /*
+   * SIGN OUT pushes the world to the account first and refuses to go on if
+   * that fails: the local copy is wiped next, so a failed push would lose
+   * whatever was played since the last sync.
+   */
+  async function signOut() {
+    busy(true); error.textContent = ''
+    await persist?.saveLocal()
+    const synced = await persist?.sync()
+    if (synced && !synced.ok && !synced.skipped) {
+      busy(false)
+      error.textContent = 'Could not save to your account. Try again?'
+      return
+    }
     persist?.pause()
     await clearLocal()
     roster.forget()
@@ -212,6 +291,11 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
       confirm.classList.add('hidden')
       error.textContent = 'Could not reach the server, so nothing was deleted. Try again?'
       return
+    }
+    // No session server (an unsigned deploy): AI Evan's memory is keyed by
+    // the browser's own id, so ask /api/evan to drop it directly.
+    if (!res.server && account.enabled) {
+      await forgetVisitor({ visitorId: () => localVisitorId() }).catch(() => {})
     }
     await clearLocal()
     roster.forget()
@@ -254,6 +338,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
   }
   const close = () => {
     confirm.classList.add('hidden')
+    $('profile-choice').classList.add('hidden')
     panel.classList.add('hidden')
     pause.classList.remove('profile-open')
     menuButton.textContent = label()
