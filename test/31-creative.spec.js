@@ -312,9 +312,11 @@ test.describe('the screen', () => {
       await creative(page, 'c.scrollTo(9999)')
       expect(await creative(page, 'return c.scrollRow()')).toBe(big)
 
-      await creative(page, "c.selectTab('redstone_blocks')")
-      // Eight entries fit on one row, so there is nowhere to scroll -- which
-      // is the state vanilla ships a separate greyed scroller sprite for.
+      // Redstone Blocks used to be the tab that fit (eight entries); blocks
+      // part 3 put plates, buttons, gates, trapdoors and the rail there. Tools
+      // fits in the five-row window, so there is nowhere to scroll -- which is
+      // the state vanilla ships a separate greyed scroller sprite for.
+      await creative(page, "c.selectTab('tools_and_utilities')")
       expect(await creative(page, 'return c.maxScroll()')).toBe(0)
       expect(await page.locator('.creative-thumb.disabled').count()).toBe(1)
     })

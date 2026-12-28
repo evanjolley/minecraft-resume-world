@@ -23,19 +23,22 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Sand, red sand, gravel, clay, sandstone families | yes | sandstone top/bottom/side; smooth = top on all faces | CLOSED, test/13-drops (gravel flint roll) |
 | Logs, wood, stripped, planks: oak, spruce, birch, jungle, acacia, dark oak, mangrove, cherry, pale oak, crimson, warped, bamboo | yes | log top/side | CLOSED, test/13-drops, test/12-sounds |
 | Leaves (8 overworld + pale oak), with FOLIAGE/SPRUCE/BIRCH tints | yes | cutout; drops sticks 2% | CLOSED, test/86-leaves |
-| Wool, concrete, concrete powder, terracotta, glazed terracotta, stained glass (16 colours) | yes | glazed terracotta does not rotate per face (noa has no per-face UV rotation) | CLOSED, recorded deviation in blocks.js TERRACOTTA note |
+| Wool, concrete, concrete powder, terracotta, stained glass (16 colours) | yes | single texture | CLOSED, test/13-drops |
+| Glazed terracotta per-face rotation and facing | partial | vanilla template_glazed_terracotta rotates north 90, south 270, east 180 and the blockstate turns the model by facing; noa's terrain mesher has one fixed UV frame per face, so this needs rotated texture copies (a `rotate` recipe in build-textures) plus 4 facing ids per colour. The mesher side (box[7] per-face UV rotation in buildShapeMesh) is in; the cube path is not | OPEN |
 | Glass, tinted glass | yes | alpha page; glass drops nothing | CLOSED, test/13-drops |
 | Slabs and stairs (28 families) | yes | 10 ids per family, placement picks state | CLOSED, test/17-non-cube |
-| Slabs/stairs for pale oak, crimson, warped, bamboo, sandstone, quartz, granite/diorite/andesite (unpolished), tuff, blackstone | no | single-texture rule in nonCubeSet blocks the multi-texture ones | OPEN |
+| Slabs/stairs for pale oak, crimson, warped, bamboo, bamboo mosaic, sandstone, red sandstone, quartz, granite/diorite/andesite (unpolished), tuff, blackstone | yes, part 2 | ids 918..997 and 2000..2049 (moved out of the item range, see the id row). Per-face texture slots (blockMeshes.js FACES note): up=top, down=bottom, sides=side, as block/slab.json and block/stairs.json; quartz stairs use quartz_block_top underneath per quartz_stairs.json | CLOSED, test/130-connected-blocks (material carries top/bottom/side), screenshot connected-blocks-2 |
 | Fences (8 overworld woods + nether brick) | yes, new | 16 ids per material, mask re-computed on neighbour writes; vanilla post [6..10] and bars y 6-9, 12-15; wooden and nether brick do not join; leaves, pumpkins, melon, barrier excluded | CLOSED, test/130-connected-blocks |
-| Fence collision height | deviation | vanilla collision is 24 px (unjumpable); here collision equals the 16 px mesh | CLOSED as recorded deviation (blockMeshes.js connected-shapes note) |
-| Glass pane, iron bars | yes, new | pane post [7..9], full-height arms; panes join bars and cubes. Edge faces use the glass slice, not `glass_pane_top` | CLOSED, test/130-connected-blocks; edge texture recorded deviation |
-| Stained glass panes | no | needs translucent (not cutout) non-cube material | OPEN |
-| Pale oak, crimson, warped, bamboo fences | no | ids not allocated | OPEN |
-| Walls (cobblestone etc.), fence gates | no | walls need tall/low side states on top of the mask | OPEN |
+| Fence and wall collision height | yes | COLLISION_BOXES: makeShapes(2,2,24,0,24) for fences, (4,3,24,0,24) for walls; mesh and targeting unchanged | CLOSED, test/130-connected-blocks (player lands at +1.5 on both) |
+| Glass pane, iron bars | yes | pane post [7..9], full-height arms; panes join bars, walls and cubes. `#edge` (glass_pane_top) on top, bottom and arm ends, `#pane` on the wide faces, per template_glass_pane_*.json. CE has no glass_pane_top art and substitutes glass | CLOSED, test/130-connected-blocks |
+| Stained glass panes (16) | yes, part 2 | ids 2114..2369; blended material (`translucent`), edge `<colour>_stained_glass_pane_top` | CLOSED, test/130-connected-blocks |
+| Pale oak, crimson, warped, bamboo fences | yes, part 2 | ids 2050..2113, all in #wooden_fences so they join each other. Bamboo uses the standard fence model in bamboo planks, not vanilla's bamboo_fence model and textures (deviation) | CLOSED, test/130-connected-blocks |
+| Walls (25 materials) | yes, part 2 | ids 2370..3969, 64 states (mask + 16 tall + 32 post). template_wall_post/side/side_tall geometry; post dropped on straight runs unless a wall post is above; join walls, panes, bars, cubes, not fences. Simplification: one tall flag for all four sides (exact for air or a cube above) | CLOSED, test/130-connected-blocks |
+| Fence gates (12 woods) | yes, part 3 | ids 4110..4205, 4 facings x closed/open; template_fence_gate(_open) geometry, open leaves swing toward the facing; facing is the player's on placement; right-click toggles and turns a gate opened from its far side (FenceGateBlock.useWithoutItem); closed collision 24 px over z 6..10, open none. Not modelled: in_wall (3 px lower beside walls), fences joining gates | CLOSED, test/133-blocks-part3 |
 | Carpets (16) | yes, new | block/carpet.json 1 px slab with the wool texture, hardness 0.1, wool sound | CLOSED, test/130-connected-blocks |
-| Doors, trapdoors | no | need open/closed interaction state and two-block doors | OPEN |
-| Ladders | no | item exists, unplaceable (items.js UNPLACEABLE) | OPEN |
+| Trapdoors (8 woods + iron) | yes, part 3 | ids 4206..4349, facing x half x open; template_trapdoor_bottom/top/open; side click faces the clicked face and splits on hit height, top/bottom click faces away from the player; wooden ones toggle on right-click, iron does not. Mangrove, cherry, pale oak, bamboo trapdoors not added (CE build has no planks art to substitute from without chaining substitutes). CE substitutes planks for trapdoor art | CLOSED, test/133-blocks-part3 |
+| Doors | no | two-block placement and hinge side | OPEN |
+| Ladders | yes, part 3 | ids 3970..3973 (4 facings, all orientation variants; the Ladder item keeps item id 1033 and `places` 3970). ladder.json plane 0.8 px off the wall, LadderBlock 3 px collision and outline, hangs on the block behind it (installAttachment), `climbable: true` and `CLIMBABLE` exported for physics.js | CLOSED, test/133-blocks-part3 |
 | Torches (floor + wall) | yes | single element per template_torch.json, wall tilt 22.5 deg, light 14 | CLOSED, test/66-torch, test/77-torch-flame |
 | Lanterns, soul torches, soul lanterns | no | lantern model has per-face UVs this mesher does not support | OPEN |
 | Glowstone, sea lantern, froglights, shroomlight, redstone lamp | yes | emission from blockLight.js | CLOSED, test/56-block-light, test/58-glowstone-radial |
@@ -48,13 +51,17 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Water, lava (+ flow levels) | yes | water tint 0x3F76E4 | CLOSED, test/19-fluids, test/41-fluid-flow, test/46-water-look |
 | Bookshelf, crafting table, furnace family, barrel, loom, smithing etc. | yes | front faces | CLOSED, test/42-furnace, test/13-drops (bookshelf 3 books) |
 | Beds, chests | no | entity-rendered in vanilla | OPEN |
-| Buttons, levers, pressure plates, rails | no | | OPEN |
+| Pressure plates (12 woods, stone, polished blackstone, light and heavy weighted) | yes, part 3 | ids 3982..3997, pressure_plate_up [1,0,1]..[15,1,15], no collision, needs a block below. No powered state | CLOSED, test/133-blocks-part3 |
+| Buttons (12 woods, stone, polished blackstone) | yes, part 3 | ids 3998..4109, 8 states (4 walls, floor and ceiling x 2 axes); button.json [5,0,6]..[11,2,10] turned onto walls/ceiling per blockstate; no collision; needs its support. No pressed state | CLOSED, test/133-blocks-part3 |
+| Rails | partial, part 3 | ids 4350..4351, rail_flat north_south and east_west (up-face UV turned 90). Curves, slopes, powered/detector/activator rails not modelled. CE substitutes the ladder art | CLOSED for flat rails, test/133-blocks-part3; curves/slopes and other rail types OPEN |
+| Levers | no | needs the lever handle model (rotated element) | OPEN |
 | Snow block | yes | drops nothing (no snowball item) | CLOSED, test/13-drops |
-| Snow layers | no | | OPEN |
+| Snow layers | yes, part 3 | ids 3974..3981, snow_height<2n> models, collision one layer lower (1 layer has none), snow on the top of a layer adds one; drops nothing (no snowball item) | CLOSED, test/133-blocks-part3 |
 | Paintings | yes | block, not entity | CLOSED, test/87-paintings |
 | Sound group mapping for every registered block | yes | rule table, unmapped list must be empty | CLOSED, `unmappedBlocks()` empty, test/12-sounds |
 | Drop mapping for every registered block | yes | rule table, unmapped list must be empty | CLOSED, `unmappedDrops()` empty, test/13-drops |
 | Creative tab for every item | yes | | CLOSED, `uncategorisedItems()` empty |
+| Block ids never collide with item ids | yes | part 2 had run block ids through 1000+, the item range (ITEM_BASE 1000), so 17 items shared a block id (stick = granite stairs). blocks.js now reserves 998..1999 and part 2 ids from granite slabs on moved up by 1002 | CLOSED, items 0 duplicate ids (checked in node); test/130 and test/17 on the new ids |
 
 ## Textures
 
@@ -65,7 +72,8 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Non-cube textures were upside down (invertY) | CLOSED, fixed earlier, test/66-torch |
 | Fence, pane, bars, carpet faces sample the right slice of planks, glass, iron_bars, wool | CLOSED, screenshot test/screenshots/connected-blocks.png |
 | Animated strips (magma, water, lava, sea lantern) | CLOSED, test/39-animated-textures |
-| Full face-by-face comparison of every block against the vanilla backup library | OPEN, not done in this pass |
+| Non-cube per-face texture slots (vanilla `#top/#bottom/#side/#edge`) | CLOSED, blockMeshes.js slot note; test/130-connected-blocks |
+| Full face-by-face comparison of every block against vanilla models | OPEN. Done for slabs, stairs, panes, walls, and the part 3 families (ladder, snow, plates, buttons, gates, trapdoors, flat rails), read against the 1.21.8 jar's models/block and blockstates. Not yet done for the cube families' per-face assignments (logs, furnace fronts, etc.). The vanilla backup library has no models; ground truth is the 1.21.8 jar's models/block, read in place |
 
 ## Sounds
 

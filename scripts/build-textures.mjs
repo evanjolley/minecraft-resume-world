@@ -699,6 +699,20 @@ const CE_SUBSTITUTES = {
    * by the greyscale test and only the forced alpha applies. Magma stands in
    * for lava unmultiplied: it is the same molten-crust artwork, just cooler.
    */
+  // The pane's edge strip. CE draws no glass_pane_top; the glass itself is
+  // the closest art (a vanilla build reads the real strip).
+  glass_pane_top: sub('glass'),
+  ...Object.fromEntries(['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink',
+    'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black']
+    .map(c => [`${c}_stained_glass_pane_top`, sub(`${c}_stained_glass`)])),
+  // Blocks part 3. CE draws no trapdoors and no rail: a trapdoor falls back to
+  // its wood's planks (no holes, so it reads as a solid hatch) and iron's to
+  // the iron block; the rail borrows the ladder, which is the closest art with
+  // two rails and cross ties (a vanilla build reads the real sprites).
+  ...Object.fromEntries(['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'crimson', 'warped']
+    .map(w => [`${w}_trapdoor`, sub(`${w}_planks`)])),
+  iron_trapdoor: sub('iron_block'),
+  rail: sub('ladder', [190, 190, 190]),
   water_still: sub('ice', [150, 180, 235]),
   lava_still: sub('magma', [255, 255, 255]),
 }

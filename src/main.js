@@ -1,6 +1,6 @@
 import { Engine } from 'noa-engine'
 
-import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT } from './blocks.js'
+import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, usePart3Block } from './blocks.js'
 import {
   installAttachment, shapeBoxesFor, targetShapeBoxesFor,
 } from './blockMeshes.js'
@@ -618,6 +618,8 @@ const interaction = installInteraction(noa, inventory,
     useBlock: (id, pos) => inventoryScreen.useBlock(id, pos)
       // A hub travel sign is a door, not text to edit: it goes first.
       || useTravelSign(pos)
+      // Fence gates and wooden trapdoors open and close (blocks.js part 3).
+      || (authority.caps().mayBuild && usePart3Block(noa, id, pos))
       || (authority.caps().mayBuild && signScreen.open(...pos)),
   },
   authority)

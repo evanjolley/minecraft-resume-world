@@ -247,9 +247,12 @@ const RULES = [
     + 'block now and places one; the ladder is still unplaceable (no block mesh, '
     + 'see items.js), and the tab is about what the thing IS either way'],
 
-  [/_fence$|^iron_bars$/, 'building_blocks',
+  [/_pressure_plate$|_button$|_fence_gate$|_trapdoor$|^rail$/, 'redstone_blocks',
+    'Redstone Blocks: vanilla lists plates, buttons, gates, trapdoors and rails there'],
+  [/^snow$/, 'natural_blocks', 'Natural Blocks: vanilla lists the snow layer beside the snow block'],
+  [/_fence$|^iron_bars$|_wall$/, 'building_blocks',
     'Building Blocks: vanilla lists every fence and iron bars with their material family'],
-  [/^glass_pane$/, 'colored_blocks',
+  [/^(\w+_stained_)?glass_pane$/, 'colored_blocks',
     'vanilla files the plain glass pane beside stained glass in Colored Blocks'],
 
   /* ---- colour, before the material rules: a `blue_concrete` is colour
