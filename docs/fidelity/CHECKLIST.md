@@ -23,16 +23,18 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Sand, red sand, gravel, clay, sandstone families | yes | sandstone top/bottom/side; smooth = top on all faces | CLOSED, test/13-drops (gravel flint roll) |
 | Logs, wood, stripped, planks: oak, spruce, birch, jungle, acacia, dark oak, mangrove, cherry, pale oak, crimson, warped, bamboo | yes | log top/side | CLOSED, test/13-drops, test/12-sounds |
 | Leaves (8 overworld + pale oak), with FOLIAGE/SPRUCE/BIRCH tints | yes | cutout; drops sticks 2% | CLOSED, test/86-leaves |
-| Wool, concrete, concrete powder, terracotta, glazed terracotta, stained glass (16 colours) | yes | glazed terracotta does not rotate per face (noa has no per-face UV rotation) | CLOSED, recorded deviation in blocks.js TERRACOTTA note |
+| Wool, concrete, concrete powder, terracotta, stained glass (16 colours) | yes | single texture | CLOSED, test/13-drops |
+| Glazed terracotta per-face rotation and facing | partial | vanilla template_glazed_terracotta rotates north 90, south 270, east 180 and the blockstate turns the model by facing; noa's terrain mesher has one fixed UV frame per face, so this needs rotated texture copies (a `rotate` recipe in build-textures) plus 4 facing ids per colour. The mesher side (box[7] per-face UV rotation in buildShapeMesh) is in; the cube path is not | OPEN |
 | Glass, tinted glass | yes | alpha page; glass drops nothing | CLOSED, test/13-drops |
 | Slabs and stairs (28 families) | yes | 10 ids per family, placement picks state | CLOSED, test/17-non-cube |
-| Slabs/stairs for pale oak, crimson, warped, bamboo, sandstone, quartz, granite/diorite/andesite (unpolished), tuff, blackstone | no | single-texture rule in nonCubeSet blocks the multi-texture ones | OPEN |
+| Slabs/stairs for pale oak, crimson, warped, bamboo, bamboo mosaic, sandstone, red sandstone, quartz, granite/diorite/andesite (unpolished), tuff, blackstone | yes, part 2 | ids 918..1047. Per-face texture slots (blockMeshes.js FACES note): up=top, down=bottom, sides=side, as block/slab.json and block/stairs.json; quartz stairs use quartz_block_top underneath per quartz_stairs.json | CLOSED, test/130-connected-blocks (material carries top/bottom/side), screenshot connected-blocks-2 |
 | Fences (8 overworld woods + nether brick) | yes, new | 16 ids per material, mask re-computed on neighbour writes; vanilla post [6..10] and bars y 6-9, 12-15; wooden and nether brick do not join; leaves, pumpkins, melon, barrier excluded | CLOSED, test/130-connected-blocks |
-| Fence collision height | deviation | vanilla collision is 24 px (unjumpable); here collision equals the 16 px mesh | CLOSED as recorded deviation (blockMeshes.js connected-shapes note) |
-| Glass pane, iron bars | yes, new | pane post [7..9], full-height arms; panes join bars and cubes. Edge faces use the glass slice, not `glass_pane_top` | CLOSED, test/130-connected-blocks; edge texture recorded deviation |
-| Stained glass panes | no | needs translucent (not cutout) non-cube material | OPEN |
-| Pale oak, crimson, warped, bamboo fences | no | ids not allocated | OPEN |
-| Walls (cobblestone etc.), fence gates | no | walls need tall/low side states on top of the mask | OPEN |
+| Fence and wall collision height | yes | COLLISION_BOXES: makeShapes(2,2,24,0,24) for fences, (4,3,24,0,24) for walls; mesh and targeting unchanged | CLOSED, test/130-connected-blocks (player lands at +1.5 on both) |
+| Glass pane, iron bars | yes | pane post [7..9], full-height arms; panes join bars, walls and cubes. `#edge` (glass_pane_top) on top, bottom and arm ends, `#pane` on the wide faces, per template_glass_pane_*.json. CE has no glass_pane_top art and substitutes glass | CLOSED, test/130-connected-blocks |
+| Stained glass panes (16) | yes, part 2 | ids 1112..1367; blended material (`translucent`), edge `<colour>_stained_glass_pane_top` | CLOSED, test/130-connected-blocks |
+| Pale oak, crimson, warped, bamboo fences | yes, part 2 | ids 1048..1111, all in #wooden_fences so they join each other. Bamboo uses the standard fence model in bamboo planks, not vanilla's bamboo_fence model and textures (deviation) | CLOSED, test/130-connected-blocks |
+| Walls (25 materials) | yes, part 2 | ids 1368..2967, 64 states (mask + 16 tall + 32 post). template_wall_post/side/side_tall geometry; post dropped on straight runs unless a wall post is above; join walls, panes, bars, cubes, not fences. Simplification: one tall flag for all four sides (exact for air or a cube above) | CLOSED, test/130-connected-blocks |
+| Fence gates | no | | OPEN |
 | Carpets (16) | yes, new | block/carpet.json 1 px slab with the wool texture, hardness 0.1, wool sound | CLOSED, test/130-connected-blocks |
 | Doors, trapdoors | no | need open/closed interaction state and two-block doors | OPEN |
 | Ladders | no | item exists, unplaceable (items.js UNPLACEABLE) | OPEN |
@@ -65,7 +67,8 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Non-cube textures were upside down (invertY) | CLOSED, fixed earlier, test/66-torch |
 | Fence, pane, bars, carpet faces sample the right slice of planks, glass, iron_bars, wool | CLOSED, screenshot test/screenshots/connected-blocks.png |
 | Animated strips (magma, water, lava, sea lantern) | CLOSED, test/39-animated-textures |
-| Full face-by-face comparison of every block against the vanilla backup library | OPEN, not done in this pass |
+| Non-cube per-face texture slots (vanilla `#top/#bottom/#side/#edge`) | CLOSED, blockMeshes.js slot note; test/130-connected-blocks |
+| Full face-by-face comparison of every block against vanilla models | OPEN. Done this pass for slabs, stairs, panes and walls only. The vanilla backup library has no models; ground truth is the 1.21.8 jar's models/block, read in place |
 
 ## Sounds
 
