@@ -70,7 +70,7 @@ export const meta = {
   groundY: 0,
   minY: -8,
   // On the Montgomery sidewalk by the flatiron tip, looking at the tower.
-  spawn: { x: 30, y: 0, z: 22, heading: 2.0 },
+  spawn: { x: 30, y: 0, z: 22, heading: 70 * Math.PI / 180 },   // matches src/poi.js (facing 70)
   places: {
     plaza: { x: 50, y: 0, z: 46, heading: Math.PI / 2 },
     lobby: { x: 85, y: 0, z: 56, heading: Math.PI },

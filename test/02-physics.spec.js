@@ -18,35 +18,20 @@ const MC = {
 }
 
 /*
- * 1.5% either way. noa integrates continuously against Minecraft's fixed
- * 20 Hz tick, so exact equality is not reachable; 1.5% is tight enough that
- * a wrong constant (or a silently doubled gravityMultiplier) still fails.
- *
- * NOT widened when measureSpeed stopped dividing by wall clock, even though
- * that turned a wobble into a standing number. The three ground speeds now
- * read dead steady and all three land at exactly 0.664% BELOW Minecraft:
- *
- *   walk   4.2883 vs 4.317    ratio 0.99336
- *   sprint 5.5747 vs 5.612    ratio 0.99335
- *   sneak  1.2864 vs 1.295    ratio 0.99336
- *
- * One ratio, three speeds, so it is not three wrong constants -- it is one
- * systematic factor, and it is the same one src/fluids.js already corrects
- * for in water. noa's movement component pushes with `responsiveness * (S - v)`
- * and voxel-physics-engine's global airDrag pulls back with `drag * v`, which
- * balance strictly below S at S * r / (r + drag). With physics.js's
- * responsiveness = 15 and noa's default airDrag = 0.1 that predicts
- * 15 / 15.1 = 0.993377, and the measurements above agree to five digits.
- *
- * So the fix is the fluids.js one applied on land: scale move.maxSpeed by
- * (r + drag) / r rather than assigning MC.WALK_SPEED raw. That is a
- * calibrated fidelity constant in src/ and therefore the owner's call, not
- * this file's -- the test's job is to hold the real number up and let the
- * 0.664% be visible. It passes at 1.5% today; if anyone tightens TOL below
- * 0.7% this is the first thing that will fail, and that is correct.
+ * 1.5% either way for the jump: noa integrates continuously against
+ * Minecraft's fixed 20 Hz tick, so exact equality is not reachable, and 1.5%
+ * still catches a wrong constant or a doubled gravityMultiplier.
  */
 const TOL = 0.015
-const near = (actual, want) => Math.abs(actual - want) <= want * TOL
+
+/*
+ * The ground speeds are held much tighter, because they can be. measureSpeed
+ * counts ticks and repeats to four decimals, and physics.js's landSpeed
+ * cancels the drag that used to leave all three gears 0.664% slow. 0.3% is
+ * under half of that error, so losing the correction fails here.
+ */
+const SPEED_TOL = 0.003
+const near = (actual, want, tol = TOL) => Math.abs(actual - want) <= want * tol
 
 test.describe('movement physics', () => {
   test.beforeEach(async ({ page }) => {
@@ -106,13 +91,13 @@ test.describe('movement physics', () => {
   test('walking settles at Minecraft walk speed', async ({ page, flatGround }) => {
     await flatGround.build()
     const v = await measureSpeed(page, ['KeyW'])
-    expect(near(v, MC.WALK), `walk ${v.toFixed(3)} b/s vs ${MC.WALK}`).toBe(true)
+    expect(near(v, MC.WALK, SPEED_TOL), `walk ${v.toFixed(3)} b/s vs ${MC.WALK}`).toBe(true)
   })
 
   test('sprinting settles at Minecraft sprint speed', async ({ page, flatGround }) => {
     await flatGround.build()
     const v = await measureSpeed(page, ['ControlLeft', 'KeyW'])
-    expect(near(v, MC.SPRINT), `sprint ${v.toFixed(3)} b/s vs ${MC.SPRINT}`).toBe(true)
+    expect(near(v, MC.SPRINT, SPEED_TOL), `sprint ${v.toFixed(3)} b/s vs ${MC.SPRINT}`).toBe(true)
   })
 
   /*
@@ -154,6 +139,6 @@ test.describe('movement physics', () => {
     // sample window is stretched so the displacement is comfortably above
     // per-tick noise.
     const v = await measureSpeed(page, ['ShiftLeft', 'KeyW'], { sampleMs: 1200 })
-    expect(near(v, MC.SNEAK), `sneak ${v.toFixed(3)} b/s vs ${MC.SNEAK}`).toBe(true)
+    expect(near(v, MC.SNEAK, SPEED_TOL), `sneak ${v.toFixed(3)} b/s vs ${MC.SNEAK}`).toBe(true)
   })
 })

@@ -1,0 +1,4 @@
+# Testing deploy: keep the whole site out of search indexes.
+# deploy/_headers also sends X-Robots-Tag: noindex on every response.
+User-agent: *
+Disallow: /

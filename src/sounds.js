@@ -308,6 +308,12 @@ const GROUP_RULES = [
   [/^(stone|polished_blackstone)_(pressure_plate|button)/, 'stone', 'SoundType.STONE'],
   [/^(\w+)_(pressure_plate|button|fence_gate|trapdoor)/, 'wood', 'SoundType.WOOD (nether and bamboo woods have their own sets)'],
   [/^rail(_east_west)?$/, 'metal', 'SoundType.METAL'],
+  [/^iron_door/, 'metal', 'SoundType.METAL'],
+  [/_door(_\w+)?$/, 'wood', 'SoundType.WOOD (nether and bamboo woods have their own sets)'],
+  [/^(soul_)?lantern(_hanging)?$/, 'metal', 'SoundType.LANTERN (metal samples)'],
+  [/^soul_(wall_)?torch/, 'wood', 'SoundType.WOOD, as the torch'],
+  [/^lever/, 'wood', 'SoundType.WOOD'],
+  [/_stage\d$|_sapling$|^sugar_cane_block$/, 'grass', 'SoundType.CROP / GRASS'],
   // The marker rule. Slabs and stairs are not classified by the words "slab"
   // and "stairs" -- they fall through to the stripper below, which re-runs
   // these rules against the family name the source cube carries.

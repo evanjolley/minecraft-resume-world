@@ -200,21 +200,12 @@ API_ANON = "on"
 binding = "AI"
 
 # --------------------------------------------------------------------------
-# The custom domain, deliberately NOT configured.
-#
-# A Workers custom domain requires the zone to be on Cloudflare, and
-# evanjolley.com is on GoDaddy's nameservers today (ns69/ns70.domaincontrol.com)
-# pointing at GitHub Pages. Cloudflare only sells subdomain-only zones on
-# Enterprise, so world.evanjolley.com cannot be attached without moving the
-# whole zone -- which is a decision about evanjolley.com, not about this repo,
-# and therefore Evan's. docs/DEPLOYMENT.md lays out both paths.
-#
-# Until then the Worker is live and shareable on its workers.dev URL, which
-# needs no DNS at all. Once the zone moves, uncomment:
-#
-#   [[routes]]
-#   pattern = "world.evanjolley.com"
-#   custom_domain = true
-#
-# and `wrangler deploy` creates the DNS record itself.
+# The custom domain. The evanjolley.com zone is on Cloudflare now, so a
+# Workers custom domain works: `wrangler deploy` creates the proxied DNS
+# record for world.evanjolley.com itself and touches no other record (not the
+# apex, www or email). Moving to the apex later is this one pattern, plus
+# PASSKEY_ORIGINS and TURNSTILE_HOSTNAMES above, which already list both.
+[[routes]]
+pattern = "world.evanjolley.com"
+custom_domain = true
 # --------------------------------------------------------------------------

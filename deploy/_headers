@@ -14,6 +14,12 @@
 # requests before the world can boot. Almost all of those files are a few
 # hundred bytes, so the round trips cost far more than the bytes do.
 
+# Testing deploy: no page or asset of this site may be indexed. Cloudflare
+# applies every matching block, so this one adds to the cache rules below.
+# deploy/robots.txt says the same to crawlers that read it.
+/*
+  X-Robots-Tag: noindex, nofollow
+
 # Vite writes a content hash into these filenames, so the URL changes whenever
 # the bytes do. This is the one place `immutable` is unconditionally correct.
 /assets/*

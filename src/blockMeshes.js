@@ -1107,6 +1107,7 @@ export function buildShapeMesh(scene, name, boxes, material, rotation = null, co
   const columnOf = (box, face) => (columns ? columns.index[slotOfFace(box, face.name)] ?? 0 : 0)
 
   for (const box of boxes) {
+    const boxFirst = positions.length
     for (const face of FACES) {
       if (faceIsInterior(box, face, boxes)) continue
       /*
@@ -1160,6 +1161,20 @@ export function buildShapeMesh(scene, name, boxes, material, rotation = null, co
         let tu = coordAlong(p, face.u), tv = coordAlong(p, face.v)
         // Vanilla's per-face `rotation`, clockwise in 90 degree steps, applied
         // about the texture centre (box[7] = { face: degrees }).
+        /*
+         * Vanilla's explicit per-face `uv` (box[8] = { face: [u0,v0,u1,v1] },
+         * in pixels, v down the image), for models whose faces are cut
+         * from a packed sheet rather than from where the box sits: the
+         * lantern, the lever handle. Corner k of the quad takes the matching
+         * corner of the rectangle; u0 > u1 mirrors, as in vanilla.
+         */
+        const uvBox = box[8]?.[face.name]
+        if (uvBox) {
+          const k = corners.findIndex(c => c[0] === uc && c[1] === vc)
+          const fu = k === 0 || k === 3 ? 1 : 0, fv = k >= 2 ? 1 : 0
+          tu = (uvBox[0] + fu * (uvBox[2] - uvBox[0])) / 16
+          tv = 1 - (uvBox[3] + fv * (uvBox[1] - uvBox[3])) / 16
+        }
         for (let r = 0; r < uvRot; r += 90) [tu, tv] = [1 - tv, tu]
         if (columns) {
           tu = Math.min(Math.max(tu, COLUMN_INSET), 1 - COLUMN_INSET)
@@ -1168,6 +1183,19 @@ export function buildShapeMesh(scene, name, boxes, material, rotation = null, co
         uvs.push(tu, tv)
       }
       indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
+    }
+    /*
+     * A per-box rotation (box[9] = { axis, deg, origin }), vanilla's element
+     * `rotation`, for models where one element is turned and the rest are
+     * not: the lever's handle, the lantern's chain. Same maths as the
+     * whole-shape rotation below, applied to this box's vertices only. A
+     * shape using it must not collide as its boxes (declare COLLISION_BOXES
+     * or make it pass-through) and must declare TARGET_BOXES.
+     */
+    if (box[9]) {
+      const pos = positions.slice(boxFirst), nor = normals.slice(boxFirst)
+      rotateVertices(pos, nor, box[9])
+      for (let i = 0; i < pos.length; i++) { positions[boxFirst + i] = pos[i]; normals[boxFirst + i] = nor[i] }
     }
   }
 
@@ -1638,6 +1666,28 @@ function fitsAt(noa, boxes, base, max, y) {
 }
 
 /**
+ * Would this body fit where its feet are if it were `height` tall?
+ *
+ * Vanilla's canPlayerFitWithinBlocksAndEntitiesWhen, which decides whether a
+ * crouching player may stand up. It has to see slabs and stairs as well as
+ * cubes, because a 1.5-block gap only exists under a slab.
+ *
+ * The box is deflated by EPS on every side: a body resting on a floor or
+ * pressed against a wall touches it, and touching is not overlapping.
+ */
+export function bodyFitsHeight(noa, body, height) {
+  const { base, max } = body.aabb
+  const lo = [base[0] + EPS, base[1] + EPS, base[2] + EPS]
+  const hi = [max[0] - EPS, base[1] + height - EPS, max[2] - EPS]
+  // One voxel lower than the feet, like resolveBody, for boxes taller than 1.
+  const from = [Math.floor(lo[0]), Math.floor(lo[1]) - 1, Math.floor(lo[2])]
+  // A spectator's noclip swaps testSolid out, and shapes must not block one.
+  const boxes = shapeLookup && noa.physics.testSolid === solidTestSeen
+    ? collectBoxes(noa, shapeLookup, from, hi.map(Math.floor), []) : []
+  return fitsAt(noa, boxes, lo, hi, lo[1])
+}
+
+/**
  * The top of the sub-box the body is standing on, or null.
  *
  * "Standing on" is a box whose top is exactly underfoot, which is the one
@@ -1820,6 +1870,8 @@ function applyStandingFriction(body, dvFromGravity) {
  * see a staircase as empty air and fall straight through it.
  */
 let shapeLookup = []
+/** The solidity test in force when nobody is noclipping. */
+let solidTestSeen = null
 
 /**
  * The sub-boxes a block id COLLIDES as: undefined for cubes, for air, and for
@@ -2027,8 +2079,20 @@ export function turnBox(box, facing) {
   }[facing]
   const [ax, az] = turn(x0, z0), [bx, bz] = turn(x1, z1)
   const out = [Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz)]
-  if (box[6]) out.push(box[6])
+  // Per-face extras (slots, UV rotation, explicit UVs) follow their face round.
+  const rename = TURN_FACES[facing]
+  if (box.slice(6, 9).some(Boolean)) {
+    for (let i = 6; i <= 8; i++) {
+      out.push(box[i] ? Object.fromEntries(Object.entries(box[i]).map(([f, v]) => [rename[f] ?? f, v])) : null)
+    }
+  }
   return out
+}
+const TURN_FACES = {
+  south: {},
+  north: { north: 'south', south: 'north', east: 'west', west: 'east' },
+  east: { south: 'east', north: 'west', west: 'south', east: 'north' },
+  west: { south: 'west', north: 'east', west: 'north', east: 'south' },
 }
 
 /*
@@ -2143,6 +2207,112 @@ SHAPE_BOXES[CROP_SHAPE] = [
 SHAPE_ROTATION[CROP_SHAPE] = { axis: 1, deg: 0, origin: [0.5, 0, 0.5], translate: [0, -px(1), 0] }
 TARGET_BOXES[CROP_SHAPE] = [[0, 0, 0, 1, px(8), 1]]
 
+/* ------------------------------------------------------------------ *
+ * Blocks part 4: doors, lanterns, levers. Read against the 1.21.8 jar's
+ * models/block (door_bottom_left(_open), door_*_right(_open),
+ * template_lantern, template_hanging_lantern, lever, lever_on) and the
+ * blockstates (oak_door, lantern, lever).
+ *
+ * UNLIKE part 3 these boxes are written in THIS WORLD's frame (x 0 is the
+ * east side, since +x is west), because a door is not symmetric in x: its
+ * hinge side matters. turnBox is a true rotation in that frame.
+ * ------------------------------------------------------------------ */
+
+/*
+ * DOORS. Every door model is one 3 px slab, [0,0,0]..[3,16,16], turned by
+ * the blockstate. Worked through for facing south: closed sits on the
+ * north edge (the side the player placed it from), open with a LEFT hinge
+ * lies along the east side (the player's left looking south), open RIGHT
+ * along the west side. DoorBlock's collision is the same slab.
+ */
+export const DOOR_SHAPES = ['closed', 'open_left', 'open_right']
+export const doorShapeKey = (facing, which) => `door_${facing}_${which}`
+for (const f of SIGN_FACINGS) {
+  const south = { closed: [0, 0, 0, 16, 16, 3], open_left: [0, 0, 0, 3, 16, 16], open_right: [13, 0, 0, 16, 16, 16] }
+  for (const which of DOOR_SHAPES) SHAPE_BOXES[doorShapeKey(f, which)] = [turnBox(south[which], f)]
+}
+
+/*
+ * LANTERNS. template_lantern: body [5,0,5]..[11,7,11], cap [6,7,6]..[10,9,10]
+ * and two chain planes turned 45 degrees about y; the hanging model lifts
+ * the body 1 px and runs the chain to the ceiling. Every face carries
+ * vanilla's explicit `uv` (box[8]) because the lantern texture is a packed
+ * sheet, not a picture of a side. LanternBlock's shape (collision and
+ * outline) is the body and cap without the chain.
+ */
+const lanternSides = (uv) => ({ north: uv, south: uv, east: uv, west: uv })
+const CHAIN_TURN = { axis: 1, deg: 45, origin: [0.5, 0.5, 0.5] }
+function lanternBoxes(hanging) {
+  const lift = hanging ? 1 : 0
+  const body = [px(5), px(0 + lift), px(5), px(11), px(7 + lift), px(11), null, null,
+    { ...lanternSides([0, 2, 6, 9]), up: [0, 9, 6, 15], down: [0, 9, 6, 15] }]
+  const cap = [px(6), px(7 + lift), px(6), px(10), px(9 + lift), px(10), null, null,
+    { ...lanternSides([1, 0, 5, 2]), up: [1, 10, 5, 14], down: [1, 10, 5, 14] }]
+  const chainA = hanging
+    ? [px(6.5), px(11), 0.5, px(9.5), px(15), 0.5, null, null, { south: [11, 1, 14, 5], north: [14, 1, 11, 5] }, CHAIN_TURN]
+    : [px(6.5), px(9), 0.5, px(9.5), px(11), 0.5, null, null, { south: [11, 1, 14, 3], north: [14, 1, 11, 3] }, CHAIN_TURN]
+  const chainB = hanging
+    ? [0.5, px(10), px(6.5), 0.5, px(16), px(9.5), null, null, { west: [11, 6, 14, 12], east: [14, 6, 11, 12] }, CHAIN_TURN]
+    : [0.5, px(9), px(6.5), 0.5, px(11), px(9.5), null, null, { west: [11, 10, 14, 12], east: [14, 10, 11, 12] }, CHAIN_TURN]
+  return [body, cap, chainA, chainB]
+}
+for (const hanging of [false, true]) {
+  const key = hanging ? 'lantern_hanging' : 'lantern'
+  SHAPE_BOXES[key] = lanternBoxes(hanging)
+  COLLISION_BOXES[key] = SHAPE_BOXES[key].slice(0, 2).map(b => b.slice(0, 6))
+  TARGET_BOXES[key] = COLLISION_BOXES[key]
+}
+
+/*
+ * LEVERS. lever.json / lever_on.json: a cobblestone base [5,0,4]..[11,3,12]
+ * and a handle [7,1,7]..[9,11,9] tilted 45 degrees about x through
+ * [8,1,8], one way when off and the other when on. The blockstate turns the
+ * pair onto walls (x=90) and ceilings (x=180); here each of the 12
+ * positions is written out with the handle's own per-box rotation, since a
+ * box list cannot hold a turned element. `facing` is the way the handle
+ * leans when OFF (toward the facing; on leans away). No collision.
+ */
+export const LEVER_POSITIONS = [
+  ...SIGN_FACINGS.map(f => ['wall', f]), ...SIGN_FACINGS.map(f => ['floor', f]),
+  ...SIGN_FACINGS.map(f => ['ceiling', f]),
+]
+export const leverShapeKey = (face, facing, on) => `lever_${face}_${facing}${on ? '_on' : ''}`
+const LEVER_HANDLE_UV = { ...lanternSides([7, 6, 9, 16]), up: [7, 6, 9, 8], down: [7, 6, 9, 8] }
+const LEVER_HANDLE_SLOT = { up: 'lever', down: 'lever', north: 'lever', south: 'lever', east: 'lever', west: 'lever' }
+/* [axis, sign] so that +45 * sign leans the handle's free end toward `dir`. */
+const LEAN = {
+  floor: { south: [0, 1], north: [0, -1], east: [2, 1], west: [2, -1] },
+  ceiling: { south: [0, -1], north: [0, 1], east: [2, -1], west: [2, 1] },
+  // On a wall the handle sticks out along the facing and leans up (off) or down.
+  wall: { south: [0, -1], north: [0, 1], east: [2, -1], west: [2, 1] },
+}
+for (const [face, f] of LEVER_POSITIONS) {
+  for (const on of [false, true]) {
+    const [axis, sign] = LEAN[face][f]
+    let base, handle, origin
+    if (face === 'wall') {
+      base = turnBox([5, 4, 0, 11, 12, 3], f)
+      handle = turnBox([7, 7, 1, 9, 9, 11], f)
+      const o = turnBox([8, 8, 1, 8, 8, 1], f)
+      origin = [o[0], o[1], o[2]]
+    } else if (face === 'floor') {
+      base = turnBox([5, 0, 4, 11, 3, 12], f)
+      handle = [px(7), px(1), px(7), px(9), px(11), px(9)]
+      origin = [0.5, px(1), 0.5]
+    } else {
+      base = turnBox([5, 13, 4, 11, 16, 12], f)
+      handle = [px(7), px(5), px(7), px(9), px(15), px(9)]
+      origin = [0.5, px(15), 0.5]
+    }
+    handle = [...handle.slice(0, 6), LEVER_HANDLE_SLOT, null, LEVER_HANDLE_UV,
+      { axis, deg: 45 * sign * (on ? -1 : 1), origin }]
+    const key = leverShapeKey(face, f, on)
+    SHAPE_BOXES[key] = [base.slice(0, 6), handle]
+    TARGET_BOXES[key] = [base.slice(0, 6)]
+    PASS_THROUGH_SHAPES.add(key)
+  }
+}
+
 for (const key of [
 
   'pressure_plate', ...BUTTON_STATES.map(([a, b]) => buttonShapeKey(a, b)),
@@ -2205,6 +2375,7 @@ export function installNonCubeCollision(noa, shapeById, passThrough = new Set(),
    * else is driving solidity now".
    */
   const realSolidTest = physics.testSolid
+  solidTestSeen = realSolidTest
 
   const prev = new WeakMap()
   /** body -> the sub-box top it was resting on at the end of the last tick. */

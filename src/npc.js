@@ -4,7 +4,7 @@ import {
 import { bindEntityLight } from './entityLight.js'
 import { createNametag } from './nametag.js'
 import { createAgentSession, createToolRegistry } from './agent.js'
-import { MC } from './physics.js'
+import { MC, landSpeed } from './physics.js'
 import { spawnFor, currentDimension, getVoxelID } from './island.js'
 import { BLOCK_TYPES } from './blocks.js'
 
@@ -368,7 +368,7 @@ export function installNPC(noa, {
    */
   const playerMove = noa.ents.getMovement(noa.playerEntity)
   noa.ents.addComponent(entity, noa.ents.names.movement, {
-    maxSpeed: MC.WALK_SPEED,
+    maxSpeed: landSpeed(noa, body, playerMove, MC.WALK_SPEED),
     moveForce: playerMove.moveForce,
     responsiveness: playerMove.responsiveness,
     standingFriction: playerMove.standingFriction,
