@@ -181,7 +181,7 @@ test.describe('nicknames', () => {
     await expect(page.locator('#profile')).toBeVisible()
     // Offline (no Worker under vite), so no sign-in buttons are offered.
     await expect(page.locator('#profile-auth button')).toHaveCount(0)
-    await expect(page.locator('#profile-status')).toContainText('guest')
+    await expect(page.locator('#profile-status')).toHaveText('Guest')
 
     await page.fill('#profile-name', 'EvanJolley')
     await page.click('#profile-save')
