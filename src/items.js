@@ -927,6 +927,8 @@ const DROP_RULES = [
    * an Oak Sign (West). Vanilla drops the sign and DISCARDS the text, which is
    * what happens here too -- signText.js drops its entry when the block goes.
    */
+  [/_(wall_)?(hanging_)?sign(_r\d+|_(north|south|east|west))?$|_(wall_)?banner(_r\d+|_(north|south|east|west))?$|_bed(_\w+)?$|^chest(_\w+)?$|_rail(_\w+)?$|^rail_\w+$/, self,
+    'blocks part 6: every sign, hanging sign, banner, bed, chest and rail state drops its canonical item'],
   [/^oak_sign(_r\d+)?$|^oak_wall_sign_(north|south|east|west)$/, self,
     'a sign drops itself from the ground or off a wall, and forgets what it said'],
   /*
