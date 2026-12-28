@@ -587,7 +587,7 @@ for (const i of BLOCK_ITEMS) {
  */
 const SHOVEL_KEYS = new Set([
   'grass', 'dirt', 'coarse_dirt', 'rooted_dirt', 'podzol', 'mycelium', 'mud',
-  'gravel', 'sand', 'red_sand', 'clay', 'soul_sand', 'soul_soil', 'snow_block',
+  'gravel', 'sand', 'red_sand', 'clay', 'soul_sand', 'soul_soil', 'snow_block', 'farmland',
 ])
 const AXE_KEYS = new Set([
   'planks', 'crafting_table', 'bookshelf', 'chiseled_bookshelf', 'barrel',
@@ -894,12 +894,13 @@ const DROP_RULES = [
   [/_carpet$/, self, 'a carpet drops itself'],
   [/^ladder_(north|south|east|west)$/, [[one('ladder')]], 'a ladder drops the Ladder item from any facing'],
   [/^snow(_[2-8])?$/, NOTHING, 'snow layers drop snowballs in vanilla (with a shovel); no snowball item here'],
-  [/_pressure_plate$|_button(_\w+)?$|_fence_gate(_\w+)?$|_trapdoor(_\w+)?$|^rail(_east_west)?$/, self,
+  [/_pressure_plate(_pressed)?$|_button(_\w+)?$|_fence_gate(_\w+)?$|_trapdoor(_\w+)?$|^rail(_east_west)?$/, self,
     'plates, buttons, gates, trapdoors and rails drop the canonical item blocks.js points every state at'],
   [/_door(_\w+)?$/, self, 'a door drops one door item from either half; the other half goes with it'],
   [/^(soul_)?lantern(_hanging)?$|^soul_torch$|^soul_wall_torch_(north|south|east|west)$|^lever(_\w+)?$/, self,
     'lanterns, soul torches and levers drop the canonical item from every state'],
   [/_sapling$/, self, 'a sapling drops itself'],
+  [/^farmland$/, [[one('dirt')]], 'loot_table/blocks/farmland.json: dirt'],
   [/^sugar_cane_block$/, [[one('sugar_cane')]], 'loot_table/blocks/sugar_cane.json: one Sugar Cane'],
   [/^wheat_stage7$/, [[one('wheat')], [one('wheat_seeds', 0, 3)]], 'loot_table/blocks/wheat.json at age 7: wheat plus 0-3 seeds (fortune-free mean)'],
   [/^wheat_stage[0-6]$/, [[one('wheat_seeds')]], 'loot_table/blocks/wheat.json: an unripe crop gives its seed back'],

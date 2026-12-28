@@ -762,6 +762,14 @@ const CE_SUBSTITUTES = {
   })
 }
 
+/*
+ * Blocks part 5. CE has no farmland, rail corner, powered/detector/activator
+ * rails or rotated glazed terracotta: farmland is its dirt darkened, the rail
+ * kinds are the rail substitute tinted gold/grey/red (lit states brighter).
+ * A vanilla build reads the real sprites.
+ */
+CE_SUBSTITUTES.farmland = sub('dirt', [150, 120, 100])
+
 /* ------------------------------------------------------------------ *
  * Pixel plumbing
  * ------------------------------------------------------------------ */

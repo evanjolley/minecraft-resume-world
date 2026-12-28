@@ -1,6 +1,6 @@
 import { Engine } from 'noa-engine'
 
-import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, usePart3Block } from './blocks.js'
+import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, SUPPORT_RULES, usePart3Block, useHoe } from './blocks.js'
 import {
   installAttachment, shapeBoxesFor, targetShapeBoxesFor,
 } from './blockMeshes.js'
@@ -40,7 +40,7 @@ import { installChunkBudget } from './chunkBudget.js'
 import { createArmorReduction } from './armor.js'
 import { createEffects } from './effects.js'
 import { installEffectSwirl } from './effectSwirl.js'
-import { itemName, itemId, dropFor, rollDrops, unmappedDrops, stackMax } from './items.js'
+import { itemName, itemId, dropFor, rollDrops, unmappedDrops, stackMax, item as itemDef } from './items.js'
 import { itemModelStats } from './itemModel.js'
 import { installSounds } from './sounds.js'
 import { installParticles } from './particles.js'
@@ -623,6 +623,9 @@ const interaction = installInteraction(noa, inventory,
       || useTravelSign(pos)
       // Fence gates and wooden trapdoors open and close (blocks.js part 3).
       || (authority.caps().mayBuild && usePart3Block(noa, id, pos))
+      // A hoe tills grass and dirt into farmland (HoeItem.useOn).
+      || (authority.caps().mayBuild && useHoe(noa, id, pos,
+        itemDef(inventory.selectedStack()?.id)?.key, noa.targetedBlock?.normal))
       || (authority.caps().mayBuild && signScreen.open(...pos)),
   },
   authority)
@@ -774,7 +777,7 @@ const food = installFood(noa, { inventory, survival, inputLock, authority, effec
  */
 installAttachment(noa, BLOCK_SUPPORT, (x, y, z) => {
   authority.requestBlockChange({ id: 0, position: [x, y, z], cause: 'break' })
-})
+}, SUPPORT_RULES)
 
 /*
  * And signs say something, which is the other half of blockMeshes.js's sign.

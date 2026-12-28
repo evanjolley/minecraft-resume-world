@@ -18,6 +18,7 @@ const LEVER = 4849 // the item, floor north off; 24 states from 4841
 const WHEAT = 4865
 const SAPLING = 4885
 const SUGAR_CANE = 4893
+const FARMLAND = 4894
 
 const PY = 200
 const CX = 60
@@ -171,8 +172,9 @@ test('seeds place crops, sugar cane places cane, and the drops follow vanilla lo
   expect(info.ripe).toContain('age 7')
   expect(info.unripe).toContain('seed')
   expect(info.cane).toContain('Sugar Cane')
-  // A crop needs ground under it.
+  // A crop needs ground under it: farmland (part 5, test/135).
   const y = PY + 1
+  await put(page, FARMLAND, CX, PY, CZ)
   await put(page, WHEAT + 7, CX, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('wheat_stage7')
   await put(page, ID.air, CX, PY, CZ)
@@ -192,10 +194,14 @@ test('part 4 blocks render', async ({ page }) => {
   await put(page, LANTERN + 2, CX - 1, y + 1, CZ - 2)
   await put(page, SOUL_TORCH, CX, y, CZ - 1)
   await put(page, LEVER, CX + 1, y, CZ - 1)
+  for (const [dx, dz] of [[2, -1], [2, 0], [3, -1]]) await put(page, FARMLAND, CX + dx, PY, CZ + dz)
   await put(page, WHEAT + 7, CX + 2, y, CZ - 1)
   await put(page, WHEAT + 3, CX + 2, y, CZ)
   await put(page, WHEAT + 11, CX + 3, y, CZ - 1)
   await put(page, SAPLING, CX + 3, y, CZ)
+  // Cane on sand with water beside the sand (part 5 rule).
+  await put(page, 63, CX + 4, PY, CZ - 1) // sand
+  await put(page, 636, CX + 5, PY, CZ - 1) // water
   await put(page, SUGAR_CANE, CX + 4, y, CZ - 1)
   await put(page, SUGAR_CANE, CX + 4, y + 1, CZ - 1)
   await put(page, MANGROVE_TRAPDOOR, CX + 4, y, CZ)
