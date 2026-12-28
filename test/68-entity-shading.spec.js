@@ -333,9 +333,34 @@ test.describe('an entity is shaded by two fixed lights, not one', () => {
      * NOTHING to terrain, which is excluded from both and which is where all
      * the pixels are. Sky light cost 30.0 -> 29.4 on this machine; this has
      * to be cheaper than that.
+     *
+     * RELATIVE, as measureFps asks. This was `fps > 20`, an absolute floor
+     * that measured the machine: the hub at spawn and a loaded laptop put it
+     * at 12-15 with or without the rig. So the rig is switched off for one
+     * window and on for the other, same scene, same view, and the cost is the
+     * ratio. Off, on, off again, so a drifting machine shows up as the two
+     * "off" windows disagreeing rather than as the rig's cost.
      */
-    const fps = await measureFps(page, 1500)
-    console.log(`[budget] fps with the rig: ${fps.toFixed(1)}`)
-    expect(fps, `fps ${fps.toFixed(1)}`).toBeGreaterThan(20)
+    const rigLights = () => page.evaluate(() => window.noa.rendering.getScene().lights
+      .filter((l) => /^entity-rig-/.test(l.name)).length)
+    expect(await rigLights(), 'no rig to measure').toBe(2)
+    const setRig = (on) => page.evaluate((v) => {
+      for (const l of window.noa.rendering.getScene().lights) {
+        if (/^entity-rig-/.test(l.name)) l.setEnabled(v)
+      }
+    }, on)
+    try {
+      await setRig(false)
+      const offA = await measureFps(page, 1500)
+      await setRig(true)
+      const on = await measureFps(page, 1500)
+      await setRig(false)
+      const offB = await measureFps(page, 1500)
+      const off = Math.max(offA, offB)
+      console.log(`[budget] fps without the rig ${offA.toFixed(1)} / ${offB.toFixed(1)}, with it ${on.toFixed(1)}`)
+      expect(on / off, `fps ${off.toFixed(1)} -> ${on.toFixed(1)} with the rig`).toBeGreaterThan(0.85)
+    } finally {
+      await setRig(true)
+    }
   })
 })

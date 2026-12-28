@@ -117,6 +117,17 @@ async function usePond(page) {
 
   // Let him settle onto the tray floor and let fluids.js register the water.
   await waitTicks(page, 12)
+  /*
+   * And then wait for the landing itself, rather than trusting twelve ticks.
+   * As the file's first test this runs right after boot, and on a loaded
+   * machine the pond's chunk can still be catching up with the writes above
+   * when the twelfth tick lands -- he is in the water but the floor has not
+   * reached the physics yet. The tests still ASSERT he is resting; this only
+   * stops them asserting it a few ticks early.
+   */
+  await page.waitForFunction(() =>
+    window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0,
+  null, { timeout: 5_000 }).catch(() => {})
 
   return async () => {
     await page.evaluate(([x0, z0, floorY]) => {

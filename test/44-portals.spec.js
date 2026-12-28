@@ -403,11 +403,23 @@ test('the portal animates, and freezing it is the control', async ({ page, terra
     await waitTicks(page, 3)
   }
   expect(new Set(layers).size).toBeGreaterThan(1)
-  /* 32 frames starting at layer 63 on the alpha page. Every sample has to be
-   * inside that run or the remap is pointing somewhere it should not. */
+  /* 32 frames on the alpha page, starting wherever the layout put the run.
+   * That start was 63 once and moves every time an alpha texture is added
+   * ahead of it, so it is read from the layout rather than written here.
+   * Every sample has to be inside that run or the remap is pointing
+   * somewhere it should not. */
+  const run = await page.evaluate(() => {
+    for (const p of window.game.terrainAnim.layout) {
+      const a = p.anims.find(x => x.name === 'nether_portal' && x.standalone)
+      if (a) return { base: a.base, frames: a.frames }
+    }
+    return null
+  })
+  expect(run, 'no standalone nether_portal run in the atlas layout').not.toBeNull()
+  expect(run.frames).toBe(32)
   for (const l of layers) {
-    expect(l).toBeGreaterThanOrEqual(63)
-    expect(l).toBeLessThan(63 + 32)
+    expect(l).toBeGreaterThanOrEqual(run.base)
+    expect(l).toBeLessThan(run.base + 32)
   }
 
   /*
