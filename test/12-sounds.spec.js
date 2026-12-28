@@ -25,8 +25,8 @@ import { armAudio } from './helpers/audio.js'
  */
 const HURT_GAIN = 0.85
 const FALL_GAIN = 0.7
-const UI_GAIN = 0.35
-const HIT_GAIN = 0.22    // the mining tick: volume 0.22 x stone's 1.0
+const UI_GAIN = 0.25    // SimpleSoundInstance.forUI
+const HIT_GAIN = 0.25    // the mining tick: (stone's 1.0 + 1) / 8
 const HIT_RATE = 0.5
 
 const isHurtSample = (name) => /^damage\/hit[123]$/.test(name)
@@ -373,9 +373,9 @@ test.describe('sounds', () => {
       expect(names.some(n => n.startsWith('step/grass')),
         `landing on leaves played ${names.join(', ') || 'nothing'}`).toBe(true)
       expect(names.some(n => n.startsWith('step/stone'))).toBe(false)
-      // land's 0.55 times SoundType.GRASS's 0.6. Grass is the quiet family.
+      // playBlockFallSound: SoundType.GRASS's 1.0 x 0.5.
       expect(rec.find(r => r.name.startsWith('step/grass')).gain)
-        .toBeCloseTo(0.55 * 0.6, 5)
+        .toBeCloseTo(0.5, 5)
     } finally {
       await setBlock(page, was, ...ground)
     }
