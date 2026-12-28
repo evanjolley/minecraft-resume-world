@@ -1,0 +1,195 @@
+# Efficiency and dead code audit
+
+Audit of main at b7bcaf4 (Merge: hanging signs), 2026-12-28. Analysis only. No file under src/ or worker/ was changed. The plan at the bottom is for a follow up wave of three edit agents.
+
+## How it was measured
+
+- `vite build` with sourcemaps, chunk sizes split by source module from the maps.
+- `knip@5`, then every flagged export grepped across src, worker, scripts and test (specs import src modules by absolute URL inside the page, which knip cannot see, so its raw list overstates).
+- `wrangler deploy --dry-run --outdir` with a stub prompt, sizes split by module. The real prompt was sized by length only, never printed.
+- ONE profiling session. Production build (`vite preview` on port 5234), headless Chromium on the real GPU (ANGLE Metal), 1280x720, no pointer lock, so the chunk budget ran in its 16 ms idle mode. Every `noa.on('tick' | 'beforeRender' | 'afterRender')` listener, every scene render observer and `world.tick` was wrapped with a timer. Heap sampling profiler for 3 s at the hub. Then teleports to all six POIs, then two repeat visits. The machine was loaded by other agents, so treat absolute numbers as upper bounds and ratios as the signal.
+- Node micro benchmark for the chunk fill loop.
+
+Raw outputs are not committed (scratch only).
+
+## Headline numbers
+
+| What | Number |
+|---|---|
+| Boot, navigation to loading card hidden | 353 ms (DCL 310 ms) |
+| Overworld generation | 46 ms |
+| Chunk backlog drain after the card hides | 1715 ms more |
+| JS fetched before first frame | 20 files, 1710 KB decoded, about 530 KB gzip |
+| Main chunk `index-*.js` | 846 KB min, 255 KB gzip |
+| PNGs before first frame | 45 files, 214 KB (10 atlas pages plus UI and held sprites) |
+| Sounds before first frame | none (already lazy) |
+| Hub, idle and walking | p50 16.7 ms, p99 16.8 ms, vsync bound |
+| Hub, all game handlers per frame | 0.23 ms total, render 0.8 ms |
+| Hub allocation rate | about 170 KB/s, mostly Babylon internals (`Vector3.add` in math.plane, `_checkScenePerformancePriority`) |
+| Worker bundle (stub prompt) | 256 KB, 78 KB gzip. Real prompt module adds 98 KB |
+| Real prompt | SYSTEM_PROMPT about 2.5k tokens, CHUNKS about 10k, BM25_INDEX about 11k (the last two are data, not prompt) |
+
+Per POI, first visit (resolve includes the 180 ms fade):
+
+| POI | travel resolves | backlog first hits 0 | next 2.5 s: p95 / p99 / worst frame | worst single `world.tick` |
+|---|---|---|---|---|
+| omaha | 307 ms | 307 ms | 50 / 67 / 67 ms | 59 ms |
+| harvard | 305 | 545 | 50 / 67 / 83 | 75 |
+| bilibili | 419 | 840 | 17 / 33 / 33 | 43 |
+| nologo-ny | 306 | 828 | 50 / 67 / 100 | 122 |
+| patronus-sf | 326 | 646 | 33 / 117 / 150 | 161 |
+| the-climb | 263 | 733 | 33 / 67 / 83 | 94 |
+
+Second visits resolve in 190 ms (fade plus about 10 ms), so a first visit spends 70 to 230 ms generating and stamping the POI. After every arrival `world.tick` averages 11 to 16 ms per frame for well over 2.5 s, and single calls of 43 to 161 ms are the hitches. Everything else in the game costs under 0.3 ms per frame. **The hub is already fast. POI arrival is where the jank is.**
+
+Across the six visits, scene materials went 49 to 73, textures 48 to 73, and used JS heap 118 MB to 321 MB, and none of it came back on the next visit. That is the second signal worth chasing.
+
+## Ranked plan
+
+Ranked by (snappiness win x confidence) / risk. "Guard" lists the specs that must stay green.
+
+### 1. Hide POI arrival behind the fade
+- Files: src/travel.js (`go`), src/chunkBudget.js
+- Change: after `dimensions.enter`, keep the overlay opaque until the near ring around spawn is meshed (backlog for chunks within 1 to 2 chunks of the player is 0, with a hard cap around 1.5 s). While the overlay is up, raise the chunk budget to about 40 ms per frame, since nobody sees those frames. Expose a `chunkBudget.boost(ms, untilFn)` rather than poking the constants.
+- Win: replaces about 2.5 s of 20 to 30 fps with hitches to 160 ms by roughly 0.4 to 0.8 s of black, then a clean 60 fps arrival. Biggest felt win in the audit.
+- Risk: low to medium. Specs that time travel or read the overlay could need their waits widened.
+- Guard: 76-hub, 99-poi-rows, poi-the-climb, 99-perf-budget, 112-ai-evan-tour, 135-mind-tour-lock, 11-commands.
+
+### 2. Find and split the 40 to 160 ms single chunk calls
+- Files: src/chunkBudget.js (instrument), then whichever of src/blockMeshes.js, src/signText.js, src/paintingArt.js, src/blockLight.js owns the cost
+- Change: time each inner `world.tick` call and record which chunk it meshed (noa `_chunksToMesh` pop) and how many object meshes it holds. The chunk budget only checks the clock between calls, so one heavy chunk blows the whole frame. Likely culprits are chunks dense with non-cube blocks (POI interiors), sign and painting rebuilds on chunk add, or block light recompute. Fix depends on the finding (merge object meshes per chunk, defer sign/painting attach to a later frame, or spread light propagation).
+- Win: worst frame at every POI from 60 to 160 ms toward one frame. Also helps play inside dense builds, not just arrival.
+- Risk: medium (cause not pinned yet, so step one is measurement only).
+- Guard: 17-non-cube, 68-entity-shading, 66-torch, sign and painting specs, 99-perf-budget.
+
+### 3. Free POI worlds you left
+- Files: src/island.js (`patches` Map), src/dimensions.js, plus whoever creates per dimension materials (check signText.js, paintingArt.js, blockLight.js, terrainAnimation.js)
+- Change: keep the active patch plus one previous POI, drop the rest (regeneration is pure and costs 70 to 230 ms). Find the 4 materials and 4 textures each POI adds and dispose them on leave or reuse one set.
+- Win: heap stayed at 321 MB after six visits and kept climbing. Fewer and shorter GC pauses, no slow decline over a long session. Medium confidence on the size of the win because `usedJSHeapSize` includes uncollected garbage.
+- Risk: medium. Paintings and signs that live in a patch must re-register on re-entry.
+- Guard: 51-worlds, 44-portals, 76-hub, 99-poi-rows, 61-persistence.
+
+### 4. Prewarm the next POI
+- Files: src/dimensions.js (export `prewarm(name)` = `prepare` without entering), src/travel.js
+- Change: call `prewarm` on `requestIdleCallback` when the crosshair is on a travel sign, when `/tp` is being typed, or when AI Evan's tour picks a destination. `prepare` is pure, so doing it early is safe.
+- Win: 70 to 230 ms off every first visit (bilibili is the worst at about 230).
+- Risk: low. Memory goes up by one patch until item 3 evicts it.
+- Guard: same as item 1.
+
+### 5. Move the archived road world out of the main chunk
+- Files: src/dimensions.js (the `claude-opus-5-1` row), src/flatworld.js, src/builds/index.js
+- Change: give that row a `load: () => import('./builds/archive.js')` like the POI rows already have, so `stampBuilds`, the eight 01 to 08 builds, road.js and the plot table stop being static imports. Today they are about 330 KB of source inside `index-*.js` only so `/world claude-opus-5-1` works.
+- Win: estimated 80 to 100 KB min, 25 to 30 KB gzip off the boot chunk, plus their module eval. Not yet measured after the change.
+- Risk: low. The pattern already exists for POIs.
+- Guard: 51-worlds, 70-builds, 71-parkour, 25-orientation, 44-portals, 01-world.
+- Push back worth having: this world is about 7,900 lines and about 50 tests (70-builds, 71-parkour, 25-orientation, parts of 51-worlds and 44-portals) kept because Evan said save it. If it is never going to be shown again, deleting it plus its specs is the bigger win. That is Evan's call.
+
+### 6. Get the Turnstile ticket before the first message
+- Files: src/evanTicket.js, src/chat.js (or wherever the chat box opens)
+- Change: on chat open, or on idle a few seconds after boot when the API is enabled, start `ticketHeaders` in the background. Today the first message runs config fetch, Turnstile script load, challenge solve and ticket POST in series before the turn request is even sent.
+- Win: likely 0.5 to 2 s off the first reply (not measured, no live Worker in this pass). Later messages are unaffected.
+- Risk: low. A ticket that expires before use already has the 401 retry path.
+- Guard: 21-ai-evan, 133-ai-evan-stream, 130-guard-worker, 132-integration-worker.
+
+### 7. Stop rewriting the save every 4 s when nothing changed
+- Files: src/persistence.js (`saveLocal`, the 4 s interval)
+- Change: skip `buildSave()` and the IndexedDB write unless `dirty` is set or the player moved more than about a block since the last write. Same check before the 30 s sync.
+- Win: removes a periodic serialize plus IDB transaction whose cost grows with the number of edits. Small per call, but it is the only periodic main thread spike while idle.
+- Risk: low.
+- Guard: 61-persistence, 63-login-e2e.
+
+### 8. Fewer serial Durable Object round trips before the first token
+- Files: worker/guard/evan.js, worker/guard/meter.js (`nestedLedger.reserve`), worker/agent/turn.js (`memory.begin`)
+- Change: run `memory.begin` concurrently with the spend reservation, and make the nested ledger one call (or run inner and outer reserves together and release on either failure). Today the order is session lookup, limits (parallel), inner reserve, outer reserve, memory begin, then the model call.
+- Win: one or two DO round trips, usually 10 to 50 ms each, more when a DO lives in another region. Not measured here.
+- Risk: medium. The order exists so an over cap visitor cannot burn shared counters, and 140-concurrency checks the release paths.
+- Guard: 140-concurrency, 130-guard-worker, 132-integration-worker.
+
+### 9. Confirm prompt caching actually hits on the fast model
+- Files: worker/agent/upstream.js, worker/agent/models.js
+- Change: log `cache_read_input_tokens` per tier for a day of turns. The static system block is about 2.5k tokens plus tool definitions. Check the minimum cacheable prompt length for the default fast model in the Anthropic docs; if the static prefix is under it, the 1 h cache write never happens on most turns and every turn pays full input. Fix would be to fold tool definitions and fixed instructions into the cached prefix.
+- Win: time to first token and cost on every turn, if it is missing. Zero if it already hits.
+- Risk: low (logging first).
+- Guard: 130-guard-worker, eval runs.
+
+### 10. Worker stops importing the old plot table
+- Files: worker/agent/tools.js, worker/agent/knowledge.js (`chapterNotes`)
+- Change: take chapter ids and labels from `TOUR_PLACES` in src/evanToolDefs.js instead of `CHAPTERS` from src/builds/plots.js. `chapterNotes` uses `plot.n` and `plot.label`, both derivable.
+- Win: 18 KB of old overworld geometry out of the Worker bundle, and one less tie to the archived world.
+- Risk: very low.
+- Guard: 21-ai-evan, 110-ai-evan-memory, 130-guard-worker.
+
+### 11. Lazy load the screens nobody opens at boot
+- Files: src/main.js, src/debugScreen.js, src/creative.js, src/signScreen.js, src/profileScreen.js
+- Change: dynamic import on first F3, first creative inventory open, first sign edit, first profile open. Keep the `window.game` handles as thin async wrappers so specs keep working.
+- Win: debugScreen alone is 39 KB source; together roughly 20 to 30 KB gzip off the boot chunk. Small next to Babylon, which is about 1.2 MB of source across the boot chunks and is already deep imported.
+- Risk: medium, because many specs reach these through `window.game` synchronously.
+- Guard: 23-debug-screen, 05-inventory, sign specs, 131-ui-fidelity.
+
+### 12. Jump one tick late
+- Files: src/physics.js (jump handling in the speed modes tick, around the `S.jump` reads), noa input order
+- Change: noa runs at 30 Hz and copies `inputs.state` into the movement component in a system that runs before the `tick` event. Anything physics.js derives from `S.jump` inside its `tick` handler (sprint jump boost, `sinceJump`) lands a tick later. Move that logic into a component system ordered before movement, or set the movement component's `jumping` from the key down handler. Measure first with a key down to velocity change probe.
+- Win: up to 33 ms on jump response, which players feel on parkour.
+- Risk: medium to high, it is fidelity sensitive.
+- Guard: 02-physics, 24-air-control, 131-fidelity-movement, 133-fidelity-blocks-movement, 71-parkour, poi-the-climb.
+
+### 13. Test suite time
+- Files: test/79-effects.spec.js, test/playwright.config.js, the screenshot specs
+- Change: 109 `waitForTimeout` calls hold 149 s of fixed sleep. 79-effects alone sleeps 50 s waiting for real effect timers; give effects a test only time scale (for example `?timescale=10`) or advance ticks directly. Next worst are 71-parkour 7.5 s, 130-fidelity-animation 6.7 s, 03-sprint-sneak 6.6 s, 121-mobs 6.1 s, 19-fluids 6.0 s; most can wait on a tick count or a condition. Move the photo specs (74-world-shots, 88-photograph, 98-harvard-shots, 99-poi-verify-shots, 99-poi-bili-climb-shots with its 900 s timeouts) behind a `@shots` tag excluded from `npm test`.
+- Win: minutes per full run (1,469 tests in 130 specs, serial, one worker).
+- Risk: low.
+- Guard: the specs themselves.
+
+### 14. Faster chunk fill
+- Files: src/island.js (new `fillChunk(data, x, y, z, ids)`), src/main.js (`worldDataNeeded` calls it)
+- Change: fill by column straight into `data.data`, skipping chunks entirely above `yTop` or below `yMin`, instead of 32,768 `getVoxelID` plus `ndarray.set` calls per chunk.
+- Win: node benchmark over a 9x7x9 POI sized load, 567 chunks: 59 ms down to 15 ms. Real but small next to meshing.
+- Risk: low; persistence overlay still runs after.
+- Guard: 01-world, 61-persistence, 51-worlds.
+
+### 15. Dead code and asset cleanup
+- Files: see the inventory below
+- Change: delete the root preview PNGs, drop the 24 dead symbols, remove `export` from internal only names, add a knip config listing the package.json script entries so the tool is usable, fix build-textures to emit held sprites only for item keys, refresh stale docs.
+- Win: repo and deploy size, faster grep and review. No runtime change.
+- Risk: very low.
+- Guard: smoke.
+
+## Dead code inventory
+
+Totals: **about 8,000 lines of archive only code** (kept on purpose, see item 5), **24 dead symbols**, **200 exports used only in their own file**, **19 unreferenced committed images (2.9 MB)**, **no dead scripts**, **no dead src files**.
+
+| Kind | Finding |
+|---|---|
+| Archive world code | src/builds/01-omaha.js to 08-parkour-sf.js, index.js, road.js, plots.js, src/flatworld.js: 7,929 lines. Only used by `/world claude-opus-5-1`. Old overworld names also linger in src/island.js (imports `SPAWN_PATCH_X/Z`, `ORIGIN_X/Z` from plots.js) and in the Worker (item 10). |
+| Stale comment | The overworld row in src/dimensions.js says "see src/builds/land.js"; that file does not exist. |
+| Dead symbols (defined, never used anywhere) | blockLight `getTerrainLight`; blocks `bambooId`, `isBambooId`, `PLANT_KEYS`; builds/font `textWidth`; builds/lettering `decodeRows`; builds/plots `LAND_SPAWN_X`, `LAND_SPAWN_Z`, `SIGHT_LINES`; crafting `smeltingTableSize`, `fuelTableSize`; effects `EFFECT_BY_ID`; entityBox `entitiesInCell`; evanMind/nav `STEP_UP`; island `NETHER_SPAWN`; nickname `isAllowedNickname`; paintings `BACK_ART_URL`; signText `resetSignText`; sounds `MIX_TABLE`; viewBob `viewBobState`; worker session `clearCookie`; goals `GOAL_MODEL_ALTERNATIVES`; route `localMemory`; brain `askBrain`. Verify each with a grep before deleting; a few may be console helpers. |
+| Needless exports | 200 names exported but referenced only inside their own file (full list from knip plus grep). Tree shaking already drops unused code, so this is hygiene, not speed. |
+| Duplicate exports | blockMeshes `SIGN_FACINGS`, `PAINTING_FACINGS`, `LADDER_FACINGS` are one value under three names; plots `LAND_ORIGIN_X/Z` equal `LAND_SPAWN_X/Z`. |
+| Unused deps | knip flags devDependencies `@anthropic-ai/sdk` and `prismarine-nbt`. prismarine-nbt is used by scripts/terrain; check the SDK before removing. |
+| Scripts | Every file in scripts/ is reached from package.json or another script. knip's "27 unused files" is a missing config, not dead code. |
+| Specs for removed features | None for deleted features. 112-ai-evan-tour already asserts `walk_to_plot` is gone. The archive world specs are listed under item 5. |
+| Committed images | 19 `preview*.png` in the repo root, 2.9 MB, referenced nowhere except one mention of preview-clouds-under.png. |
+| Local assets (listed only, not touched) | public/terrain/terrain.bin and terrain.json, 981 KB, the old imported overworld; nothing requests them. public/textures/held holds 5,361 sprites, 21 MB; about 3,400 of them (13 MB) are block state names (`_ceiling_`, `_pressed`, `_east`, `_open`, `_lit` and similar) that no inventory item can be, so the held view should never request them. That comes from scripts/build-textures.mjs and also inflates the deploy file count. |
+| Stale docs | docs/builds/README.md (CLAUDE.md still says to read it "before touching any chapter plot"), parts of docs/FUTURE.md, README.md, docs/SPRINT-1.md, docs/DEPLOYMENT.md and docs/ai-evan/04-memory.md still describe the road and plot overworld. docs/decisions.md and DECISIONS.md both exist. |
+
+## Things checked that are fine
+
+- Per frame game code at the hub totals 0.23 ms. Nothing in tick or render loops is worth optimising for frame rate; the hub is vsync bound with a lot of headroom.
+- The 65536 entry lookup tables in blockLight.js are two Uint8Arrays (128 KB total), filled once. No issue.
+- No sound is fetched or decoded at boot.
+- Only the atlas pages and a few sprites are fetched at boot (214 KB of PNG); the 6,700 file texture folder is not on the boot path.
+- 60 `addEventListener` calls against 7 removals are all install once, page lifetime handlers. No per entity listener leak found.
+- Boot is far inside the 4 s budget locally (353 ms to the card hiding). On a real network the gate is the 255 KB gzip main chunk, which is why item 5 and 11 matter more than they look here.
+
+## Proposed split into three edit agents
+
+Ownership does not overlap. Each agent runs smoke plus the guard specs for its items, on its own port.
+
+**Agent A, world runtime (items 1, 2, 3, 4, 5, 14 island side)**
+Owns src/travel.js, src/chunkBudget.js, src/dimensions.js, src/island.js, src/flatworld.js, src/builds/**, src/poi.js, plus the per dimension material owners it finds in item 2 and 3 (src/signText.js, src/paintingArt.js, src/blockLight.js, src/blockMeshes.js, src/terrainAnimation.js). Exports `fillChunk` from island.js for agent B to wire.
+
+**Agent B, client boot and input (items 6, 7, 11, 12, 14 main.js side)**
+Owns src/main.js, src/debugScreen.js, src/creative.js, src/signScreen.js, src/profileScreen.js, src/inventory.js, src/persistence.js, src/physics.js, src/evanTicket.js, src/chat.js, src/aiEvan.js. Wires `fillChunk` into `worldDataNeeded` after A lands it.
+
+**Agent C, Worker, tests, docs, assets (items 8, 9, 10, 13, 15)**
+Owns worker/**, scripts/** (including build-textures held sprite fix), test/** (sleep removal, `@shots` tag, playwright config), docs/**, root preview PNGs, package.json and a knip config. Dead symbol removal inside src files is split by the owner lists above; C removes dead symbols only in src files no other agent owns (src/blocks.js, src/crafting.js, src/effects.js, src/entityBox.js, src/evanMind/nav.js, src/nickname.js, src/paintings.js, src/sounds.js, src/viewBob.js). The dead symbols in src/builds/font.js, src/builds/lettering.js, src/builds/plots.js, src/island.js, src/blockLight.js and src/signText.js belong to A.
