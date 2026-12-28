@@ -1,5 +1,5 @@
 import {
-  advanceStride, attachCape, createPlayerModel, createSkinMaterial, poseModel,
+  advanceStride, attachCape, createPlayerModel, createSkinMaterial, poseModel, poseSwimTilt,
 } from './playerModel.js'
 import { bindEntityLight } from './entityLight.js'
 import { createNametag } from './nametag.js'
@@ -803,7 +803,7 @@ export function installNPC(noa, {
    */
   let drive = null
   let jumpBoosted = false
-  const pose = { crouching: false, attack: 1, lookAt: null }
+  const pose = { crouching: false, swimming: false, swimAmount: 0, attack: 1, lookAt: null }
   const inFluid = () => {
     const p = at()
     return !!body.inFluid
@@ -818,6 +818,9 @@ export function installNPC(noa, {
     move.maxSpeed = c.crouch ? MC.SNEAK_SPEED : c.sprint ? MC.SPRINT_SPEED : MC.WALK_SPEED
     move.jumping = grounded && !!c.jump
     pose.crouching = !!c.crouch
+    /* Player.updateSwimming, the same rule the player's pose runs on: a
+     * sprint in water lies him down into the swim stroke. */
+    pose.swimming = !c.crouch && !!c.sprint && !!c.running && inFluid()
     /* Vanilla's sprint-jump boost, the same number the player gets, applied
      * once per jump on the tick he leaves the ground. */
     if (move.jumping && c.sprint && c.running && !jumpBoosted) {
@@ -1199,9 +1202,17 @@ export function installNPC(noa, {
     const rise = (py + (pose.lookAt ? 0 : MC.EYE_HEIGHT)) - (here[1] + eyeHeight)
     const flat = Math.hypot(px - here[0], pz - here[2])
 
+    // LivingEntity.updateSwimAmount, shared with the player's model.
+    if (pose.swimming && !inFluid()) pose.swimming = false
+    pose.swimAmount = pose.swimming
+      ? Math.min(1, pose.swimAmount + MC.SWIM_AMOUNT_STEP * secs * MC.TICKS_PER_SECOND)
+      : Math.max(0, pose.swimAmount - MC.SWIM_AMOUNT_STEP * secs * MC.TICKS_PER_SECOND)
+    poseSwimTilt(model, {
+      swimAmount: pose.swimAmount, visuallySwimming: pose.swimming, inWater: inFluid(), pitch: 0,
+    })
     poseModel(model.parts, {
       limbSwing: stride.swing, limbSwingAmount: stride.amount, crouching: pose.crouching,
-      attack: pose.attack,
+      attack: pose.attack, swimAmount: pose.swimAmount, visuallySwimming: pose.swimming,
       // Model pitch shares a sign with camera pitch: positive is DOWN.
       headPitch: -Math.atan2(rise, Math.max(flat, 0.001)),
       headYaw: angleDelta(bodyYaw, toLook),
@@ -1245,6 +1256,9 @@ export function installNPC(noa, {
     /** One arm swing, Minecraft's 6-tick punch. */
     swing() { pose.attack = 0 },
     get crouching() { return pose.crouching },
+    get swimAmount() { return pose.swimAmount },
+    /** Force the swim pose for a spec or the console; the next drive tick re-decides. */
+    setSwimming(on) { pose.swimming = !!on },
     get inWater() { return inFluid() },
     get onGround() { return body.atRestY() < 0 },
     get velocity() { return [...body.velocity] },

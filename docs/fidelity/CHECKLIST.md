@@ -117,7 +117,7 @@ test/screenshots/ui-*.png.
 | Options: FOV slider and Difficulty on top, 2 x 150 grid of the 1.21 entries, Done 200 | CLOSED, test/131 |
 | FOV slider drives the camera's vertical FOV (30..110, Normal at 70) | CLOSED, test/131 |
 | Video Settings: render distance (2..32 vanilla chunks, mapped to 32-block noa chunks), GUI scale (Auto = largest fitting 320x240), view bobbing, fullscreen live; graphics, smooth lighting etc. shown disabled | CLOSED, test/131. Default render distance 8 (vanilla 12) recorded deviation for the chunk budget |
-| View bobbing | hand bob only: this world has no camera bob, so OFF stops the hand bob | OPEN: the toggle should drive the camera bob once it exists |
+| View bobbing | Video Settings > View Bobbing (default on, saved in mc-options-v1) drives GameRenderer.bobView on the camera and the hand together; OFF zeroes both | CLOSED, test/136-fidelity-poses "View Bobbing OFF stops the camera bob, and the choice persists" |
 | Controls > Mouse Settings: sensitivity on vanilla's (s*0.6+0.2)^3 curve normalised at 100%, invert mouse | CLOSED, test/131 |
 | Controls > Key Binds: vanilla categories and order; noa-routed actions (move, jump, sneak, sprint, attack, use, pick, inventory) rebind and Reset; keys listened for directly (Q, 1-9, T, /, F3, F5) are shown greyed | CLOSED, test/131; the greyed ones recorded |
 | Music & Sounds: Master full width, then the nine SoundSource sliders | CLOSED, test/131 |
@@ -188,7 +188,7 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | Lava movement | retention 0.5, gravity /4 | LAVA_* | CLOSED | 19-fluids "lava is four times as thick as water"; 30-water-entry lava |
 | Fluid jump threshold | 0.4 (MC src `getFluidJumpThreshold`) | 0.4 | CLOSED | 75-water-jump |
 | Sneak in water sinks | `goDownInWater` 0.04/tick | SINK_DOWN_ACCEL 16 | CLOSED | 30-water-entry "holding sneak sinks you nine times faster" |
-| Sprint-swimming / swim pose / crawl, 0.4 eye | swimming pose, 0.9 retention -> 3.918 b/s, eye 0.4 (MC src `updateSwimming`, `Pose.SWIMMING`) | not implemented; sprint in water gives the 2 b/s plain swim | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | 19-fluids "swimming forward is less than half walking speed" pins the current model |
+| Sprint-swimming / swim pose / crawl, 0.4 eye | swimming pose, 0.9 retention -> 3.918 b/s, eye 0.4 (MC src `updateSwimming`, `Pose.SWIMMING`) | Player.updateSwimming (start needs eyes under, keep needs feet in water) and updatePlayerPose (swim, else crouch, else crawl when 1.5 does not fit; nothing changes when even 0.6 does not fit) in physics.js `updatePose`. Box 0.6 through the merged crouch resize (bodyFitsHeight), eye 0.4, sprint-swim 3.918 b/s (travelInFluid's 0.9), vertical follows the look (Player.travel, q 0.06/0.085), LocalPlayer's water sprint stops; crawling is the sneak speed with no sprint | CLOSED (fixed this pass) | 136-fidelity-poses "sprinting under water ... 3.918 b/s", "the pose itself", "diving 45 degrees", "a 1-block gap forces the swimming pose; it holds until clear" |
 | Creative flight speed | flyingSpeed 0.05 -> 10.89 b/s, sprint x2 -> 21.78 (MC src `Abilities`) | 10.89 / 21.78 | CLOSED | 10-gamemode "flight runs at Minecraft's speed, and sprinting doubles it" |
 | Flight vertical speed and decay | 0.15/tick vs 0.6 retention -> 7.5 b/s; horizontal 0.91 (MC src `Player.travel`) | FLY_VERTICAL 7.5, FLY_RETENTION 0.91, 0.6 | CLOSED | 33-flight-decay |
 | Spectator noclip from inside a block | spectator moves through anything | was frozen when the mode started on a sub-box (blockMeshes' support prop zeroed vy every tick); prop now dropped under noclip, and the flight vertical drive wakes a sleeping body | CLOSED (fixed this pass) | 10-gamemode "flies through solid terrain" from the hub's centre column |
@@ -198,8 +198,8 @@ Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js
 | FOV sprint | `getFieldOfViewModifier`: (1.3 + 1) / 2 = x1.15 -> 80.5 deg | was x1.1 (77 deg); now x1.15 | CLOSED (fixed this pass) | 03 "holding ctrl ... kicks FOV to 80.5" |
 | FOV flying / sprint-flying | flying x1.1 (77), sprint-flying x1.265 (88.55); eased 0.5/tick | was unchanged while flying; now both, ease 13.9/s | CLOSED (fixed this pass) | 130-fidelity-animation "FOV: x1.1 flying, x1.265 sprint-flying" |
 | Eye height standing / sneaking | 1.62 / 1.27 (MC src `Player` dimensions) | 1.62 / 1.27, eased | CLOSED | 03 "the eye drops 1.62 -> 1.27 and returns" |
-| Eye height swimming | 0.4 | no swim pose (note 3) | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | as above |
-| View bobbing (camera) | `GameRenderer.bobView`: translate sin(walkDist*PI)*bob*0.5, -abs(cos)*bob, roll/pitch 3 deg / 5 deg | applied to the held viewmodel only, distance-driven | OPEN: camera bobView not applied yet | 29-first-person-arm screenshots; 15-held-item first person chain |
+| Eye height swimming | 0.4, eased by Camera.tick's 0.5 a tick | 0.4 for the swimming/crawling pose; every eye change now eases at exactly 1 - 0.5^ticks (was 14/s exponential); fluids' breath check reads the pose's eye | CLOSED (fixed this pass) | 136 "the pose itself", crawl test, "the eye eases at Camera.tick's 0.5 a tick" |
+| View bobbing (camera) | `GameRenderer.bobView`: translate sin(walkDist*PI)*bob*0.5, -abs(cos)*bob, roll/pitch 3 deg / 5 deg | src/viewBob.js: walkDist += 0.6 x distance, bob lerps 0.4/tick to min(0.1, b/tick) on the ground and not swimming; perspective.js gives the camera the inverse transform (Z-mirrored: roll kept, pitch flipped) and heldItem.js's `view-bob` node gives the hand the transform itself, as renderItemInHand does. The old custom hand sway is gone | CLOSED (fixed this pass) | 136 "walking bobs the camera by vanilla's amounts", "standing still lets the bob die away"; 29 chain still exact at rest |
 
 ## Animation
 
@@ -215,13 +215,13 @@ Owner: physics agent. Files: `src/playerModel.js`, `src/perspective.js`, `src/sw
 | Attack swing (third person) | `setupAttackAnimation`: body yRot sin(sqrt(t)*2PI)*0.2, quartic ease, 1.2 reach, aim -(headX-0.7)*0.75, zRot -0.4 | transcribed verbatim | CLOSED | 15-held-item "third person matches the Minecraft chain" + screenshots mid-swing |
 | Swing duration | 6 ticks (`getCurrentSwingDuration`) | 6 ticks (SWING_TICKS, 20/6 per s) | CLOSED | 134-swing-duration (timer in node, 300 ms live in the page) |
 | First-person arm and item swing | `renderPlayerArm` / `applyItemArmAttackTransform` chains | transcribed | CLOSED | 29-first-person-arm "matches the Minecraft chain, corner for corner"; 15 "first person matches the Minecraft chain" |
-| First-person equip animation | `equippedProgress` dips 0.6 on item change | not modelled | OPEN: equippedProgress dip not animated yet | 15-held-item pins rest pose |
+| First-person equip animation | ItemInHandRenderer.tick: mainHandHeight += clamp(target - h, -0.4, 0.4), swap when < 0.1; drawn at -0.6 x (1 - h) on the item and the bare arm | same, stepped at 20 Hz; f^3 is 1 (no attack cooldown in this world); same item id (isSameItem) does not dip | CLOSED (fixed this pass) | 136 "a hotbar change dips 0.4 a tick" (1, 0.6, 0.2, 0, 0.4, 0.8, 1 with the swap at 0), "same item in another slot: no dip" |
 | Sneak pose | body xRot 0.5, arms +0.4, legs z+4 y+0.2, head y+4.2, body/arms y+3.2 | identical | CLOSED | 03 "the crouched player model reads as crouched" |
 | Crouch pose while flying | `updatePlayerPose`: CROUCHING only if `!abilities.flying` | was crouching whenever Shift was held, so descending flight hunched the model; now standing | CLOSED (fixed this pass) | 130 "descending with Shift does not crouch the model" |
 | Creative flying pose | no special pose; the walk cycle runs off horizontal travel (amp clamps to 1) | same, with the cadence fix the legs no longer windmill at 43 rad/s sprint-flying (old distance*2) | CLOSED | 130 "strafing turns the torso..." asserts amp 1 in flight |
 | Body yaw follow | `LivingEntity.tick` + `tickHeadTurn`: body lerps 0.3/tick toward travel (flipped past 95 deg), head clamped 75, pulled back 0.2/tick past 50 | was snapping toward camera heading when moving; now the vanilla rule | CLOSED (fixed this pass) | 130 "strafing turns the torso into the strafe" |
 | Head pitch / yaw | head xRot = pitch, yRot = yaw - body | same | CLOSED | 25-orientation; 03 crouch screenshot |
-| Swimming / crawling pose | `swimAmount` lerp of arms and body | no swim pose (Movement note 3) | OPEN: needs the swimming pose state machine, 0.6 hitbox, 0.4 eye and sprint-swim 3.918 b/s | 19-fluids pins current model |
+| Swimming / crawling pose | `swimAmount` 0.09/tick; HumanoidModel swim block (26-unit stroke, head to -PI/4, legs 0.3cos(pos/3)); PlayerRenderer tilt lerp(f, 0, -90 - xRot) in water, -90 crawling, translate(0,-1,0.3) | transcribed in playerModel.js (`poseSwim`, `poseSwimTilt` on a tilt node under the root); AI Evan runs the same code when his drive sprints in water | CLOSED (fixed this pass) | 136 "the model lies down and strokes", "the stroke is HumanoidModel's, phase by phase", "AI Evan shares the stroke" |
 | F5 perspectives | first, third back, third front at 4 blocks | same | CLOSED | 10-gamemode "the player model is not drawn" (spectator), 15 "from behind" screenshots |
 | Elytra | not needed | n/a | CLOSED (out of scope) | none |
 
@@ -229,6 +229,6 @@ Owner: physics agent. Files: `src/playerModel.js`, `src/perspective.js`, `src/sw
 
 1. Slime bounce and honey slide are modelled as of the movement-ui pass (src/blockMovement.js).
 2. Fall damage now uses `ceil` like vanilla.
-3. Sprint-swimming and the swimming pose need a pose state machine and a 0.6-tall hitbox. This world's water is lakes and moats, so it is left as a recorded divergence.
-4. Vanilla bobs the CAMERA (`bobView`); here only the viewmodel bobs. Moving the camera interacts with noa's camera-target follow and the third-person rig.
-5. The first-person equip dip on hotbar change is not animated.
+3. Sprint-swimming, crawling and the swimming pose are modelled as of the poses pass (physics.js updatePose, test/136).
+4. bobView moves the camera itself (the Babylon camera under noa's holder; noa only writes its z, the zoom), applied from the scene's before-render so it composes with every perspective.
+5. The first-person equip dip is modelled (heldItem.js, test/136).
