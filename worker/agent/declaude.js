@@ -99,7 +99,13 @@ const SENTENCE_END = /([.!?]+["')\]]?)(\s+)|\n+/
  * A streaming filter. push(delta) returns the text that is safe to show now;
  * end() returns the rest. `dropped` lists what was cut and why.
  */
-export function createVoiceFilter() {
+/* The length rule, enforced. The prompt asks for one to three sentences;
+ * past MAX_SENTENCES the rest is dropped as 'length'. Answers lead with the
+ * fact (the prompt's first rule), so the tail is the padding. */
+export const MAX_SENTENCES = 4
+const countSentences = (t) => (String(t).match(/[^.!?]+[.!?]*/g) ?? []).filter((x) => x.trim()).length
+
+export function createVoiceFilter({ maxSentences = MAX_SENTENCES } = {}) {
   let buf = ''
   const dropped = []
   let shown = ''
@@ -107,6 +113,10 @@ export function createVoiceFilter() {
     const { text, blocked } = clean(sentence)
     if (!text) return ''
     if (blocked.length) { dropped.push({ text: sentence, cats: blocked.map((b) => b.cat) }); return '' }
+    if (shown && countSentences(shown) + countSentences(text) > maxSentences) {
+      dropped.push({ text: sentence, cats: ['length'] })
+      return ''
+    }
     const out = (shown ? ' ' : '') + text
     shown += out
     return out

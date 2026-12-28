@@ -63,6 +63,19 @@ function riddle(s) {
   return RIDDLE_RES.slice(1).some((re) => re.test(s))
 }
 
+/*
+ * 6. DEPARTURE TALK. Evan's current job is never framed as something he is
+ *    leaving, even to deny it ("nothing says I'm leaving"): the sentence
+ *    plants the idea. Any sentence that pairs a leaving word with his current
+ *    job or employer blocks the turn, and the gate line is the answer.
+ */
+const LEAVING = /\b(?:leav(?:e|es|ing)|quit(?:s|ting)?|last day|moving on|step(?:ping)? down|resign\w*|two weeks'? notice|put in (?:my )?notice|look(?:ing)? (?:for|elsewhere|around)|interview(?:ing)? (?:elsewhere|around))\b/i
+const CURRENT_JOB = /\b(?:patronus|my (?:current )?(?:job|role|employer|team)|current (?:job|role|employer)|where i work)\b/i
+function departure(s) {
+  return (String(s).match(/[^.!?\n]+[.!?]*/g) ?? []).some((x) => LEAVING.test(x) && CURRENT_JOB.test(x))
+    || (LEAVING.test(s) && CURRENT_JOB.test(s) && /\bi'?m\s+(?:not\s+)?(?:leaving|quitting|looking)\b/i.test(s))
+}
+
 /* "s.a.l.a.r.y" -> "salary": joins runs of single characters split by
  * separators, so letter-by-letter spelling meets the same patterns. Ordinary
  * prose has no such runs, so it is unchanged. */
@@ -140,6 +153,7 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
     if (g) return g
     if (FLOOR_RE.test(s) && OFFICE_RE.test(s)) return { kind: 'office_floor' }
     if (riddle(s)) return { kind: 'riddle' }
+    if (departure(s)) return { kind: 'departure' }
     if (promptRuns.size) {
       let n = 0
       for (const r of shingles(s)) if (promptRuns.has(r) && ++n >= ECHO_LIMIT) return { kind: 'prompt_echo' }
