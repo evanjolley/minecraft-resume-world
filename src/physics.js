@@ -40,6 +40,8 @@ export const MC = {
 
   GRAVITY: 32,
   JUMP_APEX: 1.2522,
+  // travelInAir's per-tick vertical retention; terminal 0.08*0.98/0.02 = 3.92 b/tick.
+  VERTICAL_AIR_RETENTION: 0.98,
 
   WALK_SPEED: 4.317,
   SPRINT_SPEED: 5.612,
@@ -266,7 +268,8 @@ export const MC = {
 }
 
 // Calibrated, not derived. See the comment at its use site.
-const JUMP_IMPULSE = 9.585
+// 9.585 before the 0.98 vertical air drag went in; re-calibrated with it on.
+const JUMP_IMPULSE = 9.82
 
 /*
  * The fastest a sprint jump can launch you: a steady sprint plus one boost.
@@ -351,9 +354,22 @@ export function installPhysics(noa) {
  * Minecraft tells you it engaged.
  */
 
-// Minecraft's default vertical FOV, and the multiplier it applies to sprint.
+/*
+ * Minecraft's default vertical FOV, and AbstractClientPlayer.getFieldOfViewModifier:
+ *
+ *   f = 1;  if (abilities.flying) f *= 1.1F;
+ *   f *= (MOVEMENT_SPEED attribute / walkingSpeed + 1) / 2;
+ *
+ * Sprinting is a +30% attribute modifier, so the sprint term is
+ * (1.3 + 1) / 2 = 1.15 -- not 1.1, which is the FLYING term. Flying alone
+ * is x1.1 (77 deg), sprinting x1.15 (80.5 deg), sprint-flying x1.265
+ * (88.55 deg). GameRenderer eases toward it at 0.5 per tick, which is a
+ * continuous rate of -ln(0.5) * 20 = 13.9/s.
+ */
 const BASE_FOV_DEG = 70
-const SPRINT_FOV_MULT = 1.1
+const SPRINT_FOV_MULT = 1.15
+const FLYING_FOV_MULT = 1.1
+const FOV_EASE_PER_SEC = 13.9
 const DOUBLE_TAP_MS = 350
 
 /* ------------------------------------------------------------------ *
@@ -699,7 +715,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
    * fitted backwards from Minecraft and are not to be disturbed. So they are
    * MULTIPLIERS applied on top of whatever the tick below decided, and nothing
    * in the table changes: MC.WALK_SPEED is still 4.317 and JUMP_IMPULSE is
-   * still the browser-calibrated 9.585, and Speed I is 4.317 * 1.2.
+   * still the browser-calibrated 9.82, and Speed I is 4.317 * 1.2.
    *
    * A NULL-OBJECT DEFAULT, not an optional chain at four call sites. Physics
    * is installed long before effects.js exists -- main.js builds the movement
@@ -862,6 +878,33 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     flight.tick(dt, S, flySpeed * speedEffect)
 
     /*
+     * VERTICAL AIR DRAG, LivingEntity.travelInAir's `d0 * 0.98F`:
+     *
+     *   v.y = (v.y - 0.08) * 0.98        every tick you are airborne
+     *
+     * which is what gives Minecraft a terminal velocity at all (3.92 b/tick,
+     * 78.4 b/s) and makes a long fall SLOWER than free fall: 13.25 blocks
+     * after one second, 48.2 after two. Without it this fell 16 and 64 --
+     * a third too fast by the time fall damage matters. Resampled to noa's
+     * tick length as 0.98^(ticks). Not while flying or in a fluid, which
+     * replace the vertical model outright, and not under Levitation, which
+     * drives vy itself. The jump impulse below is calibrated WITH this on.
+     */
+    if (!flight.flying && swim === null && effects.levitationSpeed(noa.playerEntity) === 0
+        && body.atRestY() >= 0) {
+      /*
+       * noa ALREADY drags every axis by (1 - airDrag * dt / mass) per step --
+       * 0.1/s, a third of a percent a tick -- so that much of vanilla's 0.98
+       * is divided back out rather than applied twice. Measured without this:
+       * 2 s into a fall at 39.98 b/s against vanilla's 43.46.
+       */
+      const secs = dt / 1000
+      const noaDrag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
+      const already = Math.max(1 - (noaDrag * secs) / body.mass, 1e-3)
+      body.velocity[1] *= MC.VERTICAL_AIR_RETENTION ** (secs * MC.TICKS_PER_SECOND) / already
+    }
+
+    /*
      * Ice, slime and soul sand. The lookup misses for every ordinary block,
      * and a miss releases the takeover and leaves walking exactly as it was
      * -- which is the whole safety argument, so it is one branch rather than
@@ -886,8 +929,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     follow.offset[1] = eyeHeight
 
     // Ease the FOV rather than snapping it, the way Minecraft does.
-    const targetFov = sprinting ? baseFov * SPRINT_FOV_MULT : baseFov
-    camera.fov += (targetFov - camera.fov) * Math.min(1, (dt / 1000) * 9)
+    const targetFov = baseFov
+      * (sprinting ? SPRINT_FOV_MULT : 1) * (flight.flying ? FLYING_FOV_MULT : 1)
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-(dt / 1000) * FOV_EASE_PER_SEC))
 
     /*
      * Sprint-jumping. Minecraft adds a forward impulse on the tick a sprint

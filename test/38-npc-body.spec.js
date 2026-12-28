@@ -445,18 +445,21 @@ test('the legs move, and they move with DISTANCE rather than with time',
     /*
      * THE CADENCE, asserted as a NUMBER rather than as "it changed".
      *
-     * playerModel.js advances the stride by `speed * secs * 2.0`, which
-     * integrates to 2 radians of phase per block walked -- and that 2.0 is
-     * the player's, from perspective.js. Asserting the ratio is what makes
-     * this a test that the NPC matches the player rather than a test that
-     * something incremented.
+     * playerModel.js's advanceStride is vanilla's WalkAnimationState: the
+     * phase advances by the amplitude each tick and the amplitude settles at
+     * 4 * blocks-per-tick, so at walking pace it integrates to 4 radians of
+     * phase per block. The 0.4/tick lerp lags the start of a walk and runs on
+     * a little after the stop, so a six-block walk lands a bit under or over;
+     * 3.3..4.4 still rules out the old 2.0 (half cadence) and a timer.
      */
-    expect(walked.advanced / travelled).toBeCloseTo(2.0, 1)
+    const perBlock = walked.advanced / travelled
+    expect(perBlock, `phase per block ${perBlock.toFixed(2)}`).toBeGreaterThan(3.3)
+    expect(perBlock, `phase per block ${perBlock.toFixed(2)}`).toBeLessThan(4.4)
 
     // The legs swung both ways, not just away from rest.
     expect(Math.max(...walked.angles)).toBeGreaterThan(0.25)
     expect(Math.min(...walked.angles)).toBeLessThan(-0.25)
-    // And the amplitude was chased up to vanilla's cap rather than snapped.
+    // And the amplitude was chased up rather than snapped.
     expect(Math.max(...walked.amounts)).toBeGreaterThan(0.7)
     expect(walked.amounts[0]).toBeLessThan(Math.max(...walked.amounts))
   })

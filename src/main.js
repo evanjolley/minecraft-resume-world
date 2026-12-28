@@ -469,7 +469,7 @@ installHighlightStyle(noa)
 const crack = installCrackOverlay(noa)
 const held = installHeldItem(noa, inventory, skinMaterial, swing)
 
-const perspective = installPerspective(noa, { skinMaterial, inputLock, inventory, swing, roster })
+const perspective = installPerspective(noa, { skinMaterial, inputLock, inventory, swing, roster, flight: movement.flight })
 
 /*
  * Game modes, then the authority, then everything that asks it for permission.

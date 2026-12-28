@@ -1,4 +1,4 @@
-import { createPlayerModel, poseModel } from './playerModel.js'
+import { advanceStride, createPlayerModel, poseModel } from './playerModel.js'
 import { createNametag } from './nametag.js'
 import {
   applyItemGeometry, blockTextureUrl, createHeldBlockMesh, createItemMesh, poseItemMesh,
@@ -34,9 +34,15 @@ const AXIS_Y = new Vector3(0, 1, 0)
 const MODES = ['first', 'third-back', 'third-front']
 const THIRD_PERSON_DISTANCE = 4
 
-// Minecraft lets the head lead the body by roughly 50 degrees before the
-// body starts turning to follow.
+// LivingEntity.tickHeadTurn: past 50 degrees (f1 * f1 > 2500) the body
+// starts turning to follow the head.
 const MAX_HEAD_TURN = (50 * Math.PI) / 180
+// ...and never more than 75, tickHeadTurn's hard clamp.
+const MAX_HEAD_CLAMP = (75 * Math.PI) / 180
+// LivingEntity.tick: travel counts as "moving" above 0.05 blocks/tick.
+const BODY_FOLLOW_SPEED = 0.05 * 20
+// ...and travel more than 95 degrees off the look is walking backwards.
+const BACKWARDS = (95 * Math.PI) / 180
 
 /** Shortest signed angle from a to b, so turning never takes the long way. */
 function angleDelta(a, b) {
@@ -46,7 +52,9 @@ function angleDelta(a, b) {
   return d
 }
 
-export function installPerspective(noa, { skinMaterial, inputLock, inventory, swing, roster = null }) {
+export function installPerspective(noa, {
+  skinMaterial, inputLock, inventory, swing, roster = null, flight = null,
+}) {
   const model = createPlayerModel(noa, skinMaterial)
   const player = noa.playerEntity
 
@@ -76,9 +84,11 @@ export function installPerspective(noa, { skinMaterial, inputLock, inventory, sw
   })
 
   let mode = 0
-  let limbSwing = 0
-  let limbSwingAmount = 0
+  const stride = { swing: 0, amount: 0 }
+  // Minecraft's ageInTicks, the clock the idle arm sway runs on.
+  let ageInTicks = 0
   let bodyYaw = 0
+  let lastPose = null
 
   /*
    * The block in the model's hand. Parented to the right arm's pivot so it
@@ -301,35 +311,54 @@ export function installPerspective(noa, { skinMaterial, inputLock, inventory, sw
      * keep walking while you stand still and fall out of step when you sprint.
      */
     const speed = Math.hypot(body.velocity[0], body.velocity[2])
-    limbSwing += speed * secs * 2.0
-    const targetAmount = Math.min(speed / MC.WALK_SPEED, 1) * 0.9
-    limbSwingAmount += (targetAmount - limbSwingAmount) * Math.min(1, secs * 10)
-
-    const sneaking = !!noa.inputs.state.sneak
+    advanceStride(stride, speed, secs)
+    ageInTicks += secs * MC.TICKS_PER_SECOND
 
     /*
-     * Minecraft's body does NOT snap to where you look. The head turns freely
-     * up to about 50 degrees, and only past that does the body rotate to
-     * catch up -- which is why a Minecraft player can stand still and look
-     * over their shoulder. Locking body yaw to camera heading, as this did
-     * before, makes the head permanently face dead ahead and the whole model
-     * spin with the mouse.
+     * The crouch POSE follows Player.updatePlayerPose, not the Shift key:
+     * `isShiftKeyDown() && !abilities.flying`. A creative flier holding Shift
+     * is DESCENDING, and vanilla draws them standing. Reading the raw key put
+     * the model into a hunched crouch every time you flew down, which is most
+     * of why flight looked wrong from F5.
+     */
+    const sneaking = !!noa.inputs.state.sneak && !flight?.flying
+
+    /*
+     * BODY YAW, LivingEntity.tick + tickHeadTurn, per 20 Hz tick:
+     *
+     *   moving (> 0.05 b/tick): target = direction of travel, flipped 180 if
+     *     that is more than 95 degrees off where you look (walking backwards
+     *     keeps the body facing forward, legs running in reverse)
+     *   swinging: target = where you look
+     *   yBodyRot += wrap(target - yBodyRot) * 0.3
+     *   head = wrap(yRot - yBodyRot), clamped to +-75
+     *   if head^2 > 2500 (50 degrees): yBodyRot += head * 0.2
+     *
+     * The old code turned the body toward the CAMERA whenever you moved, so
+     * strafing kept the torso square to the screen while the legs walked
+     * sideways through it. Vanilla turns the torso into the strafe and the
+     * head stays on the crosshair.
      */
     const look = noa.camera.heading
-    if (speed > 0.1) {
-      // Moving: the body turns to face travel, quickly but not instantly.
-      bodyYaw += angleDelta(bodyYaw, look) * Math.min(1, secs * 12)
-    } else {
-      const off = angleDelta(bodyYaw, look)
-      if (Math.abs(off) > MAX_HEAD_TURN) {
-        bodyYaw += off - Math.sign(off) * MAX_HEAD_TURN
-      }
+    const ticks = secs * MC.TICKS_PER_SECOND
+    let target = bodyYaw
+    if (speed > BODY_FOLLOW_SPEED) {
+      target = Math.atan2(body.velocity[0], body.velocity[2])
+      if (Math.abs(angleDelta(look, target)) > BACKWARDS) target += Math.PI
     }
+    if (swing.active) target = look
+    bodyYaw += angleDelta(bodyYaw, target) * (1 - 0.7 ** ticks)
+    let head = angleDelta(bodyYaw, look)
+    if (head > MAX_HEAD_CLAMP) { bodyYaw = look - MAX_HEAD_CLAMP; head = MAX_HEAD_CLAMP }
+    if (head < -MAX_HEAD_CLAMP) { bodyYaw = look + MAX_HEAD_CLAMP; head = -MAX_HEAD_CLAMP }
+    if (Math.abs(head) > MAX_HEAD_TURN) bodyYaw += head * (1 - 0.8 ** ticks)
 
-    poseModel(model.parts, {
-      limbSwing,
-      limbSwingAmount,
+    lastPose = {
+      limbSwing: stride.swing,
+      limbSwingAmount: stride.amount,
       crouching: sneaking,
+      holding: handMode !== 'empty',
+      ageInTicks,
       // The same swing the first-person viewmodel uses, so punching looks
       // identical from inside and outside. swing.value counts 1 -> 0;
       // Minecraft's attackTime counts the other way.
@@ -339,7 +368,8 @@ export function installPerspective(noa, { skinMaterial, inputLock, inventory, sw
       // before, made the model look up whenever the player looked down.
       headPitch: noa.camera.pitch,
       headYaw: angleDelta(bodyYaw, look),
-    })
+    }
+    poseModel(model.parts, lastPose)
 
     model.root.rotation.y = bodyYaw
 
@@ -368,6 +398,9 @@ export function installPerspective(noa, { skinMaterial, inputLock, inventory, sw
     get isFirstPerson() { return mode === 0 },
     model,
     nametag,
+    /** The inputs poseModel was last called with, for the test suite. */
+    get pose() { return lastPose && { ...lastPose } },
+    get stride() { return { ...stride } },
     // Exposed for the test suite, which has to be able to ask which of the two
     // hand meshes is drawn without screenshotting to find out.
     hand: { block: handBlock, item: handItem, get mode() { return handMode } },
