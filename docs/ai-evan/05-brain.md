@@ -89,7 +89,7 @@ default. Sonnet alone buys about four points of fact recall for twenty times
 the cost and nearly double the first-text latency, so it is not the default.
 Haiku alone passed every gate at a third of `auto`'s cost, with the same
 recall to within one question, so the rule-based escalation is not yet
-paying for itself on this set. Next step: a per-reason ablation (adversarial,
+paying for itself on this set. The next step is a per-reason ablation (adversarial,
 never-say probe, synthesis, long message) over two runs, then keep only the
 reasons that move a gate. The likely end state is escalation on adversarial
 and never-say probes only. Workers AI was not compared for chat because the
