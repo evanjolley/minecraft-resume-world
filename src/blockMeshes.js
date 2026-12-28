@@ -2245,6 +2245,13 @@ export function installNonCubeCollision(noa, shapeById, passThrough = new Set(),
        * cancelling gravity on that tick would quietly raise every jump apex
        * and break the parkour the whole world is designed around.
        */
+      /*
+       * Noclip drops the prop too. Without this a spectator who entered the
+       * mode standing on a sub-box (the hub's centre column) kept that stale
+       * support, had velocity[1] zeroed every tick, and Shift never took him
+       * down. 10-gamemode "flies through solid terrain" pins it.
+       */
+      if (physics.testSolid !== realSolidTest) { support.delete(body); continue }
       const h = support.get(body)
       if (h === undefined || body.mass <= 0) continue
       if (Math.abs(body.aabb.base[1] - h) > EPS) continue

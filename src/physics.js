@@ -566,6 +566,15 @@ function createDrive(noa, move) {
      *  movement component never touches the vertical except to jump. */
     vertical(b, dtSec, retain, target) {
       driveAxis(b, 1, dtSec, retain, target, dragOf(b))
+      /*
+       * WAKE THE BODY. voxel-physics-engine puts a body to sleep after ten
+       * still frames and, with gravityMultiplier 0 (flight), only a force or
+       * impulse wakes it. Writing velocity directly is neither, so a flyer who
+       * hovered still (or a spectator who entered the mode standing inside a
+       * block) pressed Shift and did not move at all. 10-gamemode's spectator
+       * spec caught it at the hub's stone-brick centrepiece.
+       */
+      if (target !== 0 || Math.abs(b.velocity[1]) > 1e-4) b._markActive?.()
     },
   }
 }
