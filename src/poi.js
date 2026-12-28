@@ -86,8 +86,9 @@ export const POIS = [
     id: 'patronus-sf', name: 'Patronus AI', label: 'One Post St',
     size: { w: 130, d: 120 }, biome: 'meadow',
     load: () => import('./builds/poi/patronus-sf.js'),
-    // On Montgomery by the flatiron tip, looking across the plaza at the tower.
-    spawn: { x: 30, z: 22, facing: 70 },
+    // On Montgomery by the flatiron tip, looking across the plaza at the
+    // tower, tilted up so the shaft reads on arrival, not just its base.
+    spawn: { x: 30, z: 22, facing: 64, pitch: -20 },
   },
   {
     id: 'the-climb', name: 'The Climb', label: 'Parkour',

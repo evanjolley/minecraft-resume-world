@@ -70,7 +70,7 @@ export const meta = {
   groundY: 0,
   minY: -8,
   // On the Montgomery sidewalk by the flatiron tip, looking at the tower.
-  spawn: { x: 30, y: 0, z: 22, heading: 70 * Math.PI / 180 },   // matches src/poi.js (facing 70)
+  spawn: { x: 30, y: 0, z: 22, heading: 64 * Math.PI / 180 },   // matches src/poi.js (facing 64, pitch -20)
   places: {
     plaza: { x: 50, y: 0, z: 46, heading: Math.PI / 2 },
     lobby: { x: 85, y: 0, z: 56, heading: Math.PI },
@@ -353,12 +353,16 @@ function plaza(s) {
   for (const [x, z] of [[47, 28], [65, 28], [66, 43], [47, 44], [56, 25], [60, 46]]) {
     if (t(x, z) > 2) tree(s, x, z, { log: 'birch_log', leaves: 'oak_leaves' })
   }
-  // Two low glass storefronts along the plaza's Post edge.
+  // Two low glass storefronts along the plaza's Post edge. Glass on the
+  // street face AND the ends, a thin slab roof: they used to be a solid
+  // blackstone wall on the Post side, which read as a dark slab standing
+  // right in front of the tower on arrival.
   for (const [x0, x1] of [[40, 50], [55, 66]]) {
-    s.box([x0, 0, 25], [x1, 3, 25], 'glass')
-    s.box([x0, 4, 25], [x1, 4, 25], P.pier)
-    s.box([x0, 0, 24], [x1, 4, 24], P.pier)
-    for (let x = x0; x <= x1; x += 5) s.pillar(x, 25, 0, 3, P.pier)
+    s.box([x0, 0, 24], [x1, 3, 25], 'glass')
+    s.box([x0 + 1, 0, 24], [x1 - 1, 3, 24], 'air')
+    s.box([x0, 0, 24], [x1, 3, 24], 'glass')
+    s.box([x0, 4, 24], [x1, 4, 25], 'smooth_stone_slab')
+    for (let x = x0; x <= x1; x += 5) s.pillar(x, 24, 0, 3, P.pierAlt)
   }
 }
 
