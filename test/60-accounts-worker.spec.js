@@ -59,11 +59,11 @@ const makeEnv = (extra = {}) => ({ SESSION_SECRET: SECRET, VISITOR: fakeNamespac
 
 /* ---- requests ---- */
 
-function req(path, { method = 'POST', token, body, origin } = {}) {
+function req(path, { method = 'POST', token, body, origin, base = ORIGIN } = {}) {
   const headers = { 'content-type': 'application/json' }
   if (token) headers.authorization = `Bearer ${token}`
   if (origin) headers.origin = origin
-  return new Request(`${ORIGIN}${path}`, {
+  return new Request(`${base}${path}`, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
@@ -113,13 +113,13 @@ function rawToDer(raw) {
   return concat(new Uint8Array([0x30, body.length]), body)
 }
 
-async function createAuthenticator({ rpId = 'world.example', origin = ORIGIN } = {}) {
+async function createAuthenticator({ rpId = 'world.example', origin = ORIGIN, uv = true } = {}) {
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const jwk = await crypto.subtle.exportKey('jwk', keys.publicKey)
   const credId = crypto.getRandomValues(new Uint8Array(16))
   let counter = 0
   let userHandle = null
-  const clientData = (type, challenge) => utf8(JSON.stringify({ type, challenge, origin }))
+  const clientData = (type, challenge, o = origin) => utf8(JSON.stringify({ type, challenge, origin: o }))
   const flagsCounter = (flags, n) => concat(new Uint8Array([flags]),
     new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]))
 
@@ -130,16 +130,16 @@ async function createAuthenticator({ rpId = 'world.example', origin = ORIGIN } =
       userHandle = b64urlToBytes(publicKey.user.id)
       const cose = new Map([[1, 2], [3, -7], [-1, 1],
         [-2, b64urlToBytes(jwk.x)], [-3, b64urlToBytes(jwk.y)]])
-      const authData = concat(await sha256(utf8(rpId)), flagsCounter(0x45, counter),
+      const authData = concat(await sha256(utf8(rpId)), flagsCounter(uv ? 0x45 : 0x41, counter),
         new Uint8Array(16), new Uint8Array([0, credId.length]), credId, cbor(cose))
       const att = cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]))
       return { id: bytesToB64url(credId), rawId: bytesToB64url(credId), type: 'public-key',
         response: { clientDataJSON: bytesToB64url(clientData('webauthn.create', publicKey.challenge)),
           attestationObject: bytesToB64url(att) } }
     },
-    async get(publicKey, { handle = userHandle } = {}) {
-      const cd = clientData('webauthn.get', publicKey.challenge)
-      const authData = concat(await sha256(utf8(rpId)), flagsCounter(0x05, counter))
+    async get(publicKey, { handle = userHandle, origin: o = origin } = {}) {
+      const cd = clientData('webauthn.get', publicKey.challenge, o)
+      const authData = concat(await sha256(utf8(rpId)), flagsCounter(uv ? 0x05 : 0x01, counter))
       const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' },
         keys.privateKey, concat(authData, await sha256(cd))))
       return { id: bytesToB64url(credId), rawId: bytesToB64url(credId), type: 'public-key',
@@ -467,4 +467,128 @@ test.describe('AI Evan is keyed by the session, not by what the body claims', ()
     await evan(env, { visitorId: FORGED })
     expect(env.AGENT_LIMIT.keys).toEqual([FORGED])
   })
+})
+
+/* ================================================================== */
+
+test.describe('passkeys belong to evanjolley.com, not to one host', () => {
+  const WORLD = 'https://world.evanjolley.com'
+  const APEX = 'https://evanjolley.com'
+
+  async function signUpAt(env, auth, base) {
+    const guest = await call(env, '/api/session', { base })
+    const opts = await call(env, '/api/auth/passkey/register/options', { token: guest.body.token, base })
+    const credential = await auth.create(opts.body.publicKey)
+    const res = await call(env, '/api/auth/passkey/register/verify', { token: guest.body.token, base,
+      body: { challengeToken: opts.body.challengeToken, credential } })
+    return { guest: guest.body, opts: opts.body, res, credential }
+  }
+  async function loginAt(env, auth, base) {
+    const opts = await call(env, '/api/auth/passkey/login/options', { base })
+    const credential = await auth.get(opts.body.publicKey)
+    const body = { challengeToken: opts.body.challengeToken, credential }
+    return { res: await call(env, '/api/auth/passkey/login/verify', { base, body }), body, opts: opts.body }
+  }
+
+  test('the rp id is evanjolley.com on the subdomain and the apex; dev hosts use their own', async () => {
+    const env = makeEnv()
+    const guest = await call(env, '/api/session', { base: WORLD })
+    const reg = await call(env, '/api/auth/passkey/register/options', { token: guest.body.token, base: WORLD })
+    expect(reg.body.publicKey.rp.id).toBe('evanjolley.com')
+    expect(reg.body.publicKey.authenticatorSelection).toMatchObject({ residentKey: 'required', userVerification: 'required' })
+    const apex = await call(env, '/api/auth/passkey/login/options', { base: APEX })
+    expect(apex.body.publicKey).toMatchObject({ rpId: 'evanjolley.com', userVerification: 'required' })
+    const dev = await call(env, '/api/auth/passkey/login/options', { base: 'http://localhost:8797' })
+    expect(dev.body.publicKey.rpId).toBe('localhost')
+    const custom = await call(env, '/api/auth/passkey/login/options',
+      { base: 'https://play.example.org' })
+    expect(custom.body.publicKey.rpId).toBe('play.example.org')
+    const configured = await call(makeEnv({ PASSKEY_RP_ID: 'example.org' }), '/api/auth/passkey/login/options',
+      { base: 'https://play.example.org' })
+    expect(configured.body.publicKey.rpId).toBe('example.org')
+  })
+
+  test('a passkey made on world.evanjolley.com signs in on the apex after the move', async () => {
+    const env = makeEnv()
+    const onWorld = await createAuthenticator({ rpId: 'evanjolley.com', origin: WORLD })
+    const { guest, res } = await signUpAt(env, onWorld, WORLD)
+    expect(res.status).toBe(200)
+
+    // The same key, now used from a page on the apex.
+    const moved = await loginWithOrigin(env, onWorld, APEX, APEX)
+    expect(moved.status).toBe(200)
+    expect(moved.body).toMatchObject({ visitor: guest.visitor, account: true })
+  })
+
+  test('an origin off the allow-list is refused even under evanjolley.com', async () => {
+    const env = makeEnv()
+    const evil = await createAuthenticator({ rpId: 'evanjolley.com', origin: 'https://evil.evanjolley.com' })
+    const { res } = await signUpAt(env, evil, WORLD)
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/origin/)
+    // PASSKEY_ORIGINS replaces the default list.
+    const env2 = makeEnv({ PASSKEY_ORIGINS: 'https://evil.evanjolley.com' })
+    expect((await signUpAt(env2, evil, WORLD)).res.status).toBe(200)
+    // A listed origin whose host is not under the rp id still fails.
+    const env3 = makeEnv({ PASSKEY_ORIGINS: 'https://evanjolley.com.evil.net' })
+    const stray = await createAuthenticator({ rpId: 'evanjolley.com', origin: 'https://evanjolley.com.evil.net' })
+    expect((await signUpAt(env3, stray, WORLD)).res.status).toBe(400)
+  })
+
+  test('state-changing routes accept the allow-listed sibling origin and nothing else', async () => {
+    const env = makeEnv()
+    expect((await call(env, '/api/session', { base: WORLD, origin: APEX })).status).toBe(200)
+    expect((await call(env, '/api/session', { base: WORLD, origin: 'https://evil.example' })).status).toBe(403)
+  })
+
+  test('a challenge is single-use: a replayed login or registration is refused', async () => {
+    const env = makeEnv()
+    // Counter 0 throughout, as a synced passkey reports, so only the
+    // single-use rule can stop the replay.
+    const auth = await createAuthenticator({ rpId: 'evanjolley.com', origin: WORLD })
+    const { guest, opts, credential } = await signUpAt(env, auth, WORLD)
+    const again = await call(env, '/api/auth/passkey/register/verify', { token: guest.token, base: WORLD,
+      body: { challengeToken: opts.challengeToken, credential } })
+    expect(again.status).toBe(400)
+
+    const first = await loginAt(env, auth, WORLD)
+    expect(first.res.status).toBe(200)
+    const replay = await call(env, '/api/auth/passkey/login/verify', { base: WORLD, body: first.body })
+    expect(replay.status).toBe(401)
+    expect(replay.body.error).toMatch(/already used/)
+    // A fresh challenge still works.
+    expect((await loginAt(env, auth, WORLD)).res.status).toBe(200)
+  })
+
+  test('a challenge expires after five minutes', async () => {
+    const env = makeEnv()
+    const auth = await createAuthenticator({ rpId: 'evanjolley.com', origin: WORLD })
+    await signUpAt(env, auth, WORLD)
+    const opts = await call(env, '/api/auth/passkey/login/options', { base: WORLD })
+    const credential = await auth.get(opts.body.publicKey)
+    const realNow = Date.now
+    Date.now = () => realNow() + 5 * 60 * 1000 + 1
+    try {
+      const res = await call(env, '/api/auth/passkey/login/verify', { base: WORLD,
+        body: { challengeToken: opts.body.challengeToken, credential } })
+      expect(res.status).toBe(400)
+    } finally { Date.now = realNow }
+  })
+
+  test('user verification is required: a tap without Face ID or a PIN is refused', async () => {
+    const env = makeEnv()
+    const noUv = await createAuthenticator({ rpId: 'evanjolley.com', origin: WORLD, uv: false })
+    const { res } = await signUpAt(env, noUv, WORLD)
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/not verified/)
+  })
+
+  /* The authenticator object signs for whatever origin it was built with,
+   * so moving one key to another origin means re-signing clientData. */
+  async function loginWithOrigin(env, auth, base, origin) {
+    const opts = await call(env, '/api/auth/passkey/login/options', { base })
+    const credential = await auth.get(opts.body.publicKey, { origin })
+    return call(env, '/api/auth/passkey/login/verify', { base,
+      body: { challengeToken: opts.body.challengeToken, credential } })
+  }
 })

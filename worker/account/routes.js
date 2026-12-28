@@ -3,6 +3,7 @@ import { registerOptions, registerVerify, loginOptions, loginVerify } from './pa
 import { handleProfile } from './profile.js'
 import { handleWorld } from '../world/sync.js'
 import { handleForget } from './forget.js'
+import { requestOriginOk } from './rp.js'
 
 /*
  * Every accounts and world route, behind one function so worker/index.js
@@ -39,10 +40,8 @@ export async function routeAccount(request, env) {
    * it cannot be carrying a victim's cookie from another site.
    */
   if (request.method !== 'GET') {
-    const origin = request.headers.get('origin')
-    if (origin && origin !== url.origin) {
-      const allowed = env.PASSKEY_ORIGIN && origin === env.PASSKEY_ORIGIN
-      if (!allowed) return json({ error: 'cross-origin' }, 403)
+    if (!requestOriginOk(request, env, request.headers.get('origin'))) {
+      return json({ error: 'cross-origin' }, 403)
     }
   }
 

@@ -169,12 +169,30 @@ async function verifySignature({ alg, jwk }, signature, data) {
 const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
 
-function checkClientData(clientDataBytes, { type, challenge, origin }) {
+/*
+ * `originOk` is a predicate rather than one string because the same passkey
+ * is used from more than one origin (world.evanjolley.com now, the apex
+ * later); worker/account/rp.js owns the list. A plain `origin` string is
+ * still accepted for callers that only ever have one.
+ */
+function checkClientData(clientDataBytes, { type, challenge, origin, originOk }) {
   const cd = JSON.parse(fromUtf8(clientDataBytes))
   if (cd.type !== type) throw new Error('wrong ceremony type')
-  if (cd.challenge !== challenge) throw new Error('challenge mismatch')
-  if (cd.origin !== origin) throw new Error(`origin mismatch: ${cd.origin}`)
+  if (typeof challenge !== 'string' || !challenge || cd.challenge !== challenge) throw new Error('challenge mismatch')
+  const ok = originOk ? originOk(cd.origin) : cd.origin === origin
+  if (!ok) throw new Error(`origin mismatch: ${cd.origin}`)
   if (cd.crossOrigin === true) throw new Error('cross-origin ceremony')
+}
+
+/*
+ * USER VERIFICATION IS REQUIRED. A passkey is the only factor here, so the
+ * authenticator must have checked the person (Face ID, PIN), not merely that
+ * someone touched it. The options ask for userVerification 'required'; this
+ * is the check that a client cannot talk its way past.
+ */
+function checkFlags(auth) {
+  if (!(auth.flags & FLAG_UP)) throw new Error('user not present')
+  if (!(auth.flags & FLAG_UV)) throw new Error('user not verified')
 }
 
 /* ------------------------------------------------------------------ *
@@ -186,9 +204,9 @@ function checkClientData(clientDataBytes, { type, challenge, origin }) {
  * @returns {Promise<{ credentialId: string, publicKey: {alg, jwk}, signCount: number }>}
  * @throws on anything that is not a valid registration for this site
  */
-export async function verifyRegistration(credential, { challenge, origin, rpId }) {
+export async function verifyRegistration(credential, { challenge, origin, originOk, rpId }) {
   const clientDataJSON = b64urlToBytes(credential?.response?.clientDataJSON)
-  checkClientData(clientDataJSON, { type: 'webauthn.create', challenge, origin })
+  checkClientData(clientDataJSON, { type: 'webauthn.create', challenge, origin, originOk })
 
   const { value: att } = decodeCbor(b64urlToBytes(credential.response.attestationObject))
   if (!(att instanceof Map) || !(att.get('authData') instanceof Uint8Array)) {
@@ -196,8 +214,10 @@ export async function verifyRegistration(credential, { challenge, origin, rpId }
   }
   const auth = parseAuthData(att.get('authData'))
   if (!sameBytes(auth.rpIdHash, await sha256(utf8(rpId)))) throw new Error('rpId mismatch')
-  if (!(auth.flags & FLAG_UP)) throw new Error('user not present')
-  if (!auth.credentialId) throw new Error('no attested credential')
+  checkFlags(auth)
+  if (!auth.credentialId || auth.credentialId.length < 16 || auth.credentialId.length > 1023) {
+    throw new Error('no attested credential')
+  }
 
   const credentialId = bytesToB64url(auth.credentialId)
   if (credential.rawId && credential.rawId !== credentialId) throw new Error('credential id mismatch')
@@ -210,14 +230,14 @@ export async function verifyRegistration(credential, { challenge, origin, rpId }
  * navigator.credentials.get() result against a stored credential.
  * @returns {Promise<{ signCount: number }>}
  */
-export async function verifyAssertion(credential, stored, { challenge, origin, rpId }) {
+export async function verifyAssertion(credential, stored, { challenge, origin, originOk, rpId }) {
   const clientDataJSON = b64urlToBytes(credential?.response?.clientDataJSON)
-  checkClientData(clientDataJSON, { type: 'webauthn.get', challenge, origin })
+  checkClientData(clientDataJSON, { type: 'webauthn.get', challenge, origin, originOk })
 
   const authBytes = b64urlToBytes(credential.response.authenticatorData)
   const auth = parseAuthData(authBytes)
   if (!sameBytes(auth.rpIdHash, await sha256(utf8(rpId)))) throw new Error('rpId mismatch')
-  if (!(auth.flags & FLAG_UP)) throw new Error('user not present')
+  checkFlags(auth)
 
   const signed = new Uint8Array(authBytes.length + 32)
   signed.set(authBytes)
