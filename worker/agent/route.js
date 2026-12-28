@@ -7,7 +7,7 @@
  *   { visitorId, toolResults: [tool_result, ...] }        the browser's tool results
  *   { visitorId, forget: true }                           "forget me", from UI
  *   { visitorId, status: true }                           is Evan here for me
- *   + tools: ["walk_to_plot", ...]                        names the browser can run
+ *   + tools: ["take_to_place", ...]                      names the browser can run
  *
  * The reply is a /v1/messages-shaped object, exactly as /api/agent returns,
  * so src/agent.js's loop is unchanged.

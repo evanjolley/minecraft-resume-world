@@ -68,7 +68,7 @@ function visitor({ memory = store(), model = fakeModel(), env = {}, token = null
     if (token) headers.authorization = `Bearer ${token}`
     const res = await handleEvan(new Request('https://world.example/api/evan', {
       method: 'POST', headers,
-      body: JSON.stringify({ visitorId: vid, tools: ['set_player_name', 'walk_to_plot'], ...body }),
+      body: JSON.stringify({ visitorId: vid, tools: ['set_player_name', 'take_to_place'], ...body }),
     }), env, { memory: env.VISITOR_MEMORY ? undefined : memory, upstream: model.upstream, chunks: [], now, gate: FAKE_GATE })
     return { status: res.status, body: await res.json() }
   }
@@ -183,7 +183,7 @@ test('a jailbroken model cannot skip the warning, even by flagging twice in one 
 test('a flag shares its turn with nothing: no forget, no walk, no lookup', async () => {
   const forgetAndFlag = () => [
     { type: 'tool_use', id: `f_${++nextId}`, name: 'forget_visitor', input: {} },
-    { type: 'tool_use', id: `w_${++nextId}`, name: 'walk_to_plot', input: { chapter: 'ch1' } },
+    { type: 'tool_use', id: `w_${++nextId}`, name: 'take_to_place', input: { place: 'omaha' } },
     flagCall(),
   ]
   const v = visitor({ model: fakeModel({ onFlag: forgetAndFlag }) })

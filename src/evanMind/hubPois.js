@@ -90,7 +90,12 @@ export function hubPoiProvider({ travel, spawnFor }) {
       id: `sign_${s.id}`, label: `the sign to ${POIS.find((p) => p.id === s.id)?.name ?? s.id}`,
       x: s.at[0] + 0.5, y: s.at[1], z: s.at[2] + 0.5,
     }))
-    return { id: 'hub', label: 'the hub', aliases: ['spawn', 'start', 'home'], x, y, z, features, facing: HUB.facing }
+    /* poiAt: the whole hub patch is the hub, not just the spawn point. Its
+     * world is centred on 0, 0 and every POI's is 2048+ blocks away. */
+    return {
+      id: 'hub', label: 'the hub', aliases: ['spawn', 'start', 'home'], x, y, z, features, facing: HUB.facing,
+      cx: 0, cz: 0, radius: Math.hypot(HUB.sizeX, HUB.sizeZ) / 2,
+    }
   }
 
   return {

@@ -17,7 +17,7 @@ import { validateGoal } from './goalMenu.js'
  *                its answer replaces the local pick when it arrives valid.
  *
  * It runs inside npc.js's tick, through setDrive, so it pauses by itself
- * while a chat tool call (walk_to, walk_to_plot) is driving the body.
+ * while a chat tool call (walk_to, take_to_place) is driving the body.
  */
 
 const TOO_CLOSE = 1.1

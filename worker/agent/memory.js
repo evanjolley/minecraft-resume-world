@@ -36,6 +36,7 @@
  */
 
 import { STANDING } from './conduct.js'
+import { PLACE_CHAPTER } from '../../src/evanToolDefs.js'
 
 /* ------------------------------------------------------------------ *
  * Limits
@@ -365,7 +366,7 @@ export class MemoryStore {
    * Side effects of client tools, read off the results as they come back.
    * The server never runs these tools, but it sees them succeed, and two of
    * them are things memory should hold: what the visitor is called, and
-   * which chapters they have been walked to.
+   * which places (chapters) they have been taken to.
    */
   observe({ name, input, result }) {
     if (!result || result.is_error) return
@@ -374,8 +375,8 @@ export class MemoryStore {
     if (name === 'set_player_name') {
       const n = String(data?.name ?? input?.name ?? '').slice(0, 16)
       if (/^[A-Za-z0-9_]{1,16}$/.test(n)) this.set('name', n)
-    } else if (name === 'walk_to_plot' && data?.arrived) {
-      this.markChapterSeen(data.chapter ?? input?.chapter)
+    } else if (name === 'take_to_place' && data?.arrived) {
+      this.markChapterSeen(data.chapter ?? PLACE_CHAPTER[input?.place])
     }
   }
 
