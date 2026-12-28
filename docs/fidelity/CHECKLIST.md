@@ -108,6 +108,18 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 
 ## Movement
 
+Each row is one audited system: the vanilla value and where it comes from, what this world does, its status, and the spec that proves it. A row is CLOSED only when a test or a recorded numeric comparison backs it.
+
+Sources, abbreviated in the tables:
+- **MC src**: Mojang-mapped 1.21.x decompiled code (`LivingEntity`, `Player`, `HumanoidModel`, `AnimationUtils`, `WalkAnimationState`, `ItemInHandRenderer`, `AbstractClientPlayer`, `GameRenderer`). Method names are cited in the row.
+- **Wiki**: minecraft.wiki technical pages ("Transportation", "Sprinting", "Sneaking", "Flying", "Damage#Fall damage", "Player").
+- **MCPK**: the parkour community's movement formulas (MCPK wiki / "Minecraft Parkour" docs), which restate the same per-tick constants.
+
+Per-tick values convert to per-second by x20 (speeds) or x400 (accelerations). noa ticks at 30 Hz, so retentions are resampled as `r^(secs * 20)`.
+
+Sections are self-contained so parallel agents can merge them independently.
+
+
 Owner: physics agent. Files: `src/physics.js`, `src/fluids.js`, `src/survival.js` (fall), `src/perspective.js` (camera eye).
 
 | System | Java 1.21 ground truth (source) | Ours | Status | Proof |
