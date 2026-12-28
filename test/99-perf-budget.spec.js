@@ -30,13 +30,11 @@ const sample = (page) => page.evaluate(() => new Promise((resolve) => {
     else {
       deltas.sort((a, b) => a - b)
       const scene = window.noa.rendering.getScene()
-      const engine = scene.getEngine()
       resolve({
         frameMs: +deltas[deltas.length >> 1].toFixed(1),
         p90Ms: +deltas[Math.floor(deltas.length * 0.9)].toFixed(1),
         meshes: scene.meshes.length,
         active: scene.getActiveMeshes().length,
-        drawCalls: engine._drawCalls?.current ?? null,
       })
     }
   }
