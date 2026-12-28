@@ -490,8 +490,21 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     try { return await saving } finally { saving = null }
   }
 
-  /** Push to the server, merging on a conflict. Accounts only. */
-  async function sync({ keepalive = false } = {}) {
+  /** Push to the server, merging on a conflict. Accounts only.
+   *  Single-flight, like saveLocal: two syncs fired together (the interval
+   *  and a pagehide, or a double click on Save) used to send the same
+   *  baseRev twice, so one got a 409 and wrote a second revision of the same
+   *  content (test/140-concurrency). The second caller now shares the first. */
+  let syncing = null
+  function sync(opts) {
+    /* pagehide's keepalive push cannot wait for one in flight (the page is
+     * going away), so it goes anyway; the server answers a replayed PUT ok. */
+    if (opts?.keepalive) return syncOnce(opts)
+    if (syncing) return syncing
+    syncing = syncOnce(opts).finally(() => { syncing = null })
+    return syncing
+  }
+  async function syncOnce({ keepalive = false } = {}) {
     if (!enabled || !recording || !account?.enabled || !account.state.account) return { ok: false, skipped: true }
     if (!changedSinceSync && record.syncedRev) return { ok: true, skipped: true }
     const save = buildSave()

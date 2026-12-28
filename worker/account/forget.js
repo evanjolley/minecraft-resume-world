@@ -25,14 +25,20 @@ export async function handleForget(request, env) {
   const visitor = await getVisitor(request, env)
   if (!visitor) return json({ error: 'no session' }, 401)
 
+  /* MEMORY FIRST, THEN THE ACCOUNT. The account's forget() bumps the
+   * session generation, which revokes the very token this request carries.
+   * In the old order a crash between the two left the memory in place and
+   * the retry answered 401, so it could never be finished
+   * (test/140-concurrency). Both steps are idempotent, so a retry after a
+   * crash anywhere converges. */
   const forgot = { account: false, memory: false }
-  if (env.VISITOR) {
-    await visitorStub(env, visitor.id).forget()
-    forgot.account = true
-  }
   if (env.VISITOR_MEMORY) {
     await memoryClient(env.VISITOR_MEMORY.get(env.VISITOR_MEMORY.idFromName(visitor.id))).forget()
     forgot.memory = true
+  }
+  if (env.VISITOR) {
+    await visitorStub(env, visitor.id).forget()
+    forgot.account = true
   }
   return sessionResponse(env, newVisitorId(), false, { forgot })
 }

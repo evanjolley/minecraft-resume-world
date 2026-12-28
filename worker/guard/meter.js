@@ -56,7 +56,15 @@ export function nestedLedger(inner, outer, { dailyUsd, monthlyUsd }) {
     async reserve(a) {
       const r1 = await inner.reserve({ ...a, dailyUsd, monthlyUsd })
       if (!r1.ok) return r1
-      const r2 = await outer.reserve(a)
+      let r2
+      try {
+        r2 = await outer.reserve(a)
+      } catch (e) {
+        /* The global ledger unreachable: give the inner hold back now rather
+         * than let it expire into spend (test/140-concurrency). */
+        await inner.settle({ id: r1.id, usd: 0 }).catch(() => {})
+        throw e
+      }
       if (!r2.ok) { await inner.settle({ id: r1.id, usd: 0 }).catch(() => {}); return r2 }
       return { ok: true, id: `${r1.id}|${r2.id}` }
     },
@@ -92,8 +100,13 @@ export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}
     const callModel = args.model || model
     const est = estimateUsd(callModel, { chars, maxTokens: cfg.caps.maxOutputTokens })
     let r
+    /* One idempotency key per model call, so the reserve can be retried once
+     * when its response is lost without holding the budget twice. The
+     * settle is idempotent by reservation id (cores.js ledgerSettle). */
+    const key = crypto.randomUUID()
+    const reserveArgs = { usd: est, dailyUsd: cfg.dailyUsd, monthlyUsd: cfg.monthlyUsd, ttlMs: cfg.caps.reservationTtlMs, key }
     try {
-      r = await ledger.reserve({ usd: est, dailyUsd: cfg.dailyUsd, monthlyUsd: cfg.monthlyUsd, ttlMs: cfg.caps.reservationTtlMs })
+      r = await ledger.reserve(reserveArgs).catch(() => ledger.reserve(reserveArgs))
     } catch (e) {
       logEvent(env, ctx, { type: 'guard_error', what: 'ledger_unreachable', ...meta })
       return { error: CAP_LINES.ledger, status: 503 }
@@ -114,7 +127,7 @@ export function meteredUpstream({ env, ctx, inner, ledger, model, cfg, meta = {}
      * the model the API says actually ran (a fallback can change it). */
     const usd = reply?.error ? 0
       : Number.isFinite(reply?.cost) ? reply.cost : costOf(reply?.model || callModel, reply?.usage)
-    await ledger.settle({ id: r.id, usd }).catch(() => {})
+    await ledger.settle({ id: r.id, usd }).catch(() => ledger.settle({ id: r.id, usd })).catch(() => {})
     onSpend?.(usd)
     return reply
   }

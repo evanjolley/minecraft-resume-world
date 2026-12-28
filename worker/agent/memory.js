@@ -481,8 +481,20 @@ export class MemoryStore {
     }
   }
 
-  importAll(dump, now = Date.now()) {
+  importAll(dump, now = Date.now(), from = null) {
     if (!dump || dump.v !== 1) return { ok: false }
+    /* IDEMPOTENT PER SOURCE (test/140-concurrency). Facts were deduplicated
+     * but visits, messages, usage and the visit count were not, so adopting
+     * the same guest twice (a double click, or a retry after the guest's
+     * copy failed to delete) doubled them. The marker remembers the newest
+     * activity imported from that source; a dump no newer imports nothing. */
+    const srcLast = Number((dump.meta ?? []).find((r) => r.k === 'last_seen')?.v ?? 0)
+      || Math.max(0, ...(dump.visits ?? []).map((v) => Number(v.last_at) || 0))
+    const marker = from ? `imported:${String(from).slice(0, 64)}` : null
+    if (marker && Number(this.get(marker) ?? -1) >= srcLast) {
+      return { ok: true, visits: 0, facts: 0, replay: true }
+    }
+    if (marker) this.set(marker, srcLast)
     const meta = new Map((dump.meta ?? []).map((r) => [r.k, r.v]))
     const have = new Set(this.facts().map((f) => f.text.toLowerCase()))
     for (const f of dump.facts ?? []) {
@@ -616,6 +628,11 @@ export class MemoryStore {
   /* ---- consolidation ---- */
 
   /** Visits that have ended and not been summarised yet. */
+  /** True while a visit exists and has not been summarised. */
+  visitPending(id) {
+    return this.sql.all('SELECT id FROM visits WHERE id = ? AND consolidated = 0', id).length > 0
+  }
+
   pendingConsolidation(now) {
     return this.sql.all(
       'SELECT id, started_at, last_at FROM visits WHERE consolidated = 0 AND last_at < ? ORDER BY id',

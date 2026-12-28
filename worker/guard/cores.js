@@ -62,7 +62,7 @@ const secsToNextMonth = (now) => {
 }
 
 function freshLedger(now) {
-  return { day: dayKey(now), daySpent: 0, month: monthKey(now), monthSpent: 0, res: {}, seq: 0, killed: false }
+  return { day: dayKey(now), daySpent: 0, month: monthKey(now), monthSpent: 0, res: {}, done: {}, seq: 0, killed: false }
 }
 
 /*
@@ -75,20 +75,50 @@ function freshLedger(now) {
 function normalise(s, now) {
   if (s.day !== dayKey(now)) { s.day = dayKey(now); s.daySpent = 0 }
   if (s.month !== monthKey(now)) { s.month = monthKey(now); s.monthSpent = 0 }
+  s.done = s.done ?? {}
   for (const [id, r] of Object.entries(s.res)) {
     if (r.exp <= now) {
       if (r.day === s.day) s.daySpent += r.usd
       if (r.month === s.month) s.monthSpent += r.usd
       delete s.res[id]
+      s.done[id] = { usd: r.usd, day: r.day, month: r.month, key: r.key ?? null, t: now, expired: true }
     }
   }
+  pruneDone(s, now)
   return s
+}
+
+/*
+ * SETTLED AND EXPIRED IDS ARE REMEMBERED FOR A DAY (test/140-concurrency).
+ *
+ * Without this, settle was not idempotent: a settle retried after its
+ * response was lost found no reservation, took the "unknown id, the cost
+ * still lands" branch, and booked the same call twice. And a settle that
+ * arrived after its reservation expired booked the actual cost ON TOP of the
+ * estimate the expiry had already counted. Now a repeat settle is a no-op,
+ * and a late one replaces the estimate with the actual cost.
+ */
+const DONE_MS = 24 * 60 * 60 * 1000
+const DONE_MAX = 2000
+function pruneDone(s, now) {
+  const ids = Object.keys(s.done)
+  for (const id of ids) if (now - s.done[id].t > DONE_MS) delete s.done[id]
+  const left = Object.keys(s.done)
+  if (left.length > DONE_MAX) for (const id of left.slice(0, left.length - DONE_MAX)) delete s.done[id]
 }
 
 const reservedSum = (s) => Object.values(s.res).reduce((a, r) => a + r.usd, 0)
 
-export async function ledgerReserve(storage, { usd, dailyUsd, monthlyUsd, now = Date.now(), ttlMs = 300000 }) {
+export async function ledgerReserve(storage, { usd, dailyUsd, monthlyUsd, now = Date.now(), ttlMs = 300000, key = null }) {
   const s = normalise((await storage.get('ledger')) ?? freshLedger(now), now)
+  /* Idempotency key: a reserve retried after a lost response gets the same
+   * reservation back instead of holding the budget twice. */
+  if (key) {
+    const open = Object.entries(s.res).find(([, r]) => r.key === key)
+    if (open) return { ok: true, id: open[0], replay: true }
+    const done = Object.entries(s.done).find(([, r]) => r.key === key)
+    if (done) return { ok: true, id: done[0], replay: true }
+  }
   const held = reservedSum(s)
   let deny = null
   if (s.killed) deny = { scope: 'kill', retryAfter: 3600 }
@@ -99,7 +129,7 @@ export async function ledgerReserve(storage, { usd, dailyUsd, monthlyUsd, now = 
     return { ok: false, ...deny }
   }
   const id = `r${++s.seq}`
-  s.res[id] = { usd, exp: now + ttlMs, day: s.day, month: s.month }
+  s.res[id] = { usd, exp: now + ttlMs, day: s.day, month: s.month, ...(key ? { key: String(key).slice(0, 64) } : {}) }
   await storage.put('ledger', s)
   return { ok: true, id }
 }
@@ -109,8 +139,23 @@ export async function ledgerReserve(storage, { usd, dailyUsd, monthlyUsd, now = 
 export async function ledgerSettle(storage, { id, usd, now = Date.now() }) {
   const s = normalise((await storage.get('ledger')) ?? freshLedger(now), now)
   const r = s.res[id]
-  if (r) delete s.res[id]
   const spent = Number.isFinite(usd) && usd > 0 ? usd : 0
+  const done = s.done[id]
+  if (!r && done) {
+    if (done.expired) {
+      /* Late settle: the expiry counted the estimate; swap in the actual. */
+      const diff = spent - done.usd
+      if (done.day === s.day) s.daySpent = Math.max(0, s.daySpent + diff)
+      if (done.month === s.month) s.monthSpent = Math.max(0, s.monthSpent + diff)
+      s.done[id] = { ...done, usd: spent, expired: false, t: now }
+      await storage.put('ledger', s)
+    }
+    return { ok: true, daySpent: s.daySpent, monthSpent: s.monthSpent, replay: true }
+  }
+  if (r) {
+    delete s.res[id]
+    s.done[id] = { usd: spent, day: r.day, month: r.month, key: r.key ?? null, t: now, expired: false }
+  }
   /* A reservation made before midnight settles into the period it was made
    * in, as long as that period is still the current one. */
   if (!r || r.day === s.day) s.daySpent += spent
@@ -143,16 +188,22 @@ const pad = (n) => String(n).padStart(12, '0')
 /** Append one event; the oldest falls off past LOG_CAP. Daily counts by type
  *  are kept separately so a summary survives the ring rolling over. */
 export async function logAppend(storage, { event, now = Date.now() }) {
-  const seq = ((await storage.get('seq')) ?? 0) + 1
-  await storage.put('seq', seq)
-  const e = { seq, t: now, ...event }
-  await storage.put(`e:${pad(seq)}`, e)
-  if (seq > LOG_CAP) await storage.delete(`e:${pad(seq - LOG_CAP)}`)
-  const ck = `c:${dayKey(now)}`
-  const counts = (await storage.get(ck)) ?? {}
-  counts[e.type] = (counts[e.type] ?? 0) + 1
-  await storage.put(ck, counts)
-  return { ok: true, seq }
+  /* One transaction when the storage has them (a Durable Object does), so a
+   * crash between the writes cannot leave seq bumped with no event, or an
+   * event with no count (test/140-concurrency). */
+  const run = typeof storage.transaction === 'function' ? (fn) => storage.transaction(fn) : (fn) => fn(storage)
+  return run(async (tx) => {
+    const seq = ((await tx.get('seq')) ?? 0) + 1
+    const e = { seq, t: now, ...event }
+    const ck = `c:${dayKey(now)}`
+    const counts = (await tx.get(ck)) ?? {}
+    counts[e.type] = (counts[e.type] ?? 0) + 1
+    await tx.put('seq', seq)
+    await tx.put(`e:${pad(seq)}`, e)
+    await tx.put(ck, counts)
+    if (seq > LOG_CAP) await tx.delete(`e:${pad(seq - LOG_CAP)}`)
+    return { ok: true, seq }
+  })
 }
 
 export async function logRead(storage, { limit = 100, type, since = 0, now = Date.now() } = {}) {
