@@ -57,15 +57,17 @@ export const POI_SPACING = 2048
 export const POIS = [
   {
     id: 'omaha', name: 'Millard North', label: 'Omaha, NE',
-    size: { w: 66, d: 63 }, biome: 'plains',
-    load: () => import('./builds/ch1-millard-north.js'),
-    spawn: { x: 33, z: -8, facing: 0 },
+    size: { w: 200, d: 268 }, biome: 'plains',
+    load: () => import('./builds/poi/omaha.js'),
+    // on S. 144th St., looking west at the entry pavilion (+x is west)
+    spawn: { x: 5, z: 122, facing: 90 },
   },
   {
     id: 'harvard', name: 'Science Center', label: 'Harvard',
-    size: { w: 74, d: 76 }, biome: 'forest',
-    load: () => import('./builds/ch2-science-center.js'),
-    spawn: { x: 37, z: -8, facing: 0 },
+    size: { w: 200, d: 195 }, biome: 'forest',
+    load: () => import('./builds/poi/harvard.js'),
+    // at the Harvard Yard gate, looking north across Tanner Fountain
+    spawn: { x: 93, z: 152, facing: 180 },
   },
   {
     id: 'bilibili', name: 'Bilibili', label: 'Shanghai',
