@@ -154,6 +154,34 @@ test('a retract takes the streamed line back, and the final reply stands instead
   }
 })
 
+test('a said line never cuts into a streamed one: one mouth, one queue, in order', async ({ page }) => {
+  const lines = await page.evaluate(async () => {
+    const e = window.game.aiEvan
+    const evanLines = () => [...document.querySelectorAll('.chat-line')].map((x) => x.textContent).filter((t) => /<Evan>/.test(t))
+    const before = evanLines().length
+    /* A stream starts, a say() lands mid-stream (an announce, a greeting),
+     * the stream finishes, and the NEXT stream starts while the first may
+     * still be typing. Each must come out whole and in the order begun. */
+    e._speak({ type: 'delta', text: 'Alpha streamed line,' })
+    e._speak({ type: 'say', text: 'Bravo said line.' })
+    e._speak({ type: 'delta', text: ' still alpha.' })
+    e._speak({ type: 'stream_end', text: 'Alpha streamed line, still alpha.' })
+    e._speak({ type: 'delta', text: 'Charlie streamed.' })
+    e._speak({ type: 'stream_end', text: 'Charlie streamed.' })
+    e._speak({ type: 'say', text: 'Delta said.' })
+    /* A retracted stream gives the mouth back. */
+    e._speak({ type: 'delta', text: 'Echo, taken back.' })
+    e._speak({ type: 'retract' })
+    e._speak({ type: 'say', text: 'Foxtrot said.' })
+    for (let i = 0; i < 100 && evanLines().length < before + 5; i++) await new Promise((r) => setTimeout(r, 30))
+    await new Promise((r) => setTimeout(r, 200))
+    return evanLines().slice(before)
+  })
+  expect(lines.map((t) => t.replace(/^.*<Evan>\s*/, ''))).toEqual([
+    'Alpha streamed line, still alpha.', 'Bravo said line.', 'Charlie streamed.', 'Delta said.', 'Foxtrot said.',
+  ])
+})
+
 test('his POIs are the hub\'s places with features inside each build, and a trip brings him along', async ({ page }) => {
   test.setTimeout(60_000)
   const list = await page.evaluate(() => window.game.evanPois.list().map((p) => ({ id: p.id, n: p.features.length, f: p.features[0] })))

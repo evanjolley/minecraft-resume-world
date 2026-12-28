@@ -1,6 +1,6 @@
 import { ticketHeaders, dropTicket } from './evanTicket.js'
 import { isLegalName, MAX_NAME_LENGTH } from './identity.js'
-import { CLIENT_TOOL_DEFS, CHAPTER_IDS } from './evanToolDefs.js'
+import { CLIENT_TOOL_DEFS, PLACE_IDS, TOUR_PLACES } from './evanToolDefs.js'
 
 /*
  * AI EVAN: the tools he can call, and the fake brain that calls them.
@@ -109,20 +109,21 @@ export function createEvanTools(world) {
     }],
 
     /*
-     * TOOL 4: THE TOUR. walk_to with a table of plots, which is what the
-     * comment above said it would be once the builds existed -- plus a route,
-     * because the plots are 50 to 100 blocks apart down a winding path and a
-     * straight line between them runs through a river and a school.
+     * TOOL 4: THE TOUR. walk_to with a table of places, which is what the
+     * comment above said it would be once the builds existed. The world is
+     * hub and spoke now, so a stop is a trip and then a walk: he travels with
+     * the visitor to the place and walks them up to one of its features.
      *
-     * The leading lives in src/tour.js (A* over the voxels, waiting for the
-     * visitor). This is the thin binding. Registered only when the world
-     * supplies `leadTo`, so a caller without plots gets the old three tools.
+     * The leading lives in src/tour.js (createPlaceGuide). This is the thin
+     * binding. Registered only when the world supplies `leadTo`, so a caller
+     * without places gets the old three tools.
      */
-    ...(world.leadTo ? [[CLIENT_TOOL_DEFS.walk_to_plot, async ({ chapter }) => {
-      if (!CHAPTER_IDS.includes(chapter)) {
-        throw new Error(`no chapter called ${JSON.stringify(chapter)} -- pick one of ${CHAPTER_IDS.join(', ')}`)
+    ...(world.leadTo ? [[CLIENT_TOOL_DEFS.take_to_place, async ({ place, feature }) => {
+      if (!PLACE_IDS.includes(place)) {
+        throw new Error(`no place called ${JSON.stringify(place)} -- pick one of ${PLACE_IDS.join(', ')}`)
       }
-      return world.leadTo(chapter)
+      if (feature != null && typeof feature !== 'string') throw new Error('feature must be a feature id string')
+      return world.leadTo(place, feature ?? null)
     }]] : []),
   ]
 }
@@ -175,7 +176,7 @@ export const LINES = {
   tourStart: 'Follow me.',
   arrivedAt: (label) => `Here we are: ${label}. Want the next one?`,
   lostYou: 'Lost you back there. Say "tour" when you want to carry on.',
-  toured: 'That is every chapter. Thanks for walking it with me.',
+  toured: 'That is every place. Thanks for coming along.',
   arrived: 'Here I am.',
   cantWalk: (why) => `I can't get there -- ${why}`,
 }
@@ -269,8 +270,8 @@ const ASKS_COME =
   /\b(come\s+(?:here|over|to\s+me)|walk\s+(?:to|over)\s+(?:to\s+)?me|follow\s+me|over\s+here)\b/i
 /*
  * ASKS FOR THE TOUR. "tour", "show me around", "next" once a tour is going.
- * The stub walks the chapters in order, working out where it is up to from
- * the transcript alone (the walk_to_plot results it has already seen), for
+ * The stub takes you to the places in order, working out where it is up to
+ * from the transcript alone (the take_to_place results it has already seen), for
  * the same pure-function reason as everything else here.
  */
 const ASKS_TOUR =
@@ -367,14 +368,14 @@ export function replyTo(request) {
       const which = toolCallNamed(messages, result.tool_use_id)
       if (result.is_error) {
         if (which === 'set_player_name') say.push(LINES.rejected(result.content))
-        else if (which === 'walk_to' || which === 'walk_to_plot') say.push(LINES.cantWalk(result.content))
+        else if (which === 'walk_to' || which === 'take_to_place') say.push(LINES.cantWalk(result.content))
         else say.push(LINES.fallback)
         continue
       }
       const data = JSON.parse(result.content)
       if (which === 'set_player_name') say.push(LINES.welcome(data.name))
       else if (which === 'walk_to') say.push(LINES.arrived)
-      else if (which === 'walk_to_plot') say.push(data.arrived ? LINES.arrivedAt(data.label) : LINES.lostYou)
+      else if (which === 'take_to_place') say.push(data.arrived ? LINES.arrivedAt(data.label) : LINES.lostYou)
       else if (which === 'get_player_state') {
         /*
          * The chain. The same read tool answers two different questions, and
@@ -415,10 +416,11 @@ export function replyTo(request) {
   }
 
   if (ASKS_TOUR.test(said) && offersTour(request)) {
-    const next = CHAPTER_IDS.find((c) => !chaptersReached(messages).has(c))
+    const reached = placesReached(messages)
+    const next = TOUR_PLACES.find((p) => !reached.has(p.id))
     if (!next) return { content: [{ type: 'text', text: LINES.toured }], stop_reason: 'end_turn' }
     return {
-      content: [{ type: 'text', text: LINES.tourStart }, toolUse('walk_to_plot', { chapter: next })],
+      content: [{ type: 'text', text: LINES.tourStart }, toolUse('take_to_place', { place: next.id })],
       stop_reason: 'tool_use',
     }
   }
@@ -434,19 +436,19 @@ export function replyTo(request) {
 }
 
 /** Does this caller have the tour tool? Read off the request, like a model would. */
-const offersTour = (request) => (request.tools ?? []).some((t) => t.name === 'walk_to_plot')
+const offersTour = (request) => (request.tools ?? []).some((t) => t.name === 'take_to_place')
 
-/** Chapters a walk_to_plot has already arrived at, this conversation. */
-function chaptersReached(messages) {
+/** Places a take_to_place has already arrived at, this conversation. */
+function placesReached(messages) {
   const out = new Set()
   for (const msg of messages) {
     if (msg.role !== 'user' || !Array.isArray(msg.content)) continue
     for (const b of msg.content) {
       if (b.type !== 'tool_result' || b.is_error) continue
-      if (toolCallNamed(messages, b.tool_use_id) !== 'walk_to_plot') continue
+      if (toolCallNamed(messages, b.tool_use_id) !== 'take_to_place') continue
       try {
         const d = JSON.parse(b.content)
-        if (d.arrived) out.add(d.chapter)
+        if (d.arrived) out.add(d.place)
       } catch { /* not ours */ }
     }
   }

@@ -484,15 +484,54 @@ export function installNPC(noa, {
    */
   let heardAt = -Infinity
   let typingUntil = 0
+
+  /*
+   * ONE MOUTH: everything he says goes through one queue, in order. A said
+   * line (an announce, a greeting, a non-streamed reply) and a streamed line
+   * used to be timed separately -- say() off typingUntil, a stream off its
+   * own pump -- and typingUntil only moved when a stream FINISHED, so a say()
+   * landing mid-stream, or the next turn's stream starting while the last
+   * one was still typing its backlog, put lines out of order or grew two
+   * lines at once. Now each said line and each stream is a job, a job starts
+   * only when the one before it has finished on screen, and the typing pace
+   * is worked out when the job starts.
+   *
+   * Rejected: making say() read the live stream's state to push itself back.
+   * Two clocks that each try to account for the other is the bug, again.
+   */
+  const queue = []
+  let running = null
+  const runNext = () => {
+    if (running) return
+    const job = queue.shift()
+    if (!job) return
+    running = job
+    job.start(() => {
+      if (running !== job) return
+      running = null
+      typingUntil = performance.now()
+      runNext()
+    })
+  }
+  const enqueue = (job) => { queue.push(job); runNext() }
+  /* How long after now a job should start typing: right after you spoke, or
+   * a beat after the line before it, if that line was part of this reply. */
+  const startDelay = () => (TYPING_OFF || typingUntil < heardAt ? 0
+    : Math.max(0, typingUntil + TYPING.gapMs - performance.now()))
+
   const say = (text) => {
     for (const part of chatParts(text)) {
-      if (TYPING_OFF) { chat.addMessage({ text: part, from: entry }); continue }
-      const now = performance.now()
-      const typing = Math.min(TYPING.maxMs, Math.max(TYPING.minMs, part.length * TYPING.msPerChar))
-      const base = typingUntil > now ? typingUntil + TYPING.gapMs : heardAt
-      const at = Math.max(now, base + typing)
-      typingUntil = at
-      setTimeout(() => chat.addMessage({ text: part, from: entry }), at - now)
+      enqueue({
+        start(done) {
+          if (TYPING_OFF) { chat.addMessage({ text: part, from: entry }); done(); return }
+          const now = performance.now()
+          const typing = Math.min(TYPING.maxMs, Math.max(TYPING.minMs, part.length * TYPING.msPerChar))
+          /* His own reply: the model's latency was time he was typing. */
+          const base = typingUntil < heardAt ? heardAt : typingUntil + TYPING.gapMs
+          const at = Math.max(now, base + typing)
+          setTimeout(() => { chat.addMessage({ text: part, from: entry }); done() }, at - now)
+        },
+      })
     }
   }
 
@@ -507,9 +546,11 @@ export function installNPC(noa, {
    * chat lines, each growing in turn.
    *
    * `stream_end` carries the authoritative text (the server's final reply);
-   * `retract` takes every line of this stream back out.
+   * `retract` takes every line of this stream back out. A stream is one job
+   * in the queue above: it holds the mouth from its first word until its
+   * last is on screen.
    */
-  let live = null // { target, shown, lines: [chat entries], timer, done }
+  let live = null // the stream deltas are arriving into: { target, shown, lines, timer, done, started, finish }
   const STEP_MS = TYPING.msPerChar
   const paintLive = (l) => {
     const parts = chatParts(l.target.slice(0, l.shown))
@@ -521,10 +562,12 @@ export function installNPC(noa, {
   }
   const pump = (l) => {
     l.timer = null
-    if (live !== l && !l.done) return
+    if (l.retracted) return
     const backlog = l.target.length - l.shown
     if (backlog <= 0) {
-      if (l.done) { typingUntil = performance.now(); if (live === l) live = null }
+      /* Caught up. Finished if the reply is over, else wait for more words
+       * (the next delta kicks the pump again). */
+      if (l.done) l.finish()
       return
     }
     const step = TYPING_OFF ? backlog : Math.max(1, Math.ceil(backlog * STEP_MS / TYPING.maxMs))
@@ -532,15 +575,24 @@ export function installNPC(noa, {
     /* Whole words on screen: run on to the end of the word being typed. */
     while (l.shown < l.target.length && !/\s/.test(l.target[l.shown])) l.shown++
     paintLive(l)
-    l.timer = setTimeout(() => pump(l), STEP_MS * step)
+    l.timer = setTimeout(() => pump(l), TYPING_OFF ? 0 : STEP_MS * step)
   }
-  const kick = (l) => {
-    if (l.timer) return
-    const wait = TYPING_OFF ? 0 : Math.max(0, typingUntil + TYPING.gapMs - performance.now())
-    l.timer = setTimeout(() => pump(l), typingUntil > performance.now() ? wait : 0)
-  }
+  /* Only a stream that holds the mouth types; a queued one just collects. */
+  const kick = (l) => { if (l.started && !l.timer && !l.retracted) l.timer = setTimeout(() => pump(l), 0) }
   const streamDelta = (text) => {
-    if (!live) live = { target: '', shown: 0, lines: [], timer: null, done: false }
+    if (!live) {
+      const l = { target: '', shown: 0, lines: [], timer: null, done: false, started: false, retracted: false, finish: () => {} }
+      live = l
+      enqueue({
+        start(done) {
+          l.finish = done
+          l.started = true
+          if (l.retracted) { done(); return }
+          l.timer = setTimeout(() => pump(l), startDelay())
+        },
+        stream: l,
+      })
+    }
     /* Sentences from the server can arrive without the space between them. */
     if (/[.!?]$/.test(live.target) && /^[A-Z"'(]/.test(text)) live.target += ' '
     live.target += text
@@ -549,9 +601,14 @@ export function installNPC(noa, {
   const streamRetract = () => {
     const l = live
     if (!l) return
-    clearTimeout(l.timer)
-    for (const line of l.lines) line.remove?.()
     live = null
+    l.retracted = true
+    clearTimeout(l.timer)
+    l.timer = null
+    for (const line of l.lines) line.remove?.()
+    l.lines = []
+    /* Holding the mouth: let go. Still queued: its start() lets go at once. */
+    if (l.started) l.finish()
   }
   const streamEnd = (text) => {
     const l = live
@@ -1274,6 +1331,9 @@ export function installNPC(noa, {
     get toolSchemas() { return tools.schemas },
     /** Force a conversation from a test or the console, without walking. */
     _setTalking(v) { talking = !!v; remote = false; if (!v) session?.reset() },
+    /** Feed one agent event (say, delta, retract, stream_end) straight to
+     *  his mouth, for the spec that checks the line queue keeps order. */
+    _speak(ev) { handle(ev) },
     /**
      * Put him down in a column in whatever world is loaded now.
      *

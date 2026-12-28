@@ -435,12 +435,12 @@ test('the tools are published in Anthropic\'s format', async ({ page }) => {
   /*
    * An EXHAUSTIVE list, and it is meant to fail when a tool is added -- which
    * is what it just did. `walk_to` is the third one (see aiEvan.js) and
-   * `walk_to_plot`, the tour, the fourth; each is appended rather than
+   * `take_to_place`, the tour (a trip to a place), the fourth; each is appended rather than
    * inserted, because the two assertions below index into this list and the
    * first tool is the one with a required argument.
    */
   expect(schemas.map((s) => s.name))
-    .toEqual(['set_player_name', 'get_player_state', 'walk_to', 'walk_to_plot'])
+    .toEqual(['set_player_name', 'get_player_state', 'walk_to', 'take_to_place'])
   for (const schema of schemas) {
     // What goes in the `tools` field of a /v1/messages request, verbatim.
     expect(Object.keys(schema).sort()).toEqual(['description', 'input_schema', 'name'])

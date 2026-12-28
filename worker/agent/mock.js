@@ -12,6 +12,8 @@
  * store holds a row.
  */
 
+import { CHAPTER_PLACE } from '../../src/evanToolDefs.js'
+
 let nextId = 0
 const use = (name, input) => ({ type: 'tool_use', id: `mock_${++nextId}`, name, input })
 const text = (t) => ({ type: 'text', text: t })
@@ -69,8 +71,9 @@ async function mockReply({ memoryBlock, messages }) {
         case 'set_player_name':
           out.push(text(`Good to meet you, ${data?.name}. I remember what people tell me for 30 days, say "forget me" any time.`))
           break
-        case 'walk_to_plot':
-          if (data?.arrived) return turn([use('chapter_notes', { chapter: data.chapter })])
+        case 'take_to_place':
+          if (data?.arrived && data.chapter) return turn([use('chapter_notes', { chapter: data.chapter })])
+          if (data?.arrived) { out.push(text(`Here we are: ${data.label}.`)); break }
           out.push(text('Looks like you stopped following. Want to carry on?'))
           break
         case 'chapter_notes':
@@ -112,8 +115,8 @@ async function mockReply({ memoryBlock, messages }) {
   }
   if (/\b(tour|show me around|next stop|keep going|lead the way)\b/i.test(said)) {
     const next = notSeen(memoryBlock)[0]
-    if (!next) return turn([text('You have seen every chapter already.')])
-    return turn([text('Follow me.'), use('walk_to_plot', { chapter: next })])
+    if (!next) return turn([text('You have seen every place already.')])
+    return turn([text('Follow me.'), use('take_to_place', { place: CHAPTER_PLACE[next] })])
   }
   if (/\bi (?:work|recruit|hire|am a|'m a)\b/i.test(said)) {
     return turn([use('remember_visitor', { kind: 'about', text: said.slice(0, 150) })])

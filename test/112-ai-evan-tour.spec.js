@@ -2,18 +2,21 @@ import { DatabaseSync } from 'node:sqlite'
 import { test, expect } from './fixtures.js'
 import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
 
-import { findPath, waypoints, standable, plotStops, createGuide } from '../src/tour.js'
-import { CHAPTERS, toLandWorld, LAND_ORIGIN_X, LAND_ORIGIN_Z } from '../src/builds/plots.js'
+import { findPath, waypoints, standable, createPlaceGuide } from '../src/tour.js'
+import { TOUR_PLACES, PLACE_IDS } from '../src/evanToolDefs.js'
+import { POIS } from '../src/poi.js'
 import { handleEvan } from '../worker/agent/route.js'
 import { MemoryStore, nodeSql } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
 import { HUB } from '../src/poi.js'
+import { TOUR_RULES } from '../worker/agent/tools.js'
 
 /*
- * THE TOUR: A* over voxels, the plot stops, and AI Evan leading a visitor to
- * a chapter in the real world -- first with the offline stub brain, then end
- * to end through the memory Worker route (run in this test process, behind
- * page.route), so the server's record of the tour is checked too.
+ * THE TOUR: A* over voxels, the place table, and AI Evan taking a visitor to
+ * a place in the hub-and-spoke world (the trip, then a walk to one of its
+ * features) -- first with the offline stub brain, then end to end through
+ * the memory Worker route (run in this test process, behind page.route), so
+ * the server's record of the tour is checked too.
  */
 
 /* ------------------------------------------------------------------ *
@@ -92,50 +95,80 @@ test('waypoints keep the turns and the height changes, and are never far apart',
   }
 })
 
-test('every plot stop is derived from CHAPTERS and stands inside its plot', () => {
-  const stops = plotStops(CHAPTERS, toLandWorld)
-  expect(Object.keys(stops)).toEqual(CHAPTERS.map((c) => c.id))
-  for (const c of CHAPTERS) {
-    const s = stops[c.id]
-    const px = Math.floor(s.x) + LAND_ORIGIN_X
-    const pz = Math.floor(s.z) + LAND_ORIGIN_Z
-    expect(px).toBeGreaterThanOrEqual(c.x0)
-    expect(px).toBeLessThanOrEqual(c.x1)
-    expect(pz).toBeGreaterThanOrEqual(c.z0)
-    expect(pz).toBeLessThanOrEqual(c.z1)
-    expect(s.label).toBe(c.label)
+test('the tour\'s places are the hub\'s POIs, in order, and the Worker prompt names them', () => {
+  expect(TOUR_PLACES.map(({ id, name, label }) => ({ id, name, label })))
+    .toEqual(POIS.map(({ id, name, label }) => ({ id, name, label })))
+  expect(PLACE_IDS).toEqual(['hub', ...POIS.map((p) => p.id)])
+  expect(new Set(TOUR_PLACES.map((p) => p.chapter)).size).toBe(TOUR_PLACES.length)
+  for (const p of TOUR_PLACES) expect(TOUR_RULES).toContain(`${p.id} (${p.chapter})`)
+  expect(TOUR_RULES).toContain('take_to_place')
+  expect(TOUR_RULES).not.toMatch(/walk_to_plot|plot/)
+})
+
+/** A fake POI directory: two places in one flat grid, a trip is a jump. */
+function fakeWorld({ follows = true } = {}) {
+  const g = grid()
+  const state = { at: 'hub', visitor: [0.5, 1, 0.5], trips: [], joins: 0 }
+  const places = {
+    hub: { id: 'hub', label: 'the hub', x: 0.5, z: 0.5, features: [] },
+    omaha: {
+      id: 'omaha', label: 'Millard North', x: 1000.5, z: 0.5,
+      features: [
+        { id: 'front_door', label: 'the front door', x: 1012.5, z: 0.5 },
+        { id: 'gym', label: 'the gym', x: 1000.5, z: 20.5 },
+      ],
+    },
   }
+  const npc = { position: [0.5, 1, 2.5], walkTo: async ([x, z]) => { npc.position = [x, 1, z] } }
+  let t = 0
+  const pois = {
+    list: () => Object.values(places),
+    get: (id) => places[id] ?? null,
+    poiAt: () => places[state.at],
+    canTeleport: true,
+    async teleportPlayer(id) { state.trips.push(id); state.at = id; state.visitor = [places[id].x, 1, places[id].z] },
+  }
+  const guide = createPlaceGuide({
+    npc, pois, ...g,
+    visitor: () => state.visitor,
+    joinVisitor: () => { state.joins++; npc.position = [state.visitor[0] + 2, 1, state.visitor[2]] },
+    /* A follower keeps up when he is near; nobody follows across a trip. */
+    sleep: async (ms) => {
+      t += ms
+      const near = Math.hypot(npc.position[0] - state.visitor[0], npc.position[2] - state.visitor[2]) < 40
+      if (follows && near) state.visitor = [...npc.position]
+    },
+    clock: () => t,
+  })
+  return { state, npc, guide }
+}
+
+test('a stop is a trip with the visitor, then a walk to the nearest feature', async () => {
+  const { state, npc, guide } = fakeWorld()
+  const r = await guide.leadTo('omaha')
+  expect(state.trips).toEqual(['omaha'])
+  expect(state.joins).toBe(1) // he came along
+  expect(r).toMatchObject({
+    arrived: true, place: 'omaha', label: 'Millard North', chapter: 'ch1', travelled: true,
+    feature: 'front_door', walked: true, visitorWithYou: true, features: ['front_door', 'gym'],
+  })
+  /* Within the route's arrival radius (findPath's default 1.5). */
+  expect(Math.hypot(npc.position[0] - 1012.5, npc.position[2] - 0.5)).toBeLessThanOrEqual(1.5)
+
+  /* A second spot at the same place is a walk, not another trip. */
+  const again = await guide.leadTo('omaha', 'gym')
+  expect(state.trips).toEqual(['omaha'])
+  expect(again).toMatchObject({ arrived: true, travelled: false, feature: 'gym' })
+
+  await expect(guide.leadTo('omaha', 'roof')).rejects.toThrow(/no feature called roof; known: front_door, gym/)
+  await expect(guide.leadTo('atlantis')).rejects.toThrow(/no place called atlantis/)
 })
 
 test('the guide waits for a visitor who falls behind, and gives up on one who leaves', async () => {
-  const g = grid()
-  const npc = { position: [0.5, 1, 0.5], walkTo: async ([x, z]) => { npc.position = [x, 1, z] } }
-  let visitorAt = [0.5, 1, 0.5]
-  let t = 0
-  const stops = () => ({ ch1: { id: 'ch1', label: 'One', x: 30.5, z: 0.5 } })
-
-  /* A follower who teleports to him whenever he waits. */
-  const follow = createGuide({
-    npc, visitor: () => visitorAt, stops, ...g,
-    sleep: async (ms) => { t += ms; visitorAt = [...npc.position] }, clock: () => t,
-  })
-  const ok = await follow.leadTo('ch1')
-  expect(ok).toMatchObject({ arrived: true, chapter: 'ch1', visitorWithYou: true })
-
-  /* A visitor who never moves. */
-  npc.position = [0.5, 1, 0.5]
-  visitorAt = [0.5, 1, 0.5]
-  t = 0
-  const left = createGuide({
-    npc, visitor: () => [0.5, 1, 0.5], stops, ...g,
-    sleep: async (ms) => { t += ms }, clock: () => t,
-  })
-  const gone = await left.leadTo('ch1')
-  expect(gone).toMatchObject({ arrived: false, reason: 'the visitor stopped following' })
-
-  await expect(follow.leadTo('ch9')).rejects.toThrow(/no plot called ch9/)
-  const nowhere = createGuide({ npc, visitor: () => visitorAt, stops: () => null, ...g })
-  await expect(nowhere.leadTo('ch1')).rejects.toThrow(/no chapter plots in this world/)
+  const { guide } = fakeWorld({ follows: false })
+  /* They travel with him, then stand still at the arrival point. */
+  const r = await guide.leadTo('omaha', 'gym')
+  expect(r).toMatchObject({ arrived: false, place: 'omaha', reason: 'the visitor stopped following', visitorWithYou: false })
 })
 
 /* ------------------------------------------------------------------ *
@@ -163,11 +196,17 @@ const waitForLine = (page, re, from, timeout) => page.waitForFunction(([src, n])
 const lastLines = (page, n = 3) => page.evaluate((k) =>
   [...document.querySelectorAll('#chat-lines .chat-line')].slice(-k).map((el) => el.textContent), n)
 
-/** Keep the visitor two blocks behind Evan, the way a follower would. */
+/**
+ * Keep the visitor two blocks behind Evan, the way a follower would. Only
+ * while he is near: across a trip the two of them are briefly in different
+ * worlds' coordinates, and a follower does not walk 2048 blocks.
+ */
 const follow = (page) => page.evaluate(() => {
   window.__follow = setInterval(() => {
     const { noa, game } = window
     const [x, y, z] = game.EVAN_POS
+    const [px, , pz] = noa.ents.getPosition(noa.playerEntity)
+    if (Math.hypot(px - x, pz - z) > 40) return
     noa.ents.setPosition(noa.playerEntity, [x + 1.5, y + 0.2, z + 1.5])
   }, 300)
 })
@@ -175,6 +214,8 @@ const stopFollowing = (page) => page.evaluate(() => clearInterval(window.__follo
 
 async function sendEvanHome(page) {
   await stopFollowing(page)
+  await page.evaluate(() => window.game.travel.teleportToHub())
+  await page.waitForFunction(() => window.game.dimensions.active === 'overworld', null, { timeout: 15_000 })
   await page.evaluate(() => {
     const g = window.game
     g.aiEvan._setTalking(false)
@@ -213,7 +254,24 @@ async function meetEvan(page, name) {
   await page.waitForTimeout(1000)
 }
 
-test('with the offline brain, "tour" walks him to chapter one and the visitor arrives with him', async ({ page }) => {
+/** The last take_to_place result in the stub session's transcript. */
+const lastTrip = (page) => page.evaluate(() => {
+  const t = window.game.aiEvan.session.transcript
+  const ids = new Set(t.flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+    .filter((b) => b.type === 'tool_use' && b.name === 'take_to_place').map((b) => b.id))
+  const res = t.flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+    .filter((b) => b.type === 'tool_result' && ids.has(b.tool_use_id)).at(-1)
+  return res ? JSON.parse(res.content) : null
+})
+
+/** Evan, the visitor, and where the feature he walked to is. */
+const whereAreWe = (page, place, feature) => page.evaluate(([id, f]) => {
+  const { game, noa } = window
+  const at = game.evanPois.get(id)?.features.find((x) => x.id === f)
+  return { world: game.dimensions.active, evan: game.EVAN_POS, visitor: noa.ents.getPosition(noa.playerEntity), feature: at }
+}, [place, feature])
+
+test('with the offline brain, "tour" takes the visitor to the first place and walks them to a feature', async ({ page }) => {
   test.setTimeout(120_000)
   try {
     await meetEvan(page, 'Tess')
@@ -221,14 +279,20 @@ test('with the offline brain, "tour" walks him to chapter one and the visitor ar
     const from = await lineCount(page)
     await chat(page, 'give me a tour')
     await waitForLine(page, /Here we are/, from, 90_000)
-    const [stop, at] = await page.evaluate(() => [window.game.TOUR_STOPS.ch1, window.game.EVAN_POS])
-    expect(Math.hypot(at[0] - stop.x, at[2] - stop.z)).toBeLessThan(2.5)
-    expect((await lastLines(page, 1))[0]).toContain(stop.label)
+    const trip = await lastTrip(page)
+    expect(trip).toMatchObject({ arrived: true, place: 'omaha', chapter: 'ch1', travelled: true, walked: true, visitorWithYou: true })
+    expect(trip.features.length).toBeGreaterThan(0)
+    const w = await whereAreWe(page, 'omaha', trip.feature)
+    expect(w.world).toBe('poi:omaha')
+    /* He came along, and the visitor is with him. */
+    expect(Math.hypot(w.evan[0] - w.visitor[0], w.evan[2] - w.visitor[2])).toBeLessThan(9)
+    expect(Math.hypot(w.evan[0] - w.feature.x, w.evan[2] - w.feature.z)).toBeLessThan(2.5)
+    expect((await lastLines(page, 1))[0]).toContain('Millard North')
     /* It went through the tool, not around it. */
     const calls = await page.evaluate(() => window.game.aiEvan.session.transcript
       .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
       .filter((b) => b.type === 'tool_use').map((b) => b.name))
-    expect(calls).toContain('walk_to_plot')
+    expect(calls).toContain('take_to_place')
   } finally {
     await sendEvanHome(page)
   }
@@ -253,6 +317,7 @@ test('end to end with memory: the server holds the conversation and records the 
     const from = await lineCount(page)
     await chat(page, 'give me a tour')
     await waitForLine(page, /Here we are/, from, 90_000)
+    expect(await page.evaluate(() => window.game.dimensions.active)).toBe('poi:omaha')
 
     /* The browser sent one message at a time, never a history or a prompt. */
     for (const b of bodies) {
