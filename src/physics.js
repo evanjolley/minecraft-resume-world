@@ -1181,6 +1181,14 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
        */
       const secs = dt / 1000
       const kGround = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
+      /*
+       * noa's movement system ran before this handler and queued an air push
+       * (moveForce x airMoveMult) for the next step; drive.horizontal only
+       * zeroes moveForce from the tick after. Left in, that push landed on
+       * the first airborne step and added 0.27 b/s, which is why a standing
+       * walk jump read 1.96 b/s on a step vanilla moves at 1.46.
+       */
+      body._forces[0] = body._forces[2] = 0
       if (!fromGround) {
         // Left a fluid or a flight, not the ground: no launch tick to model.
       } else if (airTime === 0) {
@@ -1393,6 +1401,39 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         }
         launch[0] = gx + boostNow[0]
         launch[1] = gz + boostNow[1]
+        // The same ceiling the boost itself is held to above.
+        const ls = Math.hypot(launch[0], launch[1])
+        if (ls > SPRINT_JUMP_LAUNCH) {
+          launch[0] *= SPRINT_JUMP_LAUNCH / ls
+          launch[1] *= SPRINT_JUMP_LAUNCH / ls
+        }
+        /*
+         * AND MOVE AT IT. This handler runs after noa's movement system has
+         * queued the jump impulse but before the physics step that lifts
+         * off, and that step used to move at whatever the body happened to
+         * carry plus noa's queued push. With a run-up the two agree; from a
+         * standstill the body carried almost nothing, so the launch tick was
+         * lost and standing jumps came up 10% short (walk 1.32 against
+         * vanilla's 1.456, sprint 2.66 against 2.876). The queued push goes
+         * too, since vanilla's one ground acceleration is already in the
+         * launch; the vertical impulse is left alone. Divided by noa's drag
+         * for the same reason driveAxis does it.
+         */
+        /*
+         * Only when the launch is FASTER than what the body carries, which
+         * is the standstill and short-run-up case. From a steady run the
+         * carried velocity already is the launch (that is what 02 and 20 are
+         * calibrated on), and rewriting it there would move the strafe part
+         * of the ground acceleration onto this tick, which 24-air-control
+         * reads as the sprint boost going sideways.
+         */
+        if (Math.hypot(launch[0], launch[1]) > Math.hypot(body.velocity[0], body.velocity[2])) {
+          const drag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
+          const mult = Math.max(1 - (drag * dt / 1000) / body.mass, 1e-3)
+          body.velocity[0] = launch[0] / mult
+          body.velocity[2] = launch[1] / mult
+          body._forces[0] = body._forces[2] = 0
+        }
       }
     }
     prevAirborne = !groundedNow && !flight.flying && swim === null

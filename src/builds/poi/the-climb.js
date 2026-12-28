@@ -28,8 +28,14 @@
  * (see the ch6 header and test/99-climb.spec.js), standing still on a pad:
  *
  *                 walking          sprinting
- *   flat          2 air blocks     3 (4 lands 0.19 past the lip: never used)
+ *   flat          1 air block      3 (4 lands 0.19 past the lip: never used)
  *   up one        1                2 (3 lands 0.44 past the lip: never used)
+ *
+ * Walking flat was 2 until the jump timing matched vanilla's (test/85):
+ * a standing walk jump reaches 1.29 blocks, and a 2-block gap from the
+ * middle of a 2 x 2 pad sits right on that edge. The walking 2-gaps became
+ * 1-gaps onto a pad one block longer, so every far edge, and every stage
+ * after, is where it was.
  *
  * Stages 1 and 2 are walking only. Stages 3 to 8 allow sprint. No jump
  * rises more than one block, and every pad has four blocks of air over it.
@@ -123,16 +129,18 @@ const MOVES = [
   /* 1. SINCE 2011, walking. Out of the start plaza east, a dogleg south
    * and back east, a stepping stone in the corridor, onto B. */
   { start: R(6, 10, 10, 14, -1), moves: [
-    ['x+', 1, 1], ['x+', 2, 0], ['x+', 1, 1], ['z+', 1, 1], ['z+', 2, 0], ['z+', 1, 1],
-    ['x+', 1, 1], ['x+', 2, 0], ['x+', 1, 1], ['x+', 1, 1], ['x+', 2, 0],
-    ['x+', 2, 0, 4, 4],
+    ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['z+', 1, 1], ['z+', 1, 0, 2, 3], ['z+', 1, 1],
+    ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['x+', 1, 1], ['x+', 1, 0],
+    /* Onto B's rim at x 38 over the corridor's x 37; seven long so the
+     * centre stage 2 sets off from is still x 41. */
+    ['x+', 1, 0, 4, 7],
   ] },
   /* 2. BOYS STATE, walking. Round the Capitol: north, east, south to the
    * corridor and over to C. */
   { moves: [
-    ['z-', 1, 1], ['z-', 2, 0], ['x+', 1, 1], ['x+', 2, 0], ['x+', 1, 1], ['z+', 2, 0],
-    ['z+', 1, 1], ['z+', 2, 0], ['z+', 1, 1], ['z+', 1, 1], ['z+', 2, 0], ['z+', 1, 1],
-    ['z+', 2, 0, 4, 4],
+    ['z-', 1, 1], ['z-', 1, 0], ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['z+', 1, 0],
+    ['z+', 1, 1], ['z+', 1, 0, 2, 3], ['z+', 1, 1], ['z+', 1, 1], ['z+', 1, 0, 2, 3], ['z+', 1, 1],
+    ['z+', 1, 0, 4, 5],
   ] },
   /* 3. CITI BIKE, sprint. Parked bikes (1 x 3, wheels at the ends) and a
    * six-long dock rail, south then west over the corridor to D. */
@@ -159,8 +167,10 @@ const MOVES = [
   /* 6. HIKING, sprint. Boulders up a switchback trail, south to C. */
   { moves: [
     ['z-', 2, 1], ['x+', 3, 0], ['x+', 2, 1], ['x+', 2, 1, 1, 1], ['z+', 2, 1], ['x+', 3, 0],
-    ['z+', 2, 1], ['z+', 3, 0], ['z+', 2, 1], ['z+', 3, 0], ['z+', 2, 0], ['z+', 1, 1],
-    ['z+', 1, 0, 4, 4],
+    ['z+', 2, 1], ['z+', 3, 0], ['z+', 2, 1], ['z+', 3, 0], ['z+', 1, 0], ['z+', 1, 1],
+    /* Onto C's rim at z 41, over a real gap: the 4 x 4 at z 42 left the
+     * rim filling the gap and the last "jump" a walk. */
+    ['z+', 1, 0, 4, 5],
   ] },
   /* 7. FOOTBALL, sprint. Scarlet and cream tiers, then red and gold, west
    * over the corridor to D. */
@@ -173,8 +183,10 @@ const MOVES = [
    * spans north, then east up onto the summit. */
   { moves: [
     ['x-', 2, 1], ['x-', 3, 0], ['z-', 2, 1], ['z-', 3, 0], ['z-', 2, 1, 2, 3], ['z-', 2, 1, 2, 4],
-    ['x+', 2, 1, 1, 1], ['x+', 2, 1, 2, 2],
-    ['x+', 2, 1, 2, 2],
+    ['x+', 2, 1, 1, 1], ['x+', 1, 1, 2, 2],
+    /* Onto the summit's edge at x 31, over a real gap at x 30: the pad at
+     * x 29-30 sat against the summit, so the last jump was a step. */
+    ['x+', 1, 1, 2, 4],
   ] },
 ]
 
@@ -212,7 +224,7 @@ export function checkJumps(jumps = JUMPS) {
     const dy = j.to.y - j.from.y
     const span = Math.max(g.x, g.z)
     const diagonal = g.x >= 0 && g.z >= 0
-    const limit = j.sprint ? (dy > 0 ? 2 : 3) : (dy > 0 ? 1 : 2)
+    const limit = j.sprint ? (dy > 0 ? 2 : 3) : 1
     const id = `stage ${j.stage} jump ${j.n}`
     if (dy > 1) bad.push(`${id} rises ${dy}`)
     if (span > limit) bad.push(`${id} spans ${span} (limit ${limit}, rise ${dy})`)
