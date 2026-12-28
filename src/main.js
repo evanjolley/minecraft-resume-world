@@ -71,7 +71,7 @@ import { installDebugScreen } from './debugScreen.js'
 import { createEvanTools, stubBackend, evanBackend, evanStatus, localVisitorId, LINES } from './aiEvan.js'
 import { createGuide, plotStops } from './tour.js'
 import { createEvanMind } from './evanMind/index.js'
-import { createPoiDirectory } from './evanMind/poi.js'
+import { createPoiDirectory, registerPoiProvider } from './evanMind/poi.js'
 import { CHAPTERS, toLandWorld } from './builds/plots.js'
 import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
@@ -1404,7 +1404,7 @@ window.game = {
   // The tour: the plot stops and the guide that leads to them (src/tour.js).
   guide, TOUR_STOPS, useBrain, evanLeaves,
   // His mind and its POI directory (src/evanMind).
-  evanMind, evanPois,
+  evanMind, evanPois, registerPoiProvider,
   /*
    * A GETTER, and it has to be. This used to be a frozen `[x, y, z]` written
    * at boot; he has a physics body now, so the constant would go stale the
