@@ -36,11 +36,27 @@
     /* ---------------- crosshair ----------------
        Minecraft's crosshair inverts what's behind it rather than being white,
        which is why it stays readable against both sky and dirt. */
-    #crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px;
-      margin: -9px 0 0 -9px; pointer-events: none; mix-blend-mode: difference; z-index: 5; }
+    /* hud/crosshair.png is 15 x 15 GUI pixels with 1-pixel arms, drawn with
+       blend ONE_MINUS_DST_COLOR / ONE_MINUS_SRC_COLOR, which for a white
+       sprite is `difference`. 30 x 30 at the base scale of 2. */
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px;
+      margin: -15px 0 0 -15px; pointer-events: none; mix-blend-mode: difference; z-index: 5;
+      zoom: var(--gui-zoom); }
     #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; }
-    #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px; }
-    #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; margin-top: -1px; }
+    #crosshair::before { left: 14px; top: 0; width: 2px; height: 100%; }
+    #crosshair::after { top: 14px; left: 0; height: 2px; width: 100%; }
+
+    /* ---------------- titles and the action bar (titles.js) ---------------- */
+    #title-overlay { position: absolute; left: 0; right: 0; top: 50%; height: 0; pointer-events: none;
+      z-index: 6; opacity: 0; text-align: center; zoom: var(--gui-zoom); }
+    #title-text { position: absolute; left: 0; right: 0; top: -80px; font-size: 72px; line-height: 72px;
+      white-space: pre; text-shadow: 8px 8px 0 #3f3f3f; }
+    #subtitle-text { position: absolute; left: 0; right: 0; top: 20px; font-size: 36px; line-height: 36px;
+      white-space: pre; text-shadow: 4px 4px 0 #3f3f3f; }
+    #actionbar { position: absolute; left: 0; right: 0; bottom: 126px; text-align: center; pointer-events: none;
+      z-index: 6; opacity: 0; font-size: 18px; line-height: 18px; white-space: pre;
+      text-shadow: 2px 2px 0 #3f3f3f; zoom: var(--gui-zoom); }
+    body.menu-open #title-overlay, body.menu-open #actionbar { display: none; }
 
     /* ---------------- block icons ---------------- */
     /* `--face` is ONE WHOLE BLOCK, not one face. A slab's faces are half of
@@ -93,8 +109,7 @@
        that rather than fixed it. hud.js sets the offset, the line box and the
        type size, all in GUI pixels. */
     #held-name { position: absolute; left: 50%; transform: translateX(-50%);
-      white-space: nowrap; text-shadow: 2px 2px 0 #000; opacity: 0;
-      transition: opacity 400ms; }
+      white-space: nowrap; text-shadow: 2px 2px 0 #3f3f3f; opacity: 0; }
     #held-name.visible { opacity: 1; }
     /* Minecraft stacks these bottom-up: hotbar, XP bar, then hearts and food.
        The gaps BETWEEN them are Minecraft's own and are set from hud.js in GUI
@@ -120,8 +135,10 @@
       image-rendering: pixelated; }
     #xp-fill { position: absolute; left: 0; top: 0; background-repeat: no-repeat;
       background-position: left top; image-rendering: pixelated; }
+    /* Vanilla draws the level as a black copy at +-1 on each axis and the
+       0x80FF20 text over it: an outline, not a drop shadow. */
     #xp-level { position: absolute; font-size: 18px; color: #80ff20;
-      text-shadow: 2px 2px 0 #000; bottom: calc(100% - 3px); }
+      text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000; bottom: calc(100% - 3px); }
     #hotbar { position: relative; background-repeat: no-repeat; background-size: 100% 100%;
       image-rendering: pixelated; }
     .hotbar-slot { position: absolute; display: grid; place-items: center; }
@@ -343,27 +360,71 @@
     .button-row { display: flex; gap: 8px; }
     .button-row .mc-button { flex: 1; }
 
-    /* ---------------- pause menu ---------------- */
+    /* ---------------- pause menu ----------------
+       PauseScreen in GUI pixels at the base scale of 2 (menu.js PAUSE_LAYOUT):
+       full buttons 204 x 20, halves 98, 8 between columns and 4 between
+       rows, title at y 40. 1.21's in-game background is the blurred world
+       under a 0xC0101010 -> 0xD0101010 gradient. --gui-zoom (menu.js) is the
+       GUI Scale option, as a factor on that base of 2. */
+    :root { --gui-zoom: 1; }
     #pause { position: absolute; inset: 0; z-index: 22;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 18px; background: rgba(0,0,0,0.62); }
-    #pause h1 { margin: 0 0 6px; font-size: 20px; font-weight: 400; color: #fff;
-      text-shadow: 2px 2px 0 #3f3f3f; }
-    #pause-buttons { display: flex; flex-direction: column; gap: 8px; width: 400px; }
+      background: linear-gradient(rgba(16,16,16,0.75), rgba(16,16,16,0.82));
+      backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+    #pause h1 { position: absolute; left: 0; right: 0; top: 80px; margin: 0; text-align: center;
+      font-size: 15px; font-weight: 400; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; zoom: var(--gui-zoom); }
+    #pause-buttons { position: absolute; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; gap: 8px; width: 408px; zoom: var(--gui-zoom); }
+    #pause-buttons .button-row { gap: 16px; }
+    #pause-buttons .mc-button { height: 40px; min-height: 40px; padding: 0 8px; line-height: 28px; }
 
-    /* ---------------- controls ---------------- */
-    #controls { position: absolute; inset: 0; z-index: 24;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 16px; background: rgba(0,0,0,0.82); }
-    #controls h1 { margin: 0; font-size: 20px; font-weight: 400; color: #fff;
-      text-shadow: 2px 2px 0 #3f3f3f; }
-    #controls-list { display: grid; grid-template-columns: auto 1fr;
-      gap: 8px 22px; margin: 0; font-size: 13px; max-width: 560px; }
-    #controls-list dt { color: #ffffa0;
-      text-shadow: 2px 2px 0 #3f3f3f; white-space: nowrap; }
-    #controls-list dd { margin: 0; color: #d8d8d8;
-      text-shadow: 2px 2px 0 #3f3f3f; }
-    #controls-close { width: 200px; }
+    /* ---------------- options screens ----------------
+       OptionsScreen (grid: 150-wide pairs, 8 across, 4 down, FOV row on top)
+       and the OptionsSubScreen lists (150-wide pairs, 10 across, 25-pixel row
+       pitch), with 1.20.5+'s 33-pixel header and footer and the darker list
+       band between them. Disabled buttons are options with nothing behind
+       them in this world. */
+    #options { position: absolute; inset: 0; z-index: 24;
+      background: linear-gradient(rgba(16,16,16,0.75), rgba(16,16,16,0.82)); }
+    body.options-open #pause > * { visibility: hidden; }
+    #options.hidden { display: none; }
+    #options .opt-inner { position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; zoom: var(--gui-zoom); }
+    #options h1 { flex: 0 0 66px; margin: 0; display: flex; align-items: center;
+      font-size: 15px; font-weight: 400; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
+    #options .opt-content { flex: 1; width: 100%; overflow-y: auto; display: flex; flex-direction: column;
+      align-items: center; gap: 8px; padding: 8px 0;
+      border-top: 2px solid rgba(255,255,255,0.25); border-bottom: 2px solid rgba(255,255,255,0.25);
+      background: rgba(0,0,0,0.35); box-sizing: border-box; }
+    #options.opt-list .opt-content { gap: 10px; }
+    #options.opt-grid .opt-content { justify-content: center; background: none; border-color: transparent; }
+    #options .opt-row { display: flex; gap: 20px; justify-content: center; }
+    #options.opt-grid .opt-row { gap: 16px; }
+    #options.opt-grid .opt-top { margin-bottom: 16px; }
+    #options .opt-footer { flex: 0 0 66px; display: flex; gap: 16px; align-items: center; }
+    #options .mc-button { width: 300px; height: 40px; min-height: 40px; padding: 0 8px; line-height: 28px; }
+    .mc-button.disabled, .mc-button:disabled { color: #a0a0a0; cursor: default;
+      filter: brightness(0.55); }
+    .mc-button:disabled:hover { color: #a0a0a0; border-image-source: url(/ui/button.png); }
+    .mc-slider { position: relative; height: 40px; box-sizing: border-box; cursor: pointer;
+      image-rendering: pixelated; border-style: solid; border-width: 6px;
+      border-image-source: url(/ui/button.png); border-image-slice: 3 fill;
+      filter: brightness(0.6) contrast(1.1); user-select: none; }
+    .mc-slider-handle { position: absolute; top: -6px; bottom: -6px; width: 16px; margin-left: -6px;
+      box-sizing: border-box; border-style: solid; border-width: 6px; border-image-source: url(/ui/button.png);
+      border-image-slice: 3 fill; filter: brightness(1.7); }
+    .mc-slider:hover .mc-slider-handle { border-image-source: url(/ui/button_hover.png); }
+    .mc-slider-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 15px; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; filter: brightness(1.7); pointer-events: none; }
+    .opt-category { color: #fff; font-size: 15px; text-shadow: 2px 2px 0 #3f3f3f; padding-top: 6px; }
+    .keybind-row { display: flex; align-items: center; gap: 8px; width: 520px; }
+    .keybind-name { flex: 1; color: #fff; font-size: 15px; text-shadow: 2px 2px 0 #3f3f3f; }
+    #options .keybind-row .mc-button { width: auto; }
+
+    /* GUI Scale reaches the HUD, chat, effects and container screens too. */
+    /* Chat keeps its own fixed scale for now: #chat-bar's geometry is
+       computed against the window in chat.js, and zooming one without the
+       other misaligns them. */
+    #hud, #effects { zoom: var(--gui-zoom); }
 
     /* ---------------- chat ----------------
        Sizes and offsets come from chat.js in Minecraft GUI pixels, like the
@@ -392,6 +453,18 @@
     /* Mid-string the cursor becomes a thin bar instead of an underscore. */
     #chat-caret.bar { color: transparent; text-shadow: none; background: #d0d0d0;
       width: var(--caret-w); height: var(--caret-h); top: var(--caret-top); }
+    /* Tab-completion list, CommandSuggestions.SuggestionsList: a
+       0xD0000000 box drawn above the input at the word being completed,
+       one 12-pixel row per suggestion (10 at most, then scroll), the
+       selected one 0xFFFF00 and the rest 0xAAAAAA, with the usage hint
+       line in grey when there is nothing to complete. Styles only: the
+       completion logic that fills it lives with the command code. */
+    #chat-suggestions { position: absolute; z-index: 8; background: rgba(0, 0, 0, 0.816);
+      padding: 0 2px; pointer-events: auto; font-size: 18px; }
+    #chat-suggestions .suggestion { height: 24px; line-height: 24px; color: #aaaaaa;
+      white-space: pre; text-shadow: 2px 2px 0 #2a2a2a; cursor: pointer; }
+    #chat-suggestions .suggestion.selected { color: #ffff00; text-shadow: 2px 2px 0 #3f3f00; }
+    #chat-suggestions .usage { color: #aaaaaa; }
     body.inv-open #chat, body.menu-open #chat,
     body.inv-open #chat-bar, body.menu-open #chat-bar { display: none; }
 
@@ -451,16 +524,24 @@
     body.inv-open #tab-list, body.menu-open #tab-list { display: none; }
 
     /* ---------------- death ---------------- */
-    #death { position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
-      gap: 14px; background: rgba(120, 0, 0, 0.45); z-index: 25; }
-    #death h1 { margin: 0; font-size: 30px; text-shadow: 3px 3px 0 #000; }
+    /* DeathScreen, in GUI pixels at base scale 2: the 0x60500000 ->
+       0xA0803030 gradient, "You Died!" drawn at 2x at y 60, the message at
+       85, Score at 100 with the number in yellow, and the 200-wide buttons
+       at height/4 + 72 and + 96. */
+    #death { position: absolute; inset: 0; text-align: center; z-index: 25;
+      background: linear-gradient(rgba(80,0,0,0.376), rgba(128,48,48,0.627)); }
+    #death > * { position: absolute; left: 0; right: 0; margin: 0 auto; zoom: var(--gui-zoom); }
+    #death h1 { top: 120px; margin-top: 0; font-size: 36px; font-weight: 400; line-height: 36px;
+      text-shadow: 4px 4px 0 #3f3f3f; }
     /* The death message, under "You Died!" exactly as vanilla's DeathScreen
-       stacks it. White and small -- it is the same sentence chat just printed,
-       not a second headline. respawn.js fills it in; it is empty in the
-       markup rather than defaulted to "You died" so a missing wire shows up as
-       a visible gap instead of a plausible wrong message. */
-    #death .message { margin: 0; font-size: 14px; text-shadow: 2px 2px 0 #000; }
-    #death .mc-button { width: 260px; }
+       stacks it. respawn.js fills it in; it is empty in the markup rather
+       than defaulted so a missing wire shows up as a visible gap. */
+    #death .message { top: 170px; font-size: 18px; line-height: 18px; text-shadow: 2px 2px 0 #3f3f3f; }
+    #death .score { top: 200px; font-size: 18px; line-height: 18px; text-shadow: 2px 2px 0 #3f3f3f; }
+    #death .score span { color: #ffff55; }
+    #death .mc-button { width: 400px; height: 40px; min-height: 40px; padding: 0; line-height: 28px; }
+    #respawn-btn { top: calc(25vh / var(--gui-zoom) + 144px); }
+    #death-title-btn { top: calc(25vh / var(--gui-zoom) + 192px); }
 
     /* ---------------- loading ----------------
        The page's INITIAL state, not something JavaScript adds. main.js gates
@@ -550,16 +631,14 @@
     <div id="pause-buttons"></div>
   </div>
 
-  <div id="controls" class="hidden">
-    <h1>Controls</h1>
-    <dl id="controls-list"></dl>
-    <button id="controls-close" class="mc-button">Done</button>
-  </div>
+  <div id="options" class="hidden"></div>
 
   <div id="death" class="hidden">
     <h1>You Died!</h1>
     <p id="death-message" class="message"></p>
+    <p id="death-score" class="score">Score: <span>0</span></p>
     <button id="respawn-btn" class="mc-button">Respawn</button>
+    <button id="death-title-btn" class="mc-button" disabled>Title Screen</button>
   </div>
 
   <script type="module" src="/src/main.js"></script>

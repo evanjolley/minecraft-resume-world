@@ -66,6 +66,7 @@ import { installGamemode } from './gamemode.js'
 import { installCommands } from './commands.js'
 import { installTravel, useTravelSign } from './travel.js'
 import { HUB } from './poi.js'
+import { installTitles, installTitleCommand } from './titles.js'
 import { installDimensions, prepare as prepareDimension } from './dimensions.js'
 import { createRoster, GUEST_NAME } from './identity.js'
 import { installNPC } from './npc.js'
@@ -827,7 +828,7 @@ const debug = installDebugScreen(noa, {
  * listed. tabList.js was removed with multiplayer presence.
  */
 
-const menu = installMenu(noa, { inputLock, inventory, inventoryScreen })
+const menu = installMenu(noa, { inputLock, inventory, inventoryScreen, sounds })
 
 /*
  * Chat. Local only for now -- there is no transport, so your messages come
@@ -902,6 +903,12 @@ interaction.onBlockPlace(({ position }) => signScreen.open(...position))
 // own name as a target, the way vanilla does.
 const commands = installCommands(chat, authority, {
   noa, playerName: () => roster.displayNameOf(LOCAL_ID), mobs, travel,
+})
+
+// /title and the action bar. Separate from commands.js so the HUD owns it.
+const titles = installTitles(noa)
+installTitleCommand(chat, titles, {
+  playerName: () => roster.displayNameOf(LOCAL_ID), isOperator: () => authority.isOperator(),
 })
 
 /* ------------------------------------------------------------------ *
@@ -1297,6 +1304,7 @@ noa.on('beforeRender', function dropLoadingCard() {
 window.noa = noa
 window.game = {
   travel,
+  titles,
   // `fluids` is exposed for the same reason `move` is: the test suite asserts
   // measured swim speeds and breath durations, and both need to know which
   // fluid the player is actually registering as in.

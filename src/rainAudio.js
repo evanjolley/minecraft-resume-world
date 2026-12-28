@@ -86,7 +86,8 @@ export function createRainAmbience(sounds) {
 
   const apply = () => {
     if (!gain) return
-    const target = level * (sheltered ? SHELTERED_GAIN : RAIN_GAIN)
+    // The Weather slider (and master), since this graph skips the master node.
+    const target = level * (sheltered ? SHELTERED_GAIN : RAIN_GAIN) * (sounds?.categoryVolume?.('weather') ?? 1)
     const cutoff = sheltered ? SHELTERED_CUTOFF : OPEN_CUTOFF
     const t = ctx.currentTime
     // setTargetAtTime rather than linearRamp: the level changes every tick and

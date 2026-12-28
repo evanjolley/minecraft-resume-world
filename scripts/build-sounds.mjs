@@ -257,6 +257,24 @@ const SETS = {
   breath: ['ui/hud/hud_bubble'],
 
   /* ------------------------------------------------------------------ *
+   * Eating, the cave mood and the interactive blocks, from asset index 26
+   * (1.21.8). Event names are in sounds.js VANILLA_EVENTS.
+   * ------------------------------------------------------------------ */
+  eat: ['random/eat1', 'random/eat2', 'random/eat3'],
+  burp: ['random/burp'],
+  cave: Array.from({ length: 23 }, (_, i) => `ambient/cave/cave${i + 1}`),
+  doorOpen: ['block/wooden_door/open1', 'block/wooden_door/open2'],
+  doorClose: ['block/wooden_door/close1', 'block/wooden_door/close2', 'block/wooden_door/close3'],
+  trapdoorOpen: Array.from({ length: 5 }, (_, i) => `block/wooden_trapdoor/open${i + 1}`),
+  trapdoorClose: ['block/wooden_trapdoor/close1', 'block/wooden_trapdoor/close2', 'block/wooden_trapdoor/close3'],
+  fenceGateOpen: ['block/fence_gate/open1', 'block/fence_gate/open2'],
+  fenceGateClose: ['block/fence_gate/close1', 'block/fence_gate/close2'],
+  chestOpen: ['block/chest/open'],
+  chestClose: ['block/chest/close1', 'block/chest/close2', 'block/chest/close3'],
+  buttonClick: ['random/wood_click'],
+  click: ['random/click'],
+
+  /* ------------------------------------------------------------------ *
    * The passive mobs (src/mobs.js), under vanilla's mob/ asset names.
    * ------------------------------------------------------------------ */
   cowSay: ['mob/cow/say1', 'mob/cow/say2', 'mob/cow/say3', 'mob/cow/say4'],

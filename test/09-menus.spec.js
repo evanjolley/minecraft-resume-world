@@ -158,10 +158,14 @@ test.describe('menus', () => {
     await waitTicks(page, 2)
     await shot(page, 'menu-pause')
 
-    await page.getByRole('button', { name: 'Controls' }).click()
-    await expect(page.locator('#controls')).toBeVisible()
+    await page.getByRole('button', { name: 'Options...' }).click()
+    await expect(page.locator('#options')).toBeVisible()
+    await shot(page, 'menu-options')
+    await page.getByRole('button', { name: 'Controls...' }).click()
+    await page.getByRole('button', { name: 'Key Binds...' }).click()
+    await expect(page.locator('#options')).toHaveAttribute('data-screen', 'keybinds')
     await shot(page, 'menu-controls')
-    await page.locator('#controls-close').click()
+    await page.evaluate(() => window.game.menu.close())
   })
 
 })

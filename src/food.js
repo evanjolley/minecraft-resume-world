@@ -29,7 +29,9 @@ export function installFood(noa, { inventory, survival, inputLock, authority, ef
       effects.give(noa.playerEntity, food.effect.key, food.effect.seconds, 0)
     }
     if (!authority.caps().infiniteResources) inventory.consumeSelected()
+    // Completion: one more chew (triggerItemUseEffects(16)) and the burp.
     sounds?.play?.('eat')
+    sounds?.play?.('burp')
     return true
   }
 
@@ -41,7 +43,18 @@ export function installFood(noa, { inventory, survival, inputLock, authority, ef
       eating = null
       return
     }
+    const before = Math.floor(eating.elapsed * MC.TICKS_PER_SECOND)
     eating.elapsed += dtMs / 1000
+    /*
+     * The chewing. LivingEntity.shouldTriggerItemUseEffects: once 7 ticks
+     * of the use have passed, a chew on every tick where the remaining use
+     * is a multiple of 4. Counted on ticks crossed, since noa's tick is not
+     * Minecraft's 50 ms.
+     */
+    const after = Math.floor(eating.elapsed * MC.TICKS_PER_SECOND)
+    for (let t = before + 1; t <= after && t < EAT_TICKS; t++) {
+      if (t >= 7 && (EAT_TICKS - t) % 4 === 0) sounds?.play?.('eat')
+    }
     if (eating.elapsed >= EAT_SECONDS) finish()
   })
 

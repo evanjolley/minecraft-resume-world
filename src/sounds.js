@@ -67,9 +67,9 @@ import { MC } from './physics.js'
 export const SOUND_GROUPS = {
   /* The six the build has always produced, from both sources. */
   stone: { volume: 1.0, pitch: 1.0 },
-  // SoundType.GRASS's own volume, which multiplies sounds.json's 1.0. This
-  // predates the mapping work and is kept: grass IS the quiet one.
-  grass: { volume: 0.6, pitch: 1.0 },
+  // SoundType.GRASS is (1.0, 1.0). This used to be 0.6, a pre-mapping ear
+  // tune that vanilla does not have; the step formula is the quiet part.
+  grass: { volume: 1.0, pitch: 1.0 },
   wood: { volume: 1.0, pitch: 1.0 },
   gravel: { volume: 1.0, pitch: 1.0 },
   sand: { volume: 1.0, pitch: 1.0 },
@@ -422,17 +422,25 @@ function groupForBlock(id) {
  * mining hit tick at 0.5 (which is what makes mining sound heavier than
  * walking on the same block), landing at 0.75.
  *
- * The VOLUMES are lifted. Minecraft plays footsteps at volume * 0.15, which is
- * judged against music, ambience and mobs; as the only sound in an otherwise
- * silent world that lands somewhere near inaudible. The ratios between events
- * are kept, the absolute floor is raised.
+ * The volumes are Minecraft's too, as functions of the SoundType volume `v`:
+ *   step   Entity.playStepSound          v * 0.15
+ *   hit    MultiPlayerGameMode.continueDestroyBlock  (v + 1) / 8
+ *   land   LivingEntity.playBlockFallSound           v * 0.5
+ *   break  LevelRenderer level event 2001            (v + 1) / 2
+ *   place  BlockItem.place                           (v + 1) / 2
+ * An earlier pass lifted footsteps to 0.34 because the world had no music or
+ * ambience to sit under. That made steps the loudest repeating thing in the
+ * mix; the Options screen's volume sliders are the honest knob for it.
+ *
+ * `cat` is the vanilla SoundSource, which is what the Music & Sounds sliders
+ * scale: master x category x event x family.
  */
 const MIX = {
-  step: { set: 'step', volume: 0.34, pitch: 1.0 },
-  hit: { set: 'step', volume: 0.22, pitch: 0.5 },
-  land: { set: 'step', volume: 0.55, pitch: 0.75 },
-  break: { set: 'dig', volume: 0.8, pitch: 0.8 },
-  place: { set: 'dig', volume: 0.8, pitch: 0.8 },
+  step: { set: 'step', cat: 'blocks', volume: (v) => v * 0.15, pitch: 1.0 },
+  hit: { set: 'step', cat: 'blocks', volume: (v) => (v + 1) / 8, pitch: 0.5 },
+  land: { set: 'step', cat: 'blocks', volume: (v) => v * 0.5, pitch: 0.75 },
+  break: { set: 'dig', cat: 'blocks', volume: (v) => (v + 1) / 2, pitch: 0.8 },
+  place: { set: 'dig', cat: 'blocks', volume: (v) => (v + 1) / 2, pitch: 0.8 },
 
   /*
    * `shared` marks the sets that aren't keyed by block family -- there is one
@@ -477,8 +485,8 @@ const MIX = {
 
   // Minecraft's GUI clicks are quiet on purpose: SimpleSoundInstance.forUI
   // hardcodes volume 0.25 while everything else in this table plays at 1.0.
-  // Lifted with the rest of the mix, kept the quietest thing in it.
-  uiClick: { set: 'uiClick', shared: true, volume: 0.35, pitch: 1.0 },
+  // Exactly 0.25 now; the lift went with the step lift above.
+  uiClick: { set: 'uiClick', shared: true, cat: 'master', volume: 0.25, pitch: 1.0 },
 
   /*
    * Picking an item up off the floor. Vanilla's Player.take:
@@ -568,7 +576,104 @@ const MIX = {
   chickenHurt: { set: 'chickenHurt', shared: true, volume: 1.0, pitch: 1.0, vary: 0.2 },
   // ChickenEntity's egg: volume 1, pitch (rand - rand) * 0.2 + 1.
   chickenPlop: { set: 'chickenPlop', shared: true, volume: 1.0, pitch: 1.0, vary: 0.2 },
+
+  /* ------------------------------------------------------------------ *
+   * Eating. LivingEntity.triggerItemUseEffects plays entity.generic.eat at
+   * volume 0.5 + 0.5 * nextInt(2) (so 0.5 or 1.0, a coin flip) and pitch
+   * (rand - rand) * 0.2 + 1, every 4 ticks once 7 ticks of the use have gone,
+   * and once more on completion. The burp is FoodProperties' onConsume:
+   * entity.player.burp at 0.5, pitch rand * 0.1 + 0.9.
+   * `volumeRoll` is the coin flip; play() calls it per play.
+   * ------------------------------------------------------------------ */
+  eat: { set: 'eat', shared: true, cat: 'players', volume: 0.5, volumeRoll: () => 0.5 + 0.5 * Math.floor(Math.random() * 2), pitch: 1.0, vary: 0.2 },
+  burp: { set: 'burp', shared: true, cat: 'players', volume: 0.5, pitch: 0.95, vary: 0.05 },
+
+  /*
+   * ambient.cave, the cave mood. Played by the mood accumulator in
+   * installSounds (BiomeAmbientSoundsHandler), at SimpleSoundInstance
+   * .forAmbientMood's volume and pitch, 1.0 and 1.0.
+   */
+  cave: { set: 'cave', shared: true, cat: 'ambient', volume: 1.0, pitch: 1.0 },
+
+  /* ------------------------------------------------------------------ *
+   * Interactive blocks. Keyed the same way as everything above, and also
+   * reachable by their vanilla event name through VANILLA_EVENTS below, so
+   * the code adding doors and chests can say
+   *   sounds.play('block.wooden_door.open', null, pos)
+   * Volumes are the caller's argument times sounds.json's per-sample volume:
+   *   DoorBlock / TrapDoorBlock / FenceGateBlock  1.0 x 0.9, pitch rand*0.1+0.9
+   *   ChestBlockEntity.playSound                  0.5, pitch rand*0.1+0.9
+   *   ButtonBlock (wooden)  sounds.json 0.3, pitch 0.6 on / 0.5 off
+   *   LeverBlock            0.3, pitch 0.6 on / 0.5 off
+   *   PressurePlate (wood)  sounds.json 0.3, pitch 0.8 on / 0.7 off
+   * Silent in a build whose manifest lacks the set, like every set here.
+   * ------------------------------------------------------------------ */
+  doorOpen: { set: 'doorOpen', shared: true, cat: 'blocks', volume: 0.9, pitch: 0.95, vary: 0.05 },
+  doorClose: { set: 'doorClose', shared: true, cat: 'blocks', volume: 0.9, pitch: 0.95, vary: 0.05 },
+  trapdoorOpen: { set: 'trapdoorOpen', shared: true, cat: 'blocks', volume: 0.9, pitch: 0.95, vary: 0.05 },
+  trapdoorClose: { set: 'trapdoorClose', shared: true, cat: 'blocks', volume: 0.9, pitch: 0.95, vary: 0.05 },
+  fenceGateOpen: { set: 'fenceGateOpen', shared: true, cat: 'blocks', volume: 0.9, pitch: 0.95, vary: 0.05 },
+  fenceGateClose: { set: 'fenceGateClose', shared: true, cat: 'blocks', volume: 0.9, pitch: 0.95, vary: 0.05 },
+  chestOpen: { set: 'chestOpen', shared: true, cat: 'blocks', volume: 0.5, pitch: 0.95, vary: 0.05 },
+  chestClose: { set: 'chestClose', shared: true, cat: 'blocks', volume: 0.5, pitch: 0.95, vary: 0.05 },
+  buttonOn: { set: 'buttonClick', shared: true, cat: 'blocks', volume: 0.3, pitch: 0.6 },
+  buttonOff: { set: 'buttonClick', shared: true, cat: 'blocks', volume: 0.3, pitch: 0.5 },
+  leverOn: { set: 'click', shared: true, cat: 'blocks', volume: 0.3, pitch: 0.6 },
+  leverOff: { set: 'click', shared: true, cat: 'blocks', volume: 0.3, pitch: 0.5 },
+  pressurePlateOn: { set: 'click', shared: true, cat: 'blocks', volume: 0.3, pitch: 0.8 },
+  pressurePlateOff: { set: 'click', shared: true, cat: 'blocks', volume: 0.3, pitch: 0.7 },
 }
+
+/*
+ * Vanilla sound event -> MIX key, for callers that think in sounds.json
+ * names. Only events that exist in this world are listed.
+ */
+export const VANILLA_EVENTS = {
+  'entity.player.hurt': 'hurt',
+  'entity.player.death': 'death',
+  'entity.player.big_fall': 'fallBig',
+  'entity.player.small_fall': 'fallSmall',
+  'ui.button.click': 'uiClick',
+  'entity.item.pickup': 'pickup',
+  'entity.generic.splash': 'splash',
+  'entity.player.splash.high_speed': 'splashHigh',
+  'entity.player.swim': 'swim',
+  'entity.generic.eat': 'eat',
+  'entity.player.burp': 'burp',
+  'entity.generic.drink': 'drink',
+  'ambient.cave': 'cave',
+  'block.wooden_door.open': 'doorOpen',
+  'block.wooden_door.close': 'doorClose',
+  'block.wooden_trapdoor.open': 'trapdoorOpen',
+  'block.wooden_trapdoor.close': 'trapdoorClose',
+  'block.fence_gate.open': 'fenceGateOpen',
+  'block.fence_gate.close': 'fenceGateClose',
+  'block.chest.open': 'chestOpen',
+  'block.chest.close': 'chestClose',
+  'block.wooden_button.click_on': 'buttonOn',
+  'block.wooden_button.click_off': 'buttonOff',
+  'block.lever.click': 'leverOn',
+  'block.wooden_pressure_plate.click_on': 'pressurePlateOn',
+  'block.wooden_pressure_plate.click_off': 'pressurePlateOff',
+}
+
+/* Vanilla SoundSource for every event that does not say otherwise. */
+const DEFAULT_CAT = { hurt: 'players', death: 'players', fallBig: 'players', fallSmall: 'players',
+  pickup: 'players', splash: 'players', splashHigh: 'players', swim: 'players', breath: 'players',
+  drink: 'players', potionThrow: 'players', shatter: 'neutral',
+  waterAmbient: 'blocks', lavaAmbient: 'blocks', lavaPop: 'blocks',
+  underwaterEnter: 'ambient', underwaterExit: 'ambient' }
+for (const [k, m] of Object.entries(MIX)) {
+  if (!m.cat) m.cat = DEFAULT_CAT[k] ?? (/^(cow|pig|sheep|chicken)/.test(k) ? 'neutral' : 'master')
+}
+export const MIX_TABLE = MIX
+
+/* The Music & Sounds screen's sliders, vanilla's SoundSource order. */
+export const SOUND_CATEGORIES = ['master', 'music', 'records', 'weather', 'blocks', 'hostile',
+  'neutral', 'players', 'ambient', 'voice']
+
+/* Vanilla AmbientMoodSettings.LEGACY_CAVE_SETTINGS. */
+export const CAVE_MOOD = { tickDelay: 6000, blockSearchExtent: 8, soundPositionOffset: 2.0 }
 
 // Minecraft's LivingEntity.getFallDamageSound: more than 4 half-hearts of fall
 // damage is a "big" fall. Not a distance -- the damage number is what's tested,
@@ -634,6 +739,8 @@ function noiseBuffer(ctx, seconds = 2) {
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   return buf
 }
+
+const MASTER_GAIN = 0.9
 
 /* How long after boot the samples download if nobody has clicked yet. */
 const FETCH_AFTER_MS = 4000
@@ -720,7 +827,7 @@ export function installSounds(noa, deps = {}) {
     if (!AC) return false
     ctx = new AC()
     master = ctx.createGain()
-    master.gain.value = 0.9
+    master.gain.value = MASTER_GAIN * volumes.master
     master.connect(ctx.destination)
 
     for (let i = 0; i < POSITIONAL_VOICES; i++) {
@@ -817,7 +924,7 @@ export function installSounds(noa, deps = {}) {
     // Don't build a graph just to play silence at somebody who is dry.
     if (!on && !bedGain) return
     if (!buildBed()) return
-    const target = on ? (bedSynthetic ? SYNTH_BED_VOLUME : BED_VOLUME) : 0
+    const target = on ? (bedSynthetic ? SYNTH_BED_VOLUME : BED_VOLUME) * categoryGain('ambient') : 0
     // setTargetAtTime, not a ramp: this is called every tick and a ramp
     // scheduled every tick fights the one before it.
     bedGain.gain.setTargetAtTime(target, ctx.currentTime, 0.12)
@@ -893,6 +1000,21 @@ export function installSounds(noa, deps = {}) {
   const local = [0, 0, 0]
   let lastPlayed = null
 
+  /*
+   * Per-category volume, the Music & Sounds sliders. Folded into each voice's
+   * gain at play time rather than routed through ten GainNodes, because every
+   * voice here is a one-shot: the gain is read once, when it starts. The
+   * master slider is the master node itself, so it also reaches the loops.
+   */
+  const volumes = Object.fromEntries(SOUND_CATEGORIES.map(c => [c, 1]))
+  const categoryGain = (cat) => (cat && cat !== 'master' ? (volumes[cat] ?? 1) : 1)
+  function setVolume(cat, v) {
+    if (!(cat in volumes)) return false
+    volumes[cat] = Math.max(0, Math.min(1, +v))
+    if (cat === 'master' && master) master.gain.value = MASTER_GAIN * volumes.master
+    return true
+  }
+
   /**
    * @param event one of MIX's keys
    * @param group a SoundType family name, or a block id to derive one from.
@@ -901,6 +1023,7 @@ export function installSounds(noa, deps = {}) {
    */
   function play(event, group = null, worldPos = null) {
     if (!ctx || ctx.state !== 'running') return false
+    if (!MIX[event] && VANILLA_EVENTS[event]) event = VANILLA_EVENTS[event]
     const mix = MIX[event]
     if (!mix) return false
     if (mix.shared) group = null
@@ -934,7 +1057,10 @@ export function installSounds(noa, deps = {}) {
     src.playbackRate.value = mix.vary
       ? pitch * (1 + (Math.random() - Math.random()) * mix.vary)
       : pitch
-    voice.gain.gain.value = mix.volume * family.volume
+    const base = typeof mix.volume === 'function'
+      ? mix.volume(family.volume)
+      : (mix.volumeRoll ? mix.volumeRoll() : mix.volume) * family.volume
+    voice.gain.gain.value = base * categoryGain(mix.cat)
 
     if (worldPos) {
       /*
@@ -959,7 +1085,7 @@ export function installSounds(noa, deps = {}) {
     // Sources are garbage once played; dropping the connection keeps a
     // stopped node from pinning the pooled gain in the graph.
     src.onended = () => { try { src.disconnect() } catch { /* already gone */ } }
-    lastPlayed = { event, set, name, group }
+    lastPlayed = { event, set, name, group, cat: mix.cat, gain: voice.gain.gain.value, rate: src.playbackRate.value }
     return true
   }
 
@@ -1247,6 +1373,53 @@ export function installSounds(noa, deps = {}) {
     unsubscribe.push(() => noa.off('tick', onFluidTick))
   }
 
+  /* ------------------------------------------------------------------ *
+   * The cave mood, BiomeAmbientSoundsHandler's moodiness accumulator.
+   *
+   * Every game tick one random block within 8 of the eyes is sampled:
+   *   sky light j > 0   moodiness -= j / 15 * 0.001
+   *   otherwise         moodiness -= (blockLight - 1) / 6000
+   * so a pitch-dark spot adds 1/6000 a tick and the sound comes after about
+   * five minutes of darkness, any daylight drains it, and a torch (light 14)
+   * drains it fast. At 1.0 ambient.cave plays from the sampled block pushed
+   * 2 blocks further out, and the meter resets to 0.
+   *
+   * noa ticks at its own rate, so the update runs once per elapsed 50 ms
+   * game tick rather than once per noa tick.
+   * ------------------------------------------------------------------ */
+  let mood = 0
+  let moodClock = 0
+  const lightApi = () => deps.light ?? (typeof window !== 'undefined' ? window.blockLight : null)
+  function moodTick() {
+    const light = lightApi()
+    if (!light?.getSkyLight) return
+    const ext = CAVE_MOOD.blockSearchExtent
+    const span = ext * 2 + 1
+    const p = noa.ents.getPosition(noa.playerEntity)
+    const eyeY = p[1] + 1.62
+    const x = Math.floor(p[0] + Math.floor(Math.random() * span) - ext)
+    const y = Math.floor(eyeY + Math.floor(Math.random() * span) - ext)
+    const z = Math.floor(p[2] + Math.floor(Math.random() * span) - ext)
+    const sky = light.getSkyLight(x, y, z) ?? 15
+    if (sky > 0) mood -= (sky / 15) * 0.001
+    else mood -= ((light.getBlockLight(x, y, z) ?? 0) - 1) / CAVE_MOOD.tickDelay
+    if (mood >= 1) {
+      const dx = x + 0.5 - p[0], dy = y + 0.5 - eyeY, dz = z + 0.5 - p[2]
+      const d = Math.hypot(dx, dy, dz) || 1
+      const k = (d + CAVE_MOOD.soundPositionOffset) / d
+      play('cave', null, [p[0] + dx * k, eyeY + dy * k, p[2] + dz * k])
+      mood = 0
+    } else {
+      mood = Math.max(mood, 0)
+    }
+  }
+  const onMoodTick = (dtMs) => {
+    moodClock += dtMs
+    while (moodClock >= 50) { moodClock -= 50; moodTick() }
+  }
+  noa.on('tick', onMoodTick)
+  unsubscribe.push(() => noa.off('tick', onMoodTick))
+
   if (movement) {
     // Non-positional: it's your own feet. A panner would put them a fraction of
     // a block below the listener and pan them as you look down.
@@ -1262,6 +1435,31 @@ export function installSounds(noa, deps = {}) {
   return {
     play,
     groupForBlock,
+    /**
+     * The mix an event would play at, without playing it: the volume before
+     * the category slider and the centre pitch. For the specs, which cannot
+     * hear a sample the free build does not ship.
+     */
+    mixFor(event, group = null) {
+      const key = MIX[event] ? event : VANILLA_EVENTS[event]
+      const mix = MIX[key]
+      if (!mix) return null
+      const family = (!mix.shared && group && SOUND_GROUPS[group]) || { volume: 1, pitch: 1 }
+      return {
+        key, set: mix.set, cat: mix.cat,
+        volume: typeof mix.volume === 'function' ? mix.volume(family.volume) : mix.volume * family.volume,
+        pitch: mix.pitch * family.pitch, vary: mix.vary ?? 0,
+      }
+    },
+    /** Music & Sounds: setVolume('blocks', 0.5); volumes is a live copy. */
+    setVolume,
+    get volumes() { return { ...volumes } },
+    /** master x category, for loops that bypass the master node (rain). */
+    categoryVolume: (cat) => volumes.master * categoryGain(cat),
+    /** The cave mood meter, 0..1, and a setter for the specs. */
+    get mood() { return mood },
+    set mood(v) { mood = v },
+    moodTick,
     /*
      * The three potion hooks, bundled here rather than left for main.js to
      * assemble out of play() calls.
