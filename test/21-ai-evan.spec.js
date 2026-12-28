@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.js'
 import { aim, teleport, waitTicks, settleOnGround, reloadWorld, SURFACE_Y } from './helpers/world.js'
+import { HUB } from '../src/poi.js'
 import { shot } from './helpers/shots.js'
 
 /*
@@ -29,7 +30,9 @@ import { shot } from './helpers/shots.js'
  * nothing about this test needs to know which world it is, only that he is
  * three north and two east of wherever you land.
  */
-const NEAR_EVAN = [1.5, SURFACE_Y, -2.5]
+/* The boot world is the hub now, and its spawn is not the origin: Evan
+ * stands at spawn + (2, -3) (main.js EVAN_XZ), and this is a block west of him. */
+const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
 /**
  * Say something in chat the way a player does -- T, type, Enter -- rather
