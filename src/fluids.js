@@ -688,9 +688,18 @@ export function createFluids(noa, move) {
      * Minecraft does not care. The density is global and Evan shares it, so
      * the shortfall is made up here on the player rather than by raising it.
      */
+    /*
+     * NOT gated on noa's `inFluid`. noa decides that from where the body was
+     * before its step, so on the first tick below the surface it is still
+     * false: the step that follows would fall under full gravity with no
+     * buoyancy, which is a whole extra 1.07 b/s on the fastest step of the
+     * plunge and most of why a 5-block drop sank 3.46 blocks in a second
+     * against vanilla's 3.19. Vanilla's fluid branch applies from the tick
+     * the feet are wet, so the deficit is the full one until noa catches up.
+     */
     const [w, h, d] = b.aabb.vec
-    const share = b.ratioInFluid * (w * h * d) / volume
-    if (b.inFluid && share < 1) {
+    const share = b.inFluid ? b.ratioInFluid * (w * h * d) / volume : 0
+    if (share < 1) {
       b.applyForce([0, (MC.GRAVITY - t.down) * (1 - share) * mass, 0])
     }
 
