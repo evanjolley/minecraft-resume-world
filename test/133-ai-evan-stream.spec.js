@@ -37,10 +37,15 @@ const slowMock = async (args) => {
   return r
 }
 
-async function startServer(deps) {
+async function startServer(deps, bodies = []) {
   const server = http.createServer(async (req, res) => {
+    /* Cross-origin from the vite page, so answer the preflight and allow it. */
+    res.setHeader('access-control-allow-origin', '*')
+    res.setHeader('access-control-allow-headers', '*')
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
     let body = ''
     for await (const c of req) body += c
+    try { bodies.push(JSON.parse(body)) } catch { bodies.push(null) }
     const out = await handleEvan(new Request('http://localhost/api/evan', {
       method: 'POST', body, headers: { 'content-type': 'application/json' },
     }), {}, { ...deps, waitUntil: () => {} })
@@ -81,14 +86,24 @@ const watchChat = (page) => page.evaluate(() => {
 test('a streamed reply shows its first words long before the reply is done, as one growing line', async ({ page }) => {
   test.setTimeout(60_000)
   const memory = new MemoryStore(nodeSql(new DatabaseSync(':memory:')))
-  const { server, url } = await startServer({ memory, upstream: slowMock, chunks: [] })
   const bodies = []
-  await page.route('**/api/evan', async (route) => {
-    bodies.push(JSON.parse(route.request().postData() ?? '{}'))
-    await route.continue({ url })
-  })
+  const { server, url } = await startServer({ memory, upstream: slowMock, chunks: [] }, bodies)
+  /*
+   * THE PAGE'S OWN fetch IS POINTED AT THE MOCK, not a Playwright route.
+   * This used to be `page.route` + `route.continue({ url })`, which Chromium
+   * honours and WebKit does not: a continue that changes the HOST fails there,
+   * the client reads it as a dropped connection, and the turn ended in 65 ms
+   * on "I lost my connection there". Swapping fetch before useBrain('evan')
+   * builds its backend (which captures globalThis.fetch) keeps what mattered
+   * about the old route -- real HTTP, read as it streams -- in both engines.
+   */
   try {
-    await page.evaluate(() => { window.game.useBrain('evan'); window.game.aiEvan._setTalking(true) })
+    await page.evaluate((mock) => {
+      window.__realFetch = window.fetch
+      window.fetch = (input, init) => (String(input) === '/api/evan'
+        ? window.__realFetch(mock, init) : window.__realFetch(input, init))
+      window.game.useBrain('evan'); window.game.aiEvan._setTalking(true)
+    }, url)
     await watchChat(page)
     const timing = await page.evaluate(async () => {
       const g = window.game
@@ -113,8 +128,10 @@ test('a streamed reply shows its first words long before the reply is done, as o
     const final = lines[0].texts.at(-1)
     for (const t of lines[0].texts) expect(final.startsWith(t.replace(/\s+$/, ''))).toBe(true)
   } finally {
-    await page.unroute('**/api/evan')
-    await page.evaluate(() => { window.__evanObs?.disconnect(); window.game.aiEvan._setTalking(false); window.game.useBrain('stub') })
+    await page.evaluate(() => {
+      if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch }
+      window.__evanObs?.disconnect(); window.game.aiEvan._setTalking(false); window.game.useBrain('stub')
+    })
     server.close()
   }
 })

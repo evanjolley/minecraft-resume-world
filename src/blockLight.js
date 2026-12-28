@@ -992,7 +992,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
           const solid = skyOpaqueById[data[at]] === 1
           if (solid) cur = 0
           buf[at] = cur
-          if (!solid && cur !== MAX_LIGHT) off++
+          if (cur !== MAX_LIGHT) off++
           if (i > 0) {
             const n = buf[((i - 1) * size + j) * size + k]
             if (n > cur + 1) skyCh.push(ox + i - 1, oy + j, oz + k)

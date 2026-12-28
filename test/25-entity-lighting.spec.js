@@ -3,6 +3,7 @@ import {
   waitTicks, teleport, settleOnGround, look, HEADING, SURFACE_Y, ID,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
+import { HUB } from '../src/poi.js'
 
 /*
  * Entities respond to the clock.
@@ -59,7 +60,47 @@ const atTime = async (page, t) => {
   return sample(page)
 }
 
+/*
+ * OUT OF THE HUB'S LAMPLIGHT, both of them, before anything is measured.
+ *
+ * The sky half is max(sky * daylight, blockLight), so it can only be seen
+ * where blockLight is 0. Spawn is no longer such a place: the hub ring has sea
+ * lanterns in the fountain and lanterns on the sign posts, and at midnight
+ * they held the player at block light 5 and Evan at 10. Those are correct
+ * readings -- vanilla lights an entity standing beside a lamp -- so it is
+ * the rig that moves, not the assertion. Open sky, nothing lit within 15.
+ */
+const DARK_PLAYER = [HUB.spawnX + 20.5, SURFACE_Y, HUB.spawnZ + 9.5]
+const DARK_EVAN = [HUB.spawnX - 29.5, SURFACE_Y, HUB.spawnZ + 0.5]
+
+async function stageInTheDark(page) {
+  await page.evaluate((at) => {
+    window.game.aiEvan._setTalking?.(false)
+    window.game.aiEvan.relocate(at)
+  }, DARK_EVAN)
+  await teleport(page, ...DARK_PLAYER)
+  await settleOnGround(page)
+  await waitTicks(page, 5)
+  const lights = await page.evaluate(() => {
+    const bl = window.blockLight
+    const p = window.noa.ents.getPosition(window.noa.playerEntity)
+    const e = window.game.aiEvan.position
+    return { player: bl.getBlockLight(p[0], p[1], p[2]), evan: bl.getBlockLight(e[0], e[1], e[2]) }
+  })
+  // Guard the guard: a lamp anywhere near either of them and every number
+  // below is block light, not the sun.
+  expect(lights, 'the dark stage is lit -- a build moved a lamp next to it')
+    .toEqual({ player: 0, evan: 0 })
+}
+
+/* Evan back on his own spot, whatever the test did to him. */
+const sendEvanHome = (page) => page.evaluate(() => {
+  window.game.aiEvan.relocate(window.game.EVAN_DROP)
+})
+
 test.describe('entity lighting follows the day/night cycle', () => {
+  test.beforeEach(async ({ page }) => { await stageInTheDark(page) })
+  test.afterEach(async ({ page }) => { await sendEvanHome(page) })
   test('every entity material dims from noon to midnight, with the sun',
     async ({ page }) => {
       const noon = await atTime(page, NOON)
@@ -251,6 +292,8 @@ const sampleEvan = (page) => page.evaluate(() => {
 const LIGHT_FLOOR = 0.05
 
 test.describe('entity lighting reads block light at the entity', () => {
+  test.afterEach(async ({ page }) => { await sendEvanHome(page) })
+
   test('a glowstone lights the player in a dark sealed room, and taking it'
     + ' away puts him back', async ({ page, terrain }) => {
     await terrain.keep([CX - R - 1, FLOOR, CZ - R - 1], [CX + R + 1, CEIL, CZ + R + 1])
@@ -333,7 +376,15 @@ test.describe('entity lighting reads block light at the entity', () => {
        * of falloff means further away than the room the test above builds.
        */
       await teleport(page, CX + 0.5, FLOOR + 2, CZ + 0.5)
+      /*
+       * And Evan off HIS spot. He stands beside the hub fountain's sea
+       * lanterns (block light 10), so "before" would be lamplight and the
+       * glowstone ring could not be told from it. The dark stage above is 50
+       * blocks from the player here, far past a glowstone's 15.
+       */
+      await page.evaluate((at) => window.game.aiEvan.relocate(at), DARK_EVAN)
       await waitTicks(page, 5)
+      await page.waitForFunction(() => window.game.aiEvan.grounded, null, { timeout: 5_000 })
 
       const before = await sampleEvan(page)
       expect(before.name, 'found no skin-<id> material -- no NPC in the scene')
