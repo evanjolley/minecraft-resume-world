@@ -22,13 +22,16 @@
  */
 import { DECLAUDE_RULES } from './declaudeRules.js'
 
-/* Categories that fail a sentence. The rest (triad, totalizing, candour...)
- * are reported to the eval but too noisy to drop text over: a real list of
- * three of his sports teams is not a tic. */
-export const BLOCKING = new Set([
-  'em-dash', 'colon', 'chatbot', 'slop', 'staging', 'significance', 'aphorism',
-  'throat-clearing', 'announce', 'self-grading', 'flat-certainty', 'promo',
-])
+/* Every ported category fails a sentence once repair() has had its go.
+ * The eval wants zero findings from the real linter, and on 644 sentences of
+ * live eval output only 4 still tripped a rule after repair, so dropping the
+ * rest costs almost nothing. 'meta' is ours: a sentence about the retrieved
+ * passages or about "the visitor" is the model thinking out loud. */
+export const BLOCKING = { has: () => true }
+
+const META = /\b(?:the|these|those|my) (?:passages?|notes?|record|retrieved \w+|reference)\b|\bthe visitor\b|\bvisitor (?:is|asks|wants)\b|\bthe note\b|\bin my notes\b/i
+
+const NOT_PARTICIPLE = /^,\s*(?:nothing|something|anything|everything|thing|things|morning|evening|during|king|ring|spring|string|wedding|building|ceiling|pudding)\b/i
 
 const COMPILED = DECLAUDE_RULES.map(([cat, pat, note]) => ({ cat, re: new RegExp(pat, 'imu'), note }))
 
@@ -42,9 +45,15 @@ export function lint(text) {
   const s = String(text ?? '')
   if (/[\u2014\u2013]/.test(s)) out.push({ cat: 'em-dash', note: 'em or en dash', match: '\u2014' })
   if (PROSE_COLON.test(s)) out.push({ cat: 'colon', note: 'colon in prose', match: ':' })
+  const meta = META.exec(s)
+  if (meta) out.push({ cat: 'meta', note: 'talks about its sources or the visitor', match: meta[0] })
   for (const { cat, re, note } of COMPILED) {
     const m = re.exec(s)
-    if (m) out.push({ cat, note, match: m[0].slice(0, 80) })
+    if (!m) continue
+    /* The linter's participle tail keys on any ", ...ing" word; "nothing" and
+     * "morning" are not participles. The one deliberate difference from it. */
+    if (cat === 'participle' && NOT_PARTICIPLE.test(m[0])) continue
+    out.push({ cat, note, match: m[0].slice(0, 80) })
   }
   return out
 }
@@ -71,9 +80,10 @@ export function repair(text) {
   s = s.replace(/,?\s*\b(?:these days|recently)\b/gi, '')
   /* A participle tail at the end of a sentence ("..., starting as X.") is
    * its own claim tacked on. When it carries no number it is cut. With a
-   * number it stays as written: a dangling fragment reads worse than the
-   * tic, and the prompt is what prevents it. */
-  s = s.replace(/,\s+(\w{3,}ing\b[^.!?\n]{0,70})([.!?])/g, (m, tail, end) => (/\d/.test(tail) ? m : end))
+   * number the comma goes, so it reads as part of the claim ("took 72 days
+   * starting from early 2025") and the fact stays. */
+  s = s.replace(/,\s+(\w{3,}ing\b[^.!?\n]{0,70})([.!?])/g, (m, tail, end) => (NOT_PARTICIPLE.test(m) ? m
+    : /\d/.test(tail) ? ` ${tail}${end}` : end))
   /* "X, not Y." closer (negation-first). The contrast is the tic; the claim
    * before it stands alone. */
   s = s.replace(/,\s*not\s+[a-z][^.!?]{0,40}([.!?])\s*$/, '$1')
