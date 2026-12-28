@@ -383,7 +383,9 @@
        pitch), with 1.20.5+'s 33-pixel header and footer and the darker list
        band between them. Disabled buttons are options with nothing behind
        them in this world. */
-    #options { position: absolute; inset: 0; z-index: 24; }
+    #options { position: absolute; inset: 0; z-index: 24;
+      background: linear-gradient(rgba(16,16,16,0.75), rgba(16,16,16,0.82)); }
+    body.options-open #pause > * { visibility: hidden; }
     #options.hidden { display: none; }
     #options .opt-inner { position: absolute; inset: 0; display: flex; flex-direction: column;
       align-items: center; zoom: var(--gui-zoom); }

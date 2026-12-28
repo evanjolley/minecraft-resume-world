@@ -361,6 +361,7 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
     current?.onClose?.()
     optionsEl.textContent = ''
     const name = stack[stack.length - 1]
+    document.body.classList.toggle('options-open', !!name)
     if (!name) { optionsEl.classList.add('hidden'); current = null; return }
     const def = SCREENS[name]()
     current = def

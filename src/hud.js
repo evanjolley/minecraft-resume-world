@@ -723,10 +723,23 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
   const hasEffect = (key) => !!effects?.has?.(noa.playerEntity, key)
   let saturation = 5
   let foodLevel = MAX_FOOD
+  /* The new per-frame pieces (held-name alpha, heart variants, the hunger
+     shake) also run on noa's tick, so a stalled render loop cannot leave
+     them stale. The heart animation stays per frame only, as before. */
   noa.on('beforeRender', () => {
     const now = performance.now()
     const tick = Math.floor((now - bootedAt) / TICK_MS)
     animateHearts(health, tick, now, { regen: hasEffect('regeneration'), variant: heartVariantFor(hasEffect) })
+    perFrame(now, tick)
+  })
+  noa.on('tick', () => {
+    const now = performance.now()
+    const tick = Math.floor((now - bootedAt) / TICK_MS)
+    const variant = heartVariantFor(hasEffect)
+    for (const icon of hearts) icon.fill.style.filter = HEART_VARIANT[variant] ?? ''
+    perFrame(now, tick)
+  })
+  function perFrame(now, tick) {
 
     const left = HIGHLIGHT_TICKS - (now - highlightAt) / TICK_MS
     const alpha = Math.max(0, Math.min(1, left / HIGHLIGHT_FADE_TICKS))
@@ -734,7 +747,7 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
     label.classList.toggle('visible', alpha > 0)
 
     shakeFood(tick)
-  })
+  }
 
   /*
    * The hunger shake. Gui.renderFood: with saturation at 0, on ticks where

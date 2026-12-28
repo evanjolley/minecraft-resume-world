@@ -101,7 +101,9 @@ export function installTitles(noa) {
     return 1
   }
 
-  noa.on('beforeRender', () => {
+  /* Per frame, and per tick as well so a stalled render loop (a hidden
+     tab, a slow software-GL frame) cannot leave a title stuck. */
+  const update = () => {
     const now = performance.now()
     if (shown) {
       const a = titleAlpha((now - shown.start) / TICK_MS, shown)
@@ -117,7 +119,9 @@ export function installTitles(noa) {
     } else {
       action.style.opacity = '0'
     }
-  })
+  }
+  noa.on('beforeRender', update)
+  noa.on('tick', update)
 
   return {
     showTitle, setSubtitle, showActionBar, clear, reset, setTimes,
