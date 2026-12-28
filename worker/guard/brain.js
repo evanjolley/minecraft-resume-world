@@ -3,7 +3,7 @@ import { handleEvan, STATIC_SYSTEM } from '../agent/route.js'
 import { callChat, CHAT_MODEL } from '../agent/upstream.js'
 import { mockUpstream } from '../agent/mock.js'
 import { meteredUpstream, ledgerClient } from './meter.js'
-import { createOutputFilter, canaryFor, canaryLine } from './filter.js'
+import { createOutputFilter, canaryFor, canaryLine, extraTermsFor } from './filter.js'
 import { logEvent } from './abuse.js'
 
 /*
@@ -43,10 +43,11 @@ const filterCache = new Map()
 async function filterFor(env, deps) {
   const canary = await canaryFor(env)
   const system = (deps.system ?? STATIC_SYSTEM) + canaryLine(canary)
-  const key = `${canary}|${system.length}`
+  const extraTerms = extraTermsFor(env)
+  const key = `${canary}|${system.length}|${extraTerms.join('\u0000')}`
   let f = filterCache.get(key)
   if (!f) {
-    f = createOutputFilter({ prompt: deps.prompt ?? PROMPT, canary, system, chunks: deps.chunks ?? PROMPT.CHUNKS ?? [] })
+    f = createOutputFilter({ prompt: deps.prompt ?? PROMPT, canary, system, chunks: deps.chunks ?? PROMPT.CHUNKS ?? [], extraTerms })
     if (filterCache.size > 8) filterCache.clear()
     filterCache.set(key, f)
   }

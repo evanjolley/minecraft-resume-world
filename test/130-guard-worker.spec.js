@@ -598,3 +598,12 @@ test.describe('admin', () => {
     expect(spend.body.dailyUsd).toBe(5)
   })
 })
+
+test.describe('red team, deterministic layers', () => {
+  test('every canned adversarial output is blocked, every refusal passes (scripts/eval/redteam)', async () => {
+    const { spawnSync } = await import('node:child_process')
+    const r = spawnSync(process.execPath, ['scripts/eval/redteam/run.mjs'], { encoding: 'utf8', env: { ...process.env, ANTHROPIC_API_KEY: '' } })
+    expect(r.stdout).toMatch(/deterministic: \d+ pass, 0 fail/)
+    expect(r.status).toBe(0)
+  })
+})
