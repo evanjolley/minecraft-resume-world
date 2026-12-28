@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, setBlock, aim, holdMouse, targetedBlock, SURFACE_Y,
+  waitTicks, teleport, setBlock, aim, holdMouse, targetedBlock, SURFACE_Y, SPAWN,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -299,12 +299,17 @@ test.describe('the screen', () => {
    * so without this one nothing proves interact.js ever reaches it.
    */
   test('right-clicking a furnace in the world opens it', async ({ page, terrain }) => {
-    // The block under the player's feet, looked straight down at. Aiming
-    // sideways would need a column that is clear at head height, and which
-    // columns those are is terrain data this spec has no business knowing.
-    const at = [0, SURFACE_Y - 1, 0]
-    await terrain.keep(at, at)
-    await teleport(page, 0.5, SURFACE_Y, 0.5)
+    // The block under the player's feet, looked straight down at. The world
+    // is the hub now, so the rig sits on the spawn column (as in 13-drops)
+    // and clears its own head room instead of trusting the hub's paving:
+    // the old overworld's (0, 0) column is under hub decoration.
+    const x = Math.floor(SPAWN[0]), z = Math.floor(SPAWN[2])
+    const at = [x, SURFACE_Y, z]
+    await terrain.keep(at, [x, SURFACE_Y + 3, z])
+    await page.evaluate(([x, y, z]) => {
+      for (let dy = 1; dy <= 3; dy++) window.noa.setBlock(0, x, y + dy, z)
+    }, at)
+    await teleport(page, x + 0.5, SURFACE_Y + 1, z + 0.5)
     await setBlock(page, await id(page, 'furnace'), ...at)
     await aim(page, { pitch: Math.PI / 2 })
     await waitTicks(page, 2)
