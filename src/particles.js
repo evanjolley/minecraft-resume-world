@@ -3,6 +3,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { BLOCK_BY_ID, BLOCK_TYPES } from './blocks.js'
 import { FACINGS } from './blockMeshes.js'
 import { MC } from './physics.js'
@@ -148,6 +149,40 @@ const BLOCK_SPEC = {
  * fringe nowhere in sight. blocks.js already names dirt as the grass block's
  * bottom face, so `all ?? bottom` lands on the right one for free.
  */
+/*
+ * FIT THE BOUNDING BOX TO WHAT IS ACTUALLY IN THE BUFFER, every frame it is
+ * uploaded. Culling is not why: every particle mesh is alwaysSelectAsActiveMesh.
+ * SORTING is. Babylon orders the transparent pass by the distance from the
+ * camera to each mesh's bounding-sphere centre, and updateVerticesData never
+ * moves that centre -- so it stayed where the all-zero buffer put it at
+ * creation, on world (0,0,0). At the hub that point is ~138 blocks from the
+ * camera and the cloud layer's centre is ~57, so the clouds sorted as the
+ * NEARER mesh, drew after every mote, and painted over a swirl ten blocks in
+ * front of your face (test/101-sprite-strip caught it: the magenta mote came
+ * back pale pink wherever a cloud was behind it). Motes do not write depth, so
+ * the cloud's depth test had nothing to lose to.
+ *
+ * Rejected: an alphaIndex for particles. Everything else transparent here is
+ * on the default MAX_VALUE, so particles cannot be ordered after the clouds
+ * that way without also being ordered after water they are behind.
+ * Rejected: refreshBoundingInfo(), which re-reads the vertex buffer from the
+ * GPU-side copy and allocates; this loop walks the array already in hand.
+ */
+const _bbMin = new Vector3(), _bbMax = new Vector3()
+function fitBounds(mesh, positions, quads) {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
+  const n = quads * 12
+  for (let i = 0; i < n; i += 3) {
+    const x = positions[i], y = positions[i + 1], z = positions[i + 2]
+    if (x < x0) x0 = x; if (x > x1) x1 = x
+    if (y < y0) y0 = y; if (y > y1) y1 = y
+    if (z < z0) z0 = z; if (z > z1) z1 = z
+  }
+  if (!(x0 <= x1)) return
+  _bbMin.set(x0, y0, z0); _bbMax.set(x1, y1, z1)
+  mesh.getBoundingInfo().reConstruct(_bbMin, _bbMax, mesh.computeWorldMatrix(true))
+}
+
 function textureFor(id) {
   const def = BLOCK_BY_ID.get(id)
   if (!def) return null
@@ -590,6 +625,7 @@ export function installParticles(noa, deps = {}) {
       sys.mat.emissiveColor.set(b, b, b)
       sys.mesh.position.set(originLocal[0], originLocal[1], originLocal[2])
       sys.mesh.updateVerticesData('position', positions, false, false)
+      fitBounds(sys.mesh, positions, sys.live)
       sys.mesh.updateVerticesData('uv', uvs, false, false)
       if (colors) sys.mesh.updateVerticesData('color', colors, false, false)
       sys.mesh.setEnabled(true)
@@ -1317,6 +1353,7 @@ export function createRainVolume(noa, { radius = RAIN_RADIUS, capacity = RAIN_PO
     mesh.position.set(originLocal[0], originLocal[1], originLocal[2])
     mesh.updateVerticesData('position', positions, false, false)
     mesh.updateVerticesData('color', colors, false, false)
+    fitBounds(mesh, positions, live)
     mesh.setEnabled(true)
   }
 
