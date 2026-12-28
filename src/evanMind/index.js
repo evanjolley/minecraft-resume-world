@@ -211,6 +211,13 @@ export function createEvanMind({
     start() {
       if (state.running) return
       state.running = true
+      /* Observations from before a stop are stale: the visitor may be
+       * anywhere now, and reading that gap as a teleport on the first tick
+       * would override whatever goal is set right after start(). */
+      state.player.last = null
+      state.player.idleS = 0
+      state.events = []
+      state.tooCloseAt = -Infinity
       npc.setDrive((secs) => tick(secs))
     },
     stop() {
