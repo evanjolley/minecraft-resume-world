@@ -173,7 +173,7 @@ const MOVES = [
    * spans north, then east up onto the summit. */
   { moves: [
     ['x-', 2, 1], ['x-', 3, 0], ['z-', 2, 1], ['z-', 3, 0], ['z-', 2, 1, 2, 3], ['z-', 2, 1, 2, 4],
-    ['x+', 2, 1, 1, 1], ['x+', 2, 1, 2, 3],
+    ['x+', 2, 1, 1, 1], ['x+', 2, 1, 2, 2],
     ['x+', 2, 1, 2, 2],
   ] },
 ]
@@ -277,7 +277,7 @@ const LOBES = {
 const routeFrom = (st) => ROUTE[st.n - 1]
 const routeTo = (st) => ROUTE[st.n - 2]
 
-/** An island: every cell within 3.5 of the pads of the stage that starts on
+/** An island: every cell within 4.5 of the pads of the stage that starts on
  *  it, or of the landing the previous stage arrives on, clipped to the
  *  quadrant. The island is the shape of the climb over it. */
 export function footprint(st) {
@@ -289,7 +289,7 @@ export function footprint(st) {
   const cells = new Set()
   for (let x = q.x0; x <= q.x1; x++) {
     for (let z = q.z0; z <= q.z1; z++) {
-      if (rects.some(rc => distToRect(x, z, rc) <= 3.5) || lobes.some(rc => distToRect(x, z, rc) <= 1.5)) cells.add(key(x, z))
+      if (rects.some(rc => distToRect(x, z, rc) <= 4.5) || lobes.some(rc => distToRect(x, z, rc) <= 1.5)) cells.add(key(x, z))
     }
   }
   return cells
@@ -332,8 +332,8 @@ function netCells(st) {
   const out = new Set()
   for (let i = 1; i < chain.length; i++) {
     const a = chain[i - 1], b = chain[i]
-    for (let x = Math.min(a.x0, b.x0) - 1; x <= Math.max(a.x1, b.x1) + 1; x++) {
-      for (let z = Math.min(a.z0, b.z0) - 1; z <= Math.max(a.z1, b.z1) + 1; z++) out.add(key(x, z))
+    for (let x = Math.min(a.x0, b.x0) - 2; x <= Math.max(a.x1, b.x1) + 2; x++) {
+      for (let z = Math.min(a.z0, b.z0) - 2; z <= Math.max(a.z1, b.z1) + 2; z++) out.add(key(x, z))
     }
   }
   return out

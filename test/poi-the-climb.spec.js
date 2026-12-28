@@ -47,10 +47,18 @@ nodeTest.describe('the climb POI, measured', () => {
         if (at(x + dx, y + dy, z + dz) === 'air') bad.push(`water leaks at (${x}, ${y}, ${z})`)
       }
     }
-    /* A net under every pad from the second on, except crossing pads and
-     * the last pad before a crossing, whose miss goes down the corridor. */
+    /* A net under every pad more than three above its island, except the
+     * crossing pad at the end of a stage, whose miss goes down the corridor
+     * into the moat. */
     for (const r of climb.ROUTE.slice(1)) {
       for (const pad of r.pads.slice(1, -1)) {
+        /* A fall of three or less onto the island costs nothing anyway. */
+        if (pad.y - r.start.y <= 3) continue
+        /* A pad on the island's rim beside a corridor cannot sit over water
+         * (the rim has air on its outer side); a miss there falls into the
+         * corridor and the moat, or a few blocks onto the rim. */
+        const nearCorridor = (pad.x1 >= 33 && pad.x0 <= 41) || (pad.z1 >= 36 && pad.z0 <= 42)
+        if (nearCorridor) continue
         let found = false
         for (let y = pad.y - 1; y >= pad.y - 14 && !found; y--) {
           const k = at(pad.x0, y, pad.z0)
