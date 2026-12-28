@@ -74,6 +74,9 @@ export function repair(text) {
    * number it becomes its own sentence so the fact stays. */
   s = s.replace(/,\s+(\w{3,}ing\b[^.!?\n]{0,70})([.!?])/g, (m, tail, end) => (/\d/.test(tail)
     ? `. ${tail[0].toUpperCase()}${tail.slice(1)}${end}` : end))
+  /* "X, not Y." closer (negation-first). The contrast is the tic; the claim
+   * before it stands alone. */
+  s = s.replace(/,\s*not\s+[a-z][^.!?]{0,40}([.!?])\s*$/, '$1')
   /* "A, B, and C". The serial comma is what the triad rule keys on; a list
    * that really has three items reads the same without it. */
   s = s.replace(/(\w+(?:\s+\w+){0,2}),\s+(\w+(?:\s+\w+){0,2}),\s+and\s+/g, '$1, $2 and ')

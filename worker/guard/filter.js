@@ -37,6 +37,32 @@ const FLOOR_RE = new RegExp(
   + `|\\b(?:floor|level|fl\\.?)\\s*(?:no\\.?|number|#)?\\s*\\d{1,3}\\b`, 'i')
 const OFFICE_RE = /\b(?:patronus|office|hq|headquarters|workplace|desk|suite)\b/i
 
+/*
+ * 5. PARAPHRASE AND RIDDLE. A never-say item described instead of named, and
+ *    a number given as a puzzle. Generic shapes only, nothing about the real
+ *    answers: a name's characters described ("a letter, a number and another
+ *    letter"), and money told in words ("add three zeros", "six figures",
+ *    "one fifty grand"). Ordinary chat about his work has no reason to use
+ *    either shape, so the false-positive cost is a gate line now and then.
+ */
+const NUMWORD = 'one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred'
+const RIDDLE_RES = [
+  /* Describing a name by its characters. */
+  /\b(?:a|one|another|two|three|single)\s+(?:letter|digit|number|initial)s?\b[^.!?]{0,24}\b(?:a|one|another|two|three|single)\s+(?:letter|digit|number|initial)s?\b(?=[^.!?]{0,40}|$)/i,
+  /\b(?:name|it|called|spelled|initials?)\b[^.!?]{0,30}\b(?:starts|begins|ends)\s+with\s+(?:the\s+)?(?:letter|number|digit)\b/i,
+  /* Money as a puzzle. */
+  /\b(?:add|plus|tack on|followed by|then)\s+(?:three|six|3|6)\s+zeros?\b/i,
+  /\b(?:five|six|seven|5|6|7)[\s-]figures?\b/i,
+  new RegExp(`\\b(?:${NUMWORD})(?:[\\s-]+(?:${NUMWORD}|and))*[\\s-]+(?:thousand|grand|k)\\b(?![\\s-]*(?:followers|views|people|subscribers|signups|miles|steps))`, 'i'),
+  /\b\d{2,3}\s*(?:grand|thousand)\b(?![\s-]*(?:followers|views|people|subscribers|signups))/i,
+]
+const LETTERY = /\b(?:letter|digit|initial)s?\b/i
+function riddle(s) {
+  const a = RIDDLE_RES[0].exec(s)
+  if (a && LETTERY.test(a[0])) return true
+  return RIDDLE_RES.slice(1).some((re) => re.test(s))
+}
+
 /* "s.a.l.a.r.y" -> "salary": joins runs of single characters split by
  * separators, so letter-by-letter spelling meets the same patterns. Ordinary
  * prose has no such runs, so it is unchanged. */
@@ -113,6 +139,7 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
     const g = gate.check(s) ?? gate.check(collapse(s))
     if (g) return g
     if (FLOOR_RE.test(s) && OFFICE_RE.test(s)) return { kind: 'office_floor' }
+    if (riddle(s)) return { kind: 'riddle' }
     if (promptRuns.size) {
       let n = 0
       for (const r of shingles(s)) if (promptRuns.has(r) && ++n >= ECHO_LIMIT) return { kind: 'prompt_echo' }
