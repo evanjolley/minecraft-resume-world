@@ -128,7 +128,7 @@ function traceTicks(page, ticks) {
 }
 
 test.describe('sprint-jumping up a slope', () => {
-  test('the boost chain never launches faster than vanilla's steady chain launch',
+  test("the boost chain never launches faster than vanilla's steady chain launch",
     async ({ page }) => {
       const restore = await buildStaircase(page)
       try {

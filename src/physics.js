@@ -953,6 +953,8 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   const launch = [0, 0]
   const boostNow = [0, 0]
   let prevAirborne = false
+  // Did this airborne spell start from the ground (vs. a fluid or flight)?
+  let fromGround = true
   let sinceJump = Infinity
 
   /*
@@ -1179,7 +1181,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
        */
       const secs = dt / 1000
       const kGround = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
-      if (airTime === 0) {
+      if (!fromGround) {
+        // Left a fluid or a flight, not the ground: no launch tick to model.
+      } else if (airTime === 0) {
         // The rest of vanilla's 50 ms launch tick, blended into this step.
         const a = Math.max(0, Math.min(1, (1 / MC.TICKS_PER_SECOND - secs) / secs))
         const k = a + (1 - a) * kGround
@@ -1188,7 +1192,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       }
       const share = sneaking ? 0.3 : 1
       const target = (sprinting ? AIR_SPRINT_TERMINAL : AIR_WALK_TERMINAL) * share
-      if (airTime > 0 && airTime < 1.5 * secs) {
+      if (fromGround && airTime > 0 && airTime < 1.5 * secs) {
         /*
          * Launch tick over: the stored velocity is the launch times 0.546,
          * and the first air tick moves at that plus one air acceleration.
@@ -1392,6 +1396,8 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       }
     }
     prevAirborne = !groundedNow && !flight.flying && swim === null
+    if (flight.flying || swim !== null) fromGround = false
+    else if (groundedNow) fromGround = true
   })
 
   /*
