@@ -1,11 +1,12 @@
-import { advanceStride, createPlayerModel, poseModel } from './playerModel.js'
+import { advanceStride, createPlayerModel, poseModel, poseSwimTilt } from './playerModel.js'
 import { createNametag } from './nametag.js'
 import {
   applyItemGeometry, blockTextureUrl, createHeldBlockMesh, createItemMesh, poseItemMesh,
 } from './heldItem.js'
 import { displayFor, itemTexture, itemTextureUrl } from './itemModel.js'
 import { item } from './items.js'
-import { MC, isCrouching } from './physics.js'
+import { MC, isCrouching, getSwimAmount, playerPose, isPlayerInWater, isSwimming } from './physics.js'
+import { bobViewAt, tickViewBob } from './viewBob.js'
 import { BLOCK_BY_ID } from './blocks.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
@@ -89,6 +90,7 @@ export function installPerspective(noa, {
   let ageInTicks = 0
   let bodyYaw = 0
   let lastPose = null
+  let lastTilt = null
 
   /*
    * The block in the model's hand. Parented to the right arm's pivot so it
@@ -368,8 +370,17 @@ export function installPerspective(noa, {
       // before, made the model look up whenever the player looked down.
       headPitch: noa.camera.pitch,
       headYaw: angleDelta(bodyYaw, look),
+      swimAmount: getSwimAmount(),
+      visuallySwimming: playerPose() === 'swimming',
     }
     poseModel(model.parts, lastPose)
+    lastTilt = {
+      swimAmount: lastPose.swimAmount,
+      visuallySwimming: lastPose.visuallySwimming,
+      inWater: isPlayerInWater(),
+      pitch: noa.camera.pitch,
+    }
+    poseSwimTilt(model, lastTilt)
 
     model.root.rotation.y = bodyYaw
 
@@ -385,6 +396,49 @@ export function installPerspective(noa, {
    * smoothly -- which is exactly the judder that showed up when running.
    * It's already in local coordinates, so no globalToLocal is needed.
    */
+  /*
+   * View bobbing on the CAMERA (GameRenderer.bobView). The bookkeeping is
+   * per tick off the distance actually moved; the transform is per frame,
+   * interpolated by noa's tick fraction as vanilla's is by partialTicks.
+   *
+   * Vanilla multiplies bobView into the view, so the camera itself takes
+   * the inverse. Minecraft's view space is Babylon's mirrored in Z: x and y
+   * translations and the roll carry over, the pitch flips. Applied from the
+   * scene's own before-render, which runs AFTER noa has placed the camera
+   * (noa writes only camera.position.z, the third-person zoom), so the
+   * bob composes with every perspective the way vanilla's does.
+   */
+  let lastFeet = null
+  noa.on('tick', (dt) => {
+    const p = noa.ents.getPositionData(player).position
+    const moved = lastFeet ? Math.hypot(p[0] - lastFeet[0], p[2] - lastFeet[2]) : 0
+    lastFeet = [p[0], p[1], p[2]]
+    const body = noa.ents.getPhysics(player).body
+    const grounded = body.atRestY() < 0 && !isSwimming() && !flight?.flying
+    // A teleport is not a step.
+    tickViewBob(moved > 2 ? 0 : moved, dt / 1000, grounded)
+  })
+  const camera = noa.rendering.camera
+  camera.rotationQuaternion = new Quaternion()
+  const qRoll = new Quaternion(), qPitch = new Quaternion(), qBob = new Quaternion()
+  const tBob = new Vector3()
+  const AXIS_Z = new Vector3(0, 0, 1)
+  let lastBob = null
+  noa.rendering.getScene().onBeforeRenderObservable.add(() => {
+    const b = bobViewAt(noa.positionInCurrentTick ?? 0)
+    lastBob = b
+    // T = translate(x, y) . rotZ(roll) . rotX(pitch), mirrored to Babylon.
+    Quaternion.RotationAxisToRef(AXIS_Z, b.roll, qRoll)
+    Quaternion.RotationAxisToRef(AXIS_X, -b.pitch, qPitch)
+    qRoll.multiplyToRef(qPitch, qBob)
+    // Camera = T^-1: rotation conj(q), position -conj(q) t, plus noa's zoom.
+    Quaternion.InverseToRef(qBob, camera.rotationQuaternion)
+    tBob.set(-b.x, -b.y, 0).rotateByQuaternionToRef(camera.rotationQuaternion, tBob)
+    camera.position.x = tBob.x
+    camera.position.y = tBob.y
+    camera.position.z = -noa.camera.currentZoom + tBob.z
+  })
+
   noa.on('beforeRender', () => {
     const rpos = noa.ents.getPositionData(player)._renderPosition
     model.root.position.set(rpos[0], rpos[1], rpos[2])
@@ -400,6 +454,10 @@ export function installPerspective(noa, {
     nametag,
     /** The inputs poseModel was last called with, for the test suite. */
     get pose() { return lastPose && { ...lastPose } },
+    /** The swim tilt last applied: { swimAmount, inWater, pitch, visuallySwimming }. */
+    get tilt() { return lastTilt && { ...lastTilt } },
+    /** The bobView transform applied on the last frame (Minecraft view space). */
+    get bob() { return lastBob && { ...lastBob } },
     get stride() { return { ...stride } },
     // Exposed for the test suite, which has to be able to ask which of the two
     // hand meshes is drawn without screenshotting to find out.

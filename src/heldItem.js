@@ -12,7 +12,7 @@ import { createFirstPersonArm, keepMaterialLive } from './playerModel.js'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { trackEntityLight } from './entityLight.js'
 import { GROUP, applyDepthPolicy } from './renderOrder.js'
-import { settings } from './settings.js'
+import { bobViewAt } from './viewBob.js'
 
 /*
  * The first-person hand and held block.
@@ -338,8 +338,25 @@ export function installHeldItem(noa, inventory, skinMaterial, swing) {
    * has its geometry swapped, rather than one mesh being created per item type
    * on demand.
    */
+  /*
+   * bobView, again, for the hand: GameRenderer.renderItemInHand applies the
+   * same transform to the hand's pose stack that the world got. The camera
+   * carries the inverse (perspective.js), so this node is what makes the
+   * hand sway on screen rather than sit nailed to it.
+   */
+  const bobNode = new TransformNode('view-bob', scene)
+  bobNode.parent = camera
+  bobNode.rotationQuaternion = new Quaternion()
+  scene.onBeforeRenderObservable.add(() => {
+    const b = bobViewAt(noa.positionInCurrentTick ?? 0)
+    bobNode.position.set(b.x, b.y, 0)
+    Quaternion.RotationAxisToRef(AXIS_Z, b.roll, qA)
+    Quaternion.RotationAxisToRef(AXIS_X, -b.pitch, qB)
+    qA.multiplyToRef(qB, bobNode.rotationQuaternion)
+  })
+
   const viewmodel = new TransformNode('viewmodel', scene)
-  viewmodel.parent = camera
+  viewmodel.parent = bobNode
 
   /*
    * The held block, from the SAME factory the third-person hand and the
@@ -435,7 +452,7 @@ export function installHeldItem(noa, inventory, skinMaterial, swing) {
    * any other reason.
    */
   const armRoot = new TransformNode('fp-arm-root', scene)
-  armRoot.parent = camera
+  armRoot.parent = bobNode
   armRoot.position.set(0.64, -0.6, 0.72)
   armRoot.rotation.y = deg(-45)
 
@@ -480,14 +497,15 @@ export function installHeldItem(noa, inventory, skinMaterial, swing) {
   arm.position.set(-6, 6, 0)
   arm.rotation.z = Math.PI
 
-  const setArmPose = (swingProgress) => {
+  const setArmPose = (swingProgress, equip = 0) => {
     const g = Math.sqrt(swingProgress)
     const k = Math.sin(swingProgress * swingProgress * Math.PI)
     const l = Math.sin(g * Math.PI)
 
     armRoot.position.set(
       -0.3 * Math.sin(g * Math.PI) + 0.64,
-      0.4 * Math.sin(g * Math.PI * 2) - 0.6,
+      // renderPlayerArm: `h + -0.6 + equippedProgress * -0.6`.
+      0.4 * Math.sin(g * Math.PI * 2) - 0.6 + equip * -0.6,
       0.72 - -0.4 * Math.sin(swingProgress * Math.PI),
     )
     armRoot.rotation.y = deg(-(45 + l * 70))
@@ -562,35 +580,61 @@ export function installHeldItem(noa, inventory, skinMaterial, swing) {
     // screen in third person every time the hotbar selection changed.
   }
 
-  inventory.onChange((inv) => setHeld(inv.slots[inv.selected]))
+  /*
+   * The equip dip, ItemInHandRenderer.tick:
+   *
+   *   mainHandHeight += clamp((shown == held ? f^3 : 0) - mainHandHeight, -0.4, 0.4)
+   *   if (mainHandHeight < 0.1) shown = held
+   *
+   * and the draw lowers the hand by (1 - height) * 0.6. So a new item takes
+   * the old one down over three ticks, swaps at the bottom, and comes back
+   * up over three more. f is the attack-strength scale; this world has no
+   * attack cooldown, so it is 1 and the rise is the same 0.4 a tick.
+   * "Same item" is the item id (ItemStack.isSameItem), so placing blocks
+   * off a stack does not dip it.
+   */
+  let held = null          // what the inventory says is in the hand
+  let shown = null         // what the viewmodel is drawing
+  let mainHandHeight = 1
+  let oMainHandHeight = 1
+  const sameItem = (a, b) => (a?.id ?? null) === (b?.id ?? null)
+  inventory.onChange((inv) => {
+    held = inv.slots[inv.selected] ?? null
+    // A refill or a count change of the same item is drawn at once.
+    if (sameItem(held, shown)) { shown = held; setHeld(held) }
+  })
+  {
+    const inv = inventory.slots ? inventory : null
+    held = inv ? inv.slots[inv.selected] ?? null : null
+    shown = held
+    setHeld(held)
+  }
+  let equipAcc = 0
+  const tickEquip = (secs) => {
+    // Vanilla's step is a fixed 0.4 a 20 Hz tick, so it is stepped in 50 ms
+    // increments rather than resampled: the dip is three steps down, three up.
+    equipAcc += secs
+    while (equipAcc >= MC.TICK_MS / 1000) {
+      equipAcc -= MC.TICK_MS / 1000
+      oMainHandHeight = mainHandHeight
+      const target = sameItem(shown, held) ? 1 : 0
+      mainHandHeight += Math.max(-0.4, Math.min(0.4, target - mainHandHeight))
+      if (mainHandHeight < 0.1 && !sameItem(shown, held)) { shown = held; setHeld(held) }
+    }
+  }
+  // equippedProgress = 1 - lerp(partial, oMainHandHeight, mainHandHeight)
+  const equipProgress = () => {
+    const part = equipAcc / (MC.TICK_MS / 1000)
+    return 1 - (oMainHandHeight + (mainHandHeight - oMainHandHeight) * part)
+  }
 
   /*
-   * View bob and swing.
-   *
-   * Bob phase advances with distance travelled, NOT with time. That's the
-   * detail that makes it feel right: bobbing on a timer keeps swaying while
-   * you stand still, and desyncs from your actual stride when you sprint.
+   * Equip dip and swing. The view bob is the bobNode's, above.
    */
-  let bobPhase = 0
-
-  const player = noa.playerEntity
-  const body = () => noa.ents.getPhysics(player).body
-
   noa.on('tick', (dt) => {
     const secs = dt / 1000
-    const v = body().velocity
-    const speed = Math.hypot(v[0], v[2])
-
-    bobPhase += speed * secs * 2.4
-    // Settle back to neutral when standing still rather than freezing
-    // mid-sway, which looks broken.
-    if (speed < 0.1) bobPhase += (0 - (bobPhase % (Math.PI * 2))) * secs * 4
-
-
-    // Options > Video Settings > View Bobbing turns the hand's bob off too.
-    const bobAmount = settings.get('viewBobbing') ? Math.min(speed / MC.WALK_SPEED, 1.3) : 0
-    const bx = Math.cos(bobPhase) * 0.022 * bobAmount
-    const by = Math.abs(Math.sin(bobPhase)) * -0.026 * bobAmount
+    tickEquip(secs)
+    const equip = equipProgress()
 
     /*
      * Swing, from ItemInHandRenderer.applyItemArmAttackTransform:
@@ -616,7 +660,9 @@ export function installHeldItem(noa, inventory, skinMaterial, swing) {
 
     // The bob and the hand's resting place are shared by both children, so
     // they live on the root rather than being written twice.
-    viewmodel.position.set(REST.x + bx, REST.y + by, REST.z)
+    // applyItemArmTransform: `-0.52 + equippedProgress * -0.6`. The bob
+    // itself is the parent node's.
+    viewmodel.position.set(REST.x, REST.y + equip * -0.6, REST.z)
 
     Quaternion.RotationAxisToRef(AXIS_Y, deg(-(45 - 20 * f)), qA)
     Quaternion.RotationAxisToRef(AXIS_Z, deg(-20 * g), qB)
@@ -642,8 +688,13 @@ export function installHeldItem(noa, inventory, skinMaterial, swing) {
     itemMesh.setEnabled(firstPerson && mode === ITEM && itemReady)
     armRoot.setEnabled(firstPerson && mode === EMPTY)
     // The arm swings with the same arc as a held block.
-    if (mode === EMPTY) setArmPose(p)
+    if (mode === EMPTY) setArmPose(p, equip)
   })
 
-  return { mesh: viewmodel, block: mesh, item: itemMesh, arm, get mode() { return mode } }
+  return {
+    mesh: viewmodel, block: mesh, item: itemMesh, arm, bob: bobNode,
+    get mode() { return mode },
+    /** ItemInHandRenderer's mainHandHeight and the equippedProgress drawn from it. */
+    get equip() { return { height: mainHandHeight, progress: equipProgress(), shownId: shown?.id ?? null } },
+  }
 }
