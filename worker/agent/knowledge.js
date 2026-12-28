@@ -44,7 +44,7 @@ const SYNONYMS = {
   from: "where's from omaha grew", originally: "where's from omaha grew", hometown: "where's omaha grew", grow: 'grew',
   live: 'lives', living: 'lives', city: 'lives',
   birthday: 'born', born: 'born', tall: "personal 6'2", height: "personal 6'2", coffee: 'brew',
-  username: 'goes jollyboys', minecraft: 'minecraft played',
+  username: 'goes jollyboys', handle: 'goes jollyboys username', gamertag: 'goes jollyboys username', ign: 'goes jollyboys', minecraft: 'minecraft played',
   hobbies: 'outside podcasts hiking', hobby: 'outside podcasts hiking', fun: 'outside podcasts', weekend: 'outside',
   volunteer: 'volunteer boys state', instrument: 'piano', instruments: 'piano',
   team: 'arsenal chiefs warriors', nfl: 'chiefs', soccer: 'arsenal soccer', football: 'nebraska college football',
