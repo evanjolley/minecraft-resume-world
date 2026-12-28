@@ -1,0 +1,154 @@
+/*
+ * THE POI REGISTRY: every place in Evan's life you can travel to from the hub.
+ *
+ * ONE ROW PER PLACE, and adding a place is adding a row. Everything else --
+ * the world it lives in, its hub sign, /tp autocomplete, /pois, the visited
+ * list, AI Evan's travel tool -- reads this table.
+ *
+ * WHY EACH POI IS ITS OWN GENERATED WORLD (a dimension in dimensions.js),
+ * and not a region far away in one big world:
+ *
+ *   - Boot only pays for the hub. A POI's terrain AND its build module are
+ *     generated the first time somebody goes there (`load` is a dynamic
+ *     import, so the build's code is a separate chunk too). One big world
+ *     would generate all six at boot, which is what made the old overworld
+ *     slow to start.
+ *   - noa already knows how to swap worlds: changing `noa.worldName` drops
+ *     every chunk and re-asks the generator, which is how /dimension nether
+ *     has always worked. Far-apart regions in one world would need the same
+ *     unload anyway, because noa only keeps chunks near the player.
+ *   - Each space is small (the plot plus a margin of terrain), so it meshes
+ *     in well under a second after the swap.
+ *
+ * REJECTED -- regions of one world. Cheaper to reason about coordinates, but
+ * it costs boot time for every visitor to pay for places most never visit.
+ *
+ * DISJOINT COORDINATES. Each POI's world is centred at x = slot * 2048, so no
+ * two spaces share a world coordinate. That matters because sign text,
+ * paintings and block light are keyed by world coordinate, not by world
+ * name: two spaces with a sign at (3, 136, 4) would fight over its text.
+ *
+ * This file must stay importable in node (src/island.js reads it to build
+ * its WORLDS table), so builds are reached only through `load()`.
+ */
+
+/** Ground level in every space: stamper y = 0 is the first air above it. */
+export const POI_GROUND_Y = 136
+
+/** Blocks of generated terrain around a POI's build plot, on every side. */
+export const POI_MARGIN = 44
+
+/** World-x spacing between spaces; see DISJOINT COORDINATES above. */
+export const POI_SPACING = 2048
+
+/*
+ * The rows.
+ *
+ *   id        what /tp takes, lower-case, no spaces
+ *   name      the place, as the hub sign and /pois print it
+ *   label     a short line for the sign's last line (the chapter of life)
+ *   size      { w, d } of the build plot; the build's own SIZE export wins
+ *   biome     src/builds/terrain.js BIOMES key for the surroundings
+ *   load      () => import of the build module; it exports build(s)
+ *   spawn     where you land, plot-local [x, z] (may be outside the plot,
+ *             negative = north of it), and `facing` in degrees
+ *             (0 = looking south, +z, toward the build)
+ */
+export const POIS = [
+  {
+    id: 'omaha', name: 'Millard North', label: 'Omaha, NE',
+    size: { w: 66, d: 63 }, biome: 'plains',
+    load: () => import('./builds/ch1-millard-north.js'),
+    spawn: { x: 33, z: -8, facing: 0 },
+  },
+  {
+    id: 'harvard', name: 'Science Center', label: 'Harvard',
+    size: { w: 74, d: 76 }, biome: 'forest',
+    load: () => import('./builds/ch2-science-center.js'),
+    spawn: { x: 37, z: -8, facing: 0 },
+  },
+  {
+    id: 'bilibili', name: 'Bilibili', label: 'Shanghai',
+    size: { w: 70, d: 64 }, biome: 'dark_forest',
+    load: () => import('./builds/ch3-bilibili.js'),
+    spawn: { x: 35, z: -8, facing: 0 },
+  },
+  {
+    id: 'nologo-ny', name: 'No Logo', label: '611 Broadway',
+    size: { w: 74, d: 76 }, biome: 'birch_forest',
+    load: () => import('./builds/ch4-new-york.js'),
+    spawn: { x: 37, z: -8, facing: 0 },
+  },
+  {
+    id: 'patronus-sf', name: 'Patronus AI', label: 'One Post St',
+    size: { w: 74, d: 76 }, biome: 'meadow',
+    load: () => import('./builds/ch5-san-francisco.js'),
+    spawn: { x: 37, z: -8, facing: 0 },
+  },
+  {
+    id: 'the-climb', name: 'The Climb', label: 'Parkour',
+    size: { w: 74, d: 76 }, biome: 'taiga',
+    load: () => import('./builds/ch6-the-climb.js'),
+    spawn: { x: 37, z: -8, facing: 0 },
+  },
+]
+
+export const POI_BY_ID = Object.fromEntries(POIS.map(p => [p.id, p]))
+
+/** The dimension name a POI's world is registered under. */
+export const dimensionOf = (id) => `poi:${id}`
+export const poiOfDimension = (name) =>
+  typeof name === 'string' && name.startsWith('poi:') ? POI_BY_ID[name.slice(4)] ?? null : null
+
+/**
+ * The geometry of a POI's world, derived from its row: patch size, where the
+ * plot sits in the patch, and the world origin. The same shape as a WORLDS
+ * row in src/island.js, plus `plot` (patch coords of the build).
+ */
+export function poiGeometry(poi) {
+  const slot = POIS.indexOf(poi) + 1
+  const { w, d } = poi.size
+  const M = POI_MARGIN
+  const sizeX = w + 2 * M, sizeZ = d + 2 * M
+  const plot = { id: poi.id, label: poi.name, x0: M, z0: M, x1: M + w - 1, z1: M + d - 1 }
+  const cx = slot * POI_SPACING
+  const originX = Math.floor(sizeX / 2) - cx       // world x = patch x - originX
+  const originZ = Math.floor(sizeZ / 2)
+  const spawnPatchX = M + poi.spawn.x, spawnPatchZ = M + poi.spawn.z
+  return {
+    sizeX, sizeZ, originX, originZ, surfaceY: POI_GROUND_Y, drop: 1,
+    spawnX: spawnPatchX - originX, spawnZ: spawnPatchZ - originZ,
+    facing: poi.spawn.facing ?? 0,
+    plot,
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * The hub's own geometry, here so island.js and the hub build agree.
+ * ------------------------------------------------------------------ */
+export const HUB = {
+  sizeX: 128, sizeZ: 128, originX: 64, originZ: 64, surfaceY: POI_GROUND_Y, drop: 1,
+  spawnX: 0, spawnZ: 11, facing: 180,
+}
+
+/* ------------------------------------------------------------------ *
+ * Visited POIs, remembered per browser. The accounts work may sync this
+ * later; it is one small JSON array under one key so that is easy.
+ * ------------------------------------------------------------------ */
+const VISITED_KEY = 'world.visitedPois'
+
+export function visitedPois() {
+  try {
+    const raw = globalThis.localStorage?.getItem(VISITED_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list) ? list.filter(id => POI_BY_ID[id]) : []
+  } catch { return [] }
+}
+
+export function markVisited(id) {
+  if (!POI_BY_ID[id]) return
+  const list = visitedPois()
+  if (list.includes(id)) return
+  list.push(id)
+  try { globalThis.localStorage?.setItem(VISITED_KEY, JSON.stringify(list)) } catch { /* private mode */ }
+}

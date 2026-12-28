@@ -272,7 +272,8 @@ import { stampBuilds } from './builds/index.js'
  * DIFFERENT survey of a different sized world -- see the second half of
  * src/builds/plots.js. It was a `builds` hook on a flatPatch row until the
  * land had to roll; see the overworld row below. */
-import { landPatch } from './builds/overworld.js'
+import { hubPatch } from './builds/hub.js'
+import { POIS, dimensionOf } from './poi.js'
 import { BLOCK_TYPES } from './blocks.js'
 import { installPortals } from './portals.js'
 
@@ -349,7 +350,7 @@ export const DIMENSIONS = {
      * (LAND_W x LAND_D), and island.js's WORLDS row is checked against the
      * world it receives at install.
      */
-    generate: () => landPatch({ surfaceY: SURFACE_Y, ceilingY: CEILING_Y }),
+    generate: () => hubPatch(),
     /* null means "the normal sky": sun, moon, clouds, day cycle. */
     sky: null,
     fog: { density: 0 },
@@ -515,9 +516,28 @@ export const DIMENSIONS = {
  *
  * @param name a key of DIMENSIONS
  */
+/*
+ * One dimension per POI in src/poi.js. `load` is async on purpose: the build
+ * module is a dynamic import, so a POI costs nothing until somebody goes.
+ */
+for (const poi of POIS) {
+  DIMENSIONS[dimensionOf(poi.id)] = {
+    name: dimensionOf(poi.id),
+    id: 'minecraft:overworld',
+    poi: poi.id,
+    load: async () => {
+      const [mod, { poiPatch }] = await Promise.all([poi.load(), import('./builds/poiWorld.js')])
+      return () => poiPatch(poi, mod)
+    },
+    sky: null,
+    fog: { density: 0 },
+  }
+}
+
 export function prepare(name) {
   const dim = DIMENSIONS[name]
   if (!dim) return Promise.reject(new Error(`unknown dimension ${JSON.stringify(name)}`))
+  if (dim.load) return dim.load().then(gen => generateTerrain(gen, name))
   if (dim.generate) {
     // try/catch rather than an async function, so a broken preset is a
     // rejected promise like a 404 is, rather than a synchronous throw out of
