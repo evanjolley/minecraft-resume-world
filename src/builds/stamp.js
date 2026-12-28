@@ -117,7 +117,10 @@ export function stamper(world, plotId, opts = {}) {
    * neither table (a test double) falls back to the archive's origin, which
    * is what every caller got before this line existed.
    */
-  const worldOf = LAND_ALL[p.id] === p ? toLandWorld : toWorld
+  /* A space from src/poi.js passes its own patch -> world mapping, because
+   * each one has its own origin; the two tables here only know the old
+   * overworld and the archive world. */
+  const worldOf = opts.worldOf ?? (LAND_ALL[p.id] === p ? toLandWorld : toWorld)
 
   /*
    * State that must be SHARED with any stamper made by `at()` below.
@@ -344,7 +347,7 @@ export function stamper(world, plotId, opts = {}) {
      * on the same stamper rather than a second one.
      */
     at(dx, dy, dz, name = label) {
-      return stamper(world, p, { x: ox + dx, y: oy + dy, z: oz + dz, label: name, shared })
+      return stamper(world, p, { x: ox + dx, y: oy + dy, z: oz + dz, label: name, shared, worldOf })
     },
 
     /** Patch coordinates of a plot-local point, for a comment or an error. */

@@ -1,4 +1,5 @@
 import { BLOCK_TYPES } from './blocks.js'
+import { POIS, POI_BY_ID } from './poi.js'
 import { ITEMS } from './items.js'
 import { GAMEMODE_NAMES } from './gamemode.js'
 import { GAMERULES } from './authority.js'
@@ -87,7 +88,7 @@ function coord(token, base) {
   return Number.isFinite(n) ? n : null
 }
 
-export function installCommands(chat, authority, { noa, playerName, mobs = null }) {
+export function installCommands(chat, authority, { noa, playerName, mobs = null, travel = null }) {
   const say = (text) => chat.addMessage({ text, kind: 'system' })
   const fail = (text) => chat.addMessage({ text, kind: 'error' })
 
@@ -270,8 +271,37 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null 
    * center. The message prints the landing position the way vanilla does,
    * with Java's %f.
    */
-  chat.command('tp', 'Teleports you: /tp [target] <x y z> [yaw pitch]', async (args) => {
+  /*
+   * HUB AND SPOKE TRAVEL (src/travel.js). Open to everybody: going to a place
+   * in Evan's life is the point of the site, not an operator power. /tp with
+   * ONE argument that names a POI is that; every other /tp form is vanilla's
+   * operator-only teleport, unchanged.
+   */
+  const poiIds = () => POIS.map(p => p.id)
+  const travelReport = (res) => { if (!res.ok) fail(res.error) }
+  if (travel) {
+    const toHub = async () => travelReport(await travel.teleportToHub())
+    chat.command('hub', 'Takes you back to the spawn hub', toHub)
+    chat.command('spawn', 'Takes you back to the spawn hub', toHub)
+    chat.command('pois', 'Lists the places you can /tp to', () => {
+      const seen = new Set(travel.visitedPois())
+      for (const p of POIS) say(`${p.id} - ${p.name}, ${p.label}${seen.has(p.id) ? ' (visited)' : ''}`)
+    })
+  }
+  chat.command('tp', 'Teleports you: /tp <place>, or /tp [target] <x y z> [yaw pitch] (operators)', async (args) => {
     const typed = `/tp ${args.join(' ')}`.trimEnd()
+    if (travel && args.length === 1 && POI_BY_ID[args[0].toLowerCase()]) {
+      return travelReport(await travel.teleportToPoi(args[0].toLowerCase()))
+    }
+    if (travel && args.length === 1 && args[0].toLowerCase() === 'hub') {
+      return travelReport(await travel.teleportToHub())
+    }
+    if (!authority.isOperator()) {
+      if (args.length === 1 && /^[a-z][a-z0-9-]*$/i.test(args[0])) {
+        return fail(`Unknown place '${args[0]}'. Try one of: ${poiIds().join(', ')}`)
+      }
+      return chat.parseError(typed)
+    }
     let rest = args
     if (isTarget(rest[0])) rest = rest.slice(1)
     else if (rest.length === 1 || (rest[0] && !/^[~^\-.\d]/.test(rest[0]))) {
@@ -301,7 +331,9 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null 
       noa.camera.pitch = rot[1] * Math.PI / 180
     }
     report(res)
-  }, opOnly)
+  }, {
+    suggest: (args) => (args.length <= 1 ? [...poiIds(), 'hub'] : []),
+  })
 
   /*
    * /give <target> <item> [count], vanilla's form, plus the old

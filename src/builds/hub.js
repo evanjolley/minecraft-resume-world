@@ -1,0 +1,153 @@
+/*
+ * THE SPAWN HUB: where every visitor lands, and the one place every POI is
+ * reachable from.
+ *
+ * A compact server-hub plaza on plains: a round stone-brick plaza with a
+ * fountain in the middle, a ring of travel signs facing the fountain (one
+ * per row of src/poi.js, in its order), lamp posts round the rim, four paths
+ * out into the grass, and a plaque by the spawn point that says AI Evan is
+ * here and how to talk to him. Nothing else carries text: the repo's rule of
+ * no trivia signs holds.
+ *
+ * Local coordinates: (0, 0, 0) is the hub's centre on the ground, which is
+ * world (0, 136, 0). In this engine +x is WEST (blockMeshes.js FACINGS), so a
+ * wall sign whose text faces +x is `_west` and one facing -x is `_east`.
+ */
+import { generateSpace } from './terrain.js'
+import { stamper } from './stamp.js'
+import { setSignText } from '../signText.js'
+import { hash } from './noise.js'
+import { HUB, POIS, POI_GROUND_Y } from '../poi.js'
+
+/** World key "x,y,z" -> POI id, for every travel sign. Read by src/travel.js. */
+export const TRAVEL_SIGNS = new Map()
+
+const R_PLAZA = 18
+
+/*
+ * Where travel signs stand, in the order POIs fill them: up the left side
+ * for somebody looking north from spawn, across the top, down the right.
+ * `facing` is the way the text faces (toward the fountain).
+ */
+const SLOTS = [
+  { x: 12, z: 4, facing: 'east' },
+  { x: 12, z: -4, facing: 'east' },
+  { x: 4, z: -12, facing: 'south' },
+  { x: -4, z: -12, facing: 'south' },
+  { x: -12, z: -4, facing: 'west' },
+  { x: -12, z: 4, facing: 'west' },
+  { x: 8, z: 12, facing: 'north' },
+  { x: -8, z: 12, facing: 'north' },
+]
+/* The step from a sign to the wall it hangs on: opposite the text. */
+const BACK = { east: [1, 0], west: [-1, 0], south: [0, -1], north: [0, 1] }
+
+export function hubPatch() {
+  if (POIS.length > SLOTS.length) {
+    throw new Error(`hub: ${POIS.length} POIs and ${SLOTS.length} sign slots. Add a slot in src/builds/hub.js.`)
+  }
+  const W = HUB.sizeX, D = HUB.sizeZ
+  const cx = HUB.originX, cz = HUB.originZ
+  const R = R_PLAZA + 3
+  const { world } = generateSpace({
+    W, D, surfaceY: POI_GROUND_Y, ceilingY: POI_GROUND_Y + 64, biome: 'plains',
+    flat: { x0: cx - R, z0: cz - R, x1: cx + R, z1: cz + R }, blend: 22, seed: 434,
+  })
+  /* One stamper over the whole patch, with (0,0,0) at the centre. */
+  const all = { id: 'hub', label: 'Spawn hub', x0: 0, z0: 0, x1: W - 1, z1: D - 1 }
+  const worldOf = (px, py, pz) => [px - HUB.originX, py, pz - HUB.originZ]
+  const s = stamper(world, all, { label: 'hub', worldOf, x: cx, z: cz })
+
+  const dist = (x, z) => Math.hypot(x, z)
+
+  /* Paths: four spokes out of the plaza into the grass, gravel with a ragged edge. */
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (let t = R_PLAZA - 1; t < R_PLAZA + 22; t++) {
+      for (let w = -2; w <= 2; w++) {
+        const x = dx * t + dz * w, z = dz * t + dx * w
+        const edge = Math.abs(w) === 2
+        if (edge && hash(x, z, 91) < 0.5) continue
+        s.set(x, -1, z, edge ? 'coarse_dirt' : 'gravel')
+        s.clear([x, 0, z], [x, 1, z])
+      }
+    }
+  }
+
+  /* The plaza floor: stone bricks, weathered, with two rings of trim. */
+  for (let z = -R_PLAZA; z <= R_PLAZA; z++) {
+    for (let x = -R_PLAZA; x <= R_PLAZA; x++) {
+      const r = dist(x, z)
+      if (r > R_PLAZA + 0.5) continue
+      let key = 'stone_bricks'
+      const u = hash(x, z, 17)
+      if (u < 0.10) key = 'mossy_stone_bricks'
+      else if (u < 0.18) key = 'cracked_stone_bricks'
+      if (r > R_PLAZA - 0.6) key = 'polished_andesite'
+      else if (r > 8.5 && r < 9.6) key = 'polished_andesite'
+      else if (r > 5.4 && r < 6.5) key = 'chiseled_stone_bricks'
+      s.set(x, -1, z, key)
+      s.set(x, -2, z, 'stone')
+      s.clear([x, 0, z], [x, 3, z])   // grass, flowers, anything the terrain grew
+    }
+  }
+
+  /* The fountain: a round basin, water, and a lit column in the middle. */
+  for (let z = -4; z <= 4; z++) {
+    for (let x = -4; x <= 4; x++) {
+      const r = dist(x, z)
+      if (r > 4.5) continue
+      if (r > 3.4) { s.set(x, 0, z, 'stone_bricks'); s.set(x, -1, z, 'stone_bricks') }
+      else { s.set(x, -1, z, 'water'); s.set(x, -2, z, 'stone_bricks') }
+    }
+  }
+  s.pillar(0, 0, -1, 2, 'chiseled_stone_bricks')
+  s.set(0, 3, 0, 'sea_lantern')
+  s.set(0, 4, 0, 'stone_brick_slab')
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) s.set(dx, 0, dz, 'stone_brick_slab')
+
+  /* Lamp posts round the rim, between the signs and clear of the paths. */
+  for (let k = 0; k < 8; k++) {
+    const a = (k + 0.5) * Math.PI / 4
+    const x = Math.round(Math.cos(a) * (R_PLAZA - 2)), z = Math.round(Math.sin(a) * (R_PLAZA - 2))
+    s.set(x, 0, z, 'chiseled_stone_bricks')
+    s.pillar(x, z, 1, 2, 'stripped_dark_oak_log')
+    s.set(x, 3, z, 'sea_lantern')
+    s.set(x, 4, z, 'dark_oak_slab')
+  }
+
+  /* The travel signs: a short stone-brick wall per POI, lit from above, with
+   * a wall sign on the fountain side. */
+  POIS.forEach((poi, i) => {
+    const { x, z, facing } = SLOTS[i]
+    const [bx, bz] = BACK[facing]
+    const wx = x + bx, wz = z + bz
+    /* The wall runs across the sign's facing. */
+    const along = bx === 0 ? [1, 0] : [0, 1]
+    for (let k = -1; k <= 1; k++) {
+      const px = wx + along[0] * k, pz = wz + along[1] * k
+      s.pillar(px, pz, 0, 2, k === 0 ? 'chiseled_stone_bricks' : 'stone_bricks')
+      s.set(px, 3, pz, k === 0 ? 'sea_lantern' : 'stone_brick_slab')
+    }
+    s.set(x, 1, z, `oak_wall_sign_${facing}`)
+    const at = s.toWorld(x, 1, z)
+    setSignText(...at, ['', poi.name, poi.label, ''])
+    TRAVEL_SIGNS.set(at.join(','), poi.id)
+  })
+
+  /* The plaque by spawn: what this place is and that AI Evan is here. */
+  const plaque = (x, z, lines) => {
+    s.pillar(x, z - 1, 0, 1, 'stone_bricks')
+    s.set(x, 2, z - 1, 'stone_brick_slab')
+    s.set(x, 1, z, 'oak_wall_sign_south')
+    setSignText(...s.toWorld(x, 1, z), lines)
+  }
+  /* Spawn is at z = HUB.spawnZ looking north, so these sit just to its
+   * sides at arm's length, text toward the spawn point. */
+  const sz = HUB.spawnZ - 3
+  plaque(3, sz, ['Talk to AI Evan', 'Press T', 'and type', ''])
+  plaque(-3, sz, ['Your agents can', 'talk to him at', 'evanjolley.com', ''])
+  plaque(4, sz, ['Right-click a', 'sign to travel', '/hub returns', 'you here'])
+  plaque(-4, sz, ['', '/help lists', 'commands', ''])
+
+  return world
+}
