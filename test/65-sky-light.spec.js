@@ -396,20 +396,6 @@ test('the bottom of a deep shaft is as bright as the top', async ({ page, terrai
  * The cost -- sky light must not undo greedy meshing
  * ------------------------------------------------------------------ */
 
-/** Every terrain vertex currently loaded. Same probe spec 58 budgets with. */
-const totalTerrainVerts = (page) => page.evaluate(() => {
-  let verts = 0, meshes = 0
-  for (const chunk of Object.values(window.noa.world._storage.hash)) {
-    if (!chunk || chunk.isDisposed || !chunk._terrainMeshes) continue
-    for (const mesh of chunk._terrainMeshes) {
-      const pos = mesh.getVerticesData('position')
-      if (!pos) continue
-      verts += pos.length / 3
-      meshes++
-    }
-  }
-  return { verts, meshes }
-})
 
 /**
  * THE TRAP, WRITTEN DOWN AS AN ASSERTION.
@@ -426,27 +412,65 @@ const totalTerrainVerts = (page) => page.evaluate(() => {
  * everywhere, the ground must still be a handful of big quads.
  */
 test('sky light leaves greedy meshing alone outdoors', async ({ page }) => {
+  /*
+   * ONE CHUNK, LAID FLAT BY THE TEST ITSELF.
+   *
+   * This used to count every terrain vertex loaded around (0, 0) and hold
+   * the total under 3,000, which was a measurement of the old flat-ish
+   * island. Spawn is the hub now: a plaza, a fountain, travel signs, lettered
+   * concrete, all of it legitimately thousands of vertices before sky light
+   * has anything to do with it (49,064 on the day this was rewritten). A
+   * world-wide total can no longer tell "greedy meshing survived" from "there
+   * are buildings here".
+   *
+   * So the test owns its ground: the whole chunk under (CX, CZ) becomes stone
+   * up to FLOOR and air above it, which is one uniform, fully sky-lit 32x32
+   * top face. Merged, that is a handful of quads; shattered into unit quads
+   * by a lattice-bounds criterion it is ~4,225 vertices by itself.
+   */
   await useGamemode(page, 'creative')
-  await teleport(page, 0.5, SURFACE_Y + 2, 0.5)
+  const CS = await page.evaluate(() => window.noa.world._chunkSize)
+  const ci = [Math.floor(CX / CS), Math.floor(FLOOR / CS), Math.floor(CZ / CS)]
+  await teleport(page, CX + 0.5, FLOOR + 3, CZ + 0.5)
+  await page.waitForFunction(([i, j, k]) => {
+    const c = window.noa.world._storage.getChunkByIndexes(i, j, k)
+    return !!c && !c.isDisposed
+  }, ci, { timeout: 20_000 })
+  await page.evaluate(([[i, j, k], cs, floor, stone, air]) => {
+    for (let x = i * cs; x < (i + 1) * cs; x++)
+      for (let z = k * cs; z < (k + 1) * cs; z++)
+        for (let y = j * cs; y < (j + 1) * cs; y++)
+          window.noa.setBlock(y <= floor ? stone : air, x, y, z)
+  }, [ci, CS, FLOOR, ID.stone, ID.air])
   await setTime(page, NOON)
   await waitTicks(page, 20)
   await drained(page)
 
-  const { verts, meshes } = await totalTerrainVerts(page)
-  console.log(`[budget] ${verts} terrain vertices over ${meshes} meshes with sky light on`)
+  const { verts, meshes } = await page.evaluate(([i, j, k]) => {
+    const c = window.noa.world._storage.getChunkByIndexes(i, j, k)
+    let v = 0, m = 0
+    for (const mesh of c?._terrainMeshes ?? []) {
+      const pos = mesh.getVerticesData('position')
+      if (!pos) continue
+      v += pos.length / 3
+      m++
+    }
+    return { verts: v, meshes: m }
+  }, ci)
+  console.log(`[budget] ${verts} vertices over ${meshes} meshes in one flat sky-lit chunk`)
   console.log(`[budget] last chunk's vertex-light pass: ${await page.evaluate(() => window.blockLight.lastMeshMs())} ms`)
   console.log(`[budget] last chunk's flood: ${await page.evaluate(() => window.blockLight.lastSeedMs())} ms`)
+  expect(await sky(page, CX, FLOOR + 1, CZ), 'the floor is not under open sky').toBe(15)
 
   // Non-empty first: a probe that found no meshes would pass any ceiling.
   expect(meshes).toBeGreaterThan(0)
   expect(verts).toBeGreaterThan(0)
   /*
-   * The ceiling, and where it comes from. Before sky light this neighbourhood
-   * measured 536 vertices over 28 meshes (spec 58's own baseline). One 32x32
-   * chunk floor shattered to unit quads is ~4,225 vertices BY ITSELF, so if
-   * the criterion had stayed "is lit" the number here would be five figures.
-   * 3,000 is loose enough to survive a different render distance and tight
-   * enough that it cannot be reached without the explosion.
+   * The ceiling. The top face alone, shattered, is ~4,225 vertices; the
+   * chunk's four edge walls (stone against whatever the neighbours hold)
+   * add a few hundred at most even merged badly. 1,500 cannot be reached
+   * without the explosion and leaves the walls room to vary with the world
+   * next door.
    */
-  expect(verts).toBeLessThan(3000)
+  expect(verts).toBeLessThan(1500)
 })
