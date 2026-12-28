@@ -71,7 +71,7 @@ function whoosh() {
   return true
 }
 
-async function go(dimName, facingDeg, poiId) {
+async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
   if (!ctx) return { ok: false, error: 'Travel is not installed yet' }
   if (busy) return { ok: false, error: 'Already travelling' }
   busy = true
@@ -88,7 +88,9 @@ async function go(dimName, facingDeg, poiId) {
       if (!res.ok) return res
     }
     noa.camera.heading = (facingDeg ?? 0) * Math.PI / 180
-    noa.camera.pitch = 0
+    /* A row may tilt the arrival view up (negative pitch) so a tall build
+     * reads on arrival instead of its bottom third. */
+    noa.camera.pitch = (pitchDeg ?? 0) * Math.PI / 180
     if (poiId) markVisited(poiId)
     else refreshTravelSigns()
     for (const fn of listeners) { try { fn({ to: poiId ?? 'hub' }) } catch { /* a listener's problem */ } }
@@ -114,7 +116,7 @@ export function teleportToPoi(id) {
   if (!poi) return Promise.resolve({ ok: false, error: `Unknown place '${id}'` })
   const dim = dimensionOf(poi.id)
   /* Facing comes from the row; spawnFor does not carry it. */
-  return go(dim, poi.spawn.facing ?? 0, poi.id)
+  return go(dim, poi.spawn.facing ?? 0, poi.id, poi.spawn.pitch ?? 0)
 }
 
 /** Travel back to the spawn hub. */

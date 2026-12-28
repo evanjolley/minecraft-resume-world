@@ -12,7 +12,18 @@
  * but it needs a display server nobody on macOS has, and this suite has to run
  * on whatever laptop the next agent is holding.
  */
-export const GL_FLAGS = process.env.NO_GL_FLAGS ? [] : [
+/*
+ * NO_GL_FLAGS=1 means "use the real GPU". Headless Chromium on macOS still
+ * falls back to SwiftShader unless ANGLE is pointed at Metal explicitly
+ * (measured 2026-12-28: no flags gives "SwiftShader driver", these flags give
+ * "ANGLE Metal Renderer: Apple M4 Pro"), so the real-GPU path is not "no
+ * flags" on a Mac. Headless rAF is capped at 60 Hz, which is the budget.
+ */
+const REAL_GPU_FLAGS = process.platform === 'darwin'
+  ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio']
+  : ['--mute-audio']
+
+export const GL_FLAGS = process.env.NO_GL_FLAGS ? REAL_GPU_FLAGS : [
   '--use-gl=angle',
   '--use-angle=swiftshader',
   '--enable-unsafe-swiftshader',

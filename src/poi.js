@@ -73,7 +73,10 @@ export const POIS = [
     id: 'bilibili', name: 'Bilibili', label: 'Shanghai',
     size: { w: 90, d: 80 }, biome: 'dark_forest',
     load: () => import('./builds/poi/bilibili.js'),
-    spawn: { x: 45, z: 62, facing: 180 },
+    // Back down the arrival walk and a little east of it, turned toward the
+    // TV and tilted up: the whole screen and the BILIBILI plaque read at
+    // once (from the old spot on the walk the plaque hid half of both).
+    spawn: { x: 50, z: 66, facing: 197, pitch: -12 },
   },
   {
     id: 'nologo-ny', name: 'No Logo', label: '611 Broadway',
@@ -86,8 +89,9 @@ export const POIS = [
     id: 'patronus-sf', name: 'Patronus AI', label: 'One Post St',
     size: { w: 130, d: 120 }, biome: 'meadow',
     load: () => import('./builds/poi/patronus-sf.js'),
-    // On Montgomery by the flatiron tip, looking across the plaza at the tower.
-    spawn: { x: 30, z: 22, facing: 70 },
+    // On Montgomery by the flatiron tip, looking across the plaza at the
+    // tower, tilted up so the shaft reads on arrival, not just its base.
+    spawn: { x: 30, z: 22, facing: 64, pitch: -20 },
   },
   {
     id: 'the-climb', name: 'The Climb', label: 'Parkour',

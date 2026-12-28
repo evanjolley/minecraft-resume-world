@@ -42,7 +42,7 @@ import { wordRows, wordWidth } from '../lettering.js'
 export const SIZE = { w: 90, d: 80 }
 export const meta = {
   size: { x: 90, y: 64, z: 80 },
-  spawn: { x: 45.5, y: 0, z: 62.5, heading: Math.PI },   // facing -z, at the TV
+  spawn: { x: 50.5, y: 0, z: 66.5, heading: 197 * Math.PI / 180 },   // matches src/poi.js: toward the TV
   groundY: 0,
 }
 

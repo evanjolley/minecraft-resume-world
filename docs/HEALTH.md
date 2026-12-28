@@ -684,3 +684,42 @@ return from a sneak, which is what the fall had been covering for.
   counts vertices in a world that has since grown a landscape, and
   `68-entity-shading`'s fps floor does not hold under SwiftShader on a loaded
   machine.
+
+---
+
+# Performance on the real GPU, 2026-12-28
+
+Measured with `WORLD_PORT=5221 NO_GL_FLAGS=1 npx playwright test -c test/playwright.config.js --project=chromium test/99-perf-budget.spec.js`
+on an Apple M4 Pro, with other agents' suites running (load average 14 to 19).
+
+Headless Chromium on macOS does NOT get the GPU with no flags: it falls back to
+SwiftShader (renderer string "SwiftShader driver", an empty page renders at
+about 15 fps). `--use-angle=metal --ignore-gpu-blocklist` gives "ANGLE Metal
+Renderer: Apple M4 Pro" headless, so that is what `NO_GL_FLAGS=1` now passes
+on darwin (`test/helpers/launch.js`), and the spec fails if the renderer is
+SwiftShader. Headless rAF is capped at 60 Hz, so the spec also records
+`renderMs`, the CPU time inside `scene.render`, to show the headroom.
+
+| place | boot to hub | median frame | p90 frame | render (CPU) | meshes | active meshes |
+| --- | --- | --- | --- | --- | --- | --- |
+| hub | 1328 ms | 16.7 ms | 16.7 ms | 1.0 ms | 3640 | 100 |
+| omaha | | 16.7 | 16.7 | 1.0 | 3748 | 164 |
+| harvard | | 16.7 | 33.3 | 1.0 | 3783 | 164 |
+| bilibili | | 16.7 | 16.7 | 1.1 | 3748 | 169 |
+| nologo-ny | | 16.7 | 16.8 | 1.0 | 3757 | 178 |
+| patronus-sf | | 16.7 | 50 | 1.3 | 3776 | 181 |
+| the-climb | | 16.7 | 16.7 | 1.0 | 3735 | 146 |
+
+Both budgets pass: boot 1.3 s against 4 s, 60 fps median at the hub and every
+POI. Rendering costs about 1 ms of a 16.7 ms frame, so there was nothing to
+cut and no optimisation was made. Notes for whoever looks next:
+
+- The ~3,600 "meshes" are almost all block-model templates (63 per wall
+  variant and so on) that are never active; the active count (100 to 181) is
+  what costs draw calls. Not worth disabling for speed.
+- The p90 hitches at Harvard and Patronus are chunk meshing in the first
+  seconds after arrival (sampling starts 90 ticks in), not steady-state cost.
+  If they matter on a slower machine, the lever is the chunk budget
+  (`src/chunkBudget.js`) during the first second after a trip.
+- 226 materials and 222 textures are loaded at the hub. Not a frame cost on
+  this GPU; worth a look only for boot on a weak phone.

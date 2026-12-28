@@ -23,16 +23,25 @@ const REAL_GPU = !!process.env.NO_GL_FLAGS
 
 const sample = (page) => page.evaluate(() => new Promise((resolve) => {
   const deltas = []
+  /* The CPU cost of a frame too (scene.render), because headless rAF is
+   * capped at 60 Hz: a median of 16.7 ms says "on budget" but not by how
+   * much. */
+  const scene = window.noa.rendering.getScene()
+  const render = scene.render.bind(scene)
+  const cpu = []
+  scene.render = (...a) => { const t = performance.now(); render(...a); cpu.push(performance.now() - t) }
   let last = performance.now()
   const step = (t) => {
     deltas.push(t - last); last = t
     if (deltas.length < 90) requestAnimationFrame(step)
     else {
+      scene.render = render
       deltas.sort((a, b) => a - b)
-      const scene = window.noa.rendering.getScene()
+      cpu.sort((a, b) => a - b)
       resolve({
         frameMs: +deltas[deltas.length >> 1].toFixed(1),
         p90Ms: +deltas[Math.floor(deltas.length * 0.9)].toFixed(1),
+        renderMs: +(cpu[cpu.length >> 1] ?? 0).toFixed(2),
         meshes: scene.meshes.length,
         active: scene.getActiveMeshes().length,
       })
@@ -47,6 +56,13 @@ test('boot to the hub, then frame cost at the hub and every POI', async ({ page 
   await page.goto(BOOT_URL, { waitUntil: 'domcontentloaded' })
   await waitForWorld(page)
   const bootMs = Date.now() - t0
+  const renderer = await page.evaluate(() => {
+    const gl = window.noa.rendering.getScene().getEngine()._gl
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown'
+  })
+  console.log('renderer:', renderer)
+  if (REAL_GPU) expect(renderer, 'NO_GL_FLAGS run must be on the real GPU').not.toMatch(/swiftshader/i)
   await waitTicks(page, 30)
 
   const rows = [{ place: 'hub', bootMs, ...(await sample(page)) }]
