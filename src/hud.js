@@ -67,6 +67,9 @@ const SEL_SIZE = 24
  */
 const TEXT_LINE = 9          // Minecraft's font line height, glyph plus descender
 const HELD_NAME_BOTTOM = 50
+export const HIGHLIGHT_TICKS = 40
+export const HIGHLIGHT_FADE_TICKS = 10
+const FOOD_HUNGER_FILTER = 'hue-rotate(80deg) saturate(1.2)'
 
 /*
  * The air bubbles share the armor row's height -- Gui.renderPlayerHealth blits
@@ -266,7 +269,7 @@ function heartAnimation(hearts) {
    */
   let settledAt = -Infinity
 
-  return (health, tick, nowMs) => {
+  return (health, tick, nowMs, { regen = false, variant = '' } = {}) => {
     const h = Math.ceil(health)
 
     /*
@@ -302,11 +305,33 @@ function heartAnimation(hearts) {
      * order it consumes the random sequence in.
      */
     const flip = tickCoinFlips(tick)
+    /*
+     * Regeneration's travelling bob, now that effects exist: with the
+     * effect on, the heart at index tickCount % ceil(maxHealth + 5) sits
+     * 2 pixels higher (Gui.renderHearts, `if (regen && i == offset) y -= 2`).
+     */
+    const regenAt = regen ? tick % Math.ceil(MAX_HEALTH + 5) : -1
     for (let i = hearts.length - 1; i >= 0; i--) {
-      hearts[i].wrap.style.top = px(h <= JITTER_BELOW ? flip() : 0)
+      const jitter = h <= JITTER_BELOW ? flip() : 0
+      hearts[i].wrap.style.top = px(jitter - (i === regenAt ? 2 : 0))
+      // Poison and wither swap the heart sprite in vanilla; see HEART_VARIANT.
+      hearts[i].fill.style.filter = HEART_VARIANT[variant] ?? ''
     }
   }
 }
+
+/*
+ * Poisoned and withered hearts. Vanilla has their own sprites
+ * (hud/heart/poisoned_full, withered_full); public/ui carries only the
+ * plain set and is not this change's to rebuild, so the live heart is
+ * recoloured to the same hues instead: poison's green and wither's near
+ * black. Gui.HeartType picks POISONED over WITHERED over NORMAL.
+ */
+export const HEART_VARIANT = {
+  poisoned: 'hue-rotate(95deg) saturate(1.4) brightness(0.9)',
+  withered: 'grayscale(1) brightness(0.3)',
+}
+export const heartVariantFor = (has) => (has('poison') ? 'poisoned' : has('wither') ? 'withered' : '')
 
 /*
  * The bubble row. Not built with iconRow/paintRow above, and that is the
@@ -586,8 +611,15 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
   label.style.height = px(TEXT_LINE)
   label.style.lineHeight = px(TEXT_LINE)
   label.style.fontSize = `${FONT_PX}px`
-  let labelTimer = null
-  let lastNamed = -1
+  /*
+   * Gui.tick's toolHighlightTimer: reset to 40 ticks whenever the held
+   * stack's ITEM or name changes (not the slot: two slots of the same item
+   * swap silently), and drawn at alpha timer * 256 / 10, so it is solid for
+   * 1.5 s and fades over the last half second.
+   */
+  label.style.transition = 'none'
+  let highlightAt = -Infinity
+  let lastHeld = null
 
   inventory.onChange((inv) => {
     selection.style.left = px(inv.selected * SLOT_PITCH - 1)
@@ -607,16 +639,12 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
       }
     }
 
-    // Minecraft flashes the held item's name above the hotbar when you switch
-    // slots, then fades it. Only on an actual slot change, or every inventory
-    // mutation would re-trigger it.
-    if (inv.selected !== lastNamed) {
-      lastNamed = inv.selected
-      const stack = inv.slots[inv.selected]
-      label.textContent = stack ? itemName(stack.id) : ''
-      label.classList.toggle('visible', !!stack)
-      clearTimeout(labelTimer)
-      labelTimer = setTimeout(() => label.classList.remove('visible'), 2000)
+    const stack = inv.slots[inv.selected]
+    const held = stack ? itemName(stack.id) : null
+    if (held !== lastHeld) {
+      lastHeld = held
+      label.textContent = held ?? ''
+      highlightAt = held ? performance.now() : -Infinity
     }
   })
 
@@ -692,19 +720,54 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
    */
   const bootedAt = performance.now()
   let health = MAX_HEALTH
+  const hasEffect = (key) => !!effects?.has?.(noa.playerEntity, key)
+  let saturation = 5
+  let foodLevel = MAX_FOOD
   noa.on('beforeRender', () => {
     const now = performance.now()
-    animateHearts(health, Math.floor((now - bootedAt) / TICK_MS), now)
+    const tick = Math.floor((now - bootedAt) / TICK_MS)
+    animateHearts(health, tick, now, { regen: hasEffect('regeneration'), variant: heartVariantFor(hasEffect) })
+
+    const left = HIGHLIGHT_TICKS - (now - highlightAt) / TICK_MS
+    const alpha = Math.max(0, Math.min(1, left / HIGHLIGHT_FADE_TICKS))
+    label.style.opacity = String(alpha)
+    label.classList.toggle('visible', alpha > 0)
+
+    shakeFood(tick)
   })
+
+  /*
+   * The hunger shake. Gui.renderFood: with saturation at 0, on ticks where
+   * tickCount % (food * 3 + 1) == 0, every drumstick moves by
+   * nextInt(3) - 1 pixels. The Hunger effect swaps the icons for the green
+   * set, recoloured here for the same reason as the hearts.
+   */
+  let lastShakeTick = -1
+  function shakeFood(tick) {
+    if (tick === lastShakeTick) return
+    lastShakeTick = tick
+    const shaking = saturation <= 0 && tick % (foodLevel * 3 + 1) === 0
+    const hungry = hasEffect('hunger')
+    for (const icon of food) {
+      icon.wrap.style.top = px(shaking ? Math.floor(Math.random() * 3) - 1 : 0)
+      icon.fill.style.filter = hungry ? FOOD_HUNGER_FILTER : ''
+      icon.empty.style.filter = hungry ? FOOD_HUNGER_FILTER : ''
+    }
+  }
 
   survival.onChange((s) => {
     paintAir(s.air)
     health = s.health
     paintRow(hearts, s.health)
     paintRow(food, s.food)
+    saturation = s.saturation ?? 5
+    foodLevel = s.food
     xpFill.style.width = px(HOTBAR_W * s.xpProgress)
     xpLevel.textContent = s.xpLevel > 0 ? s.xpLevel : ''
     document.getElementById('death').classList.toggle('hidden', !s.dead)
+    // DeathScreen's "Score:", Player.getScore, which only XP pickups raise.
+    const score = document.querySelector('#death-score span')
+    if (score) score.textContent = String(s.score ?? 0)
   })
 
   /* ---- coordinate readout ---- */

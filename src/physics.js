@@ -1,6 +1,7 @@
 import { createEmitter } from './emitter.js'
 import { SURFACE_PHYSICS } from './blocks.js'
 import { everyBody } from './entityBox.js'
+import { settings } from './settings.js'
 
 /*
  * Minecraft Java Edition movement, mapped onto noa's physics.
@@ -724,8 +725,10 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   noa.inputs.bind('sneak', 'ShiftLeft')
 
   const camera = noa.rendering.camera
-  const baseFov = (BASE_FOV_DEG * Math.PI) / 180
+  // Options' FOV slider (vanilla's default 70 is BASE_FOV_DEG).
+  let baseFov = ((settings.get('fov') ?? BASE_FOV_DEG) * Math.PI) / 180
   camera.fov = baseFov
+  settings.onChange((k, v) => { if (k === 'fov') baseFov = (v * Math.PI) / 180 })
 
   const drive = createDrive(noa, move)
   const flight = createFlight(noa, move, drive)

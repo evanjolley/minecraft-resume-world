@@ -1,3 +1,4 @@
+import { settings, sensitivityMult } from './settings.js'
 /*
  * Input lock, shared by every UI layer that needs the player to stop moving.
  *
@@ -74,8 +75,17 @@ export function createInputLock(noa) {
   let lastScreenClosedAt = -Infinity
 
   const player = noa.playerEntity
-  const baseSensitivity = noa.camera.sensitivityMult
+  // The default mult times the Options sensitivity curve, read live so a
+  // change made behind the Options screen survives that screen's unlock.
+  const defaultSensitivity = noa.camera.sensitivityMult
+  let baseSensitivity = defaultSensitivity * sensitivityMult(settings.get('sensitivity'))
+  noa.camera.sensitivityMult = baseSensitivity
   let applied = false
+  settings.onChange((k, v) => {
+    if (k !== 'sensitivity') return
+    baseSensitivity = defaultSensitivity * sensitivityMult(v)
+    if (!applied) noa.camera.sensitivityMult = baseSensitivity
+  })
 
   /*
    * Detaching the movement component covers walking and nothing else, because

@@ -12,6 +12,7 @@ import { createFirstPersonArm, keepMaterialLive } from './playerModel.js'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
 import { trackEntityLight } from './entityLight.js'
 import { GROUP, applyDepthPolicy } from './renderOrder.js'
+import { settings } from './settings.js'
 
 /*
  * The first-person hand and held block.
@@ -586,7 +587,8 @@ export function installHeldItem(noa, inventory, skinMaterial, swing) {
     if (speed < 0.1) bobPhase += (0 - (bobPhase % (Math.PI * 2))) * secs * 4
 
 
-    const bobAmount = Math.min(speed / MC.WALK_SPEED, 1.3)
+    // Options > Video Settings > View Bobbing turns the hand's bob off too.
+    const bobAmount = settings.get('viewBobbing') ? Math.min(speed / MC.WALK_SPEED, 1.3) : 0
     const bx = Math.cos(bobPhase) * 0.022 * bobAmount
     const by = Math.abs(Math.sin(bobPhase)) * -0.026 * bobAmount
 
