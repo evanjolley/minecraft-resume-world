@@ -56,6 +56,17 @@ export const MC = {
   // Minecraft's sneaking eye height. The 0.35 drop from 1.62 is what you see.
   SNEAK_EYE_HEIGHT: 1.27,
   SNEAK_HEIGHT: 1.5,
+  /*
+   * Pose.SWIMMING, shared by sprint-swimming and crawling (Player.POSES):
+   * a 0.6 x 0.6 box with the eye at 0.4. The swimming sprint keeps 0.9 of
+   * its speed a tick instead of water's 0.8 (LivingEntity.travelInFluid),
+   * so 0.0196 / (1 - 0.9) = 0.196 b/tick = 3.92 b/s; the wiki measures 3.918.
+   */
+  SWIM_HEIGHT: 0.6,
+  SWIM_EYE_HEIGHT: 0.4,
+  SPRINT_SWIM_SPEED: 3.918,
+  // LivingEntity.updateSwimAmount: 0.09 a tick toward 1 or 0.
+  SWIM_AMOUNT_STEP: 0.09,
 
   // Fall damage begins after 3 blocks, then 1 half-heart per extra block.
   FALL_SAFE_BLOCKS: 3,
@@ -332,6 +343,27 @@ export function landSpeed(noa, body, move, speed) {
  */
 let crouching = false
 export const isCrouching = () => crouching
+
+/*
+ * The SWIMMING pose, which vanilla uses for two things: sprint-swimming
+ * under water, and crawling when neither 1.8 nor 1.5 blocks fit
+ * (Player.updatePlayerPose). `swimming` is the sprint-swim flag
+ * (Entity.isSwimming); `pose` is what the box and the eye actually are.
+ */
+let swimming = false
+let pose = 'standing'
+let swimAmount = 0
+let eyeNow = 1.62
+export const playerPose = () => pose
+export const isSwimming = () => swimming
+/** Pose.SWIMMING out of water: vanilla's isVisuallyCrawling. */
+export const isCrawling = () => pose === 'swimming' && !inWaterNow
+let inWaterNow = false
+export const isPlayerInWater = () => inWaterNow
+/** LivingEntity.swimAmount, 0..1, lerped 0.09 a tick. */
+export const getSwimAmount = () => swimAmount
+/** The eye height the camera is at right now, eased (Camera.tick). */
+export const currentEyeHeight = () => eyeNow
 
 export function installPhysics(noa) {
   // noa's global gravity, not the engine option, so the number stays next to
@@ -997,14 +1029,42 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      * Player.isStayingOnGroundSurface.
      */
     const shiftHeld = S.sneak && !flight.flying
-    const sneaking = updateCrouch(noa, shiftHeld)
+    inWaterNow = fluids?.feet === 'water'
+    const underWater = fluids?.eyes === 'water'
 
     if (S.sprint && forward) sprinting = true
 
-    // Cancels, in Minecraft's order of precedence.
+    // Cancels, in Minecraft's order of precedence. `crouching` and `pose`
+    // are last tick's, as LocalPlayer.aiStep reads them before the pose
+    // update at the end of Player.tick.
     if (!forward) sprinting = false
-    if (sneaking) sprinting = false
+    if (crouching) sprinting = false
     if (survival && survival.food <= 6 && !flight.flying) sprinting = false
+    /*
+     * LocalPlayer.aiStep's water rules: a swimmer stops sprinting on
+     * leaving the water, a non-swimmer the moment they are in water with
+     * the eyes out (so a sprint does not skate across the surface), and a
+     * crawler cannot sprint at all (isMovingSlowly).
+     */
+    if (!flight.flying) {
+      if (swimming ? !inWaterNow : inWaterNow && !underWater) sprinting = false
+      if (pose === 'swimming' && !inWaterNow) sprinting = false
+    }
+    /*
+     * Player.updateSwimming: START needs the eyes under and water at the
+     * feet' block; KEEPING it only needs to be in water. That asymmetry is
+     * why you can sprint-swim along just under the surface.
+     */
+    swimming = !flight.flying && sprinting &&
+      (swimming ? inWaterNow : inWaterNow && underWater)
+    const sneaking = updatePose(noa, shiftHeld)
+    const crawling = pose === 'swimming' && !inWaterNow
+    {
+      const ticks = (dt / 1000) * MC.TICKS_PER_SECOND
+      const step = MC.SWIM_AMOUNT_STEP * ticks
+      swimAmount = pose === 'swimming'
+        ? Math.min(1, swimAmount + step) : Math.max(0, swimAmount - step)
+    }
 
     /*
      * Being in a fluid beats everything except flying. Minecraft's fluid
@@ -1036,8 +1096,12 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     const flySpeed = sprinting ? MC.FLY_SPRINT_SPEED : MC.FLY_SPEED
     move.maxSpeed = flight.flying
       ? flySpeed
-      : swim !== null ? swim
-      : sneaking ? MC.SNEAK_SPEED
+      : swim !== null
+        // travelInFluid: sprinting keeps 0.9 a tick, not 0.8. settlingSpeed
+        // is linear in the target, so scaling the corrected cap is exact.
+        ? (sprinting && inWaterNow ? swim * (MC.SPRINT_SWIM_SPEED / MC.SWIM_SPEED) : swim)
+      // Crawling is isMovingSlowly, the same 0.3 input as sneaking.
+      : sneaking || crawling ? MC.SNEAK_SPEED
       : sprinting ? MC.SPRINT_SPEED
       : MC.WALK_SPEED
 
@@ -1222,9 +1286,44 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
 
     // Minecraft eases this over a few ticks rather than snapping, which is
     // what stops it reading as a glitch.
-    const targetEye = sneaking ? MC.SNEAK_EYE_HEIGHT : MC.EYE_HEIGHT
-    eyeHeight += (targetEye - eyeHeight) * Math.min(1, (dt / 1000) * 14)
+    // Camera.tick: eyeHeight += (target - eyeHeight) * 0.5 every tick.
+    const targetEye = pose === 'swimming' ? MC.SWIM_EYE_HEIGHT
+      : sneaking ? MC.SNEAK_EYE_HEIGHT : MC.EYE_HEIGHT
+    eyeHeight += (targetEye - eyeHeight) * (1 - 0.5 ** ((dt / 1000) * MC.TICKS_PER_SECOND))
+    eyeNow = eyeHeight
     follow.offset[1] = eyeHeight
+
+    /*
+     * Swimming steers up and down with the LOOK, Player.travel:
+     *   d = lookAngle.y, q = d < -0.2 ? 0.085 : 0.06
+     *   if (d <= 0 || jumping || fluid at y + 0.9) vy += (d - vy) * q
+     * then travelInFluid keeps 0.8 of vy (and skips gravity while
+     * sprinting). That recurrence settles at vy = 0.8qd / (1 - 0.8(1 - q))
+     * b/tick and closes on it at 1 - 0.8(1 - q) a tick, which is what is
+     * applied here, resampled to noa's tick.
+     */
+    if (swimming && swim !== null) {
+      const d = -Math.sin(noa.camera.pitch)
+      const q = d < -0.2 ? 0.085 : 0.06
+      const p = noa.ents.getPositionData(noa.playerEntity).position
+      if (d <= 0 || S.jump || fluids.at?.(p[0], p[1] + 0.9, p[2]) === 'water') {
+        const k = 1 - 0.8 * (1 - q)
+        const target = (0.8 * q * d / k) * MC.TICKS_PER_SECOND
+        body.velocity[1] += (target - body.velocity[1])
+          * (1 - (1 - k) ** ((dt / 1000) * MC.TICKS_PER_SECOND))
+        /*
+         * The 0.8 is already inside that recurrence, so noa's own fluid drag
+         * on the next step is divided back out, the way the vertical air
+         * drag above does. Measured without this: a 45-degree dive at 2.2
+         * b/s against vanilla's 3.59.
+         */
+        const secs = dt / 1000
+        const used = body.inFluid
+          ? (body.fluidDrag >= 0 ? body.fluidDrag : noa.physics.fluidDrag) * (1 - (1 - body.ratioInFluid) ** 2)
+          : (body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag)
+        body.velocity[1] /= Math.max(1 - (used * secs) / body.mass, 1e-3)
+      }
+    }
 
     // Ease the FOV rather than snapping it, the way Minecraft does.
     const targetFov = baseFov
@@ -1629,21 +1728,36 @@ function installMovementFeedback(noa) {
 /**
  * Decide the pose for this tick and size the player's box to match.
  *
- * LocalPlayer.aiStep: crouching when a 1.5-block box fits AND either Shift is
- * held or a 1.8-block one does not. The first half keeps a player embedded in
- * a block standing rather than stuck in a crouch.
+ * Player.updatePlayerPose, in full:
+ *   if SWIMMING does not fit, change nothing (embedded in a block)
+ *   desired = isSwimming ? SWIMMING : shift && !flying ? CROUCHING : STANDING
+ *   pose = spectator || fits(desired) ? desired
+ *        : fits(CROUCHING) ? CROUCHING : SWIMMING
+ * The last arm is crawling: pushed into a 1-block gap, the player lies
+ * down, and stays down until 1.5 blocks are clear again.
  *
  * The physics body holds its own copy of the size, so both are written. Only
  * the top moves; the feet stay where they are in either direction.
  */
-function updateCrouch(noa, shiftHeld) {
+const POSE_HEIGHT = {
+  standing: MC.PLAYER_HEIGHT, crouching: MC.SNEAK_HEIGHT, swimming: MC.SWIM_HEIGHT,
+}
+function updatePose(noa, shiftHeld) {
   const player = noa.playerEntity
   const { body } = noa.ents.getPhysics(player)
-  crouching = bodyFitsHeight(noa, body, MC.SNEAK_HEIGHT) &&
-    (shiftHeld || !bodyFitsHeight(noa, body, MC.PLAYER_HEIGHT))
+  const fits = (h) => bodyFitsHeight(noa, body, h)
+  // A spectator's noclip test reports every box as fitting, which is
+  // vanilla's `isSpectator() ||` arm without asking for the mode here.
+  if (fits(MC.SWIM_HEIGHT)) {
+    const desired = swimming ? 'swimming' : shiftHeld ? 'crouching' : 'standing'
+    pose = fits(POSE_HEIGHT[desired]) ? desired
+      : fits(MC.SNEAK_HEIGHT) ? 'crouching' : 'swimming'
+  }
+  crouching = pose === 'crouching'
 
-  const height = crouching ? MC.SNEAK_HEIGHT : MC.PLAYER_HEIGHT
-  if (noa.ents.getPositionData(player).height !== height) {
+  const height = POSE_HEIGHT[pose]
+  // Both copies are checked: a reset that rebuilds one leaves the other.
+  if (noa.ents.getPositionData(player).height !== height || Math.abs(body.aabb.vec[1] - height) > 1e-6) {
     noa.ents.setEntitySize(player, MC.PLAYER_WIDTH, height, MC.PLAYER_WIDTH)
     body.aabb.vec[1] = height
     body.aabb.max[1] = body.aabb.base[1] + height

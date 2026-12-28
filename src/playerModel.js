@@ -279,16 +279,69 @@ export function createPlayerModel(noa, material, scale = 1) {
   const scene = noa.rendering.getScene()
   const root = new TransformNode('player-model', scene)
   root.scaling.setAll(MODEL_SCALE * scale)
+  /*
+   * The swim tilt sits between the root (feet, body yaw) and the parts, so
+   * PlayerRenderer.setupRotations' lie-down is one rotation about the feet
+   * rather than something every part has to know about. Identity unless
+   * swimAmount > 0.
+   */
+  const tilt = new TransformNode('player-model-tilt', scene)
+  tilt.parent = root
 
   const parts = {}
   for (const [name, def] of Object.entries(PARTS)) {
     const part = buildPart(scene, name, def, material)
-    part.pivot.parent = root
+    part.pivot.parent = tilt
     parts[name] = part
     noa.rendering.addMeshToScene(part.box)
   }
-  return { root, parts }
+  return { root, tilt, parts }
 }
+
+/**
+ * PlayerRenderer.setupRotations for a swimmer or crawler:
+ *
+ *   f = swimAmount
+ *   rotateX(lerp(f, 0, inWater ? -90 - xRot : -90))
+ *   if visuallySwimming: translate(0, -1, 0.3)    (blocks, in the tilted frame)
+ *
+ * Signs: this model faces +z and a positive x-rotation tips it forward,
+ * the opposite of vanilla's frame, so -90 - xRot becomes +(90 + pitch).
+ * The translate pulls the body back one block along its length and lifts
+ * it 0.3, which centres a lying player in the 0.6-tall box.
+ *
+ * The root's own scale (an NPC's size) applies on top, as vanilla's
+ * entity scale does.
+ */
+export function poseSwimTilt(model, { swimAmount = 0, inWater = false, pitch = 0, visuallySwimming = false }) {
+  const { tilt } = model
+  if (!tilt) return
+  const target = inWater ? Math.PI / 2 + pitch : Math.PI / 2
+  const a = swimAmount * target
+  tilt.rotation.x = a
+  if (visuallySwimming && swimAmount > 0) {
+    // (0, -1, -0.3) in the pre-tilt frame, carried through the same tilt.
+    const units = 1 / MODEL_SCALE
+    const y = -1, z = -0.3
+    tilt.position.set(0,
+      (y * Math.cos(a) - z * Math.sin(a)) * units,
+      (y * Math.sin(a) + z * Math.cos(a)) * units)
+  } else {
+    tilt.position.set(0, 0, 0)
+  }
+}
+
+/* rotlerpRad: lerp the short way round. Mth.wrapDegrees on radians. */
+const wrapRad = (r) => {
+  let d = r % (Math.PI * 2)
+  if (d >= Math.PI) d -= Math.PI * 2
+  if (d < -Math.PI) d += Math.PI * 2
+  return d
+}
+const rotlerpRad = (f, a, b) => a + f * wrapRad(b - a)
+const lerp = (f, a, b) => a + f * (b - a)
+// HumanoidModel.quadraticArmUpdate
+const quadraticArmUpdate = (x) => -65 * x + x * x
 
 /**
  * The first-person right arm, for when the hand is empty. Same geometry and
@@ -364,7 +417,7 @@ export function advanceStride(stride, speed, secs) {
  */
 export function poseModel(parts, {
   limbSwing, limbSwingAmount, crouching, headPitch, headYaw, attack = 1,
-  holding = false, ageInTicks = null,
+  holding = false, ageInTicks = null, swimAmount = 0, visuallySwimming = false,
 }) {
   const { head, body, armRight, armLeft, legRight, legLeft, cape } = parts
 
@@ -499,4 +552,55 @@ export function poseModel(parts, {
     armLeft.pivot.rotation.z -= z
     armLeft.pivot.rotation.x -= x
   }
+
+  if (swimAmount > 0) poseSwim(parts, { limbSwing, headPitch, attack, swimAmount, visuallySwimming })
+}
+
+/**
+ * HumanoidModel.setupAnim's swim block, verbatim: the head tips back to
+ * look ahead, the arms run a 26-unit breaststroke cycle off the walk
+ * position, and the legs flutter at a third of the walk cadence. Every
+ * term is lerped by swimAmount, so the stroke fades in over the 11 ticks
+ * swimAmount takes to reach 1. The attacking arm (right here) sits the
+ * stroke out while it swings.
+ */
+function poseSwim(parts, { limbSwing, headPitch, attack, swimAmount, visuallySwimming }) {
+  const { head, armRight, armLeft, legRight, legLeft } = parts
+  head.pivot.rotation.x = rotlerpRad(swimAmount, head.pivot.rotation.x,
+    visuallySwimming ? -Math.PI / 4 : headPitch)
+
+  const f5 = ((limbSwing % 26) + 26) % 26
+  const swinging = attack > 0 && attack < 1
+  const f1 = swinging ? 0 : swimAmount   // right arm
+  const f2 = swimAmount                  // left arm
+  const R = armRight.pivot.rotation, L = armLeft.pivot.rotation
+  if (f5 < 14) {
+    const q = quadraticArmUpdate(f5) / quadraticArmUpdate(14)
+    L.x = rotlerpRad(f2, L.x, 0)
+    R.x = lerp(f1, R.x, 0)
+    L.y = rotlerpRad(f2, L.y, Math.PI)
+    R.y = lerp(f1, R.y, Math.PI)
+    L.z = rotlerpRad(f2, L.z, Math.PI + 1.8707964 * q)
+    R.z = lerp(f1, R.z, Math.PI - 1.8707964 * q)
+  } else if (f5 < 22) {
+    const t = (f5 - 14) / 8
+    L.x = rotlerpRad(f2, L.x, (Math.PI / 2) * t)
+    R.x = lerp(f1, R.x, (Math.PI / 2) * t)
+    L.y = rotlerpRad(f2, L.y, Math.PI)
+    R.y = lerp(f1, R.y, Math.PI)
+    L.z = rotlerpRad(f2, L.z, 5.012389 - 1.8707964 * t)
+    R.z = lerp(f1, R.z, 1.2707963 + 1.8707964 * t)
+  } else {
+    const t = (f5 - 22) / 4
+    L.x = rotlerpRad(f2, L.x, Math.PI / 2 - (Math.PI / 2) * t)
+    R.x = lerp(f1, R.x, Math.PI / 2 - (Math.PI / 2) * t)
+    L.y = rotlerpRad(f2, L.y, Math.PI)
+    R.y = lerp(f1, R.y, Math.PI)
+    L.z = rotlerpRad(f2, L.z, Math.PI)
+    R.z = lerp(f1, R.z, Math.PI)
+  }
+  legLeft.pivot.rotation.x = lerp(swimAmount, legLeft.pivot.rotation.x,
+    0.3 * Math.cos(limbSwing * 0.33333334 + Math.PI))
+  legRight.pivot.rotation.x = lerp(swimAmount, legRight.pivot.rotation.x,
+    0.3 * Math.cos(limbSwing * 0.33333334))
 }

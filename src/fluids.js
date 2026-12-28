@@ -1,4 +1,4 @@
-import { MC, settlingSpeed } from './physics.js'
+import { MC, settlingSpeed, currentEyeHeight } from './physics.js'
 /*
  * The one thing this file imports from the block table, and it is not the
  * table: FLUID_FLOW is sixteen rows of {key, fluid, level, falling} saying
@@ -509,7 +509,8 @@ export function createFluids(noa, move) {
 
   const sample = () => {
     const p = noa.ents.getPositionData(player).position
-    atEyes = fluidAt(p[0], p[1] + MC.EYE_HEIGHT, p[2])
+    // The pose's eye, not a fixed 1.62: a swimmer's eye is at 0.4.
+    atEyes = fluidAt(p[0], p[1] + currentEyeHeight(), p[2])
     atFeet = feetFluid(entityBox(noa, player))
   }
 
@@ -747,6 +748,8 @@ export function createFluids(noa, move) {
     get feet() { return atFeet },
     /** 'water', 'lava' or null -- what the eyes are in, for breath. */
     get eyes() { return atEyes },
+    /** 'water', 'lava' or null at a world point. */
+    at: fluidAt,
 
     /**
      * The horizontal speed cap physics.js should use, or null to leave it
