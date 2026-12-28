@@ -42,7 +42,19 @@ const notSeen = (memoryBlock) => {
   return m ? m[1].split(',').filter(Boolean) : ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6']
 }
 
-export async function mockUpstream({ memoryBlock, messages }) {
+/* Streams like the real model when asked (onText), a few characters at a
+ * time, so `wrangler dev` exercises the streaming path end to end. */
+export async function mockUpstream(args) {
+  const r = await mockReply(args)
+  if (typeof args?.onText === 'function') {
+    for (const b of r.content ?? []) {
+      if (b.type === 'text') for (const piece of b.text.match(/[\s\S]{1,6}/g) ?? []) args.onText(piece)
+    }
+  }
+  return r
+}
+
+async function mockReply({ memoryBlock, messages }) {
   const last = messages[messages.length - 1]
 
   if (Array.isArray(last?.content)) {
