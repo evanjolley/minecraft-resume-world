@@ -2652,33 +2652,113 @@ const RAIL_ENDS = {
   south_east: ['south', 'east'], south_west: ['south', 'west'],
   north_west: ['north', 'west'], north_east: ['north', 'east'],
 }
-/** A rail beside this cell in `dir`: level (0), one up (1), one down (-1), or null. */
-function railNeighbour(get, x, y, z, dir) {
-  const [dx, , dz] = FACINGS[dir]
-  for (const dy of [0, 1, -1]) if (RAIL_OF.has(get(x + dx, y + dy, z + dz))) return dy
+/*
+ * THE CONNECTION RULE, vanilla's RailState transcribed.
+ *
+ * A rail's CONNECTIONS are the two ends of its shape (an ascending end is one
+ * block up) that actually have a rail there -- getRail looks at the cell, the
+ * one above and the one below -- which is removeSoftConnections. A neighbour
+ * can be joined only if it already points at you or has fewer than two
+ * connections (canConnectTo), which is what stops a finished track bending
+ * toward every rail laid beside it.
+ *
+ * place() shapes a rail as it goes down; connectTo() then bends each joinable
+ * neighbour toward it. Nothing reshapes when a rail is removed, and a rail is
+ * never reshaped by a neighbour that cannot join it -- both vanilla. Powered
+ * rails take the unpowered branch, as there is no redstone here.
+ */
+const RAIL_CONNS = {
+  north_south: [['north', 0], ['south', 0]], east_west: [['east', 0], ['west', 0]],
+  ascending_north: [['north', 1], ['south', 0]], ascending_south: [['south', 1], ['north', 0]],
+  ascending_east: [['east', 1], ['west', 0]], ascending_west: [['west', 1], ['east', 0]],
+  south_east: [['south', 0], ['east', 0]], south_west: [['south', 0], ['west', 0]],
+  north_west: [['north', 0], ['west', 0]], north_east: [['north', 0], ['east', 0]],
+}
+const isRailAt = (get, x, y, z) => RAIL_OF.has(get(x, y, z))
+/** getRail: the rail at this cell, else one above, else one below, as [x, y, z]. */
+function railNear(get, x, y, z) {
+  for (const dy of [0, 1, -1]) if (isRailAt(get, x, y + dy, z)) return [x, y + dy, z]
   return null
 }
+/** A rail's live connections: [dir, [x, y, z] of the rail at that end]. */
+function railConnections(get, x, y, z) {
+  const r = RAIL_OF.get(get(x, y, z))
+  if (!r) return []
+  const out = []
+  for (const [dir, dy] of RAIL_CONNS[r.shape]) {
+    const [dx, , dz] = FACINGS[dir]
+    const at = railNear(get, x + dx, y + dy, z + dz)
+    if (at) out.push([dir, at])
+  }
+  return out
+}
+/** canConnectTo: the rail at nb already points at (x, z), or has a free end. */
+function railCanJoin(get, nb, x, z) {
+  const conns = railConnections(get, ...nb)
+  return conns.length !== 2 || conns.some(([dir]) => {
+    const [dx, , dz] = FACINGS[dir]
+    return nb[0] + dx === x && nb[2] + dz === z
+  })
+}
+/** The shape a set of joined directions asks for, then the slope check (both RailState.place and connectTo). */
+function railShapeFor(get, x, y, z, type, n, s, w, e, place) {
+  let shape = null
+  if (place) {
+    if ((n || s) && !w && !e) shape = 'north_south'
+    if ((w || e) && !n && !s) shape = 'east_west'
+  } else {
+    if (n || s) shape = 'north_south'
+    if (w || e) shape = 'east_west'
+  }
+  const curves = type === 'rail'
+  if (curves) {
+    if (s && e && !n && !w) shape = 'south_east'
+    if (s && w && !n && !e) shape = 'south_west'
+    if (n && w && !s && !e) shape = 'north_west'
+    if (n && e && !s && !w) shape = 'north_east'
+  }
+  if (place && shape === null) {
+    // Three or four joinable neighbours: vanilla's fallback order, unpowered branch.
+    if (n || s) shape = 'north_south'
+    if (w || e) shape = 'east_west'
+    if (curves) {
+      if (n && w) shape = 'north_west'
+      if (e && n) shape = 'north_east'
+      if (w && s) shape = 'south_west'
+      if (s && e) shape = 'south_east'
+    }
+  }
+  const up = (dir) => { const [dx, , dz] = FACINGS[dir]; return isRailAt(get, x + dx, y + 1, z + dz) }
+  if (shape === 'north_south') {
+    if (up('north')) shape = 'ascending_north'
+    if (up('south')) shape = 'ascending_south'
+  }
+  if (shape === 'east_west') {
+    if (up('east')) shape = 'ascending_east'
+    if (up('west')) shape = 'ascending_west'
+  }
+  return shape
+}
+/** RailState.place: the shape a rail takes as it is laid. */
 export function railShapeAt(get, x, y, z) {
   const r = RAIL_OF.get(get(x, y, z))
   if (!r) return null
-  const near = {}
-  for (const d of SIGN_FACINGS) near[d] = railNeighbour(get, x, y, z, d)
-  const has = (d) => near[d] !== null
-  const [e0, e1] = RAIL_ENDS[r.shape]
-  const straightUp = (a, b, flat) => (near[a] === 1 ? `ascending_${a}` : near[b] === 1 ? `ascending_${b}` : flat)
-  // Both ends joined already: keep the shape (a straight one may tip into a slope).
-  if (has(e0) && has(e1)) {
-    if (r.shape === 'north_south') return straightUp('north', 'south', r.shape)
-    if (r.shape === 'east_west') return straightUp('east', 'west', r.shape)
-    return r.shape
+  const join = (dir) => {
+    const [dx, , dz] = FACINGS[dir]
+    const nb = railNear(get, x + dx, y, z + dz)
+    return !!nb && railCanJoin(get, nb, x, z)
   }
-  const ns = has('north') || has('south'), ew = has('east') || has('west')
-  if (r.type === 'rail' && ns && ew && !(has('north') && has('south')) && !(has('east') && has('west'))) {
-    return `${has('south') ? 'south' : 'north'}_${has('east') ? 'east' : 'west'}`
+  return railShapeFor(get, x, y, z, r.type, join('north'), join('south'), join('west'), join('east'), true) ?? r.shape
+}
+/** RailState.connectTo: the shape the rail at nb takes once joined to (x, z). */
+function railShapeJoined(get, nb, x, z) {
+  const r = RAIL_OF.get(get(...nb))
+  const dirs = new Set(railConnections(get, ...nb).map(([d]) => d))
+  for (const d of SIGN_FACINGS) {
+    const [dx, , dz] = FACINGS[d]
+    if (nb[0] + dx === x && nb[2] + dz === z) dirs.add(d)
   }
-  if (ns && (!ew || (has('north') && has('south')))) return straightUp('north', 'south', 'north_south')
-  if (ew) return straightUp('east', 'west', 'east_west')
-  return r.shape
+  return railShapeFor(get, ...nb, r.type, dirs.has('north'), dirs.has('south'), dirs.has('west'), dirs.has('east'), false) ?? r.shape
 }
 
 /* ---- part 6 behaviour: beds, chests, rails ---- */
@@ -2731,10 +2811,9 @@ function installPart6(noa) {
   const inner = noa.setBlock.bind(noa)
   const get = (x, y, z) => noa.getBlock(x, y, z)
   let busy = false
-  const reshapeRail = (x, y, z) => {
+  const shapeRail = (x, y, z, shape) => {
     const r = RAIL_OF.get(get(x, y, z))
-    if (!r) return
-    const want = railId(r.type, railShapeAt(get, x, y, z))
+    const want = r && railId(r.type, shape)
     if (want != null && want !== get(x, y, z)) inner(want, x, y, z)
   }
   noa.setBlock = (id, x, y, z) => {
@@ -2777,14 +2856,13 @@ function installPart6(noa) {
           if (o && o.kind !== 'single' && o.facing === wasCh.facing) inner(chestId(o.facing, 'single', o.stage), ...p)
         }
       }
-      // Rails: shape the written cell, then its neighbours, then it again.
-      if (RAIL_OF.has(now) || RAIL_OF.has(before)) {
-        reshapeRail(x, y, z)
-        for (const d of SIGN_FACINGS) {
-          const [dx, , dz] = FACINGS[d]
-          for (const dy of [0, 1, -1]) reshapeRail(x + dx, y + dy, z + dz)
+      // Rails: a rail laid takes RailState.place's shape, then every neighbour
+      // that can join it bends toward it (connectTo). Removal reshapes nothing.
+      if (RAIL_OF.has(now) && RAIL_OF.get(now)?.type !== RAIL_OF.get(before)?.type) {
+        shapeRail(x, y, z, railShapeAt(get, x, y, z))
+        for (const [, nb] of railConnections(get, x, y, z)) {
+          if (railCanJoin(get, nb, x, z)) shapeRail(...nb, railShapeJoined(get, nb, x, z))
         }
-        reshapeRail(x, y, z)
       }
     } finally {
       busy = false

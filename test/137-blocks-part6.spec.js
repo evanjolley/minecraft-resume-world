@@ -359,3 +359,31 @@ test('chests hold 27 slots, a double chest 54, and the contents are saved', asyn
     for (const p of [[x, yy, z], [x + 6, yy, z], [x + 7, yy, z]]) window.game.inventory.chests.forget(p)
   }, [CX - 3, y, CZ])
 })
+
+test('rails follow RailState: a finished track never bends, a T takes the south-east curve', async ({ page }) => {
+  await pad(page)
+  const y = PY + 1
+  // A straight run of three north-south rails, then a rail laid beside the
+  // middle one: the middle has two connections, so it may not join (canConnectTo)
+  // and the run stays straight; the newcomer, with nothing it may join, keeps
+  // the shape it was placed with (north_south, the raw id put here).
+  for (const dz of [0, 1, 2]) await put(page, RAIL, CX, y, CZ - 3 + dz)
+  expect(await keyAt(page, CX, y, CZ - 2)).toBe('rail')
+  await put(page, RAIL, CX + 1, y, CZ - 2)
+  expect(await keyAt(page, CX, y, CZ - 2)).toBe('rail')
+  expect(await keyAt(page, CX + 1, y, CZ - 2)).toBe('rail')
+  // A rail laid with free neighbours north, south and east (x - 1 here) and
+  // west (x + 1): place()'s fallback ends on south_east, the last one it tries.
+  await put(page, RAIL, CX + 4, y, CZ + 2)        // north of the junction
+  await put(page, RAIL, CX + 4, y, CZ + 4)        // south
+  await put(page, RAIL, CX + 3, y, CZ + 3)        // east (FACINGS.east is -x)
+  await put(page, RAIL, CX + 4, y, CZ + 3)
+  expect(await keyAt(page, CX + 4, y, CZ + 3)).toBe('rail_south_east')
+  // Removing a rail reshapes nothing.
+  await put(page, ID.air, CX + 4, y, CZ + 4)
+  expect(await keyAt(page, CX + 4, y, CZ + 3)).toBe('rail_south_east')
+  // A rail laid one block up from the end of a run tips that end into a slope.
+  await put(page, RAIL, CX - 4, y, CZ + 3)
+  await put(page, RAIL, CX - 4, y + 1, CZ + 2)
+  expect(await keyAt(page, CX - 4, y, CZ + 3)).toBe('rail_ascending_north')
+})
