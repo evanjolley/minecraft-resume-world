@@ -474,29 +474,39 @@ test('a wall taller than one block stops him, and the walk says so',
      * Three blocks tall because a ONE-block step is meant to be hopped -- see
      * the test below -- so a wall that proves the failure has to be one he
      * genuinely cannot pass.
+     *
+     * A CLOSED RING round the target, not a strip across the line. Tool walks
+     * now go through the motor (src/evanMind/motor.js), which is A* over the
+     * voxels, so a three-wide strip is simply walked round -- correctly. The
+     * failure the tool must report is a target with no way in at all.
      */
     const start = await evanAt(page)
-    const wallX = Math.floor(start[0]) + 2
+    const wallX = Math.floor(start[0]) + 3
     const z = Math.floor(start[2])
     const feet = Math.round(start[1])
-    await terrain.keep([wallX, feet, z - 1], [wallX, feet + 2, z + 1])
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dy = 0; dy <= 2; dy++) {
-        await setBlock(page, ID.cobblestone, wallX, feet + dy, z + dz)
+    const ring = [[wallX, z - 2], [wallX + 4, z + 2]]
+    await terrain.keep([ring[0][0], feet, ring[0][1]], [ring[1][0], feet + 2, ring[1][1]])
+    await page.evaluate(([[x0, z0], [x1, z1], feet, id]) => {
+      for (let x = x0; x <= x1; x++) {
+        for (let zz = z0; zz <= z1; zz++) {
+          const edge = x === x0 || x === x1 || zz === z0 || zz === z1
+          for (let dy = 0; dy <= 2; dy++) window.noa.setBlock(edge ? id : 0, x, feet + dy, zz)
+        }
       }
-    }
+    }, [...ring, feet, ID.cobblestone])
 
     const failure = await page.evaluate(
       (t) => window.game.aiEvan.walkTo(t).then(() => null, (e) => e.message),
-      [start[0] + 5, start[2]])
+      [wallX + 2.5, start[2]])
 
     expect(failure, 'he walked through a three-block wall').not.toBeNull()
-    expect(failure).toMatch(/stuck|gave up/)
+    expect(failure).toMatch(/stuck|gave up|no way/)
     // He is still where the wall left him, on the ground, not embedded in it.
     const end = await evanState(page)
     expect(end.walking).toBe(false)
     expect(end.grounded).toBe(true)
-    expect(end.pos[0]).toBeLessThan(wallX)
+    expect(end.pos[0] < wallX || end.pos[0] > ring[1][0] + 1 ||
+      Math.abs(end.pos[2] - z - 0.5) > 2.5, 'he ended up inside the ring').toBe(true)
   })
 
 test('a one-block step is hopped rather than refused', async ({ page, terrain }) => {
