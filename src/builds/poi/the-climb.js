@@ -47,6 +47,7 @@
  */
 import { wordRows, wordWidth } from '../lettering.js'
 
+export const SIZE = { w: 74, d: 76 }
 export const meta = {
   size: { x: 74, y: 64, z: 76 },
   spawn: { x: 6.5, y: 0, z: 2.5, heading: 0 },      // facing +z, toward the start
