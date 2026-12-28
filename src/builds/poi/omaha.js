@@ -129,6 +129,19 @@ function lights(s, x0, x1, z0, z1, y, step = 6) {
     for (let z = z0 + 2; z <= z1 - 2; z += step) s.set(x, y, z, P.lamp)
 }
 
+/*
+ * High-bay lights hung on rods. A lamp flush in a 14-high ceiling leaves the
+ * floor at light 1 (block light falls one per block), which is why the gym
+ * photographed black; real gyms hang their fixtures low for the same reason.
+ */
+function hungLights(s, x0, x1, z0, z1, ceil, y, step = 5) {
+  for (let x = x0 + 3; x <= x1 - 3; x += step)
+    for (let z = z0 + 3; z <= z1 - 3; z += step) {
+      for (let r = y + 1; r < ceil; r++) s.set(x, r, z, 'iron_bars')
+      s.set(x, y, z, P.lamp)
+    }
+}
+
 /** Rooftop mechanical units: the flat roof is not empty in the aerials. */
 function rtu(s, x, z, w = 3, d = 4) {
   s.box([x, TOP + 1, z], [x + w - 1, TOP + 2, z + d - 1], 'light_gray_concrete')
@@ -261,7 +274,7 @@ function gym(s, x0, z0) {
     s.box([x, 11, z0], [x + 2, 12, z0], P.glass)
     s.box([x, 11, z1], [x + 2, 12, z1], P.glass)
   }
-  lights(s, x0, x1, z0, z1, H, 4)
+  hungLights(s, x0, x1, z0, z1, H, 8)
   // doors on the east end
   s.clear([x0, 0, cz - 1], [x0, 2, cz + 1])
 }
@@ -278,7 +291,7 @@ function natatorium(s, x0, z0) {
   s.box([px0, -2, pz0], [px1, -1, pz1], 'water')
   for (let z = pz0 + 2; z < pz1; z += 3) s.box([px0, -3, z], [px1, -3, z], 'blue_concrete')
   for (let x = x0 + 3; x < x1 - 2; x += 4) s.box([x, 8, z0], [x + 2, 10, z0], P.glass)
-  lights(s, x0, x1, z0, z1, H, 6)
+  hungLights(s, x0, x1, z0, z1, H, 7, 6)
   s.clear([x0, 0, z0 + 11], [x0, 2, z0 + 13])
 }
 

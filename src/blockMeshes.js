@@ -1070,10 +1070,14 @@ const coordAlong = (p, dir) => {
  * can ever see rather than about correctness.
  */
 function faceIsInterior(box, face, others) {
+  // A box turned on its own (box[9]) is not where its numbers say, so it
+  // neither hides nor is hidden (the hanging sign's crossed chain planes
+  // share one unturned box and used to cull each other).
+  if (box[9]) return false
   const a = axisOf(face.n)
   const plane = face.n[a] > 0 ? box[a + 3] : box[a]
   for (const o of others) {
-    if (o === box) continue
+    if (o === box || o[9]) continue
     // The neighbour must start exactly where this face ends...
     const meets = face.n[a] > 0 ? o[a] === plane : o[a + 3] === plane
     if (!meets) continue
@@ -2337,6 +2341,204 @@ for (const key of [
   'rail_north_south', 'rail_east_west', CROP_SHAPE,
 ]) PASS_THROUGH_SHAPES.add(key)
 
+
+/* ------------------------------------------------------------------ *
+ * BLOCKS PART 6: hanging signs, banners, beds, chests and the rail shapes
+ * flat rails left out. Vanilla draws the first four with block-entity
+ * renderers (HangingSignRenderer, BannerRenderer, BedRenderer,
+ * ChestRenderer); their ModelPart boxes are transcribed here as pixel boxes
+ * in the south frame and turned with turnBox, like every part 3 shape.
+ * Rails are models/block/rail_*.json and template_rail_raised_*.json.
+ * ------------------------------------------------------------------ */
+
+/** turnBox, plus a per-box rotation (box[9]) about y whose origin turns too. */
+function turnRotated(box, facing, rot) {
+  const out = turnBox(box, facing)
+  while (out.length < 9) out.push(null)
+  const [ox, , oz] = rot.origin
+  const t = { south: [ox, oz], north: [1 - ox, 1 - oz], west: [oz, 1 - ox], east: [1 - oz, ox] }[facing]
+  out[9] = { ...rot, origin: [t[0], rot.origin[1], t[1]] }
+  return out
+}
+
+/*
+ * HANGING SIGNS (HangingSignRenderer.createHangingSignLayer): board
+ * box(-7,0,-1, 14,10,2), plank box(-8,-6,-2, 16,2,4) on the wall kind only,
+ * and the normal chains, two 3x6 planes per side at x = +-5 crossed at
+ * +-45 degrees. translate(0.5, 0.9375, 0.5) then (0, -0.3125, 0), y down:
+ * the board runs y 0..10 px and the chains 10..16 (10..14 under a plank).
+ * The vChains of an `attached` ceiling sign are not modelled: the ceiling
+ * kind here is vanilla's non-attached one, four facings.
+ */
+const HANGING_SLOT = { up: 'chain', down: 'chain', north: 'chain', south: 'chain', east: 'chain', west: 'chain' }
+function hangingSignBoxes(facing, wall) {
+  const top = wall ? 14 : 16
+  const boxes = [turnBox([1, 0, 7, 15, 10, 9], facing)]
+  if (wall) boxes.push(turnBox([0, 14, 6, 16, 16, 10], facing))
+  for (const cx of [3, 13]) {
+    for (const deg of [45, -45]) {
+      boxes.push(turnRotated([cx - 1.5, 10, 8, cx + 1.5, top, 8, HANGING_SLOT],
+        facing, { axis: 1, deg, origin: [px(cx), 0, 0.5] }))
+    }
+  }
+  return boxes
+}
+export const hangingSignShapeKey = (facing, wall) => `hanging_sign_${wall ? 'wall_' : ''}${facing}`
+for (const f of SIGN_FACINGS) {
+  for (const wall of [false, true]) {
+    const key = hangingSignShapeKey(f, wall)
+    SHAPE_BOXES[key] = hangingSignBoxes(f, wall)
+    // CeilingHangingSignBlock SHAPE box(1,0,7,15,10,9) turned; wall adds the plank.
+    TARGET_BOXES[key] = [turnBox(wall ? [0, 0, 6, 16, 16, 10] : [1, 0, 7, 15, 16, 9], f)]
+    PASS_THROUGH_SHAPES.add(key)
+  }
+}
+
+/*
+ * BANNERS (BannerRenderer / BannerModel): pole box(-1,-30,-1, 2,42,2), bar
+ * box(-10,-32,-1, 20,2,2), flag box(-10,0,-2, 20,40,1) at y -32, all scaled
+ * 2/3 with y and z flipped about the block centre. That makes the standing
+ * pole 0..28 px, the bar 28..29.3 and the flag 2.7..29.3, in front (+z) of
+ * the pole. A wall banner drops the pole and moves the rest to
+ * (0.5, -0.1667 - 0.3125, 0.5 - 0.4375): the flag hangs 1.7..2.3 px off the
+ * wall from 21.7 px down to -5 px, below its own cell, as in vanilla.
+ * The flag's faces take the whole texture (explicit uv) because it is
+ * taller than a block. The wind sway (flag xRot) is not modelled.
+ */
+const T3 = (v) => v * 2 / 3
+const FULL_UV = { north: [0, 0, 16, 16], south: [0, 0, 16, 16], east: [0, 0, 1, 16], west: [0, 0, 1, 16], up: [0, 0, 16, 1], down: [0, 0, 16, 1] }
+const POLE_SLOT = { up: 'pole', down: 'pole', north: 'pole', south: 'pole', east: 'pole', west: 'pole' }
+const POLE_UV = { north: [7, 0, 9, 16], south: [7, 0, 9, 16], east: [7, 0, 9, 16], west: [7, 0, 9, 16] }
+export const BANNER_GEOMETRY = {
+  pole: [8 - T3(1), 0, 8 - T3(1), 8 + T3(1), 8 + T3(30), 8 + T3(1)],
+  bar: [8 - T3(10), 8 + T3(30), 8 - T3(1), 8 + T3(10), 8 + T3(32), 8 + T3(1)],
+  flag: [8 - T3(10), 8 - T3(8), 8 + T3(1), 8 + T3(10), 8 + T3(32), 8 + T3(2)],
+}
+const pxBox = (b) => b.map(px)
+const STANDING_BANNER = [
+  [...pxBox(BANNER_GEOMETRY.pole), POLE_SLOT, null, POLE_UV],
+  [...pxBox(BANNER_GEOMETRY.bar), POLE_SLOT],
+  [...pxBox(BANNER_GEOMETRY.flag), null, null, FULL_UV],
+]
+const WALL_BANNER_Y = 16 * (0.5 - 1 / 6 - 0.3125) - 8 // model origin shift, px
+const WALL_BANNER_Z = 16 * (0.5 - 0.4375) - 8
+const wallBannerBox = ([x0, y0, z0, x1, y1, z1]) =>
+  [x0, y0 + WALL_BANNER_Y, z0 + WALL_BANNER_Z, x1, y1 + WALL_BANNER_Y, z1 + WALL_BANNER_Z]
+export const bannerShapeKey = (segment) => `banner_r${segment}`
+export const wallBannerShapeKey = (facing) => `banner_wall_${facing}`
+for (let s = 0; s < SIGN_SEGMENTS; s++) {
+  SHAPE_BOXES[bannerShapeKey(s)] = STANDING_BANNER
+  SHAPE_ROTATION[bannerShapeKey(s)] = signRotation(s)
+  // BannerBlock SHAPE: box(4, 0, 4, 12, 16, 12).
+  TARGET_BOXES[bannerShapeKey(s)] = [[px(4), 0, px(4), px(12), 1, px(12)]]
+  PASS_THROUGH_SHAPES.add(bannerShapeKey(s))
+}
+for (const f of SIGN_FACINGS) {
+  const key = wallBannerShapeKey(f)
+  SHAPE_BOXES[key] = [
+    [...turnBox(wallBannerBox(BANNER_GEOMETRY.bar), f), POLE_SLOT],
+    turnBox([...wallBannerBox(BANNER_GEOMETRY.flag), null, null, FULL_UV], f),
+  ]
+  // WallBannerBlock SOUTH: box(0, 0, 0, 16, 12.5, 2).
+  TARGET_BOXES[key] = [turnBox([0, 0, 0, 16, 12.5, 2], f)]
+  PASS_THROUGH_SHAPES.add(key)
+}
+
+/*
+ * BEDS (BedRenderer.createHeadLayer / createFootLayer): a 16x16x6 mattress
+ * on 3 px legs, mattress top at 9 px; each half carries the two legs at its
+ * own end. Facing is the way the head points, so in the south frame the
+ * head half's legs sit at z 13..16 and the foot half's at z 0..3. The
+ * pillow is the white band of the entity texture, drawn as a `pillow` slot
+ * on the head's top. Collision is BedBlock's box(0,0,0,16,9,16) slab.
+ */
+const LEG = { up: 'legs', down: 'legs', north: 'legs', south: 'legs', east: 'legs', west: 'legs' }
+export const BED_PARTS = ['foot', 'head']
+export const bedShapeKey = (facing, part) => `bed_${part}_${facing}`
+for (const f of SIGN_FACINGS) {
+  for (const part of BED_PARTS) {
+    const z = part === 'head' ? [13, 16] : [0, 3]
+    const mattress = part === 'head'
+      ? [[0, 3, 0, 16, 9, 10], [0, 3, 10, 16, 9, 16, { up: 'pillow' }]]
+      : [[0, 3, 0, 16, 9, 16]]
+    const key = bedShapeKey(f, part)
+    SHAPE_BOXES[key] = [
+      ...mattress.map(b => turnBox(b, f)),
+      turnBox([0, 0, z[0], 3, 3, z[1], LEG], f),
+      turnBox([13, 0, z[0], 16, 3, z[1], LEG], f),
+    ]
+    COLLISION_BOXES[key] = [[0, 0, 0, 1, px(9), 1]]
+    TARGET_BOXES[key] = COLLISION_BOXES[key]
+  }
+}
+
+/*
+ * CHESTS (ChestModel): bottom box(1,0,1, 14,10,14), lid box(1,0,0, 14,5,14)
+ * at (0,9,1), lock box(7,-2,14, 2,4,1) on the lid, in the south frame with
+ * the front at +z: base 0..10 px, lid 9..14, lock 7..11 on the front face.
+ * The lid and lock turn about the back top edge (y 9, z 1), front up, by
+ * `stage` of CHEST_LID_DEGREES -- the lid animation is the block stepping
+ * through these as ChestLidController's openness runs 0..1.
+ * A double chest is two halves: the half whose partner is on the south
+ * frame's +x side runs to x 16 and carries its half of the lock at 15..16;
+ * the other mirrors it. Collision is ChestBlock's box(1,0,1,15,14,15),
+ * widened to the partner's edge on a double.
+ */
+export const CHEST_LID_DEGREES = [0, 30, 60, 90]
+export const CHEST_KINDS = ['single', 'pos', 'neg']
+export const chestShapeKey = (facing, kind, stage) => `chest_${kind}_${facing}_${stage}`
+const LOCK = { up: 'lock', down: 'lock', north: 'lock', south: 'lock', east: 'lock', west: 'lock' }
+const CHEST_HINGE = { south: [0.5, px(1)], north: [0.5, px(15)], west: [px(1), 0.5], east: [px(15), 0.5] }
+for (const f of SIGN_FACINGS) {
+  const axis = f === 'south' || f === 'north' ? 0 : 2
+  const sign = f === 'south' || f === 'east' ? -1 : 1
+  const [hx, hz] = CHEST_HINGE[f]
+  for (const kind of CHEST_KINDS) {
+    const [x0, x1] = kind === 'single' ? [1, 15] : kind === 'pos' ? [1, 16] : [0, 15]
+    const [l0, l1] = kind === 'single' ? [7, 9] : kind === 'pos' ? [15, 16] : [0, 1]
+    CHEST_LID_DEGREES.forEach((deg, stage) => {
+      const rot = deg ? { axis, deg: sign * deg, origin: [hx, px(9), hz] } : null
+      const lid = turnBox([x0, 9, 1, x1, 14, 15], f)
+      const lock = turnBox([l0, 7, 15, l1, 11, 16, LOCK], f)
+      const withRot = (b) => { if (!rot) return b; const o = [...b]; while (o.length < 9) o.push(null); o[9] = rot; return o }
+      const key = chestShapeKey(f, kind, stage)
+      SHAPE_BOXES[key] = [turnBox([x0, 0, 1, x1, 10, 15], f), withRot(lid), withRot(lock)]
+      COLLISION_BOXES[key] = [turnBox([x0, 0, 1, x1, 14, 15], f)]
+      TARGET_BOXES[key] = COLLISION_BOXES[key]
+    })
+  }
+}
+
+/*
+ * RAIL SHAPES the flat pair left out. Ascending: template_rail_raised_ne /
+ * _sw, one plane at y 9 turned 45 degrees about its centre with rescale, so
+ * it runs from 1 px at the low end to 17 px at the high one (outline: half
+ * a block, BaseRailBlock HALF_BLOCK_AABB). Curves: rail_curved.json with
+ * texture rail_corner; vanilla's sprite joins south and east in a +x-east
+ * frame, so here (x mirrored) it is mirrored with explicit uv and then
+ * turned. Every one is noCollission.
+ */
+export const RAIL_SHAPES = ['north_south', 'east_west', 'ascending_north', 'ascending_south',
+  'ascending_east', 'ascending_west', 'south_east', 'south_west', 'north_west', 'north_east']
+const RAISED = {
+  ascending_north: { axis: 0, deg: 45, uv: null },
+  ascending_south: { axis: 0, deg: -45, uv: null },
+  ascending_east: { axis: 2, deg: -45, uv: { up: 90, down: 90 } },
+  ascending_west: { axis: 2, deg: 45, uv: { up: 90, down: 90 } },
+}
+for (const [shape, r] of Object.entries(RAISED)) {
+  SHAPE_BOXES[`rail_${shape}`] = [[0, px(9), 0, 1, px(9), 1, null, r.uv, null,
+    { axis: r.axis, deg: r.deg, origin: [0.5, px(9), 0.5], rescale: true }]]
+  TARGET_BOXES[`rail_${shape}`] = [[0, 0, 0, 1, 0.5, 1]]
+  PASS_THROUGH_SHAPES.add(`rail_${shape}`)
+}
+const CURVE_UV = { south_east: 0, south_west: 90, north_west: 180, north_east: 270 }
+for (const [shape, rot] of Object.entries(CURVE_UV)) {
+  SHAPE_BOXES[`rail_${shape}`] = [[0, px(1), 0, 1, px(1), 1, null, { up: rot, down: rot }, { up: [16, 0, 0, 16], down: [16, 0, 0, 16] }]]
+  TARGET_BOXES[`rail_${shape}`] = TARGET_BOXES.rail_north_south
+  PASS_THROUGH_SHAPES.add(`rail_${shape}`)
+}
+
 for (const key of Object.keys(SHAPE_ROTATION)) {
   if (!TARGET_BOXES[key]) {
     throw new Error(`rotated shape "${key}" must declare TARGET_BOXES, or its hitbox is a lie`)
@@ -2538,15 +2740,27 @@ function halfFromTarget(normal, hitY) {
  */
 export function installPlacementOrientation(noa, variantOf) {
   const originalSetBlock = noa.setBlock.bind(noa)
+  /*
+   * Command writes skip the hook. Vanilla's /setblock and /fill parse a
+   * BlockStateArgument, so `/fill ... oak_log` is axis=y and `stone_stairs`
+   * is facing=north, half=bottom whatever the camera is doing; the canonical
+   * id here IS that default state. A flag rather than a second entry point
+   * because the other setBlock wrappers (attachment, signs) must still run.
+   */
+  let defaultState = false
+  noa.withDefaultState = (fn) => {
+    const was = defaultState
+    defaultState = true
+    try { return fn() } finally { defaultState = was }
+  }
 
   noa.setBlock = (id, x, y, z) => {
     const resolve = variantOf.get(id)
-    if (!resolve) return originalSetBlock(id, x, y, z)
+    if (!resolve || defaultState) return originalSetBlock(id, x, y, z)
 
     const target = noa.targetedBlock
-    // No target means this came from a command, not a click. Face the way the
-    // player is looking and put it in the bottom half, which is what vanilla's
-    // /setblock defaults to.
+    // No target and not a command: a scripted placement. Face the way the
+    // player is looking and put it in the bottom half.
     const normal = target ? target.normal : [0, 1, 0]
     // `_pickResult.position` is the precise hit point from the pick that
     // produced `targetedBlock` this tick -- the sub-voxel detail that
@@ -2555,7 +2769,7 @@ export function installPlacementOrientation(noa, variantOf) {
 
     const heading = noa.camera.heading
     return originalSetBlock(
-      resolve(headingToFacing(heading), halfFromTarget(normal, hitY), normal, heading),
+      resolve(headingToFacing(heading), halfFromTarget(normal, hitY), normal, heading, noa.camera.pitch),
       x, y, z)
   }
 }

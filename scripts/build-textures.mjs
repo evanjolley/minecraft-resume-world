@@ -426,6 +426,8 @@ const SIGN_SPRITE_MASK = { board: [2, 2, 13, 9], post: [7, 11, 3, 5] }
 
 /* The door item (vanilla item/<wood>_door.png): an 8 px wide door, full height. */
 const DOOR_SPRITE_MASK = { door: [4, 0, 8, 16] }
+/* The hanging sign item (vanilla item/<wood>_hanging_sign.png): two chains over a 14x10 board. */
+const HANGING_SIGN_SPRITE_MASK = { chainL: [3, 1, 2, 4], chainR: [11, 1, 2, 4], board: [1, 5, 14, 10] }
 
 async function deriveSignFromPlanks(planksPng, out, mask = SIGN_SPRITE_MASK) {
   const { data, info } = await sharp(planksPng).ensureAlpha()
@@ -775,6 +777,21 @@ const CE_SUBSTITUTES = {
  * A vanilla build reads the real sprites.
  */
 CE_SUBSTITUTES.farmland = sub('dirt', [150, 120, 100])
+// Blocks part 6: the rail kinds CE lacks, made the way its rail is (the ladder,
+// tinted; a CE curve reads straight). A vanilla build reads the real sprites.
+CE_SUBSTITUTES.rail_corner = sub('ladder', [190, 190, 190])
+CE_SUBSTITUTES.powered_rail = sub('ladder', [240, 200, 90])
+CE_SUBSTITUTES.detector_rail = sub('ladder', [190, 160, 150])
+CE_SUBSTITUTES.activator_rail = sub('ladder', [220, 130, 110])
+
+/*
+ * Oriented cubes (src/cubeFacing.js). CE has no vertical dispenser/dropper
+ * front, no observer back and no third cartography side: the nearest CE art.
+ */
+CE_SUBSTITUTES.dispenser_front_vertical = sub('dispenser_front')
+CE_SUBSTITUTES.dropper_front_vertical = sub('dropper_front')
+CE_SUBSTITUTES.observer_back = sub('observer_side', [200, 170, 170])
+CE_SUBSTITUTES.cartography_table_side2 = sub('cartography_table_side1')
 
 /* ------------------------------------------------------------------ *
  * Pixel plumbing
@@ -996,7 +1013,7 @@ async function pooled(items, limit, fn) {
 const DERIVED = Object.entries(MATERIAL_RECIPES).filter(([, r]) => r.base)
 
 /** The materials a derived recipe reads, which DO have to exist as files. */
-const derivedSources = () => DERIVED.flatMap(([, r]) => [r.base, r.stripe.from])
+const derivedSources = () => DERIVED.flatMap(([, r]) => (r.stripe ? [r.base, r.stripe.from] : [r.base]))
 
 /** Copy columns x0..x1 of `src` into `dst`, full height. Both 16x16 RGBA. */
 function stripe(dst, src, x0, x1) {
@@ -1006,6 +1023,23 @@ function stripe(dst, src, x0, x1) {
       src.copy(dst, i, i, i + 4)
     }
   }
+}
+
+/*
+ * `orient`: a turned or flipped copy for an oriented cube face (src/cubeFacing.js).
+ * Two letters say where the source's columns and rows run in the drawn frame:
+ * a = along columns, b = against them, c = along rows, d = against rows.
+ */
+function orient(src, code) {
+  const dst = Buffer.alloc(src.length)
+  const at = (ch, c, r) => (ch === 'a' ? c : ch === 'b' ? TILE - 1 - c : ch === 'c' ? r : TILE - 1 - r)
+  for (let r = 0; r < TILE; r++) {
+    for (let c = 0; c < TILE; c++) {
+      const s = (at(code[1], c, r) * TILE + at(code[0], c, r)) * 4
+      src.copy(dst, (r * TILE + c) * 4, s, s + 4)
+    }
+  }
+  return dst
 }
 
 /**
@@ -1060,6 +1094,7 @@ async function decodeAll(dir, allowSubstitutes) {
    * base art stays untouched for anything else that reads it.
    */
   for (const [name, r] of DERIVED) {
+    if (r.orient) continue // after the recipe loop, so the copy carries its base's tint
     const buf = Buffer.from(raw.get(r.base))
     stripe(buf, raw.get(r.stripe.from), r.stripe.x0, r.stripe.x1)
     raw.set(name, buf)
@@ -1087,6 +1122,13 @@ async function decodeAll(dir, allowSubstitutes) {
     }
   }
   /*
+   * Turned copies for oriented cube faces, made from the FINISHED base: biome
+   * tint, forced alpha and overlay are already in it, so a turned grass top
+   * or leaf is the same green as the plain one. Derived names have no recipe
+   * of their own beyond `orient`, so nothing tints them twice.
+   */
+  for (const [name, r] of DERIVED) if (r.orient) raw.set(name, orient(raw.get(r.base), r.orient))
+  /*
    * Animation frames, stashed on the Map the callers already pass around.
    *
    * A property on `raw` rather than a second return value because both source
@@ -1112,6 +1154,12 @@ async function decodeAll(dir, allowSubstitutes) {
       if (recipe.alpha !== undefined) setAlpha(buf, recipe.alpha)
     }
     frames.set(name, bufs)
+  }
+
+  // Turned copies of animated faces (magma, sea lantern, prismarine tops):
+  // every frame turned the way the still copy is.
+  for (const [name, r] of DERIVED) {
+    if (r.orient && frames.has(r.base)) frames.set(name, frames.get(r.base).map(b => orient(b, r.orient)))
   }
 
   /*
@@ -1214,7 +1262,10 @@ async function writeTextures(raw) {
   // One file per material. Only blockIcon.js reads these -- terrain uses the
   // atlases -- but the inventory icons are plain CSS background-images, and
   // slicing an atlas in CSS would mean hardcoding every material's row.
-  await pooled(MATERIALS, 16, async (name) => {
+  // Plus the bases of turned copies: a grass top drawn on terrain is
+  // `grass_block_top__obd`, but the inventory icon still asks for the base.
+  const bases = DERIVED.filter(([, r]) => r.orient).map(([, r]) => r.base)
+  await pooled([...new Set([...MATERIALS, ...bases])], 16, async (name) => {
     await toPng(raw.get(name), TILE, TILE).toFile(join(OUT, `${name}.png`))
   })
 
@@ -1434,10 +1485,20 @@ async function fromCE() {
     if (existsSync(direct)) return direct
     // See deriveSignFromPlanks: CE has no sign art anywhere, so the outline
     // is vanilla's and the pixels are CE's own planks.
-    if (name === 'oak_sign') {
+    // Every wood's sign and hanging sign (blocks part 6): planks or the
+    // stripped log, from CE or its already-built substitute.
+    const sign = /^(\w+?)_(hanging_)?sign$/.exec(name)
+    if (sign) {
+      const [, w, hanging] = sign
+      const mat = !hanging ? `${w}_planks`
+        : w === 'crimson' || w === 'warped' ? `stripped_${w}_stem`
+          : w === 'bamboo' ? 'stripped_bamboo_block' : `stripped_${w}_log`
+      const ce = join(CE_SRC, 'block', `${mat}.png`)
+      const src = existsSync(ce) ? ce : join(OUT, `${mat}.png`)
+      if (!existsSync(src)) return null
       mkdirSync(join(OUT, 'item'), { recursive: true })
-      return deriveSignFromPlanks(join(CE_SRC, 'block', 'oak_planks.png'),
-        join(OUT, 'item', '.tmp-oak_sign.png'))
+      return deriveSignFromPlanks(src, join(OUT, 'item', `.tmp-${name}.png`),
+        hanging ? HANGING_SIGN_SPRITE_MASK : SIGN_SPRITE_MASK)
     }
     // Door items: the same derivation in a door's outline, from the
     // material's own (possibly substituted) CE block art.
@@ -1490,10 +1551,14 @@ async function fromCE() {
 async function fromVanilla() {
   const versions = join(homedir(), 'Library', 'Application Support', 'minecraft', 'versions')
   if (!existsSync(versions)) throw new Error(`no Minecraft install found at ${versions}`)
-  // Prefer the highest numeric release; snapshots sort oddly so they're skipped.
-  const picked = readdirSync(versions)
+  // The fidelity audit is against 1.21.8, so that jar wins when installed
+  // (26.x moved the sun/moon art and broke this build); `--mc=<version>`
+  // overrides. Otherwise the highest numeric release; snapshots are skipped.
+  const releases = readdirSync(versions)
     .filter(v => /^\d+\.\d+(\.\d+)?$/.test(v) && existsSync(join(versions, v, `${v}.jar`)))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop()
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  const want = arg('mc', '1.21.8')
+  const picked = releases.includes(want) ? want : releases.pop()
   if (!picked) throw new Error('no release jar found (only snapshots?)')
 
   const jar = join(versions, picked, `${picked}.jar`)

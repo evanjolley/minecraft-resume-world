@@ -220,6 +220,7 @@ export const EMISSION = {
    * their glowing textures and emitted nothing, so a froglight read as lit
    * and lit nothing round it; chapter 4's subway globes are froglights. */
   shroomlight: 15,
+  jack_o_lantern: 15, // Blocks.JACK_O_LANTERN lightLevel 15
   ochre_froglight: 15,
   verdant_froglight: 15,
   pearlescent_froglight: 15,
@@ -530,8 +531,13 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   const CS2 = CS * CS
 
   /** id -> emission level. Small dense array; block ids here top out at 638. */
-  const emissionById = new Uint8Array(4096)
-  for (const [key, id] of Object.entries(ids)) {
+  const emissionById = new Uint8Array(65536)
+  for (const [ownKey, id] of Object.entries(ids)) {
+    // An oriented cube (blocks.js FACING AND AXIS CUBES: jack_o_lantern_east,
+    // ochre_froglight_x) glows as its base does. By name, because this file
+    // cannot import blocks.js (blocks.js imports EMISSION from here).
+    const key = EMISSION[ownKey] === undefined && id >= 6000
+      ? ownKey.replace(/_(north|south|east|west|up|down|x|z)$/, '') : ownKey
     let level = EMISSION[key] ?? 0
     if (!level) {
       for (const [prefix, lv] of EMISSION_PREFIXES) {
@@ -542,7 +548,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   }
 
   /** id -> does light stop here. Read once from noa rather than duplicated. */
-  const opaqueById = new Uint8Array(4096)
+  const opaqueById = new Uint8Array(65536)
   for (let id = 0; id < emissionById.length; id++) {
     opaqueById[id] = noa.registry.getBlockOpacity(id) ? 1 : 0
   }

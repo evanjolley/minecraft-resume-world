@@ -468,7 +468,7 @@ function studio(h, W, D) {
    * from the front, and it is the closest this plot comes to saying out loud
    * that the channel was an experiment rather than a career.
    */
-  h.set(6, 0, 14, 'furnace')
+  h.set(6, 0, 14, 'furnace_south')
   h.set(7, 0, 14, 'barrel')
   h.set(9, 0, 14, 'dirt')
   h.pillar(11, 14, 0, 2, 'oak_log')

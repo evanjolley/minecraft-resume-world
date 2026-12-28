@@ -230,6 +230,9 @@ const RULES = [
    * for the same reason the stair rule is: the second wood's signs should
    * land here the day they exist, not fall off the end into the report.
    */
+  [/_bed$|_banner$/, 'colored_blocks', 'Colored Blocks: vanilla lists beds and banners by dye colour'],
+  [/^chest$/, 'functional_blocks', 'Functional Blocks, beside the barrel'],
+  [/^(powered|detector|activator)_rail$/, 'redstone_blocks', 'Redstone Blocks, beside the rail'],
   [/^\w+_sign$/, 'functional_blocks',
     'Functional Blocks, where vanilla lists signs -- next to the torch, and for '
     + 'the same reason: it is a block you place to do a job rather than to build with'],

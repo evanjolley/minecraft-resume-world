@@ -113,8 +113,17 @@ export async function consolidatePending(store, summarise, now = Date.now()) {
         facts: [], threads: null, resolved: [],
       }
     }
-    store.applyConsolidation(v.id, parsed, now)
-    done.push(v.id)
+    /* The summariser call is an await on the network, and a Durable Object's
+     * input gate opens across it: a "Forget me", another alarm run (alarms
+     * are retried) or an import can land in between. Only apply if the visit
+     * is still there and still unsummarised, or a forgotten visitor's facts
+     * come back and a visit is summarised twice (test/140-concurrency). */
+    const apply = () => {
+      if (!store.visitPending(v.id)) return false
+      store.applyConsolidation(v.id, parsed, now)
+      return true
+    }
+    if (store.atomic ? store.atomic(apply) : apply()) done.push(v.id)
   }
   return done
 }

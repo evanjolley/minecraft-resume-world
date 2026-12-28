@@ -345,7 +345,7 @@ function titleCase(key) {
  * which is a third copy of the regex sounds.js and creative.js already keep
  * and would silently stop matching the day a family is named differently.
  */
-const isOrientationVariant = (b) => b.shape !== undefined && b.drops !== undefined
+const isOrientationVariant = (b) => (b.shape !== undefined || b.baseKey !== undefined) && b.drops !== undefined
 
 /*
  * FLAT BLOCK ITEMS, and the rule is vanilla's rather than an exception.
@@ -610,7 +610,7 @@ const endsWithAny = (key, parts) => parts.some(p => key.endsWith(p))
 function toolForBlock(id) {
   const def = BLOCK_BY_ID.get(id)
   if (!def) return null
-  const key = def.key
+  const key = def.baseKey ?? def.key
   if (SHOVEL_KEYS.has(key) || key.endsWith('_concrete_powder')) return 'shovel'
   if (AXE_KEYS.has(key) || endsWithAny(key, ['_planks', '_log', '_wood', '_stem', '_hyphae'])) return 'axe'
   if (HOE_KEYS.has(key) || key.endsWith('_leaves')) return 'hoe'
@@ -644,7 +644,8 @@ const NEEDS_DIAMOND = new Set([
 
 /** The tier level needed to get a drop out of this block. */
 function harvestLevel(id) {
-  const key = BLOCK_BY_ID.get(id)?.key
+  const def = BLOCK_BY_ID.get(id)
+  const key = def?.baseKey ?? def?.key
   if (!key) return 0
   if (NEEDS_DIAMOND.has(key)) return 3
   if (NEEDS_IRON.has(key)) return 2
@@ -927,6 +928,8 @@ const DROP_RULES = [
    * an Oak Sign (West). Vanilla drops the sign and DISCARDS the text, which is
    * what happens here too -- signText.js drops its entry when the block goes.
    */
+  [/_(wall_)?(hanging_)?sign(_r\d+|_(north|south|east|west))?$|_(wall_)?banner(_r\d+|_(north|south|east|west))?$|_bed(_\w+)?$|^chest(_\w+)?$|_rail(_\w+)?$|^rail_\w+$/, self,
+    'blocks part 6: every sign, hanging sign, banner, bed, chest and rail state drops its canonical item'],
   [/^oak_sign(_r\d+)?$|^oak_wall_sign_(north|south|east|west)$/, self,
     'a sign drops itself from the ground or off a wall, and forgets what it said'],
   /*
@@ -986,7 +989,7 @@ function dropRuleFor(key) {
  * its families: a few hundred regex walks at import, none during a mining
  * burst.
  */
-const DROP_RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, dropRuleFor(b.key)]))
+const DROP_RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, dropRuleFor(b.baseKey ?? b.key)]))
 
 /** Which rule claimed a block key, as { why }, or null. For the console. */
 export const dropRuleForKey = (key) => DROP_RULE_BY_KEY.get(key) ?? null

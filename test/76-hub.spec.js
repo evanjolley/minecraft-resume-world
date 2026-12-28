@@ -39,6 +39,32 @@ test.describe('hub and spoke', () => {
     }
   })
 
+  test('each travel sign wears a block letter in its colour, readable from the fountain', async ({ page }) => {
+    const out = await page.evaluate(async () => {
+      const { BLOCK_BY_ID } = await import('/src/blocks.js')
+      const { HUB_MARKS } = await import('/src/builds/hub.js')
+      const { GLYPHS } = await import('/src/builds/font.js')
+      const res = []
+      for (const s of window.game.travel.signs()) {
+        const [x, y, z] = s.at
+        const mark = HUB_MARKS[s.id]
+        let n = 0
+        for (let dy = 3; dy <= 7; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            for (let dz = -2; dz <= 2; dz++) {
+              if (BLOCK_BY_ID.get(window.noa.getBlock(x + dx, y + dy, z + dz))?.key === `${mark.colour}_concrete`) n++
+            }
+          }
+        }
+        const want = GLYPHS[mark.letter].join('').split('#').length - 1
+        res.push({ id: s.id, n, want })
+      }
+      return res
+    })
+    expect(out.length).toBe(POIS.length)
+    for (const r of out) expect(r.n, r.id).toBe(r.want)
+  })
+
   test('right-clicking a travel sign teleports to its POI', async ({ page }) => {
     const signs = await page.evaluate(() => window.game.travel.signs())
     const target = signs.find(s => s.id === 'harvard')

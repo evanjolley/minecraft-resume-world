@@ -258,7 +258,16 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
         return report(await authority.requestTime({ query: arg }))
       }
       chat.parseError(`/time ${[verb, arg].filter(Boolean).join(' ')}`.trimEnd())
-    }, opOnly)
+    }, {
+      /* Open to everyone. Each visitor's world is their own single-player
+       * world, where vanilla lets the owner change the time; behind the op
+       * passphrase it answered "Unknown or incomplete command", which read as
+       * a missing command. The clock is cosmetic and private, so there is
+       * nothing to grief. */
+      suggest: (done) => (done.length === 0 ? ['set', 'add', 'query']
+        : done.length === 1 && done[0] === 'set' ? Object.keys(NAMED_TIMES)
+          : done.length === 1 && done[0] === 'query' ? ['daytime', 'gametime', 'day'] : []),
+    })
 
   /*
    * /tp, vanilla's forms that make sense with one player in the world:

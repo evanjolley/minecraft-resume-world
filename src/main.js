@@ -1,6 +1,6 @@
 import { Engine } from 'noa-engine'
 
-import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, SUPPORT_RULES, usePart3Block, useHoe } from './blocks.js'
+import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, SUPPORT_RULES, usePart3Block, useHoe, useChest, setPart6Sounds } from './blocks.js'
 import {
   installAttachment, shapeBoxesFor, targetShapeBoxesFor,
 } from './blockMeshes.js'
@@ -518,7 +518,12 @@ const authority = createAuthority({
      */
     get playerName() { return roster.displayNameOf(LOCAL_ID) },
     applyGamemode: (mode) => gamemode.apply(mode),
-    setBlock: (id, x, y, z) => noa.setBlock(id, x, y, z),
+    /* `defaultState`: a command write (/setblock, /fill) places the block's
+     * default state, as vanilla's BlockStateArgument does, instead of asking
+     * the placement hook which way the camera faces. */
+    setBlock: (id, x, y, z, opts) => (opts?.defaultState && noa.withDefaultState
+      ? noa.withDefaultState(() => noa.setBlock(id, x, y, z))
+      : noa.setBlock(id, x, y, z)),
     /*
      * Read-only, and the authority's only window on the world. It needs it to
      * say WHAT it just destroyed -- see onBlockDestroyed there. A server
@@ -622,6 +627,8 @@ const interaction = installInteraction(noa, inventory,
       || useTravelSign(pos)
       // Fence gates and wooden trapdoors open and close (blocks.js part 3).
       || (authority.caps().mayBuild && usePart3Block(noa, id, pos))
+      // A chest's lid opens and closes (blocks.js part 6).
+      || (authority.caps().mayBuild && useChest(noa, id, pos))
       // A hoe tills grass and dirt into farmland (HoeItem.useOn).
       || (authority.caps().mayBuild && useHoe(noa, id, pos,
         itemDef(inventory.selectedStack()?.id)?.key, noa.targetedBlock?.normal))
@@ -686,6 +693,7 @@ const hud = installHUD(noa, { inventory, survival, effects })
 // sensor directly rather than subscribing, because fluids.js emits nothing
 // and giving it events is a change to a file this pass does not own.
 const sounds = installSounds(noa, { interaction, movement, survival, fluids })
+setPart6Sounds(sounds)
 
 /* Hub-and-spoke travel: hub signs, /hub, /tp <poi>, and AI Evan's trips. */
 const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds })

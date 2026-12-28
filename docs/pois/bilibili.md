@@ -104,3 +104,19 @@ Reuse ch3's design: one column per 2 days, height = followers / 10,000. Day 13 (
 ## Evan's role here
 
 He started the channel in early 2025 as an experiment in whether audience growth is a solved problem, hit 100k followers in 72 days, and was at 280k followers and just under 20 million views by September 2026. He posts every couple of months now. The corpus does not say what the videos are about, what language they are in, or what his recording setup looks like.
+
+## Verified (real GPU, 2026-12-28)
+
+Shots: `shots/bilibili-*.png`, taken with ANGLE Metal by `test/99-poi-verify-shots.spec.js` (four high corners, arrival, studio, chart).
+
+Matches the research:
+- Brand pairing: white TV body, pink (`pink_concrete`) bevel round the screen, sky blue (`light_blue_concrete`) base and legs, BILIBILI plaque in blue.
+- Generic TV shape with two antennae tipped pink; the walk-in studio sits inside the screen.
+- Danmu rows across the screen; like / coin / favourite pads (pink, yellow, pink) in the forecourt.
+- Follower chart at 1 block per 10,000: the day-72 column is 10 tall (100k), today's tower 28 tall (280k).
+- Two "bili" HQ towers (top-heavy volumes on stems) with a glass sky bridge behind the TV, unlabelled.
+
+Fixed in this pass:
+- "AWSL" danmu read as "AHSL" on the real screen (a 3-wide W looks like H). Replaced with "2233" (the 22 and 33 nod the research suggests) and "HHHH" (laughter).
+
+Intentional simplifications: no logo and no mascot art; danmu is static block text.

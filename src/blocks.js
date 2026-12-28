@@ -9,8 +9,15 @@ import {
   LADDER_FACINGS, ladderShapeKey, snowShapeKey, BUTTON_STATES, buttonShapeKey,
   gateShapeKey, TRAPDOOR_STATES, trapdoorShapeKey,
   doorShapeKey, LEVER_POSITIONS, leverShapeKey, CROP_SHAPE,
+  hangingSignShapeKey, bannerShapeKey, wallBannerShapeKey, BED_PARTS, bedShapeKey,
+  CHEST_LID_DEGREES, CHEST_KINDS, chestShapeKey, RAIL_SHAPES,
 } from './blockMeshes.js'
 import { EMISSION } from './blockLight.js'
+import {
+  orientCube, MODELS, ORIENTED_TEXTURES, HORIZONTAL_TURNS, GLAZED_TURNS, SIX_TURNS,
+  DISPENSER_VERTICAL_TURNS, BARREL_TURNS, AXIS_TURNS, nearestLookingDirection, OPPOSITE,
+  axisFromNormal,
+} from './cubeFacing.js'
 
 /*
  * Block definitions.
@@ -693,6 +700,142 @@ const CUBES = [
 ]
 const CUBE_BY_KEY = new Map(CUBES.map(b => [b.key, b]))
 
+/* ------------------------------------------------------------------ *
+ * FACING AND AXIS CUBES (cubeFacing.js has the frame maths).
+ *
+ * Every full cube whose vanilla blockstate turns its model gets one id per
+ * state: furnace-like fronts on 4 facings, pistons/observers/dispensers/
+ * barrels on 6, glazed terracotta on 4, logs and pillars on 3 axes. The base
+ * id keeps its key and is vanilla's DEFAULT state (facing=north, observer
+ * south, barrel up, axis y); the rest are `<key>_<facing>` / `<key>_<axis>`
+ * from FACING_FIRST_ID, `drops` the base and carry `baseKey`, which is what
+ * items.js, sounds.js, blockLight.js and furnace.js read in place of `key`.
+ *
+ * Each state's six faces are vanilla's model turned by vanilla's x/y, with
+ * the textures turned along (no uvlock), as `def.faces`. The multi-front
+ * tables have no facing and just get their model's six faces.
+ *
+ * Ids from 6000: blocks part 6 runs from 5119 concurrently, and the contiguity
+ * check below lets the range up to here stand empty.
+ * ------------------------------------------------------------------ */
+export const FACING_FIRST_ID = 6000
+const FACING_CUBES = []
+/** variant (or base) id -> { base, state } for every oriented cube. */
+export const CUBE_STATE = new Map()
+let facingNext = FACING_FIRST_ID
+
+/** placement(heading-facing, normal, heading, pitch) -> state name */
+function orientedFamily(key, model, turns, defaultState, place) {
+  const base = CUBE_BY_KEY.get(key)
+  if (!base) throw new Error(`oriented cube "${key}" is not a cube`)
+  const idOf = {}
+  for (const [state, turn] of Object.entries(turns)) {
+    const faces = orientCube(model(state), turn)
+    if (state === defaultState) {
+      base.faces = faces
+      idOf[state] = base.id
+    } else {
+      const { id: _id, key: _key, ...rest } = base
+      const def = { ...rest, id: facingNext++, key: `${key}_${state}`, faces, drops: base.id, baseKey: key }
+      FACING_CUBES.push(def)
+      idOf[state] = def.id
+    }
+    CUBE_STATE.set(idOf[state], { base: key, state })
+  }
+  NON_CUBE_VARIANTS.set(base.id, (facing, _half, normal, heading, pitch) =>
+    idOf[place(facing, normal, heading, pitch)] ?? base.id)
+}
+
+const awayFromPlayer = (facing) => OPPOSITE[facing]
+const lookOpposite = (_f, _n, heading, pitch) => OPPOSITE[nearestLookingDirection(heading, pitch)]
+
+/* AbstractFurnaceBlock, CarvedPumpkinBlock, LoomBlock, BeehiveBlock:
+ * facing = the player's horizontal direction, opposite. */
+for (const key of ['furnace', 'blast_furnace', 'smoker', 'carved_pumpkin', 'jack_o_lantern',
+  'loom', 'beehive', 'bee_nest']) {
+  const b = CUBE_BY_KEY.get(key)
+  orientedFamily(key, () => MODELS.orientable(b), HORIZONTAL_TURNS, 'north', awayFromPlayer)
+}
+/* ChiseledBookShelfBlock: same placement, but its blockstate sets uvlock. */
+{
+  const b = CUBE_BY_KEY.get('chiseled_bookshelf')
+  orientedFamily('chiseled_bookshelf', (state) => {
+    const m = { up: b.top, down: b.bottom, north: b.side, south: b.side, east: b.side, west: b.side }
+    m[state] = b.front
+    return m
+  }, { north: {}, east: {}, south: {}, west: {} }, 'north', awayFromPlayer)
+}
+/* PistonBaseBlock and DispenserBlock: facing = nearest looking direction, opposite. */
+for (const [key, platform] of [['piston', 'piston_top'], ['sticky_piston', 'piston_top_sticky']]) {
+  orientedFamily(key, () => MODELS.piston({ platform, bottom: 'piston_bottom', side: 'piston_side' }),
+    SIX_TURNS, 'north', lookOpposite)
+}
+for (const key of ['dispenser', 'dropper']) {
+  const b = CUBE_BY_KEY.get(key)
+  orientedFamily(key, (state) => (state === 'up' || state === 'down'
+    ? MODELS.vertical({ side: 'furnace_top', front: `${key}_front_vertical` })
+    : MODELS.orientable(b)),
+  { ...HORIZONTAL_TURNS, ...DISPENSER_VERTICAL_TURNS }, 'north', lookOpposite)
+}
+/* ObserverBlock: facing = nearest looking direction (its face looks away from
+ * the player); the default state is south. */
+{
+  const b = CUBE_BY_KEY.get('observer')
+  orientedFamily('observer', () => MODELS.observer({ ...b, back: 'observer_back' }), SIX_TURNS, 'south',
+    (_f, _n, heading, pitch) => nearestLookingDirection(heading, pitch))
+}
+/* BarrelBlock: facing = nearest looking direction, opposite; default up. */
+orientedFamily('barrel', () => MODELS.column(CUBE_BY_KEY.get('barrel')), BARREL_TURNS, 'up', lookOpposite)
+/* GlazedTerracottaBlock: horizontal direction, opposite. */
+for (const [c] of DYES) {
+  const key = `${c}_glazed_terracotta`
+  orientedFamily(key, () => MODELS.glazed({ pattern: key }), GLAZED_TURNS, 'north', awayFromPlayer)
+}
+/*
+ * RotatedPillarBlock: axis of the clicked face. The *_log, quartz/purpur
+ * pillar, froglight and hay blockstates use the `_horizontal` model for x/z
+ * (end turned 180 on top); wood, stems, basalt, bone and deepslate turn the
+ * plain column (the list is the 1.21.8 blockstates with an axis=x variant).
+ */
+const AXIS_WOODS = 'oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak'
+const AXIS_KEYS = new RegExp(`^(deepslate|quartz_pillar|purpur_pillar|basalt|polished_basalt|bone_block|hay_block|\\w+_froglight|(stripped_)?bamboo_block|(stripped_)?(${AXIS_WOODS})_(log|wood)|(stripped_)?(crimson|warped)_(stem|hyphae))$`)
+const AXIS_HORIZONTAL = /^(quartz_pillar|purpur_pillar|hay_block|\w+_froglight|(stripped_)?(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|pale_oak)_log)$/
+const AXIS_UV_LOCKED = /^(stripped_)?(cherry_log|bamboo_block)$/
+for (const b of CUBES.filter(c => AXIS_KEYS.test(c.key))) {
+  const tex = b.all ? { top: b.all, side: b.all } : b
+  if (AXIS_UV_LOCKED.test(b.key)) {
+    orientedFamily(b.key, (axis) => MODELS.columnUvLocked(tex, axis), { y: {}, x: {}, z: {} }, 'y',
+      (_f, normal) => axisFromNormal(normal))
+    continue
+  }
+  orientedFamily(b.key, (axis) => (axis !== 'y' && AXIS_HORIZONTAL.test(b.key)
+    ? MODELS.columnHorizontal(tex) : MODELS.column(tex)),
+  AXIS_TURNS, 'y', (_f, normal) => axisFromNormal(normal))
+}
+/* Multi-front tables, from their block models (no facing in vanilla). */
+const TABLE_FACES = {
+  crafting_table: { north: 'crafting_table_front', west: 'crafting_table_front', south: 'crafting_table_side', east: 'crafting_table_side' },
+  cartography_table: { north: 'cartography_table_side3', east: 'cartography_table_side3', south: 'cartography_table_side1', west: 'cartography_table_side2' },
+  fletching_table: { north: 'fletching_table_front', south: 'fletching_table_front', east: 'fletching_table_side', west: 'fletching_table_side' },
+  smithing_table: { north: 'smithing_table_front', south: 'smithing_table_front', east: 'smithing_table_side', west: 'smithing_table_side' },
+}
+for (const [key, sides] of Object.entries(TABLE_FACES)) {
+  const b = CUBE_BY_KEY.get(key)
+  b.faces = orientCube({ up: b.top, down: b.bottom, ...sides })
+}
+/*
+ * Every other full cube (stone, wool, planks, grass, leaves, magma...): no
+ * blockstate turn, but noa's up frame is vanilla's turned 180, so the top is
+ * a copy turned back too. The build makes the copy from the finished base
+ * texture, so biome tint and animation frames come along (build-textures.mjs).
+ */
+for (const b of CUBES) {
+  if (b.faces || b.invisible) continue
+  const [west, east, up, down, south, north] = faceMaterials(b)
+  if (!up) continue
+  b.faces = orientCube({ west, east, up, down, south, north })
+}
+
 /*
  * `[firstId, keyPrefix, sourceBlockKey, label]`. The stride is ten and the
  * ids are written out rather than accumulated, same reasoning as woodSet
@@ -1236,7 +1379,7 @@ for (const facing of SIGN_FACINGS) {
  * Is this id a sign? Exported for signText.js, which has to know when a
  * coordinate has stopped being one so it can take the text off it.
  */
-export const isSignId = (id) => id >= SIGN_ID && id < SIGN_ID + SIGN_SEGMENTS + 4
+export const isSignId = (id) => SIGN_OF.has(id)
 /**
  * The UNIT VECTOR the board faces, for the text renderer.
  *
@@ -1248,14 +1391,14 @@ export const isSignId = (id) => id >= SIGN_ID && id < SIGN_ID + SIGN_SEGMENTS + 
  * why that file needed no new reasoning to take twelve more angles.
  */
 export const signNormal = (id) => {
-  if (!isSignId(id)) return null
-  return isWallSign(id)
-    ? FACINGS[SIGN_FACINGS[id - SIGN_ID - SIGN_SEGMENTS]]
-    : segmentNormal(id - SIGN_ID)
+  const sg = SIGN_OF.get(id)
+  if (!sg) return null
+  return sg.kind === 'standing' ? segmentNormal(sg.segment) : FACINGS[sg.facing]
 }
 /** A wall sign hangs its board off the wall; a standing one is centred. */
-export const isWallSign = (id) =>
-  id >= SIGN_ID + SIGN_SEGMENTS && id < SIGN_ID + SIGN_SEGMENTS + 4
+export const isWallSign = (id) => SIGN_OF.get(id)?.kind === 'wall'
+/** A hanging sign (ceiling or wall): text sits on its 14x10 board. */
+export const isHangingSign = (id) => /hanging$/.test(SIGN_OF.get(id)?.kind ?? '')
 
 /* ------------------------------------------------------------------ *
  * Paintings, which are the first blocks in this world that are ONE OBJECT
@@ -2421,18 +2564,392 @@ function installPart4(noa) {
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * Blocks part 6: signs in every wood, hanging signs, banners, beds, chests
+ * and the rest of the rails. Ids 5119..5999 (part3Take straight on from
+ * part 5; asserted below). Geometry in blockMeshes.js (the part 6 note).
+ * ------------------------------------------------------------------ */
+const PART6_LIMIT = 5999
+
+/*
+ * SIGN_OF: every sign id -> { wood, kind, segment | facing }. kind is
+ * 'standing' | 'wall' | 'hanging' | 'wall_hanging'. signText.js and
+ * signScreen.js read signs through isSignId / signNormal / isWallSign /
+ * isHangingSign, which all answer from this map, so text works on every wood.
+ */
+export const SIGN_OF = new Map()
+for (let s = 0; s < SIGN_SEGMENTS; s++) SIGN_OF.set(STANDING_SIGN(s), { wood: 'oak', kind: 'standing', segment: s })
+for (const f of SIGN_FACINGS) SIGN_OF.set(WALL_SIGN.get(f), { wood: 'oak', kind: 'wall', facing: f })
+
+/* Standing and wall signs for the eleven woods after oak, 20 ids each. */
+export const SIGN_BASE = { oak: SIGN_ID }
+for (const [w, W] of PLANK_WOODS.filter(([w]) => w !== 'oak')) {
+  const base = part3Take(SIGN_SEGMENTS + 4)
+  SIGN_BASE[w] = base
+  for (let s = 0; s < SIGN_SEGMENTS; s++) {
+    SIGN_OF.set(base + s, { wood: w, kind: 'standing', segment: s })
+    PART3.push({
+      id: base + s, key: s === 0 ? `${w}_sign` : `${w}_sign_r${s}`, name: `${W} Sign`,
+      all: `${w}_planks`, shape: signShapeKey(s), hardness: T(1, false),
+      ...(s === 0 ? { flatItem: true, flatFrom: 'item' } : { drops: base }),
+    })
+    PART3_SUPPORT.push([base + s, [0, -1, 0]])
+  }
+  SIGN_FACINGS.forEach((f, i) => {
+    const id = base + SIGN_SEGMENTS + i
+    SIGN_OF.set(id, { wood: w, kind: 'wall', facing: f })
+    PART3.push({
+      id, key: `${w}_wall_sign_${f}`, name: `${W} Sign`, all: `${w}_planks`,
+      shape: `sign_wall_${f}`, hardness: T(1, false), drops: base,
+    })
+    PART3_SUPPORT.push([id, supportOf(f)])
+  })
+  NON_CUBE_VARIANTS.set(base, (_facing, _half, normal, heading) => {
+    const wall = facingFromNormal(normal)
+    if (wall) return base + SIGN_SEGMENTS + SIGN_FACINGS.indexOf(wall)
+    return base + segmentFromHeading(heading)
+  })
+}
+
+/*
+ * HANGING SIGNS, every wood, 8 ids each: four ceiling facings (vanilla's
+ * non-attached CeilingHangingSignBlock, which snaps to the four directions)
+ * then four wall facings. Textures are the stripped log, as vanilla's
+ * hanging sign entity texture is drawn from it; the chain is iron.
+ * Placement (HangingSignItem): a side face gives a wall hanging sign whose
+ * board runs out from the wall (WallHangingSignBlock takes the looking
+ * direction square to the clicked face, opposite); anything else hangs from
+ * the ceiling facing the player. The ceiling kind needs the block above;
+ * the wall kind's either-side rule is not modelled.
+ */
+const STRIPPED = (w) => (w === 'crimson' || w === 'warped' ? `stripped_${w}_stem`
+  : w === 'bamboo' ? 'stripped_bamboo_block' : `stripped_${w}_log`)
+export const HANGING_SIGN_BASE = {}
+for (const [w, W] of PLANK_WOODS) {
+  const base = part3Take(8)
+  HANGING_SIGN_BASE[w] = base
+  for (const wall of [false, true]) {
+    SIGN_FACINGS.forEach((f, i) => {
+      const id = base + i + (wall ? 4 : 0)
+      SIGN_OF.set(id, { wood: w, kind: wall ? 'wall_hanging' : 'hanging', facing: f })
+      PART3.push({
+        id, key: id === base ? `${w}_hanging_sign` : `${w}_${wall ? 'wall_' : ''}hanging_sign_${f}`,
+        name: `${W} Hanging Sign`, all: STRIPPED(w), tex: { chain: 'iron_block' },
+        shape: hangingSignShapeKey(f, wall), hardness: T(1, false),
+        ...(id === base ? { flatItem: true, flatFrom: 'item' } : { drops: base }),
+      })
+      if (!wall) PART3_SUPPORT.push([id, [0, 1, 0]])
+    })
+  }
+  NON_CUBE_VARIANTS.set(base, (facing, _half, normal, heading) => {
+    const wall = facingFromNormal(normal)
+    if (wall) {
+      const alongX = FACINGS[wall][0] === 0
+      const fwd = [Math.sin(heading ?? 0), Math.cos(heading ?? 0)]
+      const looking = alongX ? (fwd[0] > 0 ? 'west' : 'east') : (fwd[1] > 0 ? 'south' : 'north')
+      return base + 4 + SIGN_FACINGS.indexOf(OPPOSITE_FACING[looking])
+    }
+    return base + SIGN_FACINGS.indexOf(OPPOSITE_FACING[facing])
+  })
+}
+
+/*
+ * BANNERS: 16 colours x (16 standing rotations + 4 wall facings). The flag
+ * is the colour's wool (vanilla tints entity/banner_base by the dye colour;
+ * wool is the same dye colour on a block texture), pole and bar oak planks.
+ * Placement is the sign's (BannerItem is a StandingAndWallBlockItem).
+ */
+export const BANNER_BASE = {}
+export const BANNER_OF = new Map()
+DYES.forEach(([c, C]) => {
+  const base = part3Take(SIGN_SEGMENTS + 4)
+  BANNER_BASE[c] = base
+  for (let s = 0; s < SIGN_SEGMENTS; s++) {
+    BANNER_OF.set(base + s, { colour: c, segment: s })
+    PART3.push({
+      id: base + s, key: s === 0 ? `${c}_banner` : `${c}_banner_r${s}`, name: `${C} Banner`,
+      all: `${c}_wool`, tex: { pole: 'oak_planks' }, shape: bannerShapeKey(s), hardness: T(1, false),
+      ...(s === 0 ? {} : { drops: base }),
+    })
+    PART3_SUPPORT.push([base + s, [0, -1, 0]])
+  }
+  SIGN_FACINGS.forEach((f, i) => {
+    const id = base + SIGN_SEGMENTS + i
+    BANNER_OF.set(id, { colour: c, facing: f })
+    PART3.push({
+      id, key: `${c}_wall_banner_${f}`, name: `${C} Banner`, all: `${c}_wool`, tex: { pole: 'oak_planks' },
+      shape: wallBannerShapeKey(f), hardness: T(1, false), drops: base,
+    })
+    PART3_SUPPORT.push([id, supportOf(f)])
+  })
+  NON_CUBE_VARIANTS.set(base, (_facing, _half, normal, heading) => {
+    const wall = facingFromNormal(normal)
+    if (wall) return base + SIGN_SEGMENTS + SIGN_FACINGS.indexOf(wall)
+    return base + segmentFromHeading(heading)
+  })
+})
+
+/*
+ * BEDS: 16 colours x 4 facings x foot/head. The foot goes where you click
+ * and the head one block further in the direction you face
+ * (BedItem / BedBlock.getStateForPlacement); refused if that cell is taken.
+ * Breaking either half takes the other (BedBlock.playerWillDestroy), and
+ * only the half you broke drops, so a bed always gives back one bed.
+ * Sleeping is not modelled.
+ */
+export const BED_OF = new Map()
+export const BED_BASE = {}
+DYES.forEach(([c, C]) => {
+  const base = part3Take(8)
+  BED_BASE[c] = base
+  SIGN_FACINGS.forEach((f, i) => {
+    BED_PARTS.forEach((part, j) => {
+      const id = base + i * 2 + j
+      BED_OF.set(id, { base, colour: c, facing: f, part })
+      PART3.push({
+        id, key: id === base ? `${c}_bed` : `${c}_bed_${f}_${part}`, name: `${C} Bed`,
+        all: `${c}_wool`, tex: { legs: 'oak_planks', pillow: 'white_wool' },
+        shape: bedShapeKey(f, part), hardness: T(0.2, false),
+        ...(id === base ? {} : { drops: base }),
+      })
+    })
+  })
+  NON_CUBE_VARIANTS.set(base, (facing) => base + SIGN_FACINGS.indexOf(facing) * 2)
+})
+export const bedId = (base, facing, part) => base + SIGN_FACINGS.indexOf(facing) * 2 + BED_PARTS.indexOf(part)
+
+/*
+ * CHESTS: 4 facings x single/pos/neg x 4 lid stages. The front faces the
+ * player (ChestBlock.getStateForPlacement: facing = player direction
+ * opposite). Placed beside a single chest with the same facing, square to
+ * it, the two join into a double chest (ChestBlock's candidate-partner
+ * rule); breaking one half leaves the other single. Right-click opens the
+ * lid (block.chest.open) and right-click again closes it (block.chest.close);
+ * there is no chest inventory in this world, so the open state is the
+ * toggle a container screen would hold. The body is oak planks with an iron
+ * latch, the nearest block textures to entity/chest/normal.png.
+ */
+const CHEST_STAGES = CHEST_LID_DEGREES.length
+export const CHEST_ID = part3Take(SIGN_FACINGS.length * CHEST_KINDS.length * CHEST_STAGES)
+export const CHEST_OF = new Map()
+export const chestId = (facing, kind, stage = 0) =>
+  CHEST_ID + (SIGN_FACINGS.indexOf(facing) * CHEST_KINDS.length + CHEST_KINDS.indexOf(kind)) * CHEST_STAGES + stage
+SIGN_FACINGS.forEach((f) => CHEST_KINDS.forEach((kind) => {
+  for (let stage = 0; stage < CHEST_STAGES; stage++) {
+    const id = chestId(f, kind, stage)
+    CHEST_OF.set(id, { facing: f, kind, stage })
+    PART3.push({
+      id, key: id === CHEST_ID ? 'chest' : `chest_${f}_${kind}_${stage}`, name: 'Chest',
+      all: 'oak_planks', tex: { lock: 'iron_block' }, shape: chestShapeKey(f, kind, stage),
+      hardness: T(2.5, false), ...(id === CHEST_ID ? {} : { drops: CHEST_ID }),
+    })
+  }
+}))
+NON_CUBE_VARIANTS.set(CHEST_ID, (facing) => chestId(OPPOSITE_FACING[facing], 'single', 0))
+/** The south frame's +x, turned to a facing: the side a 'pos' half's partner is on. */
+const CHEST_SIDE = { south: [1, 0, 0], north: [-1, 0, 0], west: [0, 0, -1], east: [0, 0, 1] }
+
+/*
+ * RAILS: the eight shapes a plain rail adds (four slopes, four curves) and
+ * the powered, detector and activator rails (six shapes each: no curves,
+ * as in vanilla). Powered/detector/activator are the unpowered textures;
+ * there is no redstone. Shape on placement and on a neighbour change is
+ * BaseRailBlock's connection rule, simplified to: join the rails beside
+ * you (one up makes a slope), curving only for a plain rail, and leave a
+ * rail alone if both ends of its current shape are already joined.
+ */
+const RAIL_TYPES = [['rail', 'Rail'], ['powered_rail', 'Powered Rail'],
+  ['detector_rail', 'Detector Rail'], ['activator_rail', 'Activator Rail']]
+export const RAIL_OF = new Map()
+export const RAIL_BASE = { rail: RAIL_ID }
+RAIL_OF.set(RAIL_ID, { type: 'rail', shape: 'north_south' })
+RAIL_OF.set(RAIL_ID + 1, { type: 'rail', shape: 'east_west' })
+const RAIL_ID_OF = new Map([['rail:north_south', RAIL_ID], ['rail:east_west', RAIL_ID + 1]])
+for (const [type, label] of RAIL_TYPES) {
+  const shapes = type === 'rail' ? RAIL_SHAPES.slice(2) : RAIL_SHAPES.slice(0, 6)
+  const base = part3Take(shapes.length)
+  if (type !== 'rail') RAIL_BASE[type] = base
+  shapes.forEach((shape, i) => {
+    const id = base + i
+    const canonical = type !== 'rail' && i === 0
+    RAIL_OF.set(id, { type, shape })
+    RAIL_ID_OF.set(`${type}:${shape}`, id)
+    PART3.push({
+      id, key: canonical ? type : `${type}_${shape}`, name: label, all: type, alpha: true, cutout: true,
+      shape: `rail_${shape}`, hardness: T(0.7, false),
+      ...(canonical ? { flatItem: true } : { drops: RAIL_BASE[type] }),
+    })
+    PART3_SUPPORT.push([id, [0, -1, 0]])
+  })
+  if (type !== 'rail') {
+    NON_CUBE_VARIANTS.set(base, (facing) => railId(type, facing === 'north' || facing === 'south' ? 'north_south' : 'east_west'))
+  }
+}
+export const railId = (type, shape) => RAIL_ID_OF.get(`${type}:${shape}`) ?? null
+const RAIL_ENDS = {
+  north_south: ['north', 'south'], east_west: ['east', 'west'],
+  ascending_north: ['north', 'south'], ascending_south: ['south', 'north'],
+  ascending_east: ['east', 'west'], ascending_west: ['west', 'east'],
+  south_east: ['south', 'east'], south_west: ['south', 'west'],
+  north_west: ['north', 'west'], north_east: ['north', 'east'],
+}
+/** A rail beside this cell in `dir`: level (0), one up (1), one down (-1), or null. */
+function railNeighbour(get, x, y, z, dir) {
+  const [dx, , dz] = FACINGS[dir]
+  for (const dy of [0, 1, -1]) if (RAIL_OF.has(get(x + dx, y + dy, z + dz))) return dy
+  return null
+}
+export function railShapeAt(get, x, y, z) {
+  const r = RAIL_OF.get(get(x, y, z))
+  if (!r) return null
+  const near = {}
+  for (const d of SIGN_FACINGS) near[d] = railNeighbour(get, x, y, z, d)
+  const has = (d) => near[d] !== null
+  const [e0, e1] = RAIL_ENDS[r.shape]
+  const straightUp = (a, b, flat) => (near[a] === 1 ? `ascending_${a}` : near[b] === 1 ? `ascending_${b}` : flat)
+  // Both ends joined already: keep the shape (a straight one may tip into a slope).
+  if (has(e0) && has(e1)) {
+    if (r.shape === 'north_south') return straightUp('north', 'south', r.shape)
+    if (r.shape === 'east_west') return straightUp('east', 'west', r.shape)
+    return r.shape
+  }
+  const ns = has('north') || has('south'), ew = has('east') || has('west')
+  if (r.type === 'rail' && ns && ew && !(has('north') && has('south')) && !(has('east') && has('west'))) {
+    return `${has('south') ? 'south' : 'north'}_${has('east') ? 'east' : 'west'}`
+  }
+  if (ns && (!ew || (has('north') && has('south')))) return straightUp('north', 'south', 'north_south')
+  if (ew) return straightUp('east', 'west', 'east_west')
+  return r.shape
+}
+
+/* ---- part 6 behaviour: beds, chests, rails ---- */
+let part6Sounds = null
+/** main.js hands the sound player over once sounds.js is up. */
+export const setPart6Sounds = (s) => { part6Sounds = s }
+const chestAnim = new Map() // "x,y,z" -> +1 opening / -1 closing
+
+export function useChest(noa, id, pos) {
+  const c = CHEST_OF.get(id)
+  if (!c) return false
+  const k = pos.join(',')
+  const opening = chestAnim.has(k) ? chestAnim.get(k) === -1 : c.stage === 0
+  const cells = [pos]
+  if (c.kind !== 'single') {
+    const s = CHEST_SIDE[c.facing].map(v => (c.kind === 'pos' ? v : -v))
+    const other = [pos[0] + s[0], pos[1], pos[2] + s[2]]
+    if (CHEST_OF.get(noa.getBlock(...other))?.facing === c.facing) cells.push(other)
+  }
+  for (const p of cells) chestAnim.set(p.join(','), opening ? 1 : -1)
+  part6Sounds?.play(opening ? 'chestOpen' : 'chestClose', null, [pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5])
+  return true
+}
+
+function installPart6(noa) {
+  const inner = noa.setBlock.bind(noa)
+  const get = (x, y, z) => noa.getBlock(x, y, z)
+  let busy = false
+  const reshapeRail = (x, y, z) => {
+    const r = RAIL_OF.get(get(x, y, z))
+    if (!r) return
+    const want = railId(r.type, railShapeAt(get, x, y, z))
+    if (want != null && want !== get(x, y, z)) inner(want, x, y, z)
+  }
+  noa.setBlock = (id, x, y, z) => {
+    if (busy) return inner(id, x, y, z)
+    const before = get(x, y, z)
+    const result = inner(id, x, y, z)
+    busy = true
+    try {
+      const now = get(x, y, z)
+      // Beds: place the head with the foot; take the other half away.
+      const bed = BED_OF.get(now), was = BED_OF.get(before)
+      if (bed && bed.part === 'foot' && !(was && was.base === bed.base)) {
+        const [dx, , dz] = FACINGS[bed.facing]
+        if (get(x + dx, y, z + dz) !== 0) inner(before, x, y, z)
+        else inner(bedId(bed.base, bed.facing, 'head'), x + dx, y, z + dz)
+      } else if (was && !bed) {
+        const d = FACINGS[was.facing].map(v => (was.part === 'foot' ? v : -v))
+        const o = BED_OF.get(get(x + d[0], y, z + d[2]))
+        if (o && o.base === was.base && o.part !== was.part) inner(0, x + d[0], y, z + d[2])
+      }
+      // Chests: join a fresh single to a single neighbour; split on removal.
+      const ch = CHEST_OF.get(now), wasCh = CHEST_OF.get(before)
+      if (ch && !wasCh && ch.kind === 'single') {
+        const side = CHEST_SIDE[ch.facing]
+        for (const [sgn, mine, theirs] of [[1, 'pos', 'neg'], [-1, 'neg', 'pos']]) {
+          const p = [x + sgn * side[0], y, z + sgn * side[2]]
+          const o = CHEST_OF.get(get(...p))
+          if (o && o.kind === 'single' && o.facing === ch.facing) {
+            inner(chestId(ch.facing, mine, 0), x, y, z)
+            inner(chestId(o.facing, theirs, o.stage), ...p)
+            break
+          }
+        }
+      } else if (wasCh && !ch) {
+        chestAnim.delete(`${x},${y},${z}`)
+        if (wasCh.kind !== 'single') {
+          const s = CHEST_SIDE[wasCh.facing].map(v => (wasCh.kind === 'pos' ? v : -v))
+          const p = [x + s[0], y, z + s[2]]
+          const o = CHEST_OF.get(get(...p))
+          if (o && o.kind !== 'single' && o.facing === wasCh.facing) inner(chestId(o.facing, 'single', o.stage), ...p)
+        }
+      }
+      // Rails: shape the written cell, then its neighbours, then it again.
+      if (RAIL_OF.has(now) || RAIL_OF.has(before)) {
+        reshapeRail(x, y, z)
+        for (const d of SIGN_FACINGS) {
+          const [dx, , dz] = FACINGS[d]
+          for (const dy of [0, 1, -1]) reshapeRail(x + dx, y + dy, z + dz)
+        }
+        reshapeRail(x, y, z)
+      }
+    } finally {
+      busy = false
+    }
+    return result
+  }
+  // The lid: ChestLidController moves openness 0.1 a tick, so 0 -> 1 in 10 ticks.
+  let acc = 0
+  noa.on('tick', (dt = 1000 / 30) => {
+    if (chestAnim.size === 0) { acc = 0; return }
+    acc += dt
+    const step = 500 / (CHEST_STAGES - 1)
+    while (acc >= step) {
+      acc -= step
+      for (const [k, dir] of chestAnim) {
+        const [x, y, z] = k.split(',').map(Number)
+        const c = CHEST_OF.get(get(x, y, z))
+        if (!c) { chestAnim.delete(k); continue }
+        const stage = c.stage + dir
+        if (stage < 0 || stage >= CHEST_STAGES) { chestAnim.delete(k); continue }
+        inner(chestId(c.facing, c.kind, stage), x, y, z)
+        if (stage === 0 || stage === CHEST_STAGES - 1) chestAnim.delete(k)
+      }
+    }
+  })
+}
+
+/** The variant a canonical places as, for specs (installPlacementOrientation's lookup). */
+export const placementVariant = (base, facing, normal = null, heading = 0) =>
+  NON_CUBE_VARIANTS.get(base)?.(facing, 'bottom', normal, heading) ?? base
+
+// The part 3 loop that copies PART3_SUPPORT ran above this section; part 6's rows too.
+for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
+if (part3Next - 1 > PART6_LIMIT) throw new Error(`blocks part 6 ran past ${PART6_LIMIT}: ${part3Next - 1}`)
+
 export const BLOCK_TYPES = normaliseHardness(
   [...CUBES, ...NON_CUBE, ...FLUIDS, ...BARRIER, ...FLUID_FLOW_BLOCKS, ...TORCHES,
     ...SIGNS,
     ...PAINTING_BLOCKS, ...BAMBOO, ...PLANTS, ...CONNECTED, ...CARPETS,
-    ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet), ...WALLS, ...PART3])
+    ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet), ...WALLS, ...PART3,
+    ...FACING_CUBES])
 
 /*
  * Full cubes a fence or pane will NOT join, from vanilla's
  * `Block.isExceptionForConnection`: leaves, barrier, pumpkins, melon.
  */
 export const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
-  .filter(b => /_leaves$|^(barrier|pumpkin|carved_pumpkin|jack_o_lantern|melon)$/.test(b.key))
+  .filter(b => /_leaves$|^(barrier|pumpkin|carved_pumpkin|jack_o_lantern|melon)$/.test(b.baseKey ?? b.key))
   .map(b => b.id))
 
 // Ids must be contiguous from 1. noa fills any gap with a silently-registered
@@ -2442,6 +2959,8 @@ export const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
   let want = 1
   for (const def of BLOCK_TYPES) {
     while (RESERVED_IDS.has(want)) want++
+    // The oriented cubes start at FACING_FIRST_ID; the ids below it are free.
+    if (def.id === FACING_FIRST_ID && want < FACING_FIRST_ID) want = FACING_FIRST_ID
     if (def.id !== want) throw new Error(`block id gap at "${def.key}": expected ${want}, got ${def.id}`)
     want++
   }
@@ -2472,11 +2991,16 @@ export const SURFACE_PHYSICS = new Map(
  * The six face materials for a block, in noa's order.
  *
  * noa reads a 3-element array as [top, bottom, sides] and a 6-element one as
- * per-face. `front` is the only reason we ever need the 6-element form: it's
- * one face of a furnace/crafting table, and noa's per-face slot 4 is the one
- * that lands on -z.
+ * per-face. Slot 4 is +z, which is SOUTH here (the old note said -z, and the
+ * single `front` field therefore drew every furnace facing south while its
+ * id claimed vanilla's default, north). Oriented cubes now carry `faces`
+ * (FACING AND AXIS CUBES above); `front` remains only as the field the
+ * models read.
  */
 export function faceMaterials(def) {
+  // noa's slots are [+x, -x, +y, -y, +z, -z], and this world's +x is west.
+  const f = def.faces
+  if (f) return [f.west, f.east, f.up, f.down, f.south, f.north]
   if (def.all) return [def.all, def.all, def.all, def.all, def.all, def.all]
   const { top, bottom, side, front } = def
   if (!front) return [side, side, top, bottom, side, side]
@@ -2617,7 +3141,7 @@ const opaqueNames = [], cutoutNames = [], blendNames = []
       if (seen.has(m)) continue
       seen.add(m)
       const bucket = !needsAlpha.has(m) ? opaqueNames
-        : TRANSLUCENT.has(m) ? blendNames : cutoutNames
+        : TRANSLUCENT.has(m.replace(/__o[a-d]{2}$/, '')) ? blendNames : cutoutNames
       bucket.push(m)
     }
   }
@@ -2698,6 +3222,10 @@ for (const def of BLOCK_TYPES) {
  * source is already greyscale and is untouched by the flag.
  */
 MATERIAL_RECIPES.birch_leaves.regrey = true
+
+/* Turned copies for oriented cube faces (cubeFacing.js): `orient` is the
+ * pixel remap scripts/build-textures.mjs applies to `base`. */
+for (const [name, r] of ORIENTED_TEXTURES) MATERIAL_RECIPES[name] = { base: r.base, orient: r.orient }
 
 /*
  * The water surface, seen from underneath.
@@ -2994,6 +3522,7 @@ export function registerBlocks(noa) {
   installPlacementOrientation(noa, NON_CUBE_VARIANTS)
   installSnowStacking(noa)
   installPart4(noa)
+  installPart6(noa)
   installPressing(noa)
   installConnections(noa, CONNECT_OF, CONNECT_EXCLUDE)
 

@@ -109,6 +109,35 @@ export class VisitorStore {
     return true
   }
 
+  /*
+   * REGISTER, AS ONE STEP (test/140-concurrency). It used to be three calls
+   * from the Worker (consumeChallenge, addCredential, setNickname), so a
+   * crash after the first burned the challenge with no passkey stored: the
+   * authenticator had already saved a passkey the server would never know.
+   * Now the challenge, the credential and the nickname land together
+   * (visitor.js runs every call in one transaction), so a crash leaves the
+   * challenge unspent and the same ceremony can simply be retried.
+   *
+   * A replay of a registration that DID land is still refused, not answered
+   * ok: an ok mints an account session, and a guest token plus a captured
+   * request body must not be enough to get one (test/60 single-use).
+   *
+   * @returns {{ ok: boolean }}
+   */
+  register({ challenge, exp, credential, nickname = null }) {
+    if (!this.consumeChallenge(challenge, exp)) return { ok: false }
+    this.addCredential(credential)
+    if (nickname) this.setNickname(nickname)
+    return { ok: true }
+  }
+
+  /** Login's two writes, the challenge and the counter, as one step. */
+  login({ challenge, exp, credentialId, signCount }) {
+    if (!this.consumeChallenge(challenge, exp)) return { ok: false }
+    this.setSignCount(credentialId, signCount)
+    return { ok: true }
+  }
+
   credentialCount() {
     return this.sql.exec('SELECT COUNT(*) AS n FROM credentials').toArray()[0].n
   }
@@ -137,6 +166,12 @@ export class VisitorStore {
   putSave(baseRev, save) {
     const meta = this.#get('save')
     const rev = meta?.rev ?? 0
+    const hash = fingerprint(save)
+    /* A replay of the PUT that made the current revision (a retry whose
+     * response was lost, or a double-fired sync) is answered ok with that
+     * revision rather than a 409 the client would then merge and write
+     * again as a needless second revision (test/140-concurrency). */
+    if (baseRev === rev - 1 && meta?.hash === hash) return { ok: true, rev, replay: true }
     if (baseRev !== rev) return { ok: false, conflict: true, ...this.getSave() }
 
     const existing = new Map(this.sql.exec('SELECT dim, gen, edits, tiles FROM worlds').toArray()
@@ -154,7 +189,7 @@ export class VisitorStore {
       if (!(dim in save.worlds)) this.sql.exec('DELETE FROM worlds WHERE dim = ?', dim)
     }
     const next = rev + 1
-    this.#set('save', { rev: next, v: save.v, updatedAt: save.updatedAt, state: save.state ?? null })
+    this.#set('save', { rev: next, v: save.v, updatedAt: save.updatedAt, state: save.state ?? null, hash })
     return { ok: true, rev: next }
   }
 
@@ -182,3 +217,12 @@ export class VisitorStore {
   }
 }
 
+
+/* A cheap, stable fingerprint of a save (FNV-1a over its JSON), only for
+ * recognising a replayed PUT. Not a security boundary. */
+function fingerprint(save) {
+  const t = JSON.stringify(save)
+  let h = 0x811c9dc5
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) }
+  return `${t.length}:${(h >>> 0).toString(16)}`
+}

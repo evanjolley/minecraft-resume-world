@@ -205,6 +205,15 @@ const GROUP_RULES = [
    * sounds nobody has asked about.
    */
   [/^oak_sign(_r\d+)?$|^oak_wall_sign_(north|south|east|west)$/, 'wood', 'SoundType.WOOD'],
+  // Blocks part 6. Signs and hanging signs take their wood's set
+  // (NETHER_WOOD, CHERRY_WOOD, BAMBOO_WOOD; HANGING_SIGN's variants map the same way).
+  [/^(crimson|warped)_(wall_)?(hanging_)?sign/, 'nether_wood', 'SoundType.NETHER_WOOD(_HANGING_SIGN)'],
+  [/^cherry_(wall_)?(hanging_)?sign/, 'cherry_wood', 'SoundType.CHERRY_WOOD(_HANGING_SIGN)'],
+  [/^bamboo_(wall_)?(hanging_)?sign/, 'bamboo_wood', 'SoundType.BAMBOO_WOOD(_HANGING_SIGN)'],
+  [/_(wall_)?(hanging_)?sign(_r\d+|_(north|south|east|west))?$/, 'wood', 'SoundType.WOOD / HANGING_SIGN'],
+  [/_(wall_)?banner(_r\d+|_(north|south|east|west))?$|_bed(_\w+)?$|^chest(_\w+)?$/, 'wood',
+    'banners, beds and chests are SoundType.WOOD'],
+  [/^(powered|detector|activator)_rail(_\w+)?$|^rail_(ascending|north|south)_?\w*$/, 'metal', 'SoundType.METAL'],
   [/^painting(_wall_(south|east|west))?$/, 'wood',
     'vanilla painting is an entity with its own events; wood is the nearest block family'],
 
@@ -397,7 +406,7 @@ function ruleFor(key) {
  * regex walks is nothing at import and would be a per-frame cost during a
  * mining burst.
  */
-const RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, ruleFor(b.key)]))
+const RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, ruleFor(b.baseKey ?? b.key)]))
 
 /** Which rule claimed a block key, as { group, why }, or null if none did. */
 export const soundRuleForKey = (key) => RULE_BY_KEY.get(key) ?? null

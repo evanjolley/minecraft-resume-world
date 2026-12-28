@@ -30,7 +30,8 @@
  * -> yellow_concrete, text black -> black_concrete. No logos, no character
  * art. The one name plaque is block lettering on the forecourt wall. Danmu
  * text is generic platform slang ("233333" is laughter, "666" is "nice",
- * "AWSL" is "too cute"), never words put in Evan's mouth.
+ * "2233" nods to the 22 and 33 mascots, "HHHH" is laughter), never words put
+ * in Evan's mouth. AWSL was dropped: a 3-wide W reads as H on the screen.
  *
  * LOCAL COORDINATES, 90 x 80. y = 0 is the first air above the ground. The
  * visitor arrives at the south (high z) end facing -z. Facing -z, +x is on
@@ -207,10 +208,10 @@ function stair(s) {
 
 const DANMU = [
   { text: '233333', y: 31, x: 26, key: C.white },
-  { text: 'AWSL', y: 31, x: 53, key: C.pink },
+  { text: '2233', y: 31, x: 53, key: C.pink },   // not AWSL: a 3-wide W reads as H
   { text: '666', y: 24, x: 30, key: C.coin },
   { text: '2333', y: 24, x: 52, key: C.white },
-  { text: 'AWSL', y: 17, x: 23, key: C.blue },
+  { text: 'HHHH', y: 17, x: 23, key: C.blue },   // hhhh, danmu laughter
   { text: '233', y: 17, x: 54, key: C.white },
 ]
 

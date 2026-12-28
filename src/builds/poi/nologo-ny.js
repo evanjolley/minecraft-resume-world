@@ -418,9 +418,9 @@ function office(s) {
   }
   // The sample wall along the court: what the company makes is physical.
   for (let z = CZ0; z <= CZ1; z++) {
-    const k = ['chiseled_bookshelf', 'barrel', 'bookshelf', 'barrel'][z % 4]
+    const k = ['chiseled_bookshelf_south', 'barrel', 'bookshelf', 'barrel'][z % 4]
     s.set(CX0 - 2, y, z, k)
-    s.set(CX0 - 2, y + 1, z, z % 3 ? 'barrel' : 'chiseled_bookshelf')
+    s.set(CX0 - 2, y + 1, z, z % 3 ? 'barrel' : 'chiseled_bookshelf_south')
   }
   // A glass meeting room in the Houston wing, a long table in it.
   s.hollow([40, y, 40], [54, y + 2, 48], { walls: 'glass' })
