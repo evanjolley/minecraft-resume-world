@@ -167,8 +167,13 @@ export function installSignScreen(noa, { inputLock, requestPointerLock }) {
    * WHICH SIDE YOU ARE EDITING: SignBlockEntity.isFacingFrontText. The angle
    * from the sign's centre to the player, within 90 degrees of the board's
    * rotation, is the front; anything else is the back. Stated as the sign of
-   * a dot product, which is the same half-plane test. Placing a sign always
-   * opens its front: the board turns to face whoever placed it.
+   * a dot product, which is the same half-plane test.
+   *
+   * Placing a sign never asks: SignItem.updateCustomBlockEntityTag calls
+   * openTextEdit(player, true), front unconditionally. The board's rotation
+   * comes from the player's HEADING, not from where they stand, so a player
+   * looking past a sign off to one side can be standing behind the board
+   * they just placed, and the dot product would hand them the back.
    */
   const sideFacing = (id, x, y, z) => {
     const n = signNormal(id)
@@ -189,11 +194,11 @@ export function installSignScreen(noa, { inputLock, requestPointerLock }) {
    * survive: installAttachment breaks it on the same tick, and a screen
    * editing a block that is already gone is worse than no screen.
    */
-  const open = (x, y, z) => {
+  const open = (x, y, z, side = null) => {
     if (editing) return false
     const id = noa.getBlock(x, y, z)
     if (!isSignId(id)) return false
-    editing = { x, y, z, side: sideFacing(id, x, y, z) }
+    editing = { x, y, z, side: side ?? sideFacing(id, x, y, z) }
 
     /*
      * LOCK FIRST. See trap 1 in the header -- everything below this line can

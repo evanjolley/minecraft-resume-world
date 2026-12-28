@@ -938,7 +938,7 @@ const signScreen = installSignScreen(noa, {
   inputLock,
   requestPointerLock: () => requestLockPersistently(noa),
 })
-interaction.onBlockPlace(({ position }) => signScreen.open(...position))
+interaction.onBlockPlace(({ position }) => signScreen.open(...position, 'front'))
 
 // The whole command set is one call. /tp <plot> for the resume plots goes in
 // commands.js once the plots exist.
