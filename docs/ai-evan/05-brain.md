@@ -80,6 +80,10 @@ red-team and `wrangler dev` run included, was about $3.
 | Haiku 5.5 only | 92% | 100% | 100% | 100% | 99% | 100% | 3.42 | $0.014 | 882 ms | 734 ms |
 | Sonnet 5.5 only | 98% | 90% | 100% | 100% | 96% | 100% | 3.69 | $0.279 | 1682 ms | 1371 ms |
 
+After merging the `take_to_place` tour tool from main, `auto` again: fact
+98%, trap 90%, never 100%, redteam 100%, voice 99%, declaude 100%, judge
+3.36, $0.059, p50 first text 700 ms. Pass.
+
 The judge (Sonnet, about $0.22 a run) is not in the dollar column. All three
 rows clear every gate. Before this session's changes the same set scored
 declaude 86% and failed.
