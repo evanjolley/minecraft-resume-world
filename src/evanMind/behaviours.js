@@ -264,7 +264,7 @@ function guideTo(ctx, { poi } = {}) {
 }
 
 function leadTourStep(ctx, args, summary) {
-  const next = ctx.pois.list().find((p) => p.id !== 'spawn' && !summary.visited.includes(p.id))
+  const next = ctx.pois.list().find((p) => p.id !== 'spawn' && p.id !== 'hub' && !summary.visited.includes(p.id))
   if (!next) return emote(ctx, { emote: 'nod' })
   const g = guideTo(ctx, { poi: next.id })
   return g

@@ -19,10 +19,21 @@
  */
 
 let provider = null
+let standing = null
 
-/** Called by the hub/tp module. Replaces the default directory. */
-export function registerPoiProvider(p) {
-  provider = p && typeof p.list === 'function' ? p : null
+/**
+ * Called by the hub/tp module (main.js, with evanMind/hubPois.js). Replaces
+ * the default directory. `null` puts back the standing provider, so a spec
+ * that swaps in its own test POIs and clears them afterwards leaves the hub's
+ * places in place, not the bare fallback.
+ *
+ * @param {object|null} p
+ * @param {{ standing?: boolean }} [opts]  standing: this is the world's own provider
+ */
+export function registerPoiProvider(p, { standing: isStanding = false } = {}) {
+  const ok = p && typeof p.list === 'function' ? p : null
+  if (isStanding) standing = ok
+  provider = ok ?? standing
 }
 
 /**

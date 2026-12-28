@@ -652,11 +652,16 @@ export function installNPC(noa, {
    */
   let walk = null
 
+  /* A motor (src/evanMind/motor.js) for tool walks, once main.js hands one
+   * over with useMotor(); until then walkTo steers in a straight line. */
+  let walkMotor = null
+
   const endWalk = (err, value) => {
     const pending = walk
     walk = null
     move.running = false
     move.jumping = false
+    if (pending?.motor) walkMotor?.stop()
     if (!pending) return
     if (err) pending.reject(err)
     else pending.resolve(value)
@@ -689,6 +694,28 @@ export function installNPC(noa, {
       budget: walkBudgetSeconds(Math.hypot(x - here[0], z - here[2])),
       best: Math.hypot(x - here[0], z - here[2]),
       stalled: 0,
+    }
+    /*
+     * WITH THE MOTOR: A* over the voxels and Minecraft movement (hops, sprint
+     * jumps, swimming, stuck recovery) instead of a straight line that stops
+     * at the first wall. Same promise, same answers: resolves where he ended
+     * up, rejects with why. The motor's own stuck ladder decides "stuck", so
+     * the straight-line stall check below is skipped; the time budget stays,
+     * doubled, as a backstop.
+     */
+    if (walkMotor) {
+      const w = walk
+      w.motor = true
+      w.budget *= 2
+      const far = Math.hypot(x - here[0], z - here[2]) > 24
+      walkMotor.go([x, z], { radius: w.radius, sprint: far }).then((r) => {
+        if (walk !== w) return
+        const h = at()
+        if (r.arrived) endWalk(null, { x: h[0], z: h[2], blocks: Math.hypot(x - h[0], z - h[2]) })
+        else endWalk(new Error(r.reason === 'no route'
+          ? 'there is no way there I can walk'
+          : `stuck ${Math.hypot(x - h[0], z - h[2]).toFixed(1)} blocks short (${r.reason})`))
+      })
     }
   })
 
@@ -726,8 +753,8 @@ export function installNPC(noa, {
       || !!noa.registry.getBlockFluidity(noa.getBlock(Math.floor(p[0]), Math.floor(p[1] + 0.2), Math.floor(p[2])))
   }
 
-  const applyDrive = (secs) => {
-    const c = drive(secs) || {}
+  const applyDrive = (secs) => applyControls(drive(secs) || {})
+  const applyControls = (c) => {
     const grounded = body.atRestY() < 0
     move.heading = Number.isFinite(c.heading) ? c.heading : move.heading
     move.running = !!c.running
@@ -755,6 +782,16 @@ export function installNPC(noa, {
       }
       move.running = false
       move.jumping = false
+      return
+    }
+    if (walk.motor) {
+      walk.elapsed += secs
+      if (walk.elapsed > walk.budget) {
+        const h = at()
+        endWalk(new Error(`ran out of time ${Math.hypot(walk.x - h[0], walk.z - h[2]).toFixed(1)} blocks short`))
+        return
+      }
+      applyControls(walkMotor.tick(secs) ?? { running: false })
       return
     }
     move.maxSpeed = MC.WALK_SPEED
@@ -1143,6 +1180,8 @@ export function installNPC(noa, {
     /** Hand the legs to a per-tick controller (src/evanMind). `fn(secs)`
      *  returns { heading, running, sprint, jump, crouch, swimUp }; null
      *  hands them back. A walkTo in flight still takes priority. */
+    /** Tool walks (walkTo) go through this motor: createMotor({ npc: this, ... }). */
+    useMotor(m) { walkMotor = m && typeof m.go === 'function' ? m : null },
     setDrive(fn) { drive = typeof fn === 'function' ? fn : null; if (!drive) { move.running = false; move.jumping = false; move.maxSpeed = MC.WALK_SPEED; pose.crouching = false } },
     /** Where he looks: [x, y, z] in world space, or null for the visitor. */
     lookAt(p) { pose.lookAt = p ? [p[0], p[1], p[2]] : null },
