@@ -47,6 +47,13 @@ test('boot to the hub, then frame cost at the hub and every POI', async ({ page 
   await page.goto(BOOT_URL, { waitUntil: 'domcontentloaded' })
   await waitForWorld(page)
   const bootMs = Date.now() - t0
+  const renderer = await page.evaluate(() => {
+    const gl = window.noa.rendering.getScene().getEngine()._gl
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown'
+  })
+  console.log('renderer:', renderer)
+  if (REAL_GPU) expect(renderer, 'NO_GL_FLAGS run must be on the real GPU').not.toMatch(/swiftshader/i)
   await waitTicks(page, 30)
 
   const rows = [{ place: 'hub', bootMs, ...(await sample(page)) }]
