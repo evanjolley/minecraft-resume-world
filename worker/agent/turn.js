@@ -59,7 +59,7 @@ export const TURN_CAPS = {
  * @param {number} a.now
  * @param {boolean} [a.account]  signed in with a passkey on this request
  */
-export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world' }) {
+export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = '' }) {
   const begun = await memory.begin({ now, delta, account })
   if (!begun.ok) return { status: begun.status, reply: begun.left ? gone() : say(begun.refuse) }
 
@@ -81,7 +81,9 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const visitorText = typeof delta.content === 'string' ? delta.content : ''
   const queryText = visitorText || lastVisitorLine(begun.history)
   const hits = retrieveForTurn(queryText, chunks, { previous: visitorText ? lastVisitorLine(begun.history) : '' })
-  const context = renderTurnContext(hits)
+  /* What the world tells the brain this turn (where they are, what they just
+   * did), after the retrieval note, same uncached slot. */
+  const context = renderTurnContext(hits) + (worldContext ? `\n\nTHE WORLD RIGHT NOW\n${String(worldContext).slice(0, 1500)}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
 

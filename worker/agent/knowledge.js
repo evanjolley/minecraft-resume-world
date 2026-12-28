@@ -49,6 +49,7 @@ const SYNONYMS = {
   volunteer: 'volunteer boys state', instrument: 'piano', instruments: 'piano',
   team: 'arsenal chiefs warriors', nfl: 'chiefs', soccer: 'arsenal soccer', football: 'nebraska college football',
   weakness: 'weaknesses candid', weaknesses: 'candid', flaws: 'weaknesses',
+  term: 'ambition frontier', career: 'ambition', someday: 'ambition',
   found: 'founding company ambition', founder: 'company ambition', startup: 'company ambition', future: 'ambition',
   technical: 'technical claude built', code: 'technical built', coding: 'technical built', engineer: 'technical',
   youtube: 'bilibili channel', followers: 'bilibili channel', views: 'bilibili views', chinese: 'bilibili china',
