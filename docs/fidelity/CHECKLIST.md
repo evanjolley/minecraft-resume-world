@@ -102,6 +102,6 @@ transparency, light, hardness/tool, drops, sound, status and evidence.
 | Hearts: 10, half hearts, empty from the right, damage flash 3 pulses over 20 ticks, tremble under 2 hearts | CLOSED, test/04-hud, test/26-heart-animation |
 | Hunger 10 icons | CLOSED, test/04-hud |
 | XP bar, armour bar, air bubbles | CLOSED, test/04-hud, test/28-underwater |
-| Crosshair difference blend | CLOSED, hud.js uses difference blend; test/04-hud "HUD strip" shot |
+| Crosshair difference blend | CLOSED, index.html `mix-blend-mode: difference`; test/04-hud "HUD strip" shot |
 | F3 debug screen | CLOSED, test/23-debug-screen |
 | Action bar, titles | OPEN, not found in hud.js |
