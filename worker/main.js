@@ -17,19 +17,22 @@
  *
  * Other routes (accounts, world persistence) belong here too: one line each.
  */
-import legacy, { handleAgent } from './index.js'
-import { handleEvan } from './agent/route.js'
+import legacy from './index.js'
+// Security, limits, spend caps and the public agent API (worker/guard).
+import { routeGuard } from './guard/router.js'
 // Sessions, passkeys, nicknames and saved worlds (worker/account, worker/world).
 import { routeAccount } from './account/routes.js'
 
 export { VisitorMemory } from './agent/visitorMemory.js'
 export { Visitor } from './world/visitor.js'
+export { GuardCounter, SpendLedger, AbuseLog } from './guard/objects.js'
 
 export default {
   async fetch(request, env, ctx) {
-    const { pathname } = new URL(request.url)
-    if (pathname === '/api/evan') return handleEvan(request, env)
-    if (pathname === '/api/agent') return handleAgent(request, env)
+    /* The guard first: /api/evan, /api/v1/*, /api/guard/*, /api/admin/*,
+     * and /api/agent (closed). Every path that can spend money is behind it. */
+    const guarded = await routeGuard(request, env, ctx)
+    if (guarded) return guarded
     const account = await routeAccount(request, env)
     if (account) return account
     return legacy.fetch(request, env, ctx)

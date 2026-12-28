@@ -296,6 +296,12 @@ const GROUP_RULES = [
    * would let the next unrelated `_torch`-ish key in for free.
    */
   [/^(torch|wall_torch_(north|south|east|west))$/, 'wood', 'SoundType.WOOD'],
+  // Wooden fences, every connection mask. Cherry and nether brick fences are
+  // caught earlier by their material rules (CHERRY_WOOD, NETHER_BRICKS).
+  [/^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove)_fence(_\d+)?$/, 'wood', 'SoundType.WOOD'],
+  [/^glass_pane(_\d+)?$/, 'glass', 'SoundType.GLASS'],
+  [/^iron_bars(_\d+)?$/, 'metal', 'SoundType.IRON (1.21.2+), METAL before; same step/stone samples at 1.5 pitch here'],
+  [/_carpet$/, 'cloth', 'SoundType.WOOL'],
   // The marker rule. Slabs and stairs are not classified by the words "slab"
   // and "stairs" -- they fall through to the stripper below, which re-runs
   // these rules against the family name the source cube carries.

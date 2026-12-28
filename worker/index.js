@@ -479,7 +479,11 @@ async function callAnthropic({ env, system, messages, tools }) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
-    if (url.pathname === '/api/agent') return handleAgent(request, env)
+    /* /api/agent is closed in worker/guard/router.js (410): it predates the
+     * spend ledger and nothing calls it. handleAgent stays for its spec. */
+    if (url.pathname === '/api/agent') {
+      return new Response(JSON.stringify({ error: 'gone; use /api/evan' }), { status: 410, headers: { 'content-type': 'application/json' } })
+    }
     /* Everything else is the static site. `run_worker_first` in wrangler.toml
      * keeps this handler off the hot path for assets. */
     if (env.ASSETS) return env.ASSETS.fetch(request)

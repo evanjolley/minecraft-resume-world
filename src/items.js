@@ -869,6 +869,10 @@ const DROP_RULES = [
    */
   [/_(slab|slab_top|stairs)$|_stairs_(north|south|east|west)_(top|bottom)$/, self,
     'every non-cube variant drops the family block blocks.js already points it at'],
+  [/_fence(_\d+)?$|^iron_bars(_\d+)?$/, self,
+    'a fence or iron bars drop the mask-0 item blocks.js points every connection mask at'],
+  [/^glass_pane(_\d+)?$/, NOTHING, 'a glass pane shatters like glass without silk touch'],
+  [/_carpet$/, self, 'a carpet drops itself'],
   [/^tinted_glass$/, self, 'the one glass that survives being broken -- vanilla exception, not an oversight'],
   /*
    * The torch, and the wall torches it becomes when you put it on a wall.

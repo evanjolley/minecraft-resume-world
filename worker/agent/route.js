@@ -26,8 +26,12 @@ import { memoryClient } from './visitorMemory.js'
 import { callChat } from './upstream.js'
 import { mockUpstream } from './mock.js'
 import { getVisitor } from '../account/session.js'
+import { primeIndex } from './knowledge.js'
 
 const IS_STUB = PROMPT.IS_STUB === true
+const CHUNKS = PROMPT.CHUNKS ?? []
+/* The bundled index, when the build made one for exactly these chunks. */
+primeIndex(CHUNKS, PROMPT.BM25_INDEX)
 const gate = createGate(PROMPT)
 
 /** The cached prefix: the built prompt, then the tour and memory rules, then
@@ -150,17 +154,52 @@ export async function handleEvan(request, env = {}, deps = {}) {
       + 'Email the real Evan at evanjjolley@gmail.com.', 503)
   }
 
-  const { status, reply } = await runTurn({
+  const turnArgs = {
     memory,
     delta,
     clientTools: Array.isArray(body.tools) ? body.tools.map(String).slice(0, 12) : [],
     upstream,
     staticSystem: deps.system ?? STATIC_SYSTEM,
-    chunks: deps.chunks ?? PROMPT.CHUNKS ?? [],
+    chunks: deps.chunks ?? CHUNKS,
     gate: deps.gate ?? gate,
     now: deps.now ?? Date.now(),
     account,
-  })
+    env,
+  }
+
+  /*
+   * STREAMING, opt in with `stream: true`. Server-sent events:
+   *
+   *   event: text    data: {"text":"..."}       a cleaned sentence, as it is ready
+   *   event: reply   data: {...}                the whole reply, same shape as the
+   *                                             JSON route; authoritative (a gated
+   *                                             turn's reply replaces what streamed)
+   *
+   * The JSON response stays the default, so the current client is unchanged.
+   */
+  if (body.stream === true) {
+    const enc = new TextEncoder()
+    const { readable, writable } = new TransformStream()
+    const w = writable.getWriter()
+    const send = (event, data) => w.write(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
+    const done = (async () => {
+      try {
+        const { reply } = await runTurn({ ...turnArgs, onText: (text) => { send('text', { text }) } })
+        await send('reply', reply)
+      } catch (err) {
+        console.error('evan stream', String(err?.message ?? err).slice(0, 200))
+        await send('reply', { content: [{ type: 'text', text: 'Something broke on my end. One more time?' }], stop_reason: 'end_turn' })
+      } finally {
+        await w.close()
+      }
+    })()
+    deps.waitUntil?.(done)
+    return new Response(readable, {
+      headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
+    })
+  }
+
+  const { status, reply } = await runTurn(turnArgs)
   return json(reply, status)
 }
 
