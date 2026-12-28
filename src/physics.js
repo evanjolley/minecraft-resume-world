@@ -1401,6 +1401,12 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         }
         launch[0] = gx + boostNow[0]
         launch[1] = gz + boostNow[1]
+        // The same ceiling the boost itself is held to above.
+        const ls = Math.hypot(launch[0], launch[1])
+        if (ls > SPRINT_JUMP_LAUNCH) {
+          launch[0] *= SPRINT_JUMP_LAUNCH / ls
+          launch[1] *= SPRINT_JUMP_LAUNCH / ls
+        }
         /*
          * AND MOVE AT IT. This handler runs after noa's movement system has
          * queued the jump impulse but before the physics step that lifts
@@ -1413,11 +1419,21 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
          * launch; the vertical impulse is left alone. Divided by noa's drag
          * for the same reason driveAxis does it.
          */
-        const drag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
-        const mult = Math.max(1 - (drag * dt / 1000) / body.mass, 1e-3)
-        body.velocity[0] = launch[0] / mult
-        body.velocity[2] = launch[1] / mult
-        body._forces[0] = body._forces[2] = 0
+        /*
+         * Only when the launch is FASTER than what the body carries, which
+         * is the standstill and short-run-up case. From a steady run the
+         * carried velocity already is the launch (that is what 02 and 20 are
+         * calibrated on), and rewriting it there would move the strafe part
+         * of the ground acceleration onto this tick, which 24-air-control
+         * reads as the sprint boost going sideways.
+         */
+        if (Math.hypot(launch[0], launch[1]) > Math.hypot(body.velocity[0], body.velocity[2])) {
+          const drag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
+          const mult = Math.max(1 - (drag * dt / 1000) / body.mass, 1e-3)
+          body.velocity[0] = launch[0] / mult
+          body.velocity[2] = launch[1] / mult
+          body._forces[0] = body._forces[2] = 0
+        }
       }
     }
     prevAirborne = !groundedNow && !flight.flying && swim === null
