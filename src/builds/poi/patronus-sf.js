@@ -66,7 +66,7 @@ const LOBBY_CAR = { x0: 84, x1: 86, z0: 44, z1: 45 }
 export const meta = {
   id: 'patronus-sf',
   title: 'Patronus AI, San Francisco',
-  size: { x: W, y: 64, z: D },
+  size: { x: W, y: 92, z: D },
   groundY: 0,
   minY: -8,
   // On the Montgomery sidewalk by the flatiron tip, looking at the tower.
@@ -179,7 +179,7 @@ function tower(s, H) {
         // Scattered lights across the whole shaft, never a band.
         s.set(bx, y, bz, hash(bx, y, bz) < 0.04 ? 'pearlescent_froglight' : P.back)
       }
-      if (!pier) s.set(x, 0, z, 'polished_blackstone_slab')                  // plinth
+      if (!pier) s.set(x, 0, z, 'polished_blackstone_brick_slab')                  // plinth
     }
   }
   // The roof and a granite parapet.
@@ -392,7 +392,7 @@ function block(s, [x0, z0], [x1, z1], h, { wall = 'light_gray_concrete', grid = 
 
 function context(s) {
   // One Montgomery Tower, across Montgomery: a white mid-century grid.
-  block(s, [0, 24], [12, 52], 60, { wall: 'white_concrete', grid: 'white_concrete', win: 'gray_stained_glass' })
+  block(s, [0, 24], [12, 52], 82, { wall: 'white_concrete', grid: 'white_concrete', win: 'gray_stained_glass' })
   // North of Post: the Crocker Galleria front with its glass vault behind.
   block(s, [30, 0], [70, 6], 26, { wall: 'light_gray_concrete', grid: 'smooth_quartz', win: 'gray_stained_glass' })
   for (let x = 72; x <= 100; x++) {
@@ -439,7 +439,7 @@ function context(s) {
 
 /* ---------------------------------------------------------------- build */
 
-export function build(s, { towerH = 62 } = {}) {
+export function build(s, { towerH = 88 } = {}) {
   ground(s)
   context(s)
   plaza(s)

@@ -15,7 +15,7 @@
  * set the facing, fade back. The fade hides the frame where the old chunks
  * are gone and the new ones are not meshed yet.
  */
-import { POI_BY_ID, dimensionOf, poiOfDimension, markVisited, visitedPois, HUB } from './poi.js'
+import { POI_BY_ID, dimensionOf, poiOfDimension, markVisited, visitedPois, HUB, poiGeometry, POI_GROUND_Y } from './poi.js'
 import { spawnFor } from './island.js'
 import { TRAVEL_SIGNS } from './builds/hub.js'
 
@@ -137,9 +137,55 @@ export function useTravelSign(pos) {
   return true
 }
 
+/*
+ * LINKS INSIDE A POI: a build module may export `meta.links`, trigger boxes
+ * in plot-local coordinates that move the player somewhere else in the same
+ * space (One Post's elevator, which deliberately has no shaft and no floor
+ * numbers). Read from the module on arrival, checked every tick.
+ */
+let links = null
+let linksFor = null
+let linkCooldown = 0
+
+async function loadLinks(dimName) {
+  links = null
+  linksFor = dimName
+  const poi = poiOfDimension(dimName)
+  if (!poi) return
+  const mod = await poi.load()
+  if (linksFor !== dimName) return
+  const g = poiGeometry(poi)
+  const w = ([x, y, z]) => [g.plot.x0 + x - g.originX, POI_GROUND_Y + y, g.plot.z0 + z - g.originZ]
+  links = (mod.meta?.links ?? []).map(l => ({
+    min: w(l.from.min), max: w(l.from.max).map(v => v + 1),
+    to: w([l.to.x, l.to.y, l.to.z]), heading: l.to.heading ?? 0,
+  }))
+}
+
+function checkLinks() {
+  if (!ctx || busy) return
+  const active = ctx.dimensions.active
+  if (active !== linksFor) { loadLinks(active); return }
+  if (!links?.length) return
+  if (linkCooldown > 0) { linkCooldown--; return }
+  const p = ctx.noa.ents.getPosition(ctx.noa.playerEntity)
+  const hit = links.find(l => [0, 1, 2].every(i => p[i] >= l.min[i] && p[i] < l.max[i]))
+  if (!hit) return
+  linkCooldown = 40
+  busy = true
+  const el = overlay()
+  el.style.opacity = '1'
+  setTimeout(() => {
+    ctx.teleport(hit.to[0] + 0.5, hit.to[1], hit.to[2] + 0.5)
+    ctx.noa.camera.heading = hit.heading
+    setTimeout(() => { el.style.opacity = '0'; busy = false }, 120)
+  }, FADE_MS)
+}
+
 /** Called once from main.js after dimensions and sounds exist. */
 export function installTravel({ noa, dimensions, teleport, sounds = null }) {
   ctx = { noa, dimensions, teleport, sounds }
+  noa.on('tick', checkLinks)
   const api = { teleportToPoi, teleportToHub, currentPlace, onTravel, visitedPois, useTravelSign,
     /** Every hub travel sign: { id, at: [x, y, z] } in world coordinates. */
     signs: () => [...TRAVEL_SIGNS].map(([k, id]) => ({ id, at: k.split(',').map(Number) })),

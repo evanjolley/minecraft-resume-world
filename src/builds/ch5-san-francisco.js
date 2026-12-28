@@ -12,8 +12,9 @@
  *   agent training and simulation. Our mission is to simulate all of the
  *   world's intelligence."
  *
- * WHERE: One Post Street (the owner). The company has one
- * floor partway up a rebuild of that tower -- see ONE POST STREET below
+ * SUPERSEDED by src/builds/poi/patronus-sf.js, which keeps the office out
+ * of sight entirely. WHERE: One Post Street (the owner). The company has
+ * an office in a rebuild of that tower -- see ONE POST STREET below
  * for its sources and for what had to be stylized to fit the build height.
  * WHAT IS NOT KNOWN, and therefore not drawn: the office's layout, the
  * company's colours or logo, anyone who works there. The floor holds what
@@ -35,7 +36,7 @@
  *     see from the path.
  *
  * And ONE POST STREET on the corner nearest the arrival, so it is the first
- * building you meet: dark granite, sixty blocks, one lit floor.
+ * building you meet: dark granite, sixty blocks.
  *
  * ------------------------------------------------------------------------
  * ORIENTATION. ch5 is a LEFT plot: the path is on the HIGH-x side and the
@@ -146,11 +147,9 @@ function ground(s) {
  *     every three blocks, two storeys to a band -- you read the rhythm, you
  *     cannot count storeys, and from the street you cannot on the real one
  *     either;
- *   - the OFFICE FLOOR is the one storey drawn at walking height: four blocks
- *     of lit glass at y 20..23, with storeys under it at a block
- *     and a half each and more over it. It is the only lit band in
- *     the shaft, so from the path the visitor can see which floor is
- *     Patronus's before they go in;
+ *   - the office is drawn at walking height inside the shaft. Its height in
+ *     this stylized tower corresponds to no real storey, and the newer POI
+ *     build (src/builds/poi/patronus-sf.js) hides it from outside altogether;
  *   - the plan is stretched to about 20 by 26 so that floor holds the world
  *     model, the desks and the racks, where the real floor is about 12,000
  *     square feet.

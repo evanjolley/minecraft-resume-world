@@ -100,7 +100,7 @@ const hash = (x, y, z) => {
   h = (h ^ (h >>> 13)) * 1274126177
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
-const brick = (x, y, z) => (hash(x, y, z) < 0.3 ? P.brickB : P.brickA)
+const brick = (x, y, z) => (hash(x, y, z) < 0.45 ? P.brickB : P.brickA)
 
 /** Inside the building's chamfered footprint. Both Houston corners are cut. */
 function inside(x, z) {
@@ -412,8 +412,8 @@ function office(s) {
     for (let x = 40; x <= 84; x++) {
       if (x % 12 === 3) continue                                   // aisles
       s.set(x, y, dz, 'birch_planks')
-      if (x % 3 === 0) s.set(x, y + 1, dz, 'black_concrete')
-      if (x % 3 === 1) { s.set(x, y, dz - 1, 'gray_wool'); s.set(x, y, dz + 1, 'gray_wool') }
+      if (x % 4 === 0) s.set(x, y + 1, dz, 'black_concrete')
+      if (x % 4 === 1) { s.set(x, y, dz - 1, 'spruce_slab'); s.set(x, y, dz + 1, 'spruce_slab') }
     }
   }
   // The sample wall along the court: what the company makes is physical.
