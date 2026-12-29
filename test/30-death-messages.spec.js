@@ -2,6 +2,7 @@ import { test, expect } from './fixtures.js'
 import {
   PAD_X0, PAD_Y, PAD_Z, teleport, waitTicks, settleOnGround,
   chatCommand, playerName,
+  markChat, chatLinesSince,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -33,13 +34,8 @@ const VOID_Y = -70
  * the DOM rather than off any chat API, because the thing under test includes
  * the rendering.
  */
-const mark = (page) =>
-  page.evaluate(() => document.querySelectorAll('#chat-lines .chat-line').length)
-
-const linesSince = (page, n) =>
-  page.evaluate((from) => [...document.querySelectorAll('#chat-lines .chat-line')]
-    .slice(from)
-    .map((el) => ({ kind: el.dataset.kind, text: el.textContent })), n)
+const mark = markChat
+const linesSince = chatLinesSince
 
 const waitForDeath = (page) =>
   page.waitForFunction(() => window.game.survival.dead, null, { timeout: 15_000, polling: 20 })

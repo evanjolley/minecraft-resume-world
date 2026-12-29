@@ -1022,8 +1022,7 @@ export async function holdMouse(page, ms, button = 'left') {
  * @returns the chat lines the command produced: [{ kind, text }]
  */
 export async function chatCommand(page, text) {
-  const before = await page.evaluate(
-    () => document.querySelectorAll('#chat-lines .chat-line').length)
+  const before = await markChat(page)
 
   await page.keyboard.press('Slash')
   await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
@@ -1036,10 +1035,28 @@ export async function chatCommand(page, text) {
   // granted request lands a microtask after Enter, not during it.
   await waitTicks(page, 2)
 
-  return page.evaluate((n) => [...document.querySelectorAll('#chat-lines .chat-line')]
-    .slice(n)
-    .map(el => ({ kind: el.dataset.kind, text: el.textContent })), before)
+  return chatLinesSince(page, before)
 }
+
+/*
+ * Chat lines added since `markChat`. NOT a line count: chat.js trims its log
+ * to SCROLLBACK (100) lines, so once a long run has filled it, the count stops
+ * growing and `slice(countBefore)` returns nothing however many lines arrived.
+ * That made every chatCommand late in a full-suite run come back empty. So the
+ * mark is the set of line ELEMENTS present before, and "new" means not in it.
+ */
+export const markChat = (page) => page.evaluate(() => {
+  const key = `m${(window.__chatMarkSeq = (window.__chatMarkSeq || 0) + 1)}`
+  ;(window.__chatMarks ||= {})[key] = new WeakSet(document.querySelectorAll('#chat-lines .chat-line'))
+  return key
+})
+
+export const chatLinesSince = (page, key) => page.evaluate((k) => {
+  const seen = window.__chatMarks?.[k]
+  return [...document.querySelectorAll('#chat-lines .chat-line')]
+    .filter(el => !seen?.has(el))
+    .map(el => ({ kind: el.dataset.kind, text: el.textContent }))
+}, key)
 
 /** Every command the caller is allowed to see, which is what /help lists. */
 export const visibleCommands = (page) =>
