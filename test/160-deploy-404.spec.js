@@ -120,8 +120,10 @@ test.describe('the production build serves every file it asks for', () => {
         + sse('reply', { content: [{ type: 'text', text: 'Hey, welcome in.' }], stop_reason: 'end_turn' }),
     }))
 
-    // The URL a visitor types: no test flags.
+    // The URL a visitor types: no test flags. So the title screen comes
+    // first, and Play is clicked the way a visitor would.
     await page.goto(`https://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' })
+    await page.locator('#title [data-title="play"]').click({ timeout: 120_000 })
     await booted(page)
     await idle(page)
     await frames(page, 30)
@@ -249,6 +251,7 @@ test.describe('the production build serves every file it asks for', () => {
     const page = await context.newPage()
     record(page, bad)
     await page.goto(`https://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' })
+    await page.locator('#title [data-title="play"]').tap({ timeout: 120_000 })
     await booted(page)
     await page.waitForFunction(() => !!window.game.touch, null, { timeout: 30_000 })
     await idle(page)

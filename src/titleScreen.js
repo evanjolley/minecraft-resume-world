@@ -39,19 +39,28 @@ const PITCH = (10 * Math.PI) / 180
 
 /** Java's TitleScreen rectangles at GUI size w x h, in GUI pixels. */
 export function titleLayout(w, h) {
+  /*
+   * Under Java's 240 GUI px minimum height (landscape phones) Java would run
+   * off the bottom, so: rows 22 apart instead of 24 and an 8 gap instead of
+   * 12, the stack kept above the corner lines (h - 10), the logo lifted, and
+   * the splash raised and shrunk so its low end clears Play. At 240 and up
+   * every number is Java's.
+   */
+  const short = h < 240
+  const step = short ? 22 : 24, gap = short ? 8 : 12
+  const stack = 3 * step + gap + 20
   let top = Math.floor(h / 4) + 48
-  // A landscape phone is under 240 GUI px tall; keep the last row on screen.
-  top = Math.max(84, Math.min(top, h - 104 - 12))
+  if (short) top = Math.max(56, Math.min(top, h - stack - 12))
   const cx = Math.floor(w / 2)
-  const last = top + 84
-  // Under Java's 240 minimum (phones), lift the logo so the splash clears Play.
-  const lift = h < 240 ? 20 : 0
+  const last = top + 3 * step + gap
+  const lift = short ? Math.min(26, 240 - h) : 0
+  const sy = short ? Math.min(69 - lift, top - 26) : 69
   return {
     logo: { x: cx - 128, y: 30 - lift, w: 256, h: 44 },
-    splash: { x: cx + 123, y: 69 - lift },
+    splash: { x: cx + 123, y: sy, fit: short ? Math.max(0.7, Math.min(1, (top - sy) / 39)) : 1 },
     play: { x: cx - 100, y: top, w: 200, h: 20 },
-    about: { x: cx - 100, y: top + 24, w: 200, h: 20 },
-    projects: { x: cx - 100, y: top + 48, w: 200, h: 20 },
+    about: { x: cx - 100, y: top + step, w: 200, h: 20 },
+    projects: { x: cx - 100, y: top + 2 * step, w: 200, h: 20 },
     contact: { x: cx - 124, y: last, w: 20, h: 20 },
     options: { x: cx - 100, y: last, w: 98, h: 20 },
     privacy: { x: cx + 2, y: last, w: 98, h: 20 },
@@ -185,6 +194,7 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
 
   /* ---- layout ---- */
   let scale = 2
+  let splashFit = 1
   function place() {
     scale = effectiveGuiScale(settings.get('guiScale'))
     const W = window.innerWidth, H = window.innerHeight
@@ -201,6 +211,7 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
     const lw = logoSize.w
     put(logo, { x: L.logo.x + (256 - lw) / 2, y: L.logo.y, w: lw, h: logoSize.h })
     put(splash, L.splash)
+    splashFit = L.splash.fit
     splashText.style.top = `${-8 * scale}px`
     splashText.style.fontSize = `${7.5 * scale}px`
     put(version, L.version)
@@ -218,7 +229,7 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
     const tw = splashText.getBoundingClientRect().width / scale
     splash.style.transform = ''
     splash.style.animation = ''
-    splash.style.setProperty('--k', String(100 / (tw + 32)))
+    splash.style.setProperty('--k', String((100 / (tw + 32)) * splashFit))
   }
   window.addEventListener('resize', () => { place(); if (isOpen()) setSplash(splashText.textContent) })
   settings.onChange((k) => { if (k === 'guiScale') place() })
@@ -352,8 +363,8 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
     buttons[key]?.focus({ preventScroll: true })
   }
 
-  /* Keyboard: Tab and Shift+Tab are the browser's; arrows step like vanilla's
-   * focus navigation; Escape leaves a sub-screen. */
+  /* Keyboard: Tab / Shift+Tab and the arrows step through the buttons in
+   * Java's order, Enter presses, Escape leaves a sub-screen. */
   document.addEventListener('keydown', (e) => {
     if (!isOpen()) return
     if (panelKey) {
@@ -361,11 +372,15 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
       return
     }
     if (menu.isOpen) return
-    if (e.code !== 'ArrowDown' && e.code !== 'ArrowUp') return
+    /* Tab is handled here too, not left to the browser: Safari skips buttons
+     * on Tab unless "Press Tab to highlight each item" is on. */
+    const fwd = e.code === 'ArrowDown' || (e.code === 'Tab' && !e.shiftKey)
+    const bwd = e.code === 'ArrowUp' || (e.code === 'Tab' && e.shiftKey)
+    if (!fwd && !bwd) return
     const list = Object.values(buttons)
     const i = list.indexOf(document.activeElement)
-    const n = e.code === 'ArrowDown' ? (i + 1) % list.length : (i <= 0 ? list.length - 1 : i - 1)
-    list[n].focus()
+    const n = fwd ? (i + 1) % list.length : (i <= 0 ? list.length - 1 : i - 1)
+    list[n].focus({ focusVisible: true })
     e.preventDefault()
   }, true)
 
@@ -380,7 +395,7 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
   return {
     get isOpen() { return isOpen() },
     get panel() { return panelKey },
-    show, play, openPanel, closePanel,
+    show, play, openPanel, closePanel, setSplash,
     layout: () => titleLayout(Math.floor(window.innerWidth / scale), Math.floor(window.innerHeight / scale)),
     get scale() { return scale },
     logoReady,
