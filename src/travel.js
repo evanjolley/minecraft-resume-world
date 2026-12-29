@@ -210,7 +210,7 @@ function refreshTravelSigns() {
  * building the same world twice.
  */
 const warming = new Map()
-export function prewarm(id) {
+function prewarm(id) {
   const poi = POI_BY_ID[String(id ?? '').toLowerCase()]
   if (!poi) return Promise.resolve(false)
   const dim = dimensionOf(poi.id)
@@ -239,7 +239,7 @@ function warmTargetedSign() {
 }
 
 /** Travel to a POI by id (a row of src/poi.js). */
-export function teleportToPoi(id) {
+function teleportToPoi(id) {
   const poi = POI_BY_ID[String(id ?? '').toLowerCase()]
   if (!poi) return Promise.resolve({ ok: false, error: `Unknown place '${id}'` })
   const dim = dimensionOf(poi.id)
@@ -248,12 +248,12 @@ export function teleportToPoi(id) {
 }
 
 /** Travel back to the spawn hub. */
-export function teleportToHub() {
+function teleportToHub() {
   return go('overworld', HUB.facing, null)
 }
 
 /** Where the player is: a POI id, 'hub', or another dimension's name. */
-export function currentPlace() {
+function currentPlace() {
   const name = ctx?.dimensions?.active
   if (!name) return null
   if (name === 'overworld') return 'hub'
@@ -261,9 +261,7 @@ export function currentPlace() {
 }
 
 /** Subscribe to arrivals: fn({ to }) after every completed trip. */
-export function onTravel(fn) { listeners.add(fn); return () => listeners.delete(fn) }
-
-export { visitedPois }
+function onTravel(fn) { listeners.add(fn); return () => listeners.delete(fn) }
 
 /**
  * Right-click on a block: if it is a hub travel sign, go. Returns true when

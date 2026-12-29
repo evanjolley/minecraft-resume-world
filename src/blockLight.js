@@ -205,11 +205,6 @@ export function setTerrainLight(value) {
   terrainLevel = value
 }
 
-/** Test seam: what the shader is actually being told the daylight is. */
-export function getTerrainLight() {
-  return terrainLevel
-}
-
 /** Vanilla's emission levels, by block key. Anything absent emits nothing. */
 export const EMISSION = {
   glowstone: 15,

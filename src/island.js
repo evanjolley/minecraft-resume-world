@@ -298,12 +298,12 @@ export const WORLDS = {
  *  when they were both 128, which would have silently regenerated the
  *  archive at 256 the moment this number changed. Both rows now name their
  *  own world's size. */
-export const PATCH_SIZE = WORLDS.overworld.sizeX
+const PATCH_SIZE = WORLDS.overworld.sizeX
 
 /** [width on x, depth on z] of a WORLDS row. A row says `size` when it is
  *  square and `sizeX` / `sizeZ` when it is not; this is the one place that
  *  knows both spellings. */
-export function extent(g) {
+function extent(g) {
   return [g.sizeX ?? g.size, g.sizeZ ?? g.size]
 }
 
@@ -358,30 +358,6 @@ export const SURFACE_Y = WORLDS.overworld.surfaceY
  *  spawnFor reads rather than rebuilt from constants, because the two
  *  disagreeing is a bug whose symptom is "sometimes you start in a wall". */
 export const SPAWN = spawnFor('overworld')
-
-/*
- * The Nether's spawn height, as chosen by scripts/terrain/nether.mjs's own
- * rule -- the lowest standable floor above the bedrock slab, six blocks of
- * headroom, no lava within three. That rule is written out in full there and
- * is not repeated here; what matters at this end is that the answer is a
- * CONSTANT and not a scan.
- *
- * Hardcoded rather than read from nether.json, and that is a real trade. The
- * manifest is fetched by nobody at runtime -- loadTerrain reads .bin only --
- * and adding a second fetch to the boot path to learn one integer would put
- * a network round trip in front of the world appearing. The integer is
- * checked instead: scripts/terrain/verify.mjs's check 4 asserts the asset has
- * a solid floor under this y and six blocks of air above it, so the constant
- * going stale fails a verify rather than dropping a visitor inside a rock.
- *
- * X and Z are 0.5 in both dimensions because both patches are pinned to the
- * same origin -- see the patch corner note in scripts/terrain/nether.mjs. So
- * going to the Nether moves you in y alone, which is as close to a portal as
- * a command gets.
- */
-export const NETHER_SURFACE_Y = WORLDS.nether.surfaceY
-
-export const NETHER_SPAWN = [0.5, NETHER_SURFACE_Y + 1, 0.5]
 
 /*
  * Void death.

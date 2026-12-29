@@ -42,7 +42,9 @@ html.touch #chat-caret { display: none; }
 html.touch #chat-input { caret-color: #e0e0e0; }
 html.touch body:has(#chat-bar:not(.hidden)) #chat { top: auto; justify-content: flex-end; zoom: 1; left: var(--sa-left);
   bottom: calc(52px + max(var(--kb, 0px), var(--sa-bottom))) !important; }
-html.touch #chat-suggest { pointer-events: auto !important; }
+/* Opaque on phones: with the keyboard up the box lands on the chat log, and
+   desktop's 82% black let the log's yellow lines read through the commands. */
+html.touch #chat-suggest { pointer-events: auto !important; background: #000 !important; }
 html.touch #chat-suggest .chat-suggestion { line-height: 32px; min-width: 96px; }
 #m-send { position: absolute; right: 0; top: 0; bottom: 0; width: 68px; }
 html.touch #coords { left: calc(10px + var(--sa-left)); }

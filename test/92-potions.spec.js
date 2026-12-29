@@ -71,6 +71,18 @@ const active = (page, key) => page.evaluate((k) => {
   return i ? { amp: i.amplifier, ticks: i.ticks } : null
 }, key)
 
+/*
+ * Drink, then read the effect, IN ONE EVALUATE. The effect clock is live: two
+ * round trips can straddle a game tick and the read comes back 3599. That was
+ * the Swiftness flake; 100 drink-then-read pairs at 6x CPU throttle gave four
+ * 3599s. Turtle Master below found the same thing first.
+ */
+const drinkAndRead = (page, id, key) => page.evaluate(([i, k]) => {
+  window.game.potions.drinkNow(i)
+  const e = window.game.effects.instance(window.noa.playerEntity, k)
+  return e ? { amp: e.amplifier, ticks: e.ticks } : null
+}, [id, key])
+
 const clearAll = (page) =>
   page.evaluate(() => window.game.effects.clear(window.noa.playerEntity))
 
@@ -193,11 +205,9 @@ test.describe('drinking', () => {
 
   test('drinking Swiftness gives Speed I for 3600 ticks, and Swiftness II gives Speed II for 1800',
     async ({ page }) => {
-      await drink(page, 'swiftness')
-      expect(await active(page, 'speed')).toEqual({ amp: 0, ticks: 3600 })
+      expect(await drinkAndRead(page, 'swiftness', 'speed')).toEqual({ amp: 0, ticks: 3600 })
       await clearAll(page)
-      await drink(page, 'strong_swiftness')
-      expect(await active(page, 'speed')).toEqual({ amp: 1, ticks: 1800 })
+      expect(await drinkAndRead(page, 'strong_swiftness', 'speed')).toEqual({ amp: 1, ticks: 1800 })
     })
 
   test('a Potion of Swiftness produces vanilla\'s walk speed', async ({ page }) => {
@@ -279,8 +289,7 @@ test.describe('drinking', () => {
     async ({ page }) => {
       await useGamemode(page, 'creative')
       await setHotbar(page, 'potion_leaping')
-      await drink(page, 'leaping')
-      expect(await active(page, 'jump_boost')).toEqual({ amp: 0, ticks: 3600 })
+      expect(await drinkAndRead(page, 'leaping', 'jump_boost')).toEqual({ amp: 0, ticks: 3600 })
       expect((await slot0(page)).name).toMatch(/^Potion of Leaping/)
       await useGamemode(page, 'survival')
     })

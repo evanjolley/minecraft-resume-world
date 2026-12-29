@@ -193,7 +193,7 @@ SHAPE_BOXES.torch = [[7 / 16, 0, 7 / 16, 9 / 16, 10 / 16, 9 / 16]]
  */
 export const COLLISION_BOXES = {}
 const TALL = 1.5
-export const CONNECT_DIRS = ['north', 'south', 'east', 'west']
+const CONNECT_DIRS = ['north', 'south', 'east', 'west']
 
 /** [lo, hi] of an arm along one axis: toward +1 runs post edge -> 1. */
 const armSpan = (f, lo, hi) => (f > 0 ? [hi, 1] : f < 0 ? [0, lo] : null)
@@ -263,8 +263,8 @@ for (let mask = 0; mask < 16; mask++) {
  * Collision: CrossCollisionBlock-style makeShapes(4, 3, 24, 0, 24) for
  * WallBlock, i.e. post 4..12 and 6 px arms 5..11, all 24 px tall.
  */
-export const WALL_STATES = 64
-export const wallState = (mask, tall, post) => mask + (tall ? 16 : 0) + (post ? 32 : 0)
+const WALL_STATES = 64
+const wallState = (mask, tall, post) => mask + (tall ? 16 : 0) + (post ? 32 : 0)
 function wallBoxes(state, { lo, hi, armLo, armHi, low, top }) {
   const mask = state & 15, tall = state & 16, post = state & 32
   const boxes = post ? [[lo, 0, lo, hi, top, hi]] : []
@@ -700,11 +700,10 @@ function paintingWallBoxes(facing) {
   return [box]
 }
 
-/** The four facings a painting can take, in the order blocks.js assigns ids. */
-export const PAINTING_FACINGS = SIGN_FACINGS
+/** Paintings and ladders hang on the four SIGN_FACINGS, in that order (blocks.js assigns ids by it). */
 export const paintingShapeKey = (facing) => `painting_wall_${facing}`
 
-for (const facing of PAINTING_FACINGS) {
+for (const facing of SIGN_FACINGS) {
   SHAPE_BOXES[paintingShapeKey(facing)] = paintingWallBoxes(facing)
 }
 /*
@@ -1036,8 +1035,8 @@ const FACES = [
  * squeezed into each texture's column. Rejected: a MultiMaterial with
  * sub-meshes, which objectMesher's thin-instance managers do not split by.
  */
-export const defaultSlot = (face) => (face === 'up' ? 'top' : face === 'down' ? 'bottom' : 'side')
-export const slotOfFace = (box, face) => box[6]?.[face] ?? defaultSlot(face)
+const defaultSlot = (face) => (face === 'up' ? 'top' : face === 'down' ? 'bottom' : 'side')
+const slotOfFace = (box, face) => box[6]?.[face] ?? defaultSlot(face)
 
 /** Every slot name a box list uses, in first-seen order. */
 export function shapeSlots(boxes) {
@@ -1559,7 +1558,7 @@ export const PASS_THROUGH_SHAPES = new Set([
    * Painting nor HangingEntity nor BlockAttachedEntity overrides. You walk
    * through a painting in Minecraft; you walk through one here.
    */
-  ...PAINTING_FACINGS.map(paintingShapeKey),
+  ...SIGN_FACINGS.map(paintingShapeKey),
   /*
    * And bamboo, the fourth family -- but for a DIFFERENT reason than the
    * three above, and the difference is worth the paragraph because the task
@@ -2073,7 +2072,7 @@ TARGET_BOXES[PLANT_SHAPES.lilyPad] = [[1 / 16, 0, 1 / 16, 15 / 16, 1.5 / 16, 15 
 const OPPOSITE = { north: 'south', south: 'north', east: 'west', west: 'east' }
 
 /** A pixel box [x0,y0,z0,x1,y1,z1] (0..16) turned from facing south to `facing`, in 0..1 units. */
-export function turnBox(box, facing) {
+function turnBox(box, facing) {
   const [x0, y0, z0, x1, y1, z1] = box.slice(0, 6).map(px)
   const turn = {
     south: (x, z) => [x, z],
@@ -2106,9 +2105,8 @@ const TURN_FACES = {
  * plane is the mesh; the slab is collision and the outline. Facing south
  * hangs on the north wall, which is z = 0..3 in the south frame.
  */
-export const LADDER_FACINGS = SIGN_FACINGS
 export const ladderShapeKey = (facing) => `ladder_${facing}`
-for (const f of LADDER_FACINGS) {
+for (const f of SIGN_FACINGS) {
   SHAPE_BOXES[ladderShapeKey(f)] = [turnBox([0, 0, 0.8, 16, 16, 0.8], f)]
   COLLISION_BOXES[ladderShapeKey(f)] = [turnBox([0, 0, 0, 16, 16, 3], f)]
   TARGET_BOXES[ladderShapeKey(f)] = COLLISION_BOXES[ladderShapeKey(f)]
@@ -2246,7 +2244,7 @@ SHAPE_BOXES.farmland = [[0, 0, 0, 1, px(15), 1]]
  * lies along the east side (the player's left looking south), open RIGHT
  * along the west side. DoorBlock's collision is the same slab.
  */
-export const DOOR_SHAPES = ['closed', 'open_left', 'open_right']
+const DOOR_SHAPES = ['closed', 'open_left', 'open_right']
 export const doorShapeKey = (facing, which) => `door_${facing}_${which}`
 for (const f of SIGN_FACINGS) {
   const south = { closed: [0, 0, 0, 16, 16, 3], open_left: [0, 0, 0, 3, 16, 16], open_right: [13, 0, 0, 16, 16, 16] }
@@ -2929,7 +2927,7 @@ export function installAttachment(noa, supportOffset, breakBlock, rules = new Ma
  * barriers, pumpkins and melons even though those are full cubes; `exclude`
  * is that list as ids.
  * ------------------------------------------------------------------ */
-export function connectionMask(noa, connectOf, exclude, x, y, z, info) {
+function connectionMask(noa, connectOf, exclude, x, y, z, info) {
   const solid = noa.registry.getBlockSolidity.bind(noa.registry)
   let mask = 0
   CONNECT_DIRS.forEach((dir, bit) => {
@@ -2954,7 +2952,7 @@ export function connectionMask(noa, connectOf, exclude, x, y, z, info) {
  * shapes). Post: kept unless the wall is a straight run (exactly north+south
  * or exactly east+west) with no wall post above it to carry up.
  */
-export function wallStateAt(noa, connectOf, exclude, x, y, z, info) {
+function wallStateAt(noa, connectOf, exclude, x, y, z, info) {
   const mask = connectionMask(noa, connectOf, exclude, x, y, z, info)
   const above = noa.getBlock(x, y + 1, z)
   const aboveInfo = connectOf.get(above)

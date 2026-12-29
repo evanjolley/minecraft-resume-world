@@ -146,10 +146,10 @@ export const STANDALONE = {
 }
 
 /** The texture a turned copy (`<tex>__o<code>`, src/cubeFacing.js) was made from. */
-export const orientedBase = (name) => name.replace(/__o[a-d]{2}$/, '')
+const orientedBase = (name) => name.replace(/__o[a-d]{2}$/, '')
 
 /** One Minecraft tick, in milliseconds. */
-export const TICK_MS = 50
+const TICK_MS = 50
 
 /*
  * The 128-layer cap in blocks.js is a deliberate margin under the 256 layers
@@ -163,7 +163,7 @@ export const TICK_MS = 50
  * frames must live on the material's OWN page, and magma is on atlas0,
  * prismarine and sea_lantern on atlas1, both of which are full at 128.)
  */
-export const MAX_PAGE_LAYERS = 192
+const MAX_PAGE_LAYERS = 192
 
 /**
  * Where every frame of every animation lives.
@@ -240,7 +240,7 @@ export function standaloneLayer(name, pages = ATLAS_PAGES) {
 }
 
 /** Which layer an animation is showing at tick `t`. */
-export function frameAt(anim, t) {
+function frameAt(anim, t) {
   const order = anim.order || Array.from({ length: anim.frames }, (_, i) => i)
   const step = Math.floor(t / anim.frametime) % order.length
   return order[step]

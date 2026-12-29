@@ -2,11 +2,11 @@ import {
   FACINGS, SHAPE_BOXES, SHAPE_ROTATION, PASS_THROUGH_SHAPES, buildShapeMesh,
   createMaterialCache, facingFromNormal, installNonCubeCollision,
   installPlacementOrientation, installThinInstanceUploadFix, SIGN_FACINGS,
-  PAINTING_FACINGS, paintingShapeKey, PAINTING_DEPTH,
+  paintingShapeKey, PAINTING_DEPTH,
   SIGN_SEGMENTS, segmentFromHeading, segmentNormal, signShapeKey,
   BAMBOO_VARIANTS, bambooShapeKey, BAMBOO_SAPLING_SHAPE, PLANT_SHAPES,
   installConnections, COLLISION_BOXES, shapeSlots,
-  LADDER_FACINGS, ladderShapeKey, snowShapeKey, BUTTON_STATES, buttonShapeKey,
+  ladderShapeKey, snowShapeKey, BUTTON_STATES, buttonShapeKey,
   gateShapeKey, TRAPDOOR_STATES, trapdoorShapeKey,
   doorShapeKey, LEVER_POSITIONS, leverShapeKey, CROP_SHAPE,
   hangingSignShapeKey, attachedHangingSignShapeKey, bannerShapeKey, wallBannerShapeKey, BED_PARTS, bedShapeKey,
@@ -1426,9 +1426,9 @@ const PAINTING_ID = 680
 
 /** facing -> block id. North is 680 and is the canonical `painting`. */
 export const PAINTING_WALL = new Map(
-  PAINTING_FACINGS.map((f, i) => [f, PAINTING_ID + i]))
+  SIGN_FACINGS.map((f, i) => [f, PAINTING_ID + i]))
 
-const PAINTING_BLOCKS = PAINTING_FACINGS.map((facing, i) => ({
+const PAINTING_BLOCKS = SIGN_FACINGS.map((facing, i) => ({
   id: PAINTING_ID + i,
   key: i === 0 ? 'painting' : `painting_wall_${facing}`,
   name: 'Painting',
@@ -1492,7 +1492,7 @@ NON_CUBE_VARIANTS.set(PAINTING_ID, (_facing, _half, normal) => {
  * a time, and paintingArt.js turns the first cell to pop into the whole
  * painting coming off the wall.
  */
-for (const facing of PAINTING_FACINGS) {
+for (const facing of SIGN_FACINGS) {
   BLOCK_SUPPORT.set(PAINTING_WALL.get(facing), FACINGS[facing].map(v => (v ? -v : 0)))
 }
 
@@ -1507,7 +1507,7 @@ for (const facing of PAINTING_FACINGS) {
  * cannot disagree.
  */
 export const PAINTING_KEYS = new Map(
-  PAINTING_FACINGS.map((facing, i) => [facing, PAINTING_BLOCKS[i].key]))
+  SIGN_FACINGS.map((facing, i) => [facing, PAINTING_BLOCKS[i].key]))
 
 /** Is this id a painting? Exported for paintingArt.js. */
 export const isPaintingId = (id) => id >= PAINTING_ID && id < PAINTING_ID + 4
@@ -1519,7 +1519,7 @@ export const isPaintingId = (id) => id >= PAINTING_ID && id < PAINTING_ID + 4
  * back up at the other end.
  */
 export const paintingNormal = (id) =>
-  isPaintingId(id) ? FACINGS[PAINTING_FACINGS[id - PAINTING_ID]] : null
+  isPaintingId(id) ? FACINGS[SIGN_FACINGS[id - PAINTING_ID]] : null
 
 export { PAINTING_DEPTH }
 
@@ -1912,7 +1912,7 @@ const part3Take = (n) => { const at = part3Next; part3Next += n; return at }
  * physics.js reads for ladder movement (owned there).
  */
 export const LADDER_ID = part3Take(4)
-LADDER_FACINGS.forEach((f, i) => {
+SIGN_FACINGS.forEach((f, i) => {
   PART3.push({
     id: LADDER_ID + i, key: `ladder_${f}`, name: 'Ladder', all: 'ladder', alpha: true,
     cutout: true, shape: ladderShapeKey(f), hardness: T(0.4, false), climbable: true,
@@ -1924,7 +1924,7 @@ NON_CUBE_VARIANTS.set(LADDER_ID, (facing, _half, normal) => {
   // A wall face hangs it there; a floor or ceiling click hangs it on the wall
   // the player is looking at (LadderBlock tries the nearest looking direction).
   const f = facingFromNormal(normal) ?? OPPOSITE_FACING[facing]
-  return LADDER_ID + LADDER_FACINGS.indexOf(f)
+  return LADDER_ID + SIGN_FACINGS.indexOf(f)
 })
 
 /* SNOW LAYERS: 1..8. `snow` is one layer and the item; clicking the top of a

@@ -34,8 +34,8 @@
  * everybody is waiting for the world.
  */
 
-export const PLAY_MS = 8
-export const IDLE_MS = 16
+const PLAY_MS = 8
+const IDLE_MS = 16
 /* While the travel fade is opaque nobody sees a frame, so a tick may spend
  * most of one. Not unbounded: the fade's own CSS transition and the timer
  * that lifts it still need the main thread. */
@@ -48,7 +48,6 @@ export const BOOST_MS = 80
  */
 let boostMs = 0
 let boostUntil = null
-let installed = null
 
 /**
  * Raise the per-tick budget to `ms` until `until()` returns true (checked
@@ -69,11 +68,9 @@ export function boost(ms = BOOST_MS, until = () => true) {
 const works = []
 export function addWork(w) { works.push(w) }
 const pendingWork = () => works.find(w => w.pending())
-export const STEP_MS = 5
+const STEP_MS = 5
 
 /* `name` labels the work in stats.worstWhat. */
-/** The installed queues, for travel.js's "is the near ring meshed" check. */
-export const chunkQueues = () => installed
 
 export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } = {}) {
   const world = noa.world
@@ -176,6 +173,6 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
   }
   world.settled = settled
 
-  installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork(), busy, settled }
+  const installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork(), busy, settled }
   return installed
 }
