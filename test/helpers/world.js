@@ -486,7 +486,7 @@ export function waitFrames(page, n = 1) {
  * `weather.rainLevel` fades over five seconds instead of snapping (no seam
  * in src/weather.js), NPC state, and paintings.
  */
-export async function resetWorld(page) {
+export async function resetWorld(page, { home = 'overworld' } = {}) {
   for (const k of ALL_KEYS) await page.keyboard.up(k).catch(() => {})
   await page.mouse.up({ button: 'left' }).catch(() => {})
   await page.mouse.up({ button: 'right' }).catch(() => {})
@@ -511,8 +511,17 @@ export async function resetWorld(page) {
    *
    * Free when you are already home -- one property read -- and it has to be,
    * since it runs before all ~900 tests in the suite.
+   *
+   * `home` (the `homeWorld` fixture option) lets a describe that lives in
+   * another world stay there between its tests instead of paying a ~5 s
+   * leave-and-enter per test. Everything below still runs, in that world, so
+   * nothing but the dimension carries over from the test before.
    */
-  await leaveWorld(page)
+  if (home === 'overworld') await leaveWorld(page)
+  else if (await page.evaluate(() => window.game.dimensions.active) !== home) {
+    await leaveWorld(page)
+    await enterWorld(page, home)
+  }
 
   /*
    * Every voxel any test wrote, back where it was. See installVoxelRecorder.
@@ -679,7 +688,9 @@ export async function resetWorld(page) {
      * that was the largest single cost of resetting. The fall also hid other
      * state settling, which the eye-height wait below now waits for by name.
      */
-  }, [SPAWN[0], SURFACE_Y, SPAWN[2]])
+  }, home === 'overworld' ? [SPAWN[0], SURFACE_Y, SPAWN[2]]
+    // The world's own spawn, the one dimensions.enter would have put you at.
+    : await page.evaluate(async (n) => (await import('/src/island.js')).spawnFor(n), home))
 
   /*
    * First person, again.
