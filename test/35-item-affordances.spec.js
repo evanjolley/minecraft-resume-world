@@ -343,6 +343,15 @@ const hover = async (page, selector, nth = 0) => {
 }
 
 test.describe('hovering an item names it', () => {
+  // The world reset empties the slots but not the armor column, so the
+  // helmet below was still worn forty specs later, softening every hit
+  // 79-effects measured.
+  test.afterEach(({ page }) => page.evaluate(() => {
+    const inv = window.game.inventory
+    inv.armor.fill(null)
+    inv.emitChange()
+  }))
+
   test('every container on the survival screen has one', async ({ page }) => {
     await useGamemode(page, 'survival')
     await page.evaluate(() => {
