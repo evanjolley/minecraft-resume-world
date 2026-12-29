@@ -203,19 +203,41 @@ test.describe('dropped items', () => {
      * few ticks. So the interesting state is the one in between -- counted
      * out of the world, still being drawn.
      */
-    await page.evaluate(([id, y]) => {
+    /*
+     * Sampled IN THE PAGE on the tick the pickup happens, not read over CDP
+     * after a tick count. The animation is 0.2 s, six noa ticks, and under
+     * SwiftShader one slow frame runs several catch-up ticks between the
+     * waitTicks resolving and the next evaluate landing, so a read from
+     * outside found the slide already over and reported "vanished".
+     */
+    const mid = await page.evaluate(([id, y]) => new Promise((resolve, reject) => {
       const p = window.noa.ents.getPositionData(window.noa.playerEntity).position
       // No pickup delay: this is about what happens after the pickup, not
       // about waiting for one.
-      window.game.drops.spawn(id, 1, [p[0], y + 0.3, p[2]], [0, 0, 0], 0)
-    }, [ID.cobblestone, SURFACE_Y])
+      const d = window.game.drops.spawn(id, 1, [p[0], y + 0.3, p[2]], [0, 0, 0], 0)
+      if (!d) { reject(new Error('spawn refused the drop')); return }
+      let ticks = 0
+      const fn = () => {
+        // Registered after itemEntity's own tick listener, so this runs on the
+        // same tick as the pickup and sees the state it left.
+        if (d.collecting > 0 || ++ticks > 60) {
+          window.noa.off('tick', fn)
+          resolve({
+            collecting: d.collecting > 0,
+            inList: window.game.drops.list.includes(d),
+            count: d.count,
+            inv: window.game.inventory.slots.filter(s => s && s.id === id)
+              .reduce((n, s) => n + s.count, 0),
+          })
+        }
+      }
+      window.noa.on('tick', fn)
+    }), [ID.cobblestone, SURFACE_Y])
 
-    await waitTicks(page, 2)
-
-    const mid = await floor(page)
-    expect(mid, 'the drop vanished the instant it was collected').toHaveLength(1)
-    expect(mid[0].count, 'a collected drop is still carrying items').toBe(0)
-    expect(await invCount(page, ID.cobblestone)).toBe(1)
+    expect(mid.collecting, 'the drop was never collected').toBe(true)
+    expect(mid.inList, 'the drop vanished the instant it was collected').toBe(true)
+    expect(mid.count, 'a collected drop is still carrying items').toBe(0)
+    expect(mid.inv).toBe(1)
 
     await page.waitForFunction(() => window.game.drops.list.length === 0, null,
       { timeout: 5_000, polling: 50 }).catch(() => {})
@@ -233,14 +255,33 @@ test.describe('dropped items', () => {
     await page.keyboard.press('KeyZ')
     await page.waitForFunction(() => window.game.sounds.state === 'running',
       null, { timeout: 15_000, polling: 50 })
-    await page.waitForFunction(() => window.game.sounds.decoded > 0,
-      null, { timeout: 15_000, polling: 50 })
+    /*
+     * EVERY sample decoded, not just one. The samples decode in parallel and
+     * play() is a silent no-op for one still in flight, so "decoded > 0" let
+     * the pickup land before its own sample was ready and lastPlayed stayed
+     * null. The count is the manifest's, walked the way sounds.js fetches it.
+     */
+    await page.waitForFunction(() => {
+      const s = window.game.sounds
+      const m = s.manifest
+      let total = 0
+      for (const sets of Object.values(m.groups)) {
+        for (const count of Object.values(sets)) total += count
+      }
+      for (const paths of Object.values(m.sets ?? {})) total += paths.length
+      return s.decoded + s.decodeErrors.length >= total
+    }, null, { timeout: 15_000, polling: 50 })
 
-    await page.evaluate(([id, y]) => {
+    // Until the pickup has happened, sampled on the tick, not a tick count.
+    await page.evaluate(([id, y]) => new Promise((resolve) => {
       const p = window.noa.ents.getPositionData(window.noa.playerEntity).position
-      window.game.drops.spawn(id, 1, [p[0], y + 0.3, p[2]], [0, 0, 0], 0)
-    }, [ID.cobblestone, SURFACE_Y])
-    await waitTicks(page, 2)
+      const d = window.game.drops.spawn(id, 1, [p[0], y + 0.3, p[2]], [0, 0, 0], 0)
+      let ticks = 0
+      const fn = () => {
+        if (!d || d.collecting > 0 || ++ticks > 60) { window.noa.off('tick', fn); resolve() }
+      }
+      window.noa.on('tick', fn)
+    }), [ID.cobblestone, SURFACE_Y])
 
     // Non-positional, because it is your own pocket. The rate is vanilla's
     // doubled pitch, which is the entire character of the sound.
