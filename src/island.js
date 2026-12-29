@@ -551,11 +551,30 @@ export const currentDimension = () => current
  * `patches` above; src/dimensions.js does both together and is the only place
  * that should.
  */
+/*
+ * HOW MANY POI WORLDS STAY IN MEMORY: the one you are in and the one you came
+ * from. A POI patch is generated (pure, 80 to 230 ms to rebuild) and holds
+ * several megabytes of columns, and six visits used to keep all six forever:
+ * used heap 98 MB at boot, 190 MB after the sixth POI, never coming back.
+ * Only `poi:` worlds are dropped; the hub and fetched assets stay.
+ */
+const KEEP_POIS = 2
+const recentPois = []
+
+function evictOldPois(name) {
+  if (!name.startsWith('poi:')) return
+  const i = recentPois.indexOf(name)
+  if (i >= 0) recentPois.splice(i, 1)
+  recentPois.push(name)
+  while (recentPois.length > KEEP_POIS) patches.delete(recentPois.shift())
+}
+
 export function setDimension(name) {
   const next = patches.get(name)
   if (!next) throw new Error(`setDimension(${JSON.stringify(name)}): not loaded`)
   current = name
   patch = next
+  evictOldPois(name)
   // The palette is per-dimension, so the cached palette-index -> block-id
   // table is too. Forgetting this is the subtle version of the bug: index 2
   // is netherrack in one patch and deepslate in the other, so the world would
