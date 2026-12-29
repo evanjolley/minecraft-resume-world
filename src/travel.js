@@ -16,15 +16,27 @@
  * are gone and the new ones are not meshed yet.
  */
 import { POI_BY_ID, dimensionOf, poiOfDimension, markVisited, visitedPois, HUB, poiGeometry, POI_GROUND_Y } from './poi.js'
-import { spawnFor } from './island.js'
+import { spawnFor, isLoaded } from './island.js'
+import { prepare } from './dimensions.js'
 import { TRAVEL_SIGNS, travelSignLines } from './builds/hub.js'
 import { setSignText } from './signText.js'
+import { boost, BOOST_MS } from './chunkBudget.js'
 
 let ctx = null
 let busy = false
 const listeners = new Set()
 
 const FADE_MS = 180
+/* The longest the fade is held black waiting for the ground to mesh. Past
+ * this the visitor would rather see a half built world than a black screen. */
+const HOLD_MAX_MS = 1000
+/* Chunks around the player that must be meshed before the fade lifts: the
+ * one you stand in and the one under it, plus their horizontal neighbours
+ * NEAR_RING chunks out. That is the ground and the build in front of you;
+ * the sky above and the far ring stream in behind. Rejected: the full
+ * 3x3x3 block, which needs the whole 5x5x5 neighbourhood to have arrived
+ * and held the fade past 1.5 s at every POI. */
+const NEAR_RING = 1
 
 function overlay() {
   let el = document.getElementById('travel-fade')
@@ -71,9 +83,77 @@ function whoosh() {
   return true
 }
 
+/*
+ * IS THE GROUND IN FRONT OF YOU BUILT. True once every chunk within
+ * NEAR_RING of the player (at its level and below) has been meshed.
+ * Reads noa's private chunk fields like chunkBudget.js does; if a noa
+ * upgrade renames them the hold ends at HOLD_MAX_MS rather than never.
+ */
+function nearRingReady() {
+  const { noa } = ctx
+  const w = noa.world
+  const size = w._chunkSize
+  if (!size || !w._storage) return true
+  const p = noa.ents.getPosition(noa.playerEntity)
+  const ci = Math.floor(p[0] / size), cj = Math.floor(p[1] / size), ck = Math.floor(p[2] / size)
+  let ready = true
+  for (let a = -NEAR_RING; a <= NEAR_RING; a++) {
+    for (let b = -NEAR_RING; b <= NEAR_RING; b++) {
+      for (let c = -NEAR_RING; c <= NEAR_RING; c++) {
+        const i = ci + a, j = cj + b, k = ck + c
+        if (b > 0) continue
+        const ch = w._storage.getChunkByIndexes(i, j, k)
+        if (!ch || w._chunksInvalidated?.includes(i, j, k)) return false
+        /* Meshed once is enough to lift the fade; a later remesh is not seen. */
+        if (ch.isEmpty || ch._timesMeshed > 0) continue
+        /*
+         * Arrived but never meshed. blockLight.js holds a chunk back until its
+         * whole neighbourhood has landed, so it is meshed once rather than
+         * once per late neighbour; for the few chunks seen first that wait is
+         * the black screen, so queue them now (noa pops the newest entry
+         * first) and pay one extra mesh each later.
+         */
+        w._queueChunkForRemesh?.(ch)
+        ready = false
+      }
+    }
+  }
+  return ready
+}
+
+/* Hold the fade until nearRingReady or HOLD_MAX_MS, with the chunk budget
+ * raised meanwhile: nobody sees these frames, so they may be long. */
+async function holdUntilBuilt() {
+  const t0 = performance.now()
+  const done = () => { try { return nearRingReady() } catch { return true } }
+  let over = false
+  boost(BOOST_MS, () => over || done())
+  while (!done() && performance.now() - t0 < HOLD_MAX_MS) await wait(16)
+  over = true
+}
+
+/*
+ * ONE TRIP AT A TIME, AND A SECOND ONE WAITS rather than being refused. The
+ * fade now holds until the ground is meshed (up to HOLD_MAX_MS), long enough
+ * that a /hub typed right after a /tp used to be dropped with "Already
+ * travelling". A repeat of the trip already under way (a double click on a
+ * sign) joins it instead of fading twice.
+ */
+let trip = null
+let tripTo = null
+
 async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
   if (!ctx) return { ok: false, error: 'Travel is not installed yet' }
-  if (busy) return { ok: false, error: 'Already travelling' }
+  while (trip) {
+    if (tripTo === dimName) return trip
+    await trip
+  }
+  tripTo = dimName
+  trip = travel(dimName, facingDeg, poiId, pitchDeg)
+  try { return await trip } finally { trip = null; tripTo = null }
+}
+
+async function travel(dimName, facingDeg, poiId, pitchDeg) {
   busy = true
   const el = overlay()
   try {
@@ -81,12 +161,15 @@ async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
     el.style.opacity = '1'
     await wait(FADE_MS)
     const { dimensions, teleport, noa } = ctx
+    /* A prewarm already building this world: wait for it, not a second build. */
+    await warming.get(dimName)
     if (dimensions.active === dimName) {
       teleport(...spawnFor(dimName))
     } else {
       const res = await dimensions.enter(dimName)
       if (!res.ok) return res
     }
+    await holdUntilBuilt()
     noa.camera.heading = (facingDeg ?? 0) * Math.PI / 180
     /* A row may tilt the arrival view up (negative pitch) so a tall build
      * reads on arrival instead of its bottom third. */
@@ -96,8 +179,9 @@ async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
     for (const fn of listeners) { try { fn({ to: poiId ?? 'hub' }) } catch { /* a listener's problem */ } }
     return { ok: true, poi: poiId ?? 'hub' }
   } finally {
-    /* Give the first chunks a moment to mesh before the fade lifts. */
-    setTimeout(() => { el.style.opacity = '0' }, 120)
+    /* holdUntilBuilt has already waited for the near chunks, so the fade
+     * lifts now rather than on a guess. */
+    el.style.opacity = '0'
     busy = false
   }
 }
@@ -108,6 +192,43 @@ function refreshTravelSigns() {
   for (const [k, id] of TRAVEL_SIGNS) {
     setSignText(...k.split(',').map(Number), travelSignLines(POI_BY_ID[id], seen.includes(id)))
   }
+}
+
+/*
+ * PREWARM: build a POI's world before anyone asks to go, so the trip skips
+ * the 70 to 230 ms of generation behind the fade. prepare() is pure, so doing
+ * it early is safe; it only costs the memory of one more patch. Called when
+ * the crosshair rests on a travel sign (below) and by main.js while /tp is
+ * typed. One in flight per dimension, and go() waits on it rather than
+ * building the same world twice.
+ */
+const warming = new Map()
+export function prewarm(id) {
+  const poi = POI_BY_ID[String(id ?? '').toLowerCase()]
+  if (!poi) return Promise.resolve(false)
+  const dim = dimensionOf(poi.id)
+  if (isLoaded(dim)) return Promise.resolve(true)
+  if (!warming.has(dim)) {
+    const idle = globalThis.requestIdleCallback ?? ((fn) => setTimeout(fn, 0))
+    warming.set(dim, new Promise(r => idle(r, { timeout: 500 }))
+      .then(() => isLoaded(dim) || prepare(dim))
+      .then(() => true, () => false)
+      .finally(() => warming.delete(dim)))
+  }
+  return warming.get(dim)
+}
+
+/* The crosshair on a hub travel sign warms that POI. One Map lookup a tick. */
+let lastTargetKey = null
+function warmTargetedSign() {
+  if (ctx.dimensions.active !== 'overworld') return
+  const pos = ctx.noa.targetedBlock?.position
+  if (!pos) { lastTargetKey = null; return }
+  const key = pos.join(',')
+  if (key === lastTargetKey) return
+  lastTargetKey = key
+  const id = TRAVEL_SIGNS.get(key)
+  if (id) prewarm(id)
 }
 
 /** Travel to a POI by id (a row of src/poi.js). */
@@ -198,7 +319,8 @@ function checkLinks() {
 export function installTravel({ noa, dimensions, teleport, sounds = null }) {
   ctx = { noa, dimensions, teleport, sounds }
   noa.on('tick', checkLinks)
-  const api = { teleportToPoi, teleportToHub, currentPlace, onTravel, visitedPois, useTravelSign,
+  noa.on('tick', warmTargetedSign)
+  const api = { teleportToPoi, prewarm, teleportToHub, currentPlace, onTravel, visitedPois, useTravelSign,
     /** Every hub travel sign: { id, at: [x, y, z] } in world coordinates. */
     signs: () => [...TRAVEL_SIGNS].map(([k, id]) => ({ id, at: k.split(',').map(Number) })),
     get busy() { return busy } }

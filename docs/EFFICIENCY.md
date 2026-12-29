@@ -193,3 +193,20 @@ Owns src/main.js, src/debugScreen.js, src/creative.js, src/signScreen.js, src/pr
 
 **Agent C, Worker, tests, docs, assets (items 8, 9, 10, 13, 15)**
 Owns worker/**, scripts/** (including build-textures held sprite fix), test/** (sleep removal, `@shots` tag, playwright config), docs/**, root preview PNGs, package.json and a knip config. Dead symbol removal inside src files is split by the owner lists above; C removes dead symbols only in src files no other agent owns (src/blocks.js, src/crafting.js, src/effects.js, src/entityBox.js, src/evanMind/nav.js, src/nickname.js, src/paintings.js, src/sounds.js, src/viewBob.js). The dead symbols in src/builds/font.js, src/builds/lettering.js, src/builds/plots.js, src/island.js, src/blockLight.js and src/signText.js belong to A.
+
+## Results, agent A (world runtime)
+
+Measured on a real GPU (ANGLE Metal), production preview, headless Chromium, six POIs visited twice from the hub. The machine was shared with other agents, so single frame numbers are noisy.
+
+| Item | Before | After |
+|---|---|---|
+| 1. Fade held until the ground is meshed | fade lifted at 321 to 428 ms onto half built terrain | fade lifts at 509 to 965 ms once every chunk at and below the player within one chunk has meshed once (cap 1 s); budget 80 ms a tick while black |
+| 2. Single heavy chunk calls | meshChunk called 1164 to 1850 times per arrival (about four times per chunk), 2.0 to 2.5 s of meshing | 975 to 1013 calls, 1.0 to 1.45 s; block light now marks a chunk whose neighbourhood is still arriving instead of queueing it |
+| 2. What blows a frame | measured: block light seeding in `chunkAdded` up to 85 ms (patronus-sf), single meshChunk up to 37 ms | not split yet; `chunkBudget.stats.worstCall` records it |
+| 3. POI worlds and heap | used heap after GC 98 MB at boot, 197 to 219 MB after six POIs and staying there | 94 to 145 MB across all twelve visits (only current and previous POI patch kept); light stores dropped on every world change |
+| 3. Materials | 54 to 72 after six POIs | unchanged, not done |
+| 4. Prewarm | none | `prewarm(id)` on travel.js and game.travel; fired when the crosshair rests on a hub travel sign; saves the 79 to 117 ms build |
+| 5. Archive world | index chunk 847,072 B, 253,157 B gzip | 764,738 B, 232,231 B gzip; `/world claude-opus-5-1` loads on demand |
+| 14. fillChunk | 105 to 114 ms for 546 chunks (getVoxelID loop) | 9 to 10 ms, identical output; main.js wiring is agent B's |
+
+Also fixed here: trips no longer refuse a second trip while one is under way (they queue), the cloud material is kept live so the night colour reaches the GPU, and the Millard North photograph now hangs at the Omaha POI (88-photograph retargeted).

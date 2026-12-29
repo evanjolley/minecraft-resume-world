@@ -50,7 +50,10 @@
  * not a repeated column, but it is still 128x128 columns of block ids, which
  * is this structure with the sharing below turned off.
  */
-import { stampBuilds } from './builds/index.js'
+/* No static import of src/builds/index.js: it drags the archived road world
+ * (eight builds, the road, the plot table) into the boot chunk. The one row
+ * that wants it, `claude-opus-5-1` in src/dimensions.js, imports it on
+ * demand and passes it in as `builds`. */
 
 /*
  * Minecraft's own Classic Flat preset, from minecraft.wiki's Superflat page:
@@ -119,7 +122,7 @@ export const FLAT_PRESETS = {
  *                       barrier wall -- so it is the build height.
  * @returns the same object shape src/terrainFormat.js's decode() returns
  */
-export function flatPatch({ preset, width, depth, surfaceY, ceilingY, builds = stampBuilds }) {
+export function flatPatch({ preset, width, depth, surfaceY, ceilingY, builds = null }) {
   const layers = preset.layers
   const thickness = layers.reduce((n, l) => n + l.height, 0)
   const yMin = surfaceY - thickness
@@ -190,13 +193,9 @@ export function flatPatch({ preset, width, depth, surfaceY, ceilingY, builds = s
    * `builds: stampBuilds` and is the eight-stage timeline. Both rows are in
    * src/dimensions.js and this function still knows nothing about either.
    *
-   * IT STILL DEFAULTS ON, and that is worth a second look now that the
-   * default is NOT what the main world uses. The default is for the next
-   * caller, not for the current one: a generated world that quietly came out
-   * empty is a failure you discover by walking around in it, and one that
-   * quietly came out with somebody else's house in it is a failure you
-   * discover immediately. Loud beats silent, so the riskier value is the
-   * default and the safe one is typed out.
+   * IT DEFAULTS OFF NOW. It used to default to stampBuilds, which meant
+   * importing the whole archived road world into the boot chunk for a
+   * default no row used. A caller that wants builds names them.
    *
    * SHARED COLUMN, HANDLED: the stamper clones a column the first time it
    * writes to it. Read the COPY ON WRITE note in src/builds/stamp.js before

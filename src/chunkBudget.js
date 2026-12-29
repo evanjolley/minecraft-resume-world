@@ -36,6 +36,31 @@
 
 export const PLAY_MS = 8
 export const IDLE_MS = 16
+/* While the travel fade is opaque nobody sees a frame, so a tick may spend
+ * most of one. Not unbounded: the fade's own CSS transition and the timer
+ * that lifts it still need the main thread. */
+export const BOOST_MS = 80
+
+/*
+ * A BOOST: a temporary larger budget, for as long as `until()` is false.
+ * Module state rather than a field on the installed object so src/travel.js
+ * can ask for one without main.js threading the handle through.
+ */
+let boostMs = 0
+let boostUntil = null
+let installed = null
+
+/**
+ * Raise the per-tick budget to `ms` until `until()` returns true (checked
+ * every tick). A later call replaces an earlier one.
+ */
+export function boost(ms = BOOST_MS, until = () => true) {
+  boostMs = ms
+  boostUntil = until
+}
+
+/** The installed queues, for travel.js's "is the near ring meshed" check. */
+export const chunkQueues = () => installed
 
 export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } = {}) {
   const world = noa.world
@@ -51,20 +76,38 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     return n
   }
 
-  const stats = { ticks: 0, extraCalls: 0 }
+  /* `worstCall` is the slowest single inner world.tick since the last
+   * reset: the budget only checks the clock BETWEEN calls, so one heavy
+   * call is a dropped frame no budget can prevent. Specs and the
+   * efficiency probe read and reset it. */
+  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, boosted: 0 }
+
+  const timed = () => {
+    const t = performance.now()
+    inner()
+    const dt = performance.now() - t
+    if (dt > stats.worstCall) stats.worstCall = dt
+  }
 
   world.tick = function budgetedTick() {
     const t0 = performance.now()
-    inner()
+    timed()
     stats.ticks++
-    const budget = document.pointerLockElement ? playMs : idleMs
+    let budget = document.pointerLockElement ? playMs : idleMs
+    if (boostUntil) {
+      let done = true
+      try { done = boostUntil() } catch { /* a broken predicate ends the boost */ }
+      if (done) boostUntil = null
+      else { budget = Math.max(budget, boostMs); stats.boosted++ }
+    }
     // Bounded by time alone. Every call either pops a queue or refills one
     // from the loaded area, and the clock ends it either way.
     while (backlog() > 0 && performance.now() - t0 < budget) {
-      inner()
+      timed()
       stats.extraCalls++
     }
   }
 
-  return { stats, backlog }
+  installed = { stats, backlog, boost, world }
+  return installed
 }

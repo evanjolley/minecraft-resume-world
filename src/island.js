@@ -551,11 +551,30 @@ export const currentDimension = () => current
  * `patches` above; src/dimensions.js does both together and is the only place
  * that should.
  */
+/*
+ * HOW MANY POI WORLDS STAY IN MEMORY: the one you are in and the one you came
+ * from. A POI patch is generated (pure, 80 to 230 ms to rebuild) and holds
+ * several megabytes of columns, and six visits used to keep all six forever:
+ * used heap 98 MB at boot, 190 MB after the sixth POI, never coming back.
+ * Only `poi:` worlds are dropped; the hub and fetched assets stay.
+ */
+const KEEP_POIS = 2
+const recentPois = []
+
+function evictOldPois(name) {
+  if (!name.startsWith('poi:')) return
+  const i = recentPois.indexOf(name)
+  if (i >= 0) recentPois.splice(i, 1)
+  recentPois.push(name)
+  while (recentPois.length > KEEP_POIS) patches.delete(recentPois.shift())
+}
+
 export function setDimension(name) {
   const next = patches.get(name)
   if (!next) throw new Error(`setDimension(${JSON.stringify(name)}): not loaded`)
   current = name
   patch = next
+  evictOldPois(name)
   // The palette is per-dimension, so the cached palette-index -> block-id
   // table is too. Forgetting this is the subtle version of the bug: index 2
   // is netherrack in one patch and deepslate in the other, so the world would
@@ -696,4 +715,48 @@ export function getVoxelID(x, y, z, ids) {
   if (y < patch.yMin || y > patch.yTop) return 0
 
   return idTable[patch.cols[pz * patch.width + px][y - patch.yMin]]
+}
+
+/**
+ * Fill one noa chunk in place: the same answers as calling getVoxelID for
+ * every voxel, written column by column straight into the typed array.
+ *
+ * WHY: a 32^3 chunk is 32,768 getVoxelID calls plus 32,768 ndarray.set calls,
+ * each repeating the bounds and palette checks. Per column those checks are
+ * the same, so they run once per column here, and a chunk wholly above the
+ * world's top or below its floor returns at once (noa hands over a fresh,
+ * zeroed array, and zero is air). Measured in the page on 546 chunks of the
+ * hub and of Harvard: 105-114 ms down to 9-10 ms, every chunk identical to
+ * the getVoxelID loop.
+ *
+ * @param data the ndarray noa passes to `worldDataNeeded`
+ * @param x, y, z the chunk's world-space corner
+ */
+export function fillChunk(data, x, y, z, ids) {
+  if (!patch) throw new Error('fillChunk before the world was built -- see main.js')
+  if (ids !== idTableFor) buildIdTable(ids)
+  const [sx, sy, sz] = data.shape
+  const lo = Math.max(y, patch.yMin)
+  const hi = Math.min(y + sy - 1, patch.yTop)
+  if (lo > hi) return data
+  const [tx, ty, tz] = data.stride
+  const arr = data.data
+  const base = data.offset
+  const barrier = ids.barrier
+  const { minX, minZ, width, depth, cols, yMin } = patch
+  for (let i = 0; i < sx; i++) {
+    const px = x + i - minX
+    for (let k = 0; k < sz; k++) {
+      const pz = z + k - minZ
+      let at = base + i * tx + k * tz + (lo - y) * ty
+      if (px < 0 || px >= width || pz < 0 || pz >= depth) {
+        /* Outside the patch: barrier from the floor to the top. */
+        if (barrier) for (let yy = lo; yy <= hi; yy++, at += ty) arr[at] = barrier
+        continue
+      }
+      const col = cols[pz * width + px]
+      for (let yy = lo; yy <= hi; yy++, at += ty) arr[at] = idTable[col[yy - yMin]]
+    }
+  }
+  return data
 }

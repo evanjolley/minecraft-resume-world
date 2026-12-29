@@ -4,7 +4,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { MC } from './physics.js'
-import { setEntityLight, setSunLight } from './entityLight.js'
+import { setEntityLight, setSunLight, keepMaterialLive } from './entityLight.js'
 import { setTerrainLight, MC_FACE_SHADE } from './blockLight.js'
 import {
   celestialAngle, sunDirection, skyColor, fogColor, sunriseColor, starBrightness,
@@ -331,6 +331,14 @@ function buildCloudLayer(noa, scene) {
    * keep their ratios.
    */
   mat.emissiveColor = new Color3(1, 1, 1)
+  /*
+   * LIVE, or the line above is the only colour the clouds ever get. noa's
+   * performancePriority makes Babylon freeze every material after its first
+   * ready check, and a frozen StandardMaterial stops uploading emissiveColor,
+   * so the tick's midnight (0.1, 0.1, 0.15) stayed in JavaScript and the
+   * clouds drew white all night (77-torch-flame probe). See keepMaterialLive.
+   */
+  keepMaterialLive(mat)
   mat.specularColor = new Color3(0, 0, 0)
   // noa leaves ambientColor white and Babylon adds that term even with
   // lighting disabled, which blows flat white out to a glaring sheet.

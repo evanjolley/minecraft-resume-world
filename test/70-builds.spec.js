@@ -42,6 +42,7 @@ import {
 import { shot } from './helpers/shots.js'
 import { stamper } from '../src/builds/stamp.js'
 import { flatPatch, FLAT_PRESETS } from '../src/flatworld.js'
+import { stampBuilds } from '../src/builds/index.js'
 import { GROUND_Y, ORIGIN_X, ORIGIN_Z, PLOTS, ROAD, plot, width, depth } from '../src/builds/plots.js'
 
 /** A bare superflat patch, the overworld's geometry, with the builds turned
@@ -55,7 +56,7 @@ const barePatch = () => flatPatch({
 /** The same geometry with every registered build stamped into it. */
 const builtPatch = () => flatPatch({
   preset: FLAT_PRESETS.classic, width: 128, depth: 128,
-  surfaceY: GROUND_Y, ceilingY: GROUND_Y + 64,
+  surfaceY: GROUND_Y, ceilingY: GROUND_Y + 64, builds: stampBuilds,
 })
 
 /** Non-air blocks strictly above the ground, in a patch rectangle. The census
