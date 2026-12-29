@@ -16,7 +16,8 @@
  * are gone and the new ones are not meshed yet.
  */
 import { POI_BY_ID, dimensionOf, poiOfDimension, markVisited, visitedPois, HUB, poiGeometry, POI_GROUND_Y } from './poi.js'
-import { spawnFor } from './island.js'
+import { spawnFor, isLoaded } from './island.js'
+import { prepare } from './dimensions.js'
 import { TRAVEL_SIGNS, travelSignLines } from './builds/hub.js'
 import { setSignText } from './signText.js'
 import { boost, BOOST_MS } from './chunkBudget.js'
@@ -141,6 +142,8 @@ async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
     el.style.opacity = '1'
     await wait(FADE_MS)
     const { dimensions, teleport, noa } = ctx
+    /* A prewarm already building this world: wait for it, not a second build. */
+    await warming.get(dimName)
     if (dimensions.active === dimName) {
       teleport(...spawnFor(dimName))
     } else {
@@ -170,6 +173,43 @@ function refreshTravelSigns() {
   for (const [k, id] of TRAVEL_SIGNS) {
     setSignText(...k.split(',').map(Number), travelSignLines(POI_BY_ID[id], seen.includes(id)))
   }
+}
+
+/*
+ * PREWARM: build a POI's world before anyone asks to go, so the trip skips
+ * the 70 to 230 ms of generation behind the fade. prepare() is pure, so doing
+ * it early is safe; it only costs the memory of one more patch. Called when
+ * the crosshair rests on a travel sign (below) and by main.js while /tp is
+ * typed. One in flight per dimension, and go() waits on it rather than
+ * building the same world twice.
+ */
+const warming = new Map()
+export function prewarm(id) {
+  const poi = POI_BY_ID[String(id ?? '').toLowerCase()]
+  if (!poi) return Promise.resolve(false)
+  const dim = dimensionOf(poi.id)
+  if (isLoaded(dim)) return Promise.resolve(true)
+  if (!warming.has(dim)) {
+    const idle = globalThis.requestIdleCallback ?? ((fn) => setTimeout(fn, 0))
+    warming.set(dim, new Promise(r => idle(r, { timeout: 500 }))
+      .then(() => isLoaded(dim) || prepare(dim))
+      .then(() => true, () => false)
+      .finally(() => warming.delete(dim)))
+  }
+  return warming.get(dim)
+}
+
+/* The crosshair on a hub travel sign warms that POI. One Map lookup a tick. */
+let lastTargetKey = null
+function warmTargetedSign() {
+  if (ctx.dimensions.active !== 'overworld') return
+  const pos = ctx.noa.targetedBlock?.position
+  if (!pos) { lastTargetKey = null; return }
+  const key = pos.join(',')
+  if (key === lastTargetKey) return
+  lastTargetKey = key
+  const id = TRAVEL_SIGNS.get(key)
+  if (id) prewarm(id)
 }
 
 /** Travel to a POI by id (a row of src/poi.js). */
@@ -260,7 +300,8 @@ function checkLinks() {
 export function installTravel({ noa, dimensions, teleport, sounds = null }) {
   ctx = { noa, dimensions, teleport, sounds }
   noa.on('tick', checkLinks)
-  const api = { teleportToPoi, teleportToHub, currentPlace, onTravel, visitedPois, useTravelSign,
+  noa.on('tick', warmTargetedSign)
+  const api = { teleportToPoi, prewarm, teleportToHub, currentPlace, onTravel, visitedPois, useTravelSign,
     /** Every hub travel sign: { id, at: [x, y, z] } in world coordinates. */
     signs: () => [...TRAVEL_SIGNS].map(([k, id]) => ({ id, at: k.split(',').map(Number) })),
     get busy() { return busy } }
