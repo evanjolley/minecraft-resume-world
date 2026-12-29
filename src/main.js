@@ -28,7 +28,8 @@ import { createInputLock } from './inputLock.js'
 import { installMenu, requestLockPersistently } from './menu.js'
 import { installChat } from './chat.js'
 import { installHeldItem } from './heldItem.js'
-import { createSkinMaterial } from './playerModel.js'
+import { createSkinMaterial, keepMaterialLive } from './playerModel.js'
+import { trackEntityLight } from './entityLight.js'
 import { createSwing } from './swing.js'
 import { installPerspective } from './perspective.js'
 import * as renderOrder from './renderOrder.js'
@@ -778,6 +779,7 @@ const potions = installPotions(noa, {
   // the colour vanilla sends as level event 2002's data int and had nowhere
   // to send it.
   swirl: effectSwirl,
+  light: { trackEntityLight, keepMaterialLive },
 })
 installFurnaceDrops(inventory.furnaces, authority, drops.popResource)
 installChestDrops(inventory.chests, authority, drops.popResource, isChestId)
