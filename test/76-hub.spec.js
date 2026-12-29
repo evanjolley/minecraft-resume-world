@@ -19,6 +19,9 @@ async function chatCommand(page, line) {
 
 async function waitForPlace(page, want, timeout = 8000) {
   await expect.poll(() => place(page), { timeout }).toBe(want)
+  /* The place changes when the world is entered; the trip (visited mark,
+   * camera, fade) finishes only once the ground has meshed. */
+  await page.waitForFunction(() => !window.game.travel.busy, null, { timeout })
   await waitTicks(page, 5)
 }
 

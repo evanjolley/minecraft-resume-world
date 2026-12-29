@@ -59,6 +59,18 @@ export function boost(ms = BOOST_MS, until = () => true) {
   boostUntil = until
 }
 
+/*
+ * SLICED WORK. A module whose per-chunk work is too big for one call
+ * (blockLight.js's flood) registers { pending(), step(ms) } here. While any
+ * is pending the budget runs its steps INSTEAD of noa's tick, so that work
+ * finishes before noa lands the next chunk, and every step is one bounded
+ * call rather than one long one.
+ */
+const works = []
+export function addWork(w) { works.push(w) }
+const pendingWork = () => works.find(w => w.pending())
+export const STEP_MS = 5
+
 /** The installed queues, for travel.js's "is the near ring meshed" check. */
 export const chunkQueues = () => installed
 
@@ -80,7 +92,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
    * reset: the budget only checks the clock BETWEEN calls, so one heavy
    * call is a dropped frame no budget can prevent. Specs and the
    * efficiency probe read and reset it. */
-  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, boosted: 0 }
+  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, boosted: 0, workSteps: 0 }
 
   const timed = () => {
     const t = performance.now()
@@ -89,9 +101,17 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     if (dt > stats.worstCall) stats.worstCall = dt
   }
 
+  /* One slice of registered work, timed like a world.tick call. */
+  const stepWork = (w) => {
+    const t = performance.now()
+    w.step(STEP_MS)
+    const dt = performance.now() - t
+    if (dt > stats.worstCall) stats.worstCall = dt
+    stats.workSteps++
+  }
+
   world.tick = function budgetedTick() {
     const t0 = performance.now()
-    timed()
     stats.ticks++
     let budget = document.pointerLockElement ? playMs : idleMs
     if (boostUntil) {
@@ -100,14 +120,21 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
       if (done) boostUntil = null
       else { budget = Math.max(budget, boostMs); stats.boosted++ }
     }
+    /* Finish sliced work first; noa's own tick runs at least once a frame
+     * unless that work is still going when the budget ends. */
+    let w
+    while ((w = pendingWork()) && performance.now() - t0 < budget) stepWork(w)
+    if (pendingWork()) return
+    timed()
     // Bounded by time alone. Every call either pops a queue or refills one
     // from the loaded area, and the clock ends it either way.
-    while (backlog() > 0 && performance.now() - t0 < budget) {
+    while ((backlog() > 0 || pendingWork()) && performance.now() - t0 < budget) {
+      if ((w = pendingWork())) { stepWork(w); continue }
       timed()
       stats.extraCalls++
     }
   }
 
-  installed = { stats, backlog, boost, world }
+  installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork() }
   return installed
 }

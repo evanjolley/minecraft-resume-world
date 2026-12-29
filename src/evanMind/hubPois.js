@@ -113,6 +113,7 @@ export function hubPoiProvider({ travel, spawnFor }) {
       }
       return out
     },
+    prewarm(id) { if (id !== 'hub') travel.prewarm?.(id) },
     async teleportPlayer(id) {
       const res = id === 'hub' ? await travel.teleportToHub() : await travel.teleportToPoi(id)
       if (!res?.ok) throw new Error(res?.error ?? `could not travel to ${id}`)

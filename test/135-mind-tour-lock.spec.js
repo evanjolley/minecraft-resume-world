@@ -142,9 +142,15 @@ test('with the mind on, a tour holds it for the whole trip and walk, then hands 
       }, 100)
     })
 
+    /* Count, not presence: the chat log outlives a test in the same worker,
+     * so after 112's tour an old "Here we are" is already on screen and the
+     * wait used to pass before this tour had left the hub. */
+    const arrivals = () => [...document.querySelectorAll('#chat-lines .chat-line')]
+      .filter((el) => /Here we are/.test(el.textContent)).length
+    const before = await page.evaluate(arrivals)
     await chat(page, 'give me a tour')
-    await page.waitForFunction(() => [...document.querySelectorAll('#chat-lines .chat-line')]
-      .some((el) => /Here we are/.test(el.textContent)), null, { timeout: 90_000 })
+    await page.waitForFunction((n) => [...document.querySelectorAll('#chat-lines .chat-line')]
+      .filter((el) => /Here we are/.test(el.textContent)).length > n, before, { timeout: 90_000 })
 
     const r = await page.evaluate(() => {
       const { game } = window

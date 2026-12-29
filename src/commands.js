@@ -342,6 +342,9 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     report(res)
   }, {
     suggest: (args) => (args.length <= 1 ? [...poiIds(), 'hub'] : []),
+    /* The typed or Tab-selected argument names a POI: build it now, so Enter
+     * finds it ready. prewarm ignores anything that is not a POI id. */
+    preview: (args) => { if (travel && args.length === 1) travel.prewarm(args[0]) },
   })
 
   /*
