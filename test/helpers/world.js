@@ -544,7 +544,8 @@ export function waitFrames(page, n = 1) {
  *   health/hunger/fall tracking, inventory, carried stack, dropped items
  *   the fluid queue AND the fluid engine's on switch
  *   status effects, the terrain animation's pause flag, furnace contents
- *   position, velocity, camera, pointer state, time of day, perspective
+ *   position, velocity, camera, pointer state, time of day, cloud drift,
+ *   perspective
  *
  * Flight, no-clip and gravityMultiplier are restored transitively: /deop
  * drops you to adventure, and gamemode.js hands the new capability row to
@@ -786,6 +787,9 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
     // Deterministic noon. Without it the sky colour, the sun position and
     // every screenshot drift with wall-clock time between runs.
     game.sky.setTime(6000)
+    // ...and the clouds, which drift on their own clock and are in the same
+    // screenshots. Optional for worlds built before the seam.
+    game.sky.clouds?.resetDrift?.()
     /*
      * ON the grass, not two blocks over it. SPAWN's +2 is where a teleport
      * lands safely, and from there every reset spent a 2-block fall, about

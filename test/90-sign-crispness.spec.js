@@ -129,6 +129,19 @@ async function stand(page, z, { pitch = 0, y = EYE_FEET, heading = HEADING.north
 const BOARD = { x: 340, y: 60, w: 600, h: 540 }
 
 /**
+ * Where the text actually is along z: the face of the board, not the cell's
+ * edge. Read off the text mesh rather than written down, because the two
+ * numbers below that use it are both distances FROM THE TEXT.
+ */
+async function textZ(page) {
+  return page.evaluate(([x, y, z]) => {
+    const n = window.noa
+    const mesh = n.rendering.getScene().getMeshByName(`sign-text-${x},${y},${z}`)
+    return mesh.getAbsolutePosition().z + n.worldOriginOffset[2]
+  }, [CX, SIGN_Y, CZ])
+}
+
+/**
  * Fly to level with the text, by looking at where the text came out.
  *
  * ARITHMETIC WAS TRIED FIRST and it is wrong by half a block: eye height is
@@ -136,22 +149,58 @@ const BOARD = { x: 340, y: 60, w: 600, h: 540 }
  * follow is a separate entity that lerps, and a teleport plus four frames is
  * not where it ends up. Rather than tune a constant against a lag, this
  * measures the error in the only units that matter -- the text is level with
- * the eye exactly when it is centred in the frame -- and closes it. Two
- * passes is convergence; the third is there to fail rather than to run.
+ * the eye exactly when it is centred in the frame -- and closes it.
+ *
+ * The correction is scaled by the distance to the TEXT, not to the sign's
+ * cell. It used the cell, which is a third too far at close range, so every
+ * pass overshot (-165 px, +46, -6.5) and the loop ran out of passes while
+ * still 6 px off. It also returned the corrected height without standing
+ * there, so the photograph was taken from the pass before. Both made the
+ * final framing depend on whatever the first, badly framed, measurement
+ * happened to pick up -- see the crosshair note in measureText.
  */
 async function levelWith(page, z) {
+  const tz = await textZ(page)
   let y = EYE_FEET
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     await stand(page, z, { y })
     const m = await measureText(page, BOARD)
-    if (!m.ink) break
+    if (!m.ink) return y
     const off = BOARD.y + m.box.y + m.box.h / 2 - 360
-    if (Math.abs(off) < 2) return y
+    if (Math.abs(off) < 1) return y
     const fov = await page.evaluate(
       () => window.noa.rendering.getScene().activeCamera.fov)
-    y -= (off / (360 / Math.tan(fov / 2))) * (z - CZ)
+    y -= (off / (360 / Math.tan(fov / 2))) * (z - tz)
   }
+  await stand(page, z, { y })
   return y
+}
+
+/*
+ * A VANTAGE IS A TEXT SIZE, NOT A PLACE TO STAND.
+ *
+ * The table in the close-up test was measured with the text 58 scanlines
+ * tall: the eye 2.2 blocks south of the sign's cell at a 70 degree FOV. Then
+ * 1aacbc8 gave creative flight vanilla's x1.1 FOV, this file flies, and the
+ * same spot put the text at 51 scanlines -- and at 51 lines for 19 font rows
+ * the clean ceiling on identicalRows is about (51 - 19) / 50 = 0.64, which
+ * is the blurry row of the table, so the threshold stopped separating them.
+ *
+ * So the vantage is DERIVED from the camera's FOV: the distance that puts
+ * the text at the size a 70 degree camera sees from `calZ`, whatever the FOV
+ * happens to be. A future FOV change moves the camera instead of quietly
+ * rescaling the measurement, and the scanline assertion in the test says so
+ * if it ever does not. The ten-block test goes through the same door: "ten
+ * blocks" means what a visitor WALKING ten blocks away sees, and the x1.1 of
+ * flight had taken it from 68 pixels of ink to 56, under its own floor.
+ */
+const CAL_FOV = (70 * Math.PI) / 180
+
+async function vantage(page, calZ) {
+  const tz = await textZ(page)
+  const fov = await page.evaluate(
+    () => window.noa.rendering.getScene().activeCamera.fov)
+  return tz + (calZ - tz) * Math.tan(CAL_FOV / 2) / Math.tan(fov / 2)
 }
 
 /**
@@ -185,8 +234,20 @@ async function plant(page) {
  * so the test would improve rather than fail.
  */
 async function measureText(page, window_ = { x: 440, y: 240, w: 400, h: 240 }) {
+  /*
+   * WITHOUT THE CROSSHAIR. It sits dead centre, which is where the text is
+   * once levelWith has done its job, and it is drawn with
+   * mix-blend-mode: difference -- white strokes over black ink come out
+   * white and carve holes in the glyphs, and over a white cloud they come
+   * out black and count as ink. The clouds drift on a clock no reset puts
+   * back, so whether the first, off-centre pass of levelWith saw a cloud
+   * behind the crosshair decided where it flew to, and a spec that had run
+   * for longer before this one (89-painting-depth, in a full run) moved the
+   * final framing by a pixel and the close-up's numbers with it.
+   */
   const buf = await page.screenshot({
     clip: { x: window_.x, y: window_.y, width: window_.w, height: window_.h },
+    style: '#crosshair { visibility: hidden !important; }',
   })
   return page.evaluate(([url, ink]) => new Promise((resolve) => {
     const img = new Image()
@@ -278,7 +339,7 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
     await signRoom(page)
     await stand(page, CZ + 2.2)
     await plant(page)
-    await levelWith(page, CZ + 2.2)
+    await levelWith(page, await vantage(page, CZ + 2.2))
 
     await shot(page, 'sign-crisp-close')
     const m = await measureText(page, BOARD)
@@ -294,14 +355,34 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
     expect(m.box.h).toBeGreaterThan(20)
 
     /*
+     * THE SIZE FIRST. Every number below is calibrated at a 58-scanline
+     * crop, and identicalRows is not size-free: a clean render changes
+     * pattern only where one font row meets a different one, 16 times in
+     * this pair of lines, so it scores 1 - 16 / (scanlines - 1). That is
+     * 0.719 at 58 lines and 0.68 at 51, which is where the x1.1 flying FOV
+     * left this file and where 0.68 could no longer be told from an 8x atlas.
+     * `vantage` holds the size; this says so if it ever stops holding it.
+     */
+    expect(m.scanlines, 'the text is not at the size this test is calibrated at')
+      .toBeGreaterThanOrEqual(55)
+    expect(m.scanlines).toBeLessThanOrEqual(61)
+
+    /*
      * THE LINE, on the measurement that has a ceiling. Two lines of Monocraft
      * are 19 font-pixel rows, the crop is 58 scanlines, and a clean scaling
      * cannot contain more than 19 different ones however far it is stretched.
      *
      *                            distinctRows      identicalRows
      *                          chromium  webkit   chromium  webkit
-     *   8x atlas                   22      24       0.632    0.600
+     *   8x atlas (528c7bb)         22      24       0.632    0.600
+     *   8x atlas (re-measured)     20      22       0.667    0.618
      *   snapped to the grid        17      17       0.719    0.719
+     *
+     * The re-measured row is drawGlyphAtlas reverted to the 8x raster on
+     * today's tree, framed by today's levelWith, which now converges to the
+     * centre instead of stopping 6 px short of it. Same bug, different
+     * sub-pixel phase, and Chromium's 8x atlas happens to look better from
+     * there -- which is why the old 0.66 and 21 had to move.
      *
      * Both engines, and after the fix they agree to three decimal places
      * because they are now sampling the same bitmap. They did not before:
@@ -319,13 +400,14 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
      * denominator shrank with the numerator. Kept in the log because it is
      * the number that would catch a change that made strokes heavier.)
      *
-     * 21 and 0.66 sit between the two rows of that table on both engines.
-     * Reverting signText.js's drawGlyphAtlas fails both, on both.
+     * 19 and 0.69 sit between the crisp row and both 8x rows on both
+     * engines. Reverting signText.js's drawGlyphAtlas (and the texture back
+     * to 8x its size) fails both, on both, alone and after 89-painting-depth.
      */
     expect(m.distinctRows, 'more scanlines than the font has rows')
-      .toBeLessThan(21)
+      .toBeLessThan(19)
     expect(m.identicalRows, 'scanlines inside one font-pixel row disagree')
-      .toBeGreaterThan(0.66)
+      .toBeGreaterThan(0.69)
 
     /*
      * EVIDENCE, and deliberately from the vantage the assertions do not use:
@@ -342,7 +424,7 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
     await signRoom(page)
     await stand(page, CZ + 2.2)
     await plant(page)
-    await levelWith(page, CZ + 10)
+    await levelWith(page, await vantage(page, CZ + 10))
 
     await shot(page, 'sign-crisp-far')
     const m = await measureText(page, BOARD)
