@@ -496,16 +496,40 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     return { v: SAVE_VERSION, updatedAt: Date.now(), state: lastSnapshot, worlds }
   }
 
+  /*
+   * SKIP THE 4 S SAVE WHEN NOTHING CHANGED. Block edits and the inventory
+   * raise `dirty`; everything else a save carries (position, look, game mode,
+   * sign text, furnace and chest contents) is compared as a string of the
+   * live state and this world's tiles, without the clock. That costs a small
+   * fraction of buildSave (no walk over every edit) and no IndexedDB write.
+   * The time of day alone does not count: a standing player would otherwise
+   * rewrite the whole save forever, and pagehide's flush still writes it.
+   */
+  let lastPrint = null
+  const fingerprint = () => {
+    const st = collectState()
+    return JSON.stringify([currentDimension(), st && { ...st, time: 0 }, collectTiles(currentDimension())])
+  }
+
   let saving = null
-  async function saveLocal() {
+  /** @param {{ ifChanged?: boolean }} [opts] the timer passes ifChanged; every other caller writes. */
+  async function saveLocal({ ifChanged = false } = {}) {
     if (!enabled || !recording) return false
     if (saving) return saving
+    let print = null
+    if (ifChanged && !dirty) {
+      print = fingerprint()
+      if (print === lastPrint) return false
+    }
     saving = (async () => {
+      lastPrint = print ?? fingerprint()
       record = { save: buildSave(), syncedRev: record.syncedRev ?? 0, dirty: changedSinceSync || dirty,
         owner: account?.state.visitor ?? record.owner ?? null }
       changedSinceSync = record.dirty
       dirty = false
-      return writeLocal(record)
+      const ok = await writeLocal(record)
+      if (!ok) lastPrint = null
+      return ok
     })()
     try { return await saving } finally { saving = null }
   }
@@ -619,7 +643,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     // Snapshot the inventory as it changes, the rest on a timer.
     inventory.onChange?.(() => { dirty = true; changedSinceSync = true })
     if (enabled) {
-      setInterval(() => { saveLocal() }, LOCAL_SAVE_MS)
+      setInterval(() => { saveLocal({ ifChanged: true }) }, LOCAL_SAVE_MS)
       setInterval(() => { sync() }, SYNC_MS)
       const flush = () => { saveLocal(); sync({ keepalive: true }) }
       document.addEventListener('visibilitychange', () => { if (document.hidden) flush() })
