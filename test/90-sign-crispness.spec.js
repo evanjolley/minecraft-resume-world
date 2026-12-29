@@ -116,10 +116,15 @@ async function signRoom(page, r = ROOM) {
  * ink census below cannot tell a wire from a stroke -- the first run of this
  * file measured 182 pixels of block outline on a board with no text on it and
  * reported a jitter for it. blockTestDistance 0 means nothing is targeted, so
- * there is no cube; the boot value is restored by the fixture's world reset.
+ * there is no cube. The world reset does NOT put it back (it said it did), so
+ * the boot value is kept here and restored after each test: left at 0, every
+ * later spec that aims at a block found nothing, 97-painting-outline first.
  */
 async function stand(page, z, { pitch = 0, y = EYE_FEET, heading = HEADING.northMinusZ } = {}) {
-  await page.evaluate(() => { window.noa.blockTestDistance = 0 })
+  await page.evaluate(() => {
+    window.__bootReach ??= window.noa.blockTestDistance
+    window.noa.blockTestDistance = 0
+  })
   await teleport(page, CX + 0.5, y, z)
   await look(page, { heading, pitch })
   await waitFrames(page, 4)
@@ -272,6 +277,10 @@ const gaps = (profile) => {
   if (n) runs.push(n)
   return runs
 }
+
+test.afterEach(({ page }) => page.evaluate(() => {
+  if (window.__bootReach != null) window.noa.blockTestDistance = window.__bootReach
+}))
 
 test.describe('sign text is a clean scaling of a pixel font', () => {
   test('close up: the scanlines inside a font pixel row agree', async ({ page }) => {
