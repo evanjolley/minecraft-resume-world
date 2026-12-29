@@ -156,13 +156,16 @@ jobs:
       - name: Verify the build is complete
         run: |
           set -euo pipefail
-          for f in dist/index.html dist/fonts/Monocraft.woff2 dist/ui/hotbar.png; do
+          # textures/ and ui/ ship under content-hashed dist/h/<hash>/ dirs
+          # (scripts/build-deploy.mjs hashAssetDirs); the glob finds them.
+          for f in dist/index.html dist/fonts/Monocraft.woff2 dist/h/*/ui/hotbar.png; do
             test -s "$f" || { echo "missing or empty: $f"; exit 1; }
           done
           grep -q 'fonts/Monocraft.woff2' dist/index.html \
             || { echo "index.html does not load the font that shipped"; exit 1; }
           for n in 0 1 2 3 4; do
-            test -s "dist/textures/atlas$n.png" || { echo "missing atlas$n.png"; exit 1; }
+            ls dist/h/*/textures/atlas$n.png >/dev/null 2>&1 && test -s "$(ls dist/h/*/textures/atlas$n.png | head -1)" \
+              || { echo "missing atlas$n.png"; exit 1; }
           done
           test -n "$(ls dist/assets/*.js 2>/dev/null)" || { echo "no JS bundle"; exit 1; }
           # Which sounds and which textures, not whether any, is asserted by
