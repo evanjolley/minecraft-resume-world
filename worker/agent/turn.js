@@ -72,7 +72,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
    * worker/guard/brain.js reads it; nothing here depends on it. */
   const t = trace ?? {}
   const commit = async (a) => {
-    const r = await commit(a)
+    const r = await memory.commit(a)
     t.committed = true
     if (r?.visitId != null) t.visitId = r.visitId
     return r
