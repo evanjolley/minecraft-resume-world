@@ -59,7 +59,7 @@ const DEG_PER_PX = 0.25
 /** Reach for tapping AI Evan; vanilla interaction reach. */
 const TALK_REACH = 6
 
-export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = () => {} }) {
+export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, haptic = () => {} }) {
   const root = document.documentElement
   const style = document.createElement('style')
   style.textContent = TOUCH_CSS
@@ -362,9 +362,12 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     if (holdId !== null) return
     if (touchAim()) aimDir = dir
     noa.once('tick', () => {
-      press('alt-fire', true)
+      // A mob under the finger takes a hit (Bedrock's tap-to-attack);
+      // mobs.js aims along getDirection, which is the finger's ray here.
+      const action = mobs?.targeted?.() ? 'fire' : 'alt-fire'
+      press(action, true)
       noa.once('tick', () => {
-        press('alt-fire', false)
+        press(action, false)
         if (holdId === null) aimDir = null
       })
     })

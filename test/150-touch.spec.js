@@ -257,6 +257,112 @@ test.describe('touch controls', () => {
     expect(await page.evaluate(() => window.game.touch.held)).toEqual([])
   })
 
+  test('tapping a mob off the crosshair hits that mob', async () => {
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
+    const mob = await page.evaluate(([x, y, z]) => {
+      const m = window.game.mobs.summon('cow', x, y, z, { yaw: 0 })
+      return m && { id: m.id, health: m.health }
+    }, [PAD_X0 + 4.5, PAD_Y, PAD_Z + 0.5])
+    expect(mob).not.toBeNull()
+    await waitTicks(page, 10)
+    const at = await page.evaluate((id) => {
+      const m = window.game.mobs.list.find(m => m.id === id)
+      return [...window.noa.ents.getPosition(m.entity)]
+    }, mob.id)
+    const me = await page.evaluate(() => [...window.noa.camera.getTargetPosition()])
+    // Look well to one side: only the finger's ray can find the cow.
+    await look(Math.atan2(at[0] - me[0], at[2] - me[2]) + 0.3, 0.1)
+    const s = await project([at[0], at[1] + 0.7, at[2]])
+    const vp = page.viewportSize()
+    expect(Math.abs(s.x - vp.width / 2)).toBeGreaterThan(40)
+    await tapAt(s.x, s.y)
+    await expect.poll(() => page.evaluate((id) => window.game.mobs.list.find(m => m.id === id)?.health ?? -1, mob.id),
+      { timeout: 3000 }).toBeLessThan(mob.health)
+    expect(await page.evaluate(() => window.game.touch.aiming)).toBe(false)
+    await page.evaluate(() => window.game.mobs.clear())
+  })
+
+  test('joystick layout: pushing the stick walks, the knob follows, release stops', async () => {
+    await page.evaluate(() => window.game.touch.setOption('layout', 'joystick'))
+    try {
+      await expect(page.locator('.tc-stick')).toBeVisible()
+      await expect(page.locator('.tc-dpad')).toBeHidden()
+      await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
+      await look(Math.PI / 2, 0)
+      const c = await centre('.tc-stick')
+      const a = await pos()
+      await down(11, c.x, c.y)
+      await drag(11, c.x, c.y, c.x, c.y - 40, 4)
+      expect(await page.evaluate(() => window.game.touch.held)).toContain('forward')
+      expect(await page.evaluate(() => document.querySelector('.tc-knob').style.transform)).toMatch(/translate/)
+      await page.waitForTimeout(600)
+      await up(11, c.x, c.y - 40)
+      const b = await pos()
+      expect(b[0] - a[0]).toBeGreaterThan(1)
+      expect(await page.evaluate(() => window.game.touch.held)).toEqual([])
+      expect(await page.evaluate(() => document.querySelector('.tc-knob').style.transform)).toBe('')
+    } finally {
+      await page.evaluate(() => window.game.touch.setOption('layout', 'dpad'))
+    }
+  })
+
+  test('holding a hotbar slot drops what is in it', async () => {
+    const id = await page.evaluate(() => window.game.ids.cobblestone)
+    await page.evaluate((i) => window.game.inventory.add(i, 4), id)
+    const slot = await page.evaluate((i) => window.game.inventory.slots.findIndex(s => s && s.id === i), id)
+    expect(slot).toBeGreaterThanOrEqual(0)
+    expect(slot).toBeLessThan(9)
+    await page.evaluate((i) => window.game.inventory.select(i), slot)
+    const count = () => page.evaluate((i) => window.game.inventory.slots[i]?.count ?? 0, slot)
+    const before = await count()
+    const r = await page.evaluate((i) => {
+      // mobileUi.js's hotbar geometry: 182 GUI px wide, 1 px inset, 20 px a slot.
+      const b = document.getElementById('hotbar').getBoundingClientRect()
+      return { x: b.left + (1 + i * 20 + 10) / 182 * b.width, y: b.top + b.height / 2 }
+    }, slot)
+    // A quick tap selects only; a hold drops one.
+    await page.evaluate(([x, y]) => {
+      const t = document.elementFromPoint(x, y)
+      const fire = (type) => {
+        const ev = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperty(ev, 'changedTouches', { value: [{ identifier: 21, clientX: x, clientY: y }] })
+        Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [{ identifier: 21, clientX: x, clientY: y }] })
+        t.dispatchEvent(ev)
+      }
+      window.__hb = fire
+      fire('touchstart')
+    }, [r.x, r.y])
+    await page.waitForTimeout(700)
+    await page.evaluate(() => window.__hb('touchend'))
+    await expect.poll(count, { timeout: 3000 }).toBe(before - 1)
+  })
+
+  test('creative flight: double-tap jump takes off, the fly buttons climb and sink', async () => {
+    await useGamemode(page, 'creative')
+    try {
+      await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
+      const j = await centre('.tc-right .tc-btn')
+      for (let i = 0; i < 2; i++) { await down(12, j.x, j.y); await page.waitForTimeout(50); await up(12, j.x, j.y); await page.waitForTimeout(80) }
+      await expect.poll(() => page.evaluate(() => window.game.flight.flying)).toBe(true)
+      await expect(page.locator('.tc-right .tc-btn:not(.hidden)')).toHaveCount(2)
+      const upB = await page.locator('.tc-right .tc-btn').nth(1).boundingBox()
+      const dnB = await page.locator('.tc-right .tc-btn').nth(2).boundingBox()
+      const y0 = (await pos())[1]
+      await down(13, upB.x + upB.width / 2, upB.y + upB.height / 2)
+      await page.waitForTimeout(500)
+      await up(13, upB.x + upB.width / 2, upB.y + upB.height / 2)
+      const y1 = (await pos())[1]
+      expect(y1 - y0).toBeGreaterThan(1)
+      await down(14, dnB.x + dnB.width / 2, dnB.y + dnB.height / 2)
+      await page.waitForTimeout(300)
+      await up(14, dnB.x + dnB.width / 2, dnB.y + dnB.height / 2)
+      const y2 = (await pos())[1]
+      expect(y2).toBeLessThan(y1 - 0.3)
+      expect(await page.evaluate(() => window.game.touch.held)).toEqual([])
+    } finally {
+      await useGamemode(page, 'survival')
+    }
+  })
   test('tapping AI Evan opens chat with him', async () => {
     // Bring him onto the pad, four blocks ahead, so the scene is known.
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
