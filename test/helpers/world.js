@@ -921,8 +921,18 @@ export async function snapshotRegion(page, [x0, y0, z0], [x1, y1, z1]) {
         for (let z = c; z <= f; z++) out.push([x, y, z, window.noa.getBlock(x, y, z)])
     return out
   }, [x0, y0, z0, x1, y1, z1])
+  const world = await page.evaluate(() => window.game.dimensions?.active ?? null)
 
   return async () => {
+    /*
+     * Undo in the world the snapshot came from. A test that ends on the far
+     * side of a portal (44-portals' trip to the nether) used to have its
+     * overworld box "restored" into the nether's coordinates, leaving the lit
+     * overworld portal standing for the next test's frame to collide with.
+     */
+    if (world && await page.evaluate(() => window.game.dimensions?.active ?? null) !== world) {
+      await enterWorld(page, world)
+    }
     await page.evaluate((list) => {
       for (const [x, y, z, id] of list) {
         if (window.noa.getBlock(x, y, z) !== id) window.noa.setBlock(id, x, y, z)
