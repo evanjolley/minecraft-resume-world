@@ -109,6 +109,24 @@ export function installShapeTargeting(noa, boxesFor) {
   const hi = [0, 0, 0]
   const cell = [0, 0, 0]
   const clip = { t: 0, axis: -1, sign: 0 }
+  /*
+   * Where every pick that is NOT the crosshair writes its answer.
+   *
+   * noa hands every caller the one shared `noa._pickResult`, and two things
+   * read it long after the pick that filled it: placement takes a slab's half
+   * from its `position` (installPlacementOrientation) and a door its hinge
+   * (blocks.js). The crosshair pick runs in updateBlockTargets; noa's shadow
+   * component then fires its own pick straight DOWN from every entity that is
+   * off the ground -- Evan in the air, the player mid-jump or flying -- into
+   * the same object. Read at click time it was the floor under somebody's
+   * shadow, so a slab clicked high on a wall came out a bottom slab.
+   *
+   * So the shared object belongs to the crosshair (no origin, no direction)
+   * and everything else gets this one. Road not taken: snapshotting the hit
+   * onto `targetedBlock` and reading it from there, which moves the problem
+   * to every reader instead of fixing the writer.
+   */
+  const other = { position: [0, 0, 0], normal: [0, 0, 0], _localPosition: [0, 0, 0] }
 
   noa._localPick = (pos = null, dirIn = null, dist = -1, blockTestFunction = null) => {
     if (dist === 0) return null
@@ -201,7 +219,7 @@ export function installShapeTargeting(noa, boxesFor) {
 
     if (!found) return null
 
-    const result = noa._pickResult
+    const result = (pos || dirIn) ? other : noa._pickResult
     const rpos = result._localPosition
     const rnorm = result.normal
     rnorm[0] = 0; rnorm[1] = 0; rnorm[2] = 0
