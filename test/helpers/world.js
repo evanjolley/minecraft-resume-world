@@ -544,7 +544,8 @@ export function waitFrames(page, n = 1) {
  *   health/hunger/fall tracking, inventory, carried stack, dropped items
  *   the fluid queue AND the fluid engine's on switch
  *   status effects, the terrain animation's pause flag, furnace contents
- *   position, velocity, camera, pointer state, time of day, cloud drift,
+ *   position, velocity, camera, pointer state and the lock retry loop,
+ *   time of day, cloud drift,
  *   perspective
  *
  * Flight, no-clip and gravityMultiplier are restored transitively: /deop
@@ -588,6 +589,20 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
    * leave-and-enter per test. Everything below still runs, in that world, so
    * nothing but the dimension carries over from the test before.
    */
+  /*
+   * The pointer-lock retry loop. Closing any screen starts menu.js's
+   * requestLockPersistently, which re-asks for the lock every 150 ms for up
+   * to ~2.1 s -- and headless WebKit never grants it, so a loop started by
+   * the last test of one spec is still asking during the first test of the
+   * next. 83-sign-edit's Escape test installs a fake pointer lock that
+   * grants 20 ms after a request; a leaked request landing just after the
+   * sign screen released the lock gave it back ("the edit screen kept the
+   * mouse captured", full WebKit run 2026-12-29). Same module instance as
+   * main.js's, the way spawnFor is imported below.
+   */
+  await page.evaluate(async () => (await import('/src/menu.js')).cancelPersistentLock?.())
+    .catch(() => {})
+
   if (home === 'overworld') await leaveWorld(page)
   else if (await page.evaluate(() => window.game.dimensions.active) !== home) {
     await leaveWorld(page)
