@@ -1050,6 +1050,20 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   const landing = createLanding()
   // Where the player was at the end of the last tick, for the landing speed.
   const lastPos = [0, 0, 0]
+  /*
+   * How fast the landing step moved, measured off the positions so a wall
+   * hit on the way down counts. null when it cannot be a landing at all: a
+   * setPosition between ticks (respawn, /tp, every test's reset) moves the
+   * player hundreds of b/s, and starting the recurrence from that flung the
+   * player across the map.
+   */
+  const MAX_LANDING_SPEED = 2 * SPRINT_JUMP_LAUNCH
+  const landingSpeed = (dt) => {
+    const p = noa.ents.getPositionData(noa.playerEntity).position
+    const secs = dt / 1000
+    const vx = (p[0] - lastPos[0]) / secs, vz = (p[2] - lastPos[2]) / secs
+    return Math.hypot(vx, vz) > MAX_LANDING_SPEED ? null : [vx, vz]
+  }
 
   /*
    * Sneak camera drop. Minecraft's eye height is 1.62 standing and 1.27
@@ -1342,7 +1356,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       }
       airTime += secs
     } else if (!flight.flying && swim === null && !S.jump && !inBlock?.ownsHorizontal && !blockMoves.climbing
-        && (landing.active() || (prevAirborne && fromGround)) && !landing.done()) {
+        && (landing.active() || (prevAirborne && fromGround && landingSpeed(dt) !== null)) && !landing.done()) {
       /*
        * GROUNDED, just landed: vanilla's landing recurrence (createLanding).
        * Not when the jump is held, since then this tick is a launch and the
@@ -1350,8 +1364,8 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
        */
       const secs = dt / 1000
       if (!landing.active()) {
-        const p = noa.ents.getPositionData(noa.playerEntity).position
-        landing.start((p[0] - lastPos[0]) / secs, (p[2] - lastPos[2]) / secs, secs)
+        const v = landingSpeed(dt)
+        landing.start(v[0], v[1], secs)
       }
       const acc = move.running ? (gear * (1 - MC.AIR_FRICTION * MC.DEFAULT_FRICTION)) / MC.TICKS_PER_SECOND : 0
       const v = landing.step(secs, Math.sin(move.heading) * acc, Math.cos(move.heading) * acc)
