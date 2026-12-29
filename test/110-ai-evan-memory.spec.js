@@ -441,9 +441,9 @@ test('turn N+1 starts with turn N request plus its reply, byte for byte', async 
   const env = { ANTHROPIC_API_KEY: 'k' }
   const base = { memory, clientTools: ['take_to_place'], upstream: (a) => callChat({ env, ...a }), staticSystem: STATIC_SYSTEM, chunks, gate: FAKE_GATE, env }
   try {
-    await runTurn({ ...base, delta: { role: 'user', content: 'hi, show me around' }, now: T0, worldContext: 'at the hub' })
-    await runTurn({ ...base, delta: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: '{"arrived":true}' }] }, now: T0 + 4000, worldContext: 'at ch1' })
-    await runTurn({ ...base, delta: { role: 'user', content: 'what about the videos' }, now: T0 + 9000, worldContext: 'at ch1' })
+    await runTurn({ ...base, delta: { role: 'user', content: 'hi, show me around' }, now: T0, worldContext: { place: 'hub' } })
+    await runTurn({ ...base, delta: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: '{"arrived":true}' }] }, now: T0 + 4000, worldContext: { place: 'omaha' } })
+    await runTurn({ ...base, delta: { role: 'user', content: 'what about the videos' }, now: T0 + 9000, worldContext: { place: 'omaha' } })
   } finally {
     globalThis.fetch = real
   }

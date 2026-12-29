@@ -44,6 +44,7 @@ slug). Keys come from env only.
 ## Entry point for other modules
 
 `entry.js runAgentTurn({ env, visitorId, channel, messages, worldContext, memory })`
+(`worldContext` is an object of allow-listed fields, see docs/SECURITY.md, "The world-context channel"; prose is dropped)
 returns `{ stream, usagePromise }`. The stream is server-sent events (`text`
 for cleaned sentences, then one authoritative `reply`). `usagePromise` resolves
 to tokens and dollars for spend caps. `POST /api/evan` with `stream: true`
