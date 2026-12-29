@@ -302,6 +302,32 @@ test.describe('in the engine', () => {
     for (const [x, , z] of samples) expect(Math.floor(x) === 12 && z >= AZ0 + 2).toBe(false)
   })
 
+  /* Non-cube walls: the registry calls these air (blockMeshes.js owns their
+   * collision), so the nav reads them through src/evanMind/navSolid.js. */
+  for (const [what, id, rows] of [['glass panes', 870, 2], ['a fence', 726, 1], ['a closed door', null, 2]]) {
+    test(`he walks around ${what}, never through or over`, async ({ page }) => {
+      await arena(page)
+      const wallId = id ?? await page.evaluate(async () => {
+        const { BLOCK_BY_ID } = await import('/src/blocks.js')
+        for (const [i, b] of BLOCK_BY_ID) if (b.key === 'oak_door_east_left_lower') return i
+        return null
+      })
+      expect(wallId).not.toBeNull()
+      await page.evaluate(([wid, rows, y, z0, z1, door]) => {
+        window.noa.targetedBlock = null
+        for (let z = z0 + 2; z <= z1; z++) {
+          for (let dy = 0; dy < rows; dy++) window.noa.setBlock(door && dy === 1 ? wid + 1 : wid, 12, y + dy, z)
+        }
+      }, [wallId, rows, AY, AZ0, AZ1, id === null])
+      await placeEvan(page, 4.5, 4.5)
+      const { r, samples, end } = await motorGo(page, 20.5, 4.5)
+      expect(r.arrived, JSON.stringify(r)).toBe(true)
+      expect(Math.hypot(end[0] - 20.5, end[2] - 4.5)).toBeLessThan(1.6)
+      /* He went round by the gap at the low-z edge. */
+      expect(Math.min(...samples.map((s) => s[2]))).toBeLessThan(AZ0 + 2)
+    })
+  }
+
   test('he climbs one-block steps onto a platform', async ({ page }) => {
     const solids = []
     for (let z = AZ0; z <= AZ1; z++) {

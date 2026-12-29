@@ -74,6 +74,7 @@ import { installNPC } from './npc.js'
 import { installDebugScreen } from './debugScreen.js'
 import { createEvanTools, stubBackend, evanBackend, evanStatus, localVisitorId, LINES } from './aiEvan.js'
 import { createPlaceGuide } from './tour.js'
+import { navSolidAt } from './evanMind/navSolid.js'
 import { createEvanMind } from './evanMind/index.js'
 import { createPoiDirectory, registerPoiProvider } from './evanMind/poi.js'
 import { hubPoiProvider } from './evanMind/hubPois.js'
@@ -1223,10 +1224,13 @@ const liveBlockAt = (x, y, z) => {
   const chunk = noa.world._getChunkByCoords?.(x, y, z)
   return chunk ? noa.getBlock(x, y, z) : blockAt(x, y, z)
 }
+/* Non-cube blocks (fences, panes, closed doors) count as walls to his A*
+ * and motor; the registry alone calls them air (src/evanMind/navSolid.js). */
+const evanSolidAt = navSolidAt({ blockAt: liveBlockAt, isSolid: (id) => noa.registry.getBlockSolidity(id) })
 const evanMind = createEvanMind({
   npc: aiEvan,
   playerPos: () => noa.ents.getPosition(noa.playerEntity),
-  solidAt: (x, y, z) => noa.registry.getBlockSolidity(liveBlockAt(x, y, z)),
+  solidAt: evanSolidAt,
   fluidAt: (x, y, z) => noa.registry.getBlockFluidity(liveBlockAt(x, y, z)),
   pois: evanPois,
   planner: apiEnabled() ? 'remote' : 'local',
@@ -1242,7 +1246,7 @@ const guide = createPlaceGuide({
   visitor: () => noa.ents.getPosition(noa.playerEntity),
   pois: evanPois,
   joinVisitor: () => evanMind.joinPlayer(),
-  solidAt: (x, y, z) => noa.registry.getBlockSolidity(liveBlockAt(x, y, z)),
+  solidAt: evanSolidAt,
   fluidAt: (x, y, z) => noa.registry.getBlockFluidity(liveBlockAt(x, y, z)),
 })
 /* Chat tool walks (walk_to, and the tour's legs through walkTo) use the same
@@ -1250,7 +1254,7 @@ const guide = createPlaceGuide({
  * walk and a goal never fight over one route. */
 aiEvan.useMotor(createMotor({
   npc: aiEvan,
-  solidAt: (x, y, z) => noa.registry.getBlockSolidity(liveBlockAt(x, y, z)),
+  solidAt: evanSolidAt,
   fluidAt: (x, y, z) => noa.registry.getBlockFluidity(liveBlockAt(x, y, z)),
 }))
 /*
