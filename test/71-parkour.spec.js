@@ -49,7 +49,6 @@ const inTheCourse = () => {
   test.beforeEach(async ({ page }) => { await enterWorld(page, BUILT_WORLD) })
   test.afterEach(async ({ page }) => { await leaveWorld(page) })
 }
-import { shot } from './helpers/shots.js'
 import { flatPatch, FLAT_PRESETS } from '../src/flatworld.js'
 import { GROUND_Y, ORIGIN_X, ORIGIN_Z, plot } from '../src/builds/plots.js'
 import { stamper } from '../src/builds/stamp.js'
@@ -411,6 +410,8 @@ test.describe('falling off costs nothing', () => {
       return noa.ents.getPhysics(noa.playerEntity).body.atRestY() < 0
         || noa.ents.getPositionData(noa.playerEntity).position[1] < 136
     }, null, { timeout: 15_000, polling: 50 })
+    // A measurement window: the claim is that NO damage arrives after the
+    // splash, so there is no event to wait for, only time to give it.
     await page.waitForTimeout(1200)
 
     const health = await page.evaluate(() => window.game.survival.health)
@@ -488,89 +489,5 @@ test.describe('stage 8 is in the world', () => {
       }
     }
     expect(leaks.slice(0, 5).join('; '), `${leaks.length} leaking water blocks`).toBe('')
-  })
-})
-
-test.describe('what stage 8 looks like', () => {
-  inTheCourse()
-
-  test('from the road, at eye level', async ({ page }) => {
-    /* Far enough up the road to see the bridge broadside rather than to have
-     * a nose against the ramp. z = 24 put the camera inside the approach and
-     * z = 12 put it under the deck; z = 4 is the north end of the bay, where
-     * both towers and the whole span are in frame at once. */
-    await teleport(page, 63 - ORIGIN_X + 0.5, SURFACE_Y + 1, wz(-8) + 0.5)
-    await page.evaluate(() => {
-      // atan2(dx, dz): +x and +z is east-south-east, which from eight blocks
-      // north of the plot puts both towers and the whole span in frame.
-      window.noa.camera.heading = Math.PI / 2 - 0.62
-      window.noa.camera.pitch = -0.22
-    })
-    await page.waitForTimeout(1200)
-    await shot(page, 'sf-from-road')
-    await page.evaluate(() => { window.noa.camera.pitch = 0 })
-  })
-
-  test('walking up from spawn, which is how everybody meets it', async ({ page }) => {
-    /* THE FIRST THING ANY VISITOR SEES. Spawn is patch (63, 120) and this
-     * stage's south edge is patch z = 117, so the bridge ramp lands three
-     * blocks in front of where the world drops you. If this frame does not
-     * read, nothing else on the plot gets looked at. */
-    await teleport(page, 63 - ORIGIN_X + 0.5, SURFACE_Y + 1, 121 - ORIGIN_Z + 0.5)
-    await page.evaluate(() => {
-      /* PI - 0.5, not PI + 0.5. noa's direction vector is (sin h, cos h),
-       * so adding to a northward heading swings you WEST, across the road
-       * and into stage 7 -- which is what the first version of this shot
-       * photographed. Subtracting swings east, onto this plot. */
-      window.noa.camera.heading = Math.PI - 0.5
-      window.noa.camera.pitch = -0.12
-    })
-    await page.waitForTimeout(1200)
-    await shot(page, 'sf-from-spawn')
-    await page.evaluate(() => { window.noa.camera.pitch = 0 })
-  })
-
-  test('from the top of the course', async ({ page }) => {
-    // Standing on the summit paving, at the table, looking back down the
-    // whole timeline -- the bridge, the terrace and the course all at once.
-    await teleport(page, wx(52) + 0.5, wy(14) + 0.2, wz(18) + 0.5)
-    await page.evaluate(() => {
-      window.noa.camera.heading = -Math.PI / 2
-      window.noa.camera.pitch = 0.18
-    })
-    await page.waitForTimeout(1200)
-    await shot(page, 'sf-from-summit')
-    await page.evaluate(() => { window.noa.camera.pitch = 0 })
-  })
-
-  test('from inside the cafe', async ({ page }) => {
-    // Standing at the door looking at the counter, the urn and the four
-    // pennants -- which is the whole interior and the whole point of it.
-    await teleport(page, wx(12) + 0.5, wy(0), wz(24) + 0.5)
-    await page.evaluate(() => { window.noa.camera.heading = Math.PI / 2 })
-    await page.waitForTimeout(1200)
-    await shot(page, 'sf-cafe-inside')
-  })
-
-  test('from above', async ({ page }) => {
-    await teleport(page, wx(8) + 0.5, wy(34), wz(14) + 0.5)
-    /* GRAVITY OFF FOR THE DURATION, and it is not a nicety: the first draft
-     * of this shot teleported to forty blocks up and photographed a death
-     * screen, because the player is a physics body and forty blocks is four
-     * seconds of falling and thirty-seven half-hearts. */
-    await page.evaluate(() => {
-      const noa = window.noa
-      const body = noa.ents.getPhysics(noa.playerEntity).body
-      body.gravityMultiplier = 0
-      body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
-      noa.camera.heading = Math.PI / 2
-      noa.camera.pitch = 0.85
-    })
-    await page.waitForTimeout(1500)
-    await shot(page, 'sf-from-above')
-    await page.evaluate(() => {
-      window.noa.ents.getPhysics(window.noa.playerEntity).body.gravityMultiplier = 1
-      window.noa.camera.pitch = 0
-    })
   })
 })
