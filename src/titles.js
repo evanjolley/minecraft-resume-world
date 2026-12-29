@@ -165,5 +165,9 @@ export function installTitleCommand(chat, titles, { playerName, isOperator = () 
         }
         default: return fail('Unknown or incomplete command, see below for error')
       }
-    }, { permission: isOperator })
+    }, { permission: isOperator, args: [
+      { name: 'targets', options: () => ['@s'] },
+      { name: 'title|subtitle|actionbar|times|clear|reset', literal: true,
+        options: () => ['title', 'subtitle', 'actionbar', 'times', 'clear', 'reset'] },
+    ] })
 }

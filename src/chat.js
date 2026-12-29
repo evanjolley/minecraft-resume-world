@@ -70,6 +70,7 @@ const COLORS = {
   system: 0xffffff,
   join: 0xffff55,   // §e
   error: 0xff5555,  // §c
+  hint: 0xaaaaaa,   // §7, the usage line under a parse failure
 }
 
 /*
@@ -187,7 +188,7 @@ export function installChat(noa, {
    * @param {{ text: string, kind?: 'chat'|'system'|'join'|'error',
    *           from?: { name: string, prefix?: { text: string, color: number } } }} msg
    */
-  const addMessage = ({ text, kind = 'chat', from = null }) => {
+  const addMessage = ({ text, kind = 'chat', from = null, run = null }) => {
     const color = COLORS[kind] ?? COLORS.chat
     const el = document.createElement('div')
     el.className = 'chat-line'
@@ -230,6 +231,21 @@ export function installChat(noa, {
     el.style.fontSize = px(FONT_PX / SCALE)
     el.style.paddingLeft = px(PAD_L)
     el.style.paddingRight = px(PAD_R)
+    /*
+     * A line that runs a command when clicked: vanilla's ClickEvent
+     * RUN_COMMAND. Like vanilla, it only answers while chat is open (the CSS
+     * gives it pointer events under #chat.focused). It closes chat first, so
+     * a /tp lands you in the world rather than behind the chat box.
+     */
+    if (run) {
+      el.dataset.run = run
+      el.addEventListener('mousedown', (e) => {
+        if (!open) return
+        e.preventDefault(); e.stopPropagation()
+        setOpen(false)
+        runCommand(run)
+      })
+    }
     lines.appendChild(el)
 
     const entry = { el, addedAt: performance.now(), alpha: -1 }
@@ -287,10 +303,73 @@ export function installChat(noa, {
    * opinion about who you are.
    *
    * @param {(args: string[], chat: object) => void | Promise<void>} run
-   * @param {{ permission?: () => boolean }} [opts]
+   * `args` is the command's argument list, and the ONE place its shape is
+   * written down. Autocomplete reads it, the usage line under a parse failure
+   * reads it, and the "incomplete" check reads it, so the three cannot drift.
+   * Each entry:
+   *   name      string, or (done) => string, shown as <name>
+   *   optional  boolean, or (done) => boolean; shown as [<name>]
+   *   options   (done) => string[], a closed set: suggested while typing and
+   *             listed (clickable) when the argument is missing
+   *   describe  (option) => string, the text after the option in that list
+   *   literal   boolean or (done) => boolean: the options are keywords, shown
+   *             as (a|b|c) the way Brigadier prints literal branches
+   * `done` is the arguments already typed before this one.
+   *
+   * @param {{ permission?: () => boolean, args?: object[] }} [opts]
    */
-  const command = (cmdName, description, run, { permission = () => true, suggest = null, preview = null } = {}) => {
-    commands.set(cmdName, { name: cmdName, description, run, permission, suggest, preview })
+  const command = (cmdName, description, run, { permission = () => true, suggest = null, preview = null, args = null } = {}) => {
+    if (!suggest && args) suggest = (done) => args[done.length]?.options?.(done) ?? []
+    commands.set(cmdName, { name: cmdName, description, run, permission, suggest, preview, args })
+  }
+
+  const argName = (a, done) => (typeof a.name === 'function' ? a.name(done) : a.name)
+  const argOptional = (a, done) => (typeof a.optional === 'function' ? a.optional(done) : !!a.optional)
+  const argLiteral = (a, done) => (typeof a.literal === 'function' ? a.literal(done) : !!a.literal)
+
+  /** `/tp <place>`, `/time set <time>`: what is typed so far, then what is still owed. */
+  const usageOf = (cmd, done) => {
+    const out = [`/${cmd.name}`, ...done]
+    for (let i = done.length; i < (cmd.args?.length ?? 0); i++) {
+      const a = cmd.args[i]
+      const n = argLiteral(a, done) ? `(${(a.options?.(done) ?? []).join('|')})` : `<${argName(a, done)}>`
+      out.push(argOptional(a, done) ? `[${n}]` : n)
+      // What follows a keyword depends on which keyword, so stop at one.
+      if (argLiteral(a, done)) break
+    }
+    return out.join(' ')
+  }
+
+  /** The first required argument that was not typed, or -1. */
+  const missingArg = (cmd, done) => {
+    if (!cmd.args) return -1
+    /* A typed keyword that is not one of the keywords is a wrong command,
+     * not a short one: leave it to the command's own error. */
+    for (let j = 0; j < done.length && j < cmd.args.length; j++) {
+      const sofar = done.slice(0, j)
+      if (argLiteral(cmd.args[j], sofar) && !(cmd.args[j].options?.(sofar) ?? []).includes(done[j])) return -1
+    }
+    const i = done.length
+    return i < cmd.args.length && !argOptional(cmd.args[i], done) ? i : -1
+  }
+
+  /**
+   * Vanilla's rejection for a command that stops short, then the usage line,
+   * then (when the next argument is a closed set) every option, each one a
+   * line you can click to run it.
+   */
+  const incomplete = (cmdName, done = []) => {
+    const cmd = commands.get(cmdName)
+    parseError(`/${[cmdName, ...done].join(' ')}`)
+    if (!cmd?.args) return
+    addMessage({ text: usageOf(cmd, done), kind: 'hint' })
+    const a = cmd.args[done.length]
+    const opts = a?.options?.(done) ?? []
+    for (const o of opts) {
+      const line = `/${[cmdName, ...done, o].join(' ')}`
+      const more = a.describe?.(o)
+      addMessage({ text: more ? `${line} - ${more}` : line, kind: 'system', run: line })
+    }
   }
 
   /** Vanilla's exact two-line rejection, including the caret line that points
@@ -318,6 +397,7 @@ export function installChat(noa, {
      * a permission system is worth attacking.
      */
     if (!cmd || !cmd.permission()) return parseError(raw)
+    if (missingArg(cmd, args) >= 0) return incomplete(cmdName, args)
 
     // Commands are allowed to be async, because authority.js's answers are.
     // Wrapping rather than awaiting: submit() is called from a keydown, and a
@@ -640,6 +720,13 @@ export function installChat(noa, {
       addMessage({ text: deathMessage(who, detail), kind: 'system' }),
     /** Vanilla's parse failure, for a command that wants to reject its args. */
     parseError,
+    /** parseError plus the usage line and the options, for a missing argument. */
+    incomplete,
+    /** The usage line for a command, from its `args`. */
+    usage: (cmdName, done = []) => {
+      const cmd = commands.get(cmdName)
+      return cmd ? usageOf(cmd, done) : null
+    },
     // For the transport that does not exist yet: read-only views of state a
     // network layer will want.
     get history() { return history.slice() },

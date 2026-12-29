@@ -71,7 +71,7 @@ export function installBugReport(chat, { visitorId, where = () => ({}), perf = (
     if (res.ok) return say('Bug report sent. Thanks!')
     if (res.status === 429) return say('Too many bug reports for now. Try again later.', 'error')
     return say('Could not send the bug report. Try again later.', 'error')
-  })
+  }, { args: [{ name: 'what happened' }] })
 
   chat.command('privacy', 'Shows what this site saves', () => {
     for (const line of PRIVACY_LINES) say(line)

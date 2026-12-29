@@ -404,7 +404,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     const res = await rename(name)
     if (!res.ok) chat.addMessage({ text: res.error, kind: 'error' })
     else say(`You are now ${res.name}`)
-  })
+  }, { args: [{ name: 'name' }] })
 
   /* The menu closing (Back to Game, Escape) closes this too, so the next
    * Escape opens the menu and not a profile panel left up from last time. */
