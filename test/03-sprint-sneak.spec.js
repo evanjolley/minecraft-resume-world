@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   look, HEADING, tapKey, waitTicks, eyeHeight, fovDegrees, gearSpeed, teleport, position,
-  settleOnGround, snapshotRegion, PAD_X0, PAD_Y, PAD_Z, padEdgeX,
+  settleOnGround, snapshotRegion, PAD_X0, PAD_Y, PAD_Z, padEdgeX, waitSettled,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -12,11 +12,12 @@ const EYE = 1.62, SNEAK_EYE = 1.27
 
 const maxSpeed = gearSpeed
 
-/* The FOV and eye-height eases run at ~9/s and ~14/s, so a second of held
- * input puts both within a rounding error of target. Waiting on the eased
- * VALUE rather than a fixed sleep would be nicer, but the value is what is
- * under test -- polling it would make the assertion tautological. */
+/* The FOV and eye-height eases run at ~9/s and ~14/s. The specs wait for the
+ * eased value to STOP moving (waitSettled) and then assert where it stopped,
+ * which is not tautological: an ease that plateaus at the wrong number fails
+ * the same way it did after the old fixed one-second sleep. */
 const EASE_MS = 1000
+const gearAndFov = async (page) => [await maxSpeed(page), await fovDegrees(page)]
 
 test.describe('sprint', () => {
   test.beforeEach(async ({ page }) => {
@@ -29,7 +30,7 @@ test.describe('sprint', () => {
 
       await page.keyboard.down('KeyW')
       await page.keyboard.down('ControlLeft')
-      await page.waitForTimeout(EASE_MS)
+      await waitSettled(page, gearAndFov, { changedFrom: [WALK, BASE_FOV] })
 
       const speed = await maxSpeed(page)
       const fov = await fovDegrees(page)
@@ -47,7 +48,7 @@ test.describe('sprint', () => {
     // and did exactly that when this feature first shipped broken.
     await tapKey(page, 'KeyW')
     await page.keyboard.down('KeyW')
-    await page.waitForTimeout(EASE_MS)
+    await waitSettled(page, gearAndFov, { changedFrom: [WALK, BASE_FOV] })
 
     const speed = await maxSpeed(page)
     const fov = await fovDegrees(page)
@@ -69,10 +70,10 @@ test.describe('sprint', () => {
     async ({ page }) => {
       await page.keyboard.down('KeyW')
       await page.keyboard.down('ControlLeft')
-      await page.waitForTimeout(EASE_MS)
+      const sprinting = await waitSettled(page, gearAndFov, { changedFrom: [WALK, BASE_FOV] })
       await page.keyboard.up('KeyW')
       await page.keyboard.up('ControlLeft')
-      await page.waitForTimeout(EASE_MS)
+      await waitSettled(page, gearAndFov, { changedFrom: sprinting })
 
       expect(await maxSpeed(page)).toBeCloseTo(WALK, 3)
       const fov = await fovDegrees(page)
@@ -100,9 +101,18 @@ test.describe('sprint', () => {
       await page.keyboard.down('KeyW')
       await page.keyboard.down('ControlLeft')
       await page.keyboard.down('Space')
-      // Long enough that the first hop -- the one the old build got right --
-      // is over before sampling starts.
-      await page.waitForTimeout(1200)
+      // Until the first hop -- the one the old build got right -- is over:
+      // off the ground once and back on it, before sampling starts.
+      await page.evaluate(() => new Promise((resolve) => {
+        const noa = window.noa
+        const body = noa.ents.getPhysics(noa.playerEntity).body
+        let airborne = false
+        const fn = () => {
+          if (body.atRestY() >= 0) airborne = true
+          else if (airborne) { noa.off('tick', fn); resolve() }
+        }
+        noa.on('tick', fn)
+      }))
 
       const r = await page.evaluate(() => new Promise((resolve) => {
         const noa = window.noa
@@ -133,7 +143,7 @@ test.describe('sprint', () => {
   test('sneaking beats sprinting when both are held', async ({ page }) => {
     await page.keyboard.down('KeyW')
     await page.keyboard.down('ControlLeft')
-    await page.waitForTimeout(400)
+    await waitSettled(page, maxSpeed, { changedFrom: WALK, ticks: 1 })
     await page.keyboard.down('ShiftLeft')
     await waitTicks(page, 4)
 
@@ -149,12 +159,10 @@ test.describe('sneak', () => {
       expect(await eyeHeight(page)).toBeCloseTo(EYE, 2)
 
       await page.keyboard.down('ShiftLeft')
-      await page.waitForTimeout(EASE_MS)
-      const crouched = await eyeHeight(page)
+      const crouched = await waitSettled(page, eyeHeight, { changedFrom: EYE })
 
       await page.keyboard.up('ShiftLeft')
-      await page.waitForTimeout(EASE_MS)
-      const stood = await eyeHeight(page)
+      const stood = await waitSettled(page, eyeHeight, { changedFrom: crouched })
 
       expect(crouched, `crouched eye ${crouched.toFixed(4)}`).toBeCloseTo(SNEAK_EYE, 2)
       expect(stood, `eye after release ${stood.toFixed(4)}`).toBeCloseTo(EYE, 2)
@@ -185,9 +193,11 @@ test.describe('sneak', () => {
       await settleOnGround(page)
       await look(page, { heading: HEADING.westPlusX })
 
+      const start = await position(page)
       await page.keyboard.down('ShiftLeft')
       await page.keyboard.down('KeyW')
-      await page.waitForTimeout(2000)
+      // Until the player stops: at the lip if sneak works, far below if not.
+      await waitSettled(page, position, { changedFrom: start, ticks: 8 })
       const [x, y] = await position(page)
       await page.keyboard.up('KeyW')
       await page.keyboard.up('ShiftLeft')
@@ -215,7 +225,10 @@ test.describe('sneak', () => {
       await look(page, { heading: HEADING.westPlusX })
 
       await page.keyboard.down('KeyW')
-      await page.waitForTimeout(1500)
+      // Until the player is well below the pad; the timeout is the failure.
+      await page.waitForFunction((floor) => window.noa.ents
+        .getPositionData(window.noa.playerEntity).position[1] < floor,
+      PAD_Y - 5, { timeout: 5_000, polling: 50 }).catch(() => {})
       const [x, y] = await position(page)
       await page.keyboard.up('KeyW')
 
@@ -275,8 +288,9 @@ test.describe('sneak', () => {
 
   test('a 1.5-block gap stops a standing player', async ({ page, flatGround }) => {
     await withRoof(page, flatGround, async () => {
+      const start = await position(page)
       await page.keyboard.down('KeyW')
-      await page.waitForTimeout(1500)
+      await waitSettled(page, position, { changedFrom: start, ticks: 8 })
       const [x] = await position(page)
       expect(x, `x was ${x.toFixed(3)}`).toBeCloseTo(ROOF[0] - 0.3, 1)
     })
@@ -294,6 +308,9 @@ test.describe('sneak', () => {
         // Shift released under the roof: still crouched, still slow, not
         // pushed anywhere.
         await page.keyboard.up('ShiftLeft')
+        // A measurement window, kept as a sleep on purpose: the claim is that
+        // NOTHING happens (no stand-up, no push) for as long as a stand-up
+        // ease would take, so there is no condition to wait for.
         await page.waitForTimeout(EASE_MS)
         const [x, y] = await position(page)
         expect(x).toBeLessThan(ROOF[1] + 0.7)
@@ -322,7 +339,7 @@ test.describe('sneak', () => {
     // module exposes `mode` read-only.
     await page.keyboard.press('F5')
     await page.keyboard.down('ShiftLeft')
-    await page.waitForTimeout(EASE_MS)
+    await waitSettled(page, eyeHeight, { changedFrom: EYE })
     expect(await page.evaluate(() => window.game.perspective.mode)).toBe('third-back')
     await shotRegion(page, 'sneak-third-person', 'centre')
     await page.keyboard.up('ShiftLeft')
