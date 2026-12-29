@@ -162,11 +162,14 @@ const noa = new Engine({
   // original infinite-jump bug. physics.js resets it either way, but shipping
   // noa's dev hacks to visitors is asking for the next one to go unnoticed.
   // `showFPS: true` draws a counter in the corner, which visitors don't want.
+  // Not on a touch layout even in dev: noa pins it top-right, under the
+  // pause/close buttons, and every phone screenshot is taken on the dev
+  // server, where "25 6" in the corner read as part of the game.
   //
   // import.meta.env.DEV is replaced with a literal at build time, so the
   // production bundle gets `false` and the branches vanish.
   debug: import.meta.env.DEV,
-  showFPS: import.meta.env.DEV,
+  showFPS: import.meta.env.DEV && !TOUCH_UI,
 
   // noa's chunk size is unrelated to Minecraft's 16. It's just how many
   // voxels get meshed into one draw call. The "5x5 chunks" footprint lives
