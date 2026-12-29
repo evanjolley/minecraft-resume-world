@@ -118,6 +118,17 @@ const corners = (page) => page.evaluate(([y]) => {
   return out
 }, [Y])
 
+/*
+ * Evan goes back to his own column after every test here. These specs put him
+ * in a channel hung in the sky, and resetWorld puts the player back but not
+ * him: once the channel is undone he is held up there with nothing under him,
+ * and the next spec that walks round him (68-entity-shading) never lands.
+ */
+test.afterEach(({ page }) => page.evaluate(() => {
+  const g = window.game
+  g.aiEvan?.relocate?.(g.EVAN_DROP)
+}))
+
 test.describe('flowing water has a shape', () => {
   test('the run gets shorter every block and ends at nothing', async ({ page }) => {
     await buildChannel(page)
