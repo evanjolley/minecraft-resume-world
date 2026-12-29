@@ -117,7 +117,11 @@ export default defineConfig({
     // Reuse a dev server a human already has open, but never in CI, where a
     // stale server would silently test the wrong commit.
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    // Three minutes, not one: a cold start after a lockfile or config change
+    // makes vite re-optimize its deps before it answers, and on a machine
+    // other suites are loading that alone has run past 60 s and failed the
+    // whole run before a single test started.
+    timeout: 180_000,
     stdout: 'ignore',
     stderr: 'pipe',
   },
