@@ -636,6 +636,9 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
   await page.evaluate((spawn) => {
     const { noa, game } = window
     if (game.chat.isOpen) game.chat.close()
+    // A full scrollback trims a line per line added, which freezes every
+    // count-based chat wait (21, 112, 113) once earlier files filled it.
+    game.chat.clearMessages?.()
     if (game.menu.isOpen) game.menu.close()
 
     game.survival.clearFallTracking()
