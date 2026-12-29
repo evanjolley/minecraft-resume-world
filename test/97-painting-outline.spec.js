@@ -115,8 +115,20 @@ const lookAtCell = async (page, cell) => {
    * this test passed alone and failed as the first test in the file, which is
    * the worst way for a spec to be wrong.
    */
-  await aimOnce(page, cell)
-  await aimOnce(page, cell)
+  /*
+   * UNTIL THE EYE STOPS MOVING, not a fixed two. Two passes assumed the camera
+   * catches up within one `look` (two frames, two ticks); in a loaded
+   * full-suite run it sometimes had not, the second solve aimed from a stale
+   * eye, and the crosshair came back on nothing at all. Re-solve until two
+   * consecutive passes read the same eye, bounded so a camera that never
+   * settles still fails at the assertion below rather than hanging.
+   */
+  let prev = null
+  for (let i = 0; i < 8; i++) {
+    const eye = await aimOnce(page, cell)
+    if (prev && eye.every((v, k) => Math.abs(v - prev[k]) < 1e-3)) return
+    prev = eye
+  }
 }
 
 const aimOnce = async (page, [x, y, z]) => {
@@ -130,9 +142,10 @@ const aimOnce = async (page, [x, y, z]) => {
         return p
       })()
     const dx = (a + 0.5) - eye[0], dy = (b + 0.5) - eye[1], dz = (c + 0.5) - eye[2]
-    return { heading: Math.atan2(dx, dz), pitch: Math.atan2(-dy, Math.hypot(dx, dz)) }
+    return { eye, heading: Math.atan2(dx, dz), pitch: Math.atan2(-dy, Math.hypot(dx, dz)) }
   }, [x, y, z])
   await look(page, angles)
+  return angles.eye
 }
 
 /** The anchor cell of a painting, in noa's local frame, for comparison. */
