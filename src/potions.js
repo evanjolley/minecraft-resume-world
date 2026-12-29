@@ -622,6 +622,8 @@ export function installPotions(noa, {
   /* `{ trackEntityLight, keepMaterialLive }`, handed in by main.js. See the
    * Babylon note at the top of the file for why they are not imported here. */
   light = null,
+  /* The touch layer's finger ray while a tap is live, else null. See throwSplash. */
+  aimRay = () => null,
 } = {}) {
   const scene = noa.rendering.getScene()
 
@@ -800,8 +802,18 @@ export function installPotions(noa, {
     const eye = [p[0], p[1] + currentEyeHeight(), p[2]]
     // MINUS the offset, because noa's pitch is already inverted relative to
     // Minecraft's: vanilla adds -20 to an xRot that is positive looking down.
-    const pitch = noa.camera.pitch + THROW_PITCH_OFFSET
-    const h = noa.camera.heading
+    /*
+     * A touch-aimed tap throws toward the finger, as Pocket Edition's
+     * tap-to-use did: the base direction is the finger's ray rather than the
+     * camera's, and the 20 degrees of lift go on top of it. With a mouse, or
+     * touch in crosshair mode, aimRay() is null and this is the camera.
+     *   Rejected: reading camera.getDirection(), which src/touch wraps with
+     *   the same ray. noa refreshes that vector only at render, so a pitch
+     *   written this frame would throw along last frame's look.
+     */
+    const ray = aimRay()
+    const pitch = (ray ? -Math.asin(Math.max(-1, Math.min(1, ray[1]))) : noa.camera.pitch) + THROW_PITCH_OFFSET
+    const h = ray ? Math.atan2(ray[0], ray[2]) : noa.camera.heading
     const cp = Math.cos(pitch)
     const dir = [Math.sin(h) * cp, -Math.sin(pitch), Math.cos(h) * cp]
     const shot = {

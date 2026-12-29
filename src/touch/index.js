@@ -59,7 +59,7 @@ const DEG_PER_PX = 0.25
 /** Reach for tapping AI Evan; vanilla interaction reach. */
 const TALK_REACH = 6
 
-export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, haptic = () => {} }) {
+export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, haptic = () => {}, holdUses = () => false }) {
   const root = document.documentElement
   const style = document.createElement('style')
   style.textContent = TOUCH_CSS
@@ -352,6 +352,13 @@ export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, hapti
   /* ---------------- world taps ---------------- */
   const touchAim = () => opts.aim === 'touch'
 
+  /*
+   * A hold breaks, unless the hand holds something you use by holding:
+   * food and drinkable potions, which Bedrock eats or drinks while a finger
+   * stays down anywhere on the world. food.js and potions.js both cancel the
+   * moment alt-fire is up, so a tap could never finish one.
+   */
+  let holdAction = 'fire'
   function startHold(id) {
     const w = world.get(id)
     if (!w || holdId !== null) return
@@ -359,11 +366,12 @@ export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, hapti
     holdId = id
     if (touchAim()) aimDir = screenRay(w.x, w.y, [0, 0, 0])
     haptic()
-    press('fire', true)
+    holdAction = holdUses() ? 'alt-fire' : 'fire'
+    press(holdAction, true)
   }
 
   function endHold() {
-    press('fire', false)
+    press(holdAction, false)
     holdId = null
     aimDir = null
   }
@@ -490,8 +498,9 @@ export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, hapti
        */
       const quick = e.type === 'touchend' && e.timeStamp - w.t0 < HOLD_MS
       if (w.mode === 'hold' && holdId === id) {
+        const used = holdAction === 'alt-fire'
         endHold()
-        if (quick) tap(w.x, w.y)
+        if (quick && !used) tap(w.x, w.y)
       } else if (w.mode === 'pending' && e.type === 'touchend') tap(w.x, w.y)
     }
   }
@@ -547,6 +556,8 @@ export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, hapti
     setOption,
     get held() { return [...held] },
     get aiming() { return aimDir !== null },
+    /** The finger's world ray while a tap or hold is live, else null. */
+    get aimRay() { return aimDir },
     get sneakToggled() { return sneakToggled },
     screenRay,
   }
