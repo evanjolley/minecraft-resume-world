@@ -597,6 +597,15 @@ test('a portal back out of the Nether lands in the world you left, not in the ov
             for (let z = c; z <= f; z++) window.noa.setBlock(0, x, y, z)
       }, [X0, Y0, Z, X1, Y1, Z])
       await buildFrame(page)
+      /*
+       * Back onto the frame's floor before lighting it. The 25 ticks above
+       * are spent in the air at y=201 with nothing under you yet (creative
+       * here is not flying), so by the time the frame exists you have fallen
+       * a dozen blocks out of it, and a portal lit around nobody never
+       * starts the dwell. The frame is not lit yet, so this teleport is not
+       * the bounce described below.
+       */
+      await teleport(page, X0 + 1.5, Y0 + 1, Z + 0.5)
       expect((await light(page)).ok, 'the frame in the Nether lit').toBe(true)
 
       /*
