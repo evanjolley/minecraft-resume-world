@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   waitTicks, waitFrames, teleport, look, useGamemode, doubleTapFly, setBlock,
-  getBlock, eyeHeight, holdMouse, targetedBlock, isFlying, ID, HEADING,
+  getBlock, eyeHeight, holdMouse, targetedBlock, isFlying, ID, HEADING, resetWorld,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -93,6 +93,13 @@ async function hover(page, x, y, z) {
 
 /** Fly to the rig and wait for its chunk, then build. See 66-torch for why. */
 async function buildRig(page) {
+  /*
+   * A beforeAll gets the bare worker page, not the reset one, so it starts in
+   * whatever world the last spec left. After 70-builds or 71-parkour that is
+   * the built world, the rig went up THERE, and the first test's reset took
+   * the player home to an overworld with no rig in it.
+   */
+  await resetWorld(page)
   await useGamemode(page, 'creative')
   await doubleTapFly(page)
   await teleport(page, CX + 0.5, PY + 3, CZ + 0.5)
