@@ -597,6 +597,15 @@ test('a portal back out of the Nether lands in the world you left, not in the ov
             for (let z = c; z <= f; z++) window.noa.setBlock(0, x, y, z)
       }, [X0, Y0, Z, X1, Y1, Z])
       await buildFrame(page)
+      /*
+       * Back onto the frame's floor before lighting it. y=200 is above the
+       * Nether's roof, so nothing held him up during the 25 ticks above: once
+       * the chunk was in he fell out of the column, the portal lit around
+       * nobody, and the return trip never came. Whether the chunk arrived in
+       * time was load, which is why this passed and failed on both engines.
+       * The portal is not lit yet, so this teleport cannot start a trip.
+       */
+      await teleport(page, X0 + 1.5, Y0 + 1, Z + 0.5)
       expect((await light(page)).ok, 'the frame in the Nether lit').toBe(true)
 
       /*
