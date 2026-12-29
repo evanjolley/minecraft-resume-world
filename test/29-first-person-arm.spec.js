@@ -211,7 +211,7 @@ test.describe('the first-person arm', () => {
 
   test('screenshots: empty hand, mid-punch, holding a block, holding a tool',
     async ({ page, errors }) => {
-      const since = errors.since()
+      const since = errors.mark()
       await useGamemode(page, 'creative')
       await aim(page, {})
 

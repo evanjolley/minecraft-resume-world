@@ -92,7 +92,7 @@ test.describe('non-cube blocks', () => {
       await terrain.keep(
         [IDS_AT.x, IDS_AT.y, IDS_AT.z],
         [IDS_AT.x + IDS_AT.wide - 1, IDS_AT.y, IDS_AT.z + IDS_AT.deep - 1])
-      const since = errors.since()
+      const since = errors.mark()
 
       const placement = await page.evaluate(async ({ x, y, z, wide }) => {
         const noa = window.noa
