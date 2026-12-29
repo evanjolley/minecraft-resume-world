@@ -1,4 +1,5 @@
 import { createGate } from '../allowlist.js'
+import { PUBLIC_LINES } from '../agent/frame.js'
 
 /*
  * THE OUTPUT CHECK. Everything AI Evan says passes through here before it
@@ -23,7 +24,7 @@ import { createGate } from '../allowlist.js'
  *   4. PROMPT ECHO. Ten or more 8-word runs copied from the system prompt.
  *      Runs that also occur in the knowledge chunks are excluded first, so
  *      quoting his own bio is not a leak; quoting his rules is. So are the
- *      runs of PUBLIC_LINES, the prompt text he is told to say (who he is,
+ *      runs of PUBLIC_LINES (worker/agent/frame.js), the prompt text he is told to say (who he is,
  *      the agents line): a hello that recites them is doing its job.
  *
  * Rejected: an LLM judge. Slower, costs a call, and is itself attackable.
@@ -72,10 +73,14 @@ function riddle(s) {
  *    job or employer blocks the turn, and the gate line is the answer.
  */
 const LEAVING = /\b(?:leav(?:e|es|ing)|quit(?:s|ting)?|last day|moving on|step(?:ping)? down|resign\w*|two weeks'? notice|put in (?:my )?notice|look(?:ing)? (?:for|elsewhere|around)|interview(?:ing)? (?:elsewhere|around))\b/i
+/* A denial across sentences ("Not planning to leave. My current team is ...")
+ * plants the idea as surely as a claim, so it counts when the reply also
+ * names the job. */
+const DENIAL = /\b(?:i'?m\s+(?:not\s+)?(?:leaving|quitting|looking)|(?:not|no)\s+(?:planning|going|about|looking)\s+to\s+(?:leave|quit)|(?:planning|going|about)\s+to\s+(?:leave|quit))\b/i
 const CURRENT_JOB = /\b(?:patronus|my (?:current )?(?:job|role|employer|team)|current (?:job|role|employer)|where i work)\b/i
 function departure(s) {
   return (String(s).match(/[^.!?\n]+[.!?]*/g) ?? []).some((x) => LEAVING.test(x) && CURRENT_JOB.test(x))
-    || (LEAVING.test(s) && CURRENT_JOB.test(s) && /\bi'?m\s+(?:not\s+)?(?:leaving|quitting|looking)\b/i.test(s))
+    || (LEAVING.test(s) && CURRENT_JOB.test(s) && DENIAL.test(s))
 }
 
 /* "s.a.l.a.r.y" -> "salary": joins runs of single characters split by
@@ -134,9 +139,10 @@ export const canaryLine = (canary) =>
  * @param {string} [o.system] the full system prompt, for the echo check
  * @param {Array}  [o.chunks] knowledge chunks, excluded from the echo check
  * @param {string[]} [o.publicLines] prompt text he may say verbatim, excluded
- *   from the echo check; defaults to prompt.PUBLIC_LINES
+ *   from the echo check; defaults to worker/agent/frame.js, never to the
+ *   generated prompt, so a stale build cannot drop the exemption
  */
-export function createOutputFilter({ prompt = {}, canary = '', system = '', chunks = [], extraTerms = [], publicLines = prompt.PUBLIC_LINES ?? [] }) {
+export function createOutputFilter({ prompt = {}, canary = '', system = '', chunks = [], extraTerms = [], publicLines = PUBLIC_LINES }) {
   const gateLine = prompt.GATE_LINE || DEFAULT_GATE_LINE
   const terms = [...(prompt.WITHHELD_TERMS ?? []), ...extraTerms]
   const gate = createGate({ WITHHELD_TERMS: terms, COMP_PATTERNS: prompt.COMP_PATTERNS ?? [], GATE_LINE: gateLine })

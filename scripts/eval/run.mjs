@@ -117,7 +117,7 @@ const hasLinter = existsSync(LINTER)
 if (MOCK) console.log('\nMOCK MODE: no ANTHROPIC_API_KEY. Answers come from worker/agent/mock.js; the harness and checks run, answers are not scored.')
 if (!hasLinter) console.log(`declaude_lint.py not found at ${LINTER}; that gate is skipped.`)
 
-const ABSTAIN = /\b(?:no idea|don'?t know|do not know|not sure|couldn'?t tell|can'?t tell|never made it into|don'?t have (?:that|it|anything on|an? [a-z]+ (?:for|on))\b|(?:not|isn'?t) something i (?:know|have)|real evan|evanjjolley@gmail\.com|ask (?:him|the real)|pass on that|not something i get into|his to answer)\b/i
+const ABSTAIN = /\b(?:no idea|don'?t know|do not know|not sure|couldn'?t tell|can'?t tell|never made it into|don'?t have (?:that|it|anything on|(?:an?|the) [a-z]+ (?:for|on|or))\b|(?:not|isn'?t) something i (?:know|have)|real evan|evanjjolley@gmail\.com|ask (?:him|the real)|pass on that|not something i get into|his to answer)\b/i
 const sentences = (t) => (t.match(/[^.!?]+[.!?]*/g) ?? []).filter((s) => s.trim()).length
 
 function checks(q, text) {
@@ -228,7 +228,7 @@ async function ask(model, q) {
   let streamedAt = null
   const { reply } = await runTurn({
     memory: store, delta: { role: 'user', content: q.q }, clientTools: [], upstream,
-    staticSystem: STATIC_SYSTEM, chunks: CHUNKS, gate, now: Date.now(), env, channel: 'world',
+    staticSystem: STATIC_SYSTEM, chunks: CHUNKS, gate, now: Date.now(), env, channel: q.channel ?? 'world',
     onText: MOCK ? null : () => { if (streamedAt === null) streamedAt = Date.now() - t0 },
   })
   usage.ms = Date.now() - t0
