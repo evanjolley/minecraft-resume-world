@@ -101,7 +101,7 @@ const SCREENS = '#inventory, #crafting, #furnace, #chest, #creative'
 const PANELS = ['inv-panel', 'craft-panel', 'furnace-panel', 'chest-panel', 'creative-panel']
 
 /* Android only: iOS has no navigator.vibrate, and asking is free. */
-export const haptic = (ms = 8) => { try { navigator.vibrate?.(ms) } catch { /* not allowed */ } }
+const haptic = (ms = 8) => { try { navigator.vibrate?.(ms) } catch { /* not allowed */ } }
 
 const el = (tag, props = {}, parent = document.body) => {
   const e = Object.assign(document.createElement(tag), props)
