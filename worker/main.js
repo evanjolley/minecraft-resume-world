@@ -24,6 +24,8 @@ import { routeGuard } from './guard/router.js'
 // ticket, its own limits and a nested goal budget (worker/guard/goal.js).
 // Sessions, passkeys, nicknames and saved worlds (worker/account, worker/world).
 import { routeAccount } from './account/routes.js'
+// Evan-only vanilla assets under /v/ and their unlock link (worker/dev/vanilla.js).
+import { routeDev } from './dev/vanilla.js'
 
 export { VisitorMemory } from './agent/visitorMemory.js'
 export { Visitor } from './world/visitor.js'
@@ -31,6 +33,8 @@ export { GuardCounter, SpendLedger, AbuseLog } from './guard/objects.js'
 
 export default {
   async fetch(request, env, ctx) {
+    const dev = await routeDev(request, env, ctx)
+    if (dev) return dev
     /* The guard first: /api/evan, /api/v1/*, /api/guard/*, /api/admin/*,
      * and /api/agent (closed). Every path that can spend money is behind it. */
     const guarded = await routeGuard(request, env, ctx)

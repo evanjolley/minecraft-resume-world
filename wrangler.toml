@@ -58,7 +58,9 @@ binding = "ASSETS"
 # /api/evan) and the accounts and saved-world routes
 # (worker/account/routes.js). Everything else still skips the Worker
 # entirely, which is why serving the site costs nothing.
-run_worker_first = ["/api/*"]
+# /v/* is the Evan-only vanilla asset set (worker/dev/vanilla.js): without the
+# Worker in front, the asset server would hand it to anyone.
+run_worker_first = ["/api/*", "/v/*"]
 
 # not_found_handling is left at its default ("none": a real 404) rather than
 # "single-page-application". SPA handling would answer /textures/atlas9.png
