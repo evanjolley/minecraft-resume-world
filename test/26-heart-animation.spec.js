@@ -197,7 +197,8 @@ test.describe('heart damage animation', () => {
     expect(await rest()).toEqual(before)
   })
 
-  test('frames across a hit, for eyes', async ({ page }) => {
+  test('frames across a hit, for eyes', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'screencast is a CDP call, Chromium only')
     /*
      * Evidence, not an assertion -- see helpers/shots.js. Via CDP's screencast
      * rather than a loop of page.screenshot(): a screenshot round trip costs
