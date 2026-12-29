@@ -2,11 +2,9 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
     "index.html",
-    "src/main.js",
     "worker/main.js",
     "scripts/**/*.mjs",
     "test/**/*.spec.js",
-    "test/playwright.config.js",
     "test/helpers/*.mjs"
   ],
   "project": [
@@ -14,12 +12,6 @@
     "worker/**/*.js",
     "scripts/**/*.{js,mjs}",
     "test/**/*.{js,mjs}"
-  ],
-  "ignore": [
-    "worker/prompt.generated.js"
-  ],
-  "ignoreDependencies": [
-    "prismarine-nbt"
   ],
   "paths": {
     "/src/*": [
