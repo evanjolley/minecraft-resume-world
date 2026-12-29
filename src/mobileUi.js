@@ -87,14 +87,36 @@ html.touch .mc-slider { touch-action: none; }
 html.touch #sign-edit-panel { margin-bottom: 0; }
 html.touch .sign-edit-line { font-size: 16px; }
 
+/* The rotate prompt: a phone outline that turns to landscape between two
+   curved arrows, on a loop, like the prompts in Reels. SVG and CSS only. */
 #m-rotate { position: fixed; inset: 0; z-index: 100; display: none; place-items: center;
-  background: #0b0d10; color: #e8e6e3; }
-#m-rotate i { display: block; width: 36px; height: 64px; border: 4px solid #e8e6e3; border-radius: 6px;
-  margin: 0 auto 18px; animation: m-turn 1.6s ease-in-out infinite; }
-@keyframes m-turn { 0%, 25% { transform: rotate(0) } 60%, 100% { transform: rotate(-90deg) } }
+  background: radial-gradient(ellipse at center, #1d2129 0%, #0b0d10 70%); color: #e8e6e3; }
+#m-rotate .m-rot-box { display: grid; justify-items: center; gap: 18px; }
+#m-rotate svg { width: 132px; height: 132px; overflow: visible; shape-rendering: crispEdges; }
+#m-rotate .m-rot-phone { transform-box: view-box; transform-origin: 60px 60px; animation: m-turn 2.8s cubic-bezier(.65,0,.35,1) infinite; }
+#m-rotate .m-rot-arrows { transform-box: view-box; transform-origin: 60px 60px; animation: m-arrows 2.8s ease-in-out infinite; }
+#m-rotate p { margin: 0; font-size: 16px; text-shadow: 2px 2px 0 #3f3f3f; letter-spacing: 0.5px; }
+@keyframes m-turn { 0%, 22% { transform: rotate(0) } 52%, 82% { transform: rotate(90deg) }
+  92% { transform: rotate(90deg); opacity: 0 } 93% { transform: rotate(0); opacity: 0 } 100% { transform: rotate(0); opacity: 1 } }
+@keyframes m-arrows { 0%, 12% { opacity: 0; transform: rotate(-30deg) } 26% { opacity: 1 }
+  52% { opacity: 1; transform: rotate(20deg) } 64%, 100% { opacity: 0; transform: rotate(20deg) } }
 @media (orientation: portrait) { html.touch #m-rotate { display: grid; } }
-@media (prefers-reduced-motion: reduce) { #m-rotate i { animation: none; transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { #m-rotate .m-rot-phone { animation: none; transform: rotate(90deg); }
+  #m-rotate .m-rot-arrows { animation: none; opacity: 1; } }
 `
+
+/* 120 x 120: two curved arrows around a phone outline (speaker slot, home bar). */
+const ROTATE_ART = `<svg viewBox="0 0 120 120" aria-hidden="true">
+<g class="m-rot-arrows" fill="none" stroke="#ffff55" stroke-width="5" stroke-linecap="square">
+<path d="M22 44 A42 42 0 0 1 72 18"/><path d="M64 10 L74 18 L64 26" stroke-linejoin="miter"/>
+<path d="M98 76 A42 42 0 0 1 48 102"/><path d="M56 110 L46 102 L56 94" stroke-linejoin="miter"/>
+</g>
+<g class="m-rot-phone">
+<rect x="40" y="24" width="40" height="72" rx="6" fill="#0b0d10" stroke="#e8e6e3" stroke-width="5"/>
+<rect x="46" y="33" width="28" height="52" fill="#3a6fb0"/><rect x="46" y="70" width="28" height="15" fill="#5d9b3a"/>
+<rect x="46" y="76" width="28" height="9" fill="#7a5631"/><rect x="54" y="28" width="12" height="2" fill="#e8e6e3"/>
+<rect x="53" y="89" width="14" height="3" fill="#e8e6e3"/>
+</g></svg>`
 
 const TAP_SLOP = 10          // px a finger may wander and still be a tap
 const HOLD_MS = 350          // a held tap is a right click: half a stack, or one item
@@ -157,7 +179,8 @@ export function installMobileUi(game) {
 
   /* ---- rotate prompt ---- */
   const rotate = el('div', { id: 'm-rotate' })
-  el('div', { innerHTML: '<i></i>Rotate to play', style: 'text-align:center' }, rotate)
+  rotate.setAttribute('role', 'alert')
+  el('div', { className: 'm-rot-box', innerHTML: ROTATE_ART + '<p>Rotate your phone to play</p>' }, rotate)
 
   /* ---- corner buttons and the hotbar ---- */
   const top = el('div', { id: 'm-top' })
