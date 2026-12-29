@@ -16,6 +16,7 @@
  * transcript. This route is its replacement once Evan switches the client
  * over, and the two can run side by side until then.
  */
+import { PLACE_IDS } from '../../src/evanToolDefs.js'
 import * as PROMPT from '../prompt.generated.js'
 import { createGate } from '../allowlist.js'
 import { runTurnCore, NO_BRAIN_LINE, STUB_LINE } from './entry.js'
@@ -147,6 +148,9 @@ export async function prepareEvan(request, env = {}, deps = {}) {
       /* An object of allow-listed fields, validated here and again when the
        * note is rendered (worker/agent/worldContext.js). Prose is dropped. */
       worldContext: sanitizeWorldContext(body.worldContext).world,
+      /* Where the visitor stands, for the message log only (never the
+       * prompt): one of the place ids or nothing. */
+      poi: PLACE_IDS.includes(body.poi) ? body.poi : null,
       now: deps.now ?? Date.now(),
     },
   }

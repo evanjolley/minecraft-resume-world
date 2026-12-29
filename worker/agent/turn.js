@@ -66,7 +66,17 @@ const TURN_CAPS = {
  * @param {number} a.now
  * @param {boolean} [a.account]  signed in with a passkey on this request
  */
-export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = null }) {
+export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = null, trace = null }) {
+  /* What the guard's message log needs and the reply does not carry: where
+   * the turn sits in the visit (its idempotency key) and how it was routed.
+   * worker/guard/brain.js reads it; nothing here depends on it. */
+  const t = trace ?? {}
+  const commit = async (a) => {
+    const r = await commit(a)
+    t.committed = true
+    if (r?.visitId != null) t.visitId = r.visitId
+    return r
+  }
   /* The first call's spend reservation starts now, alongside begin(), so the
    * two Durable Object round trips overlap (worker/guard/meter.js prepare).
    * Every way out below that makes no model call gives it back. */
@@ -81,8 +91,12 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   }
   if (!begun.ok) {
     await upstream.discard?.()
+    t.refused = true
     return { status: begun.status, reply: begun.left ? gone() : { ...say(begun.refuse), ...(begun.busy ? { busy: true } : {}) } }
   }
+
+  t.visitId = begun.visitId
+  t.position = begun.history.length
 
   /* The name shortcut, before any model call (FIRE_AND_FORGET above). */
   if (Array.isArray(delta.content) && delta.content.length
@@ -94,7 +108,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     const spoke = blocks.some((b) => b.type === 'text' && b.text?.trim())
     if (spoke && calls.length && calls.every((c) => FIRE_AND_FORGET.has(c.name) && answered.has(c.id))) {
       await upstream.discard?.()
-      await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended: [], usage: null, observed: begun.observed })
+      await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended: [], usage: null, observed: begun.observed })
       return { status: 200, reply: { content: [], stop_reason: 'end_turn', skipped: 'fire-and-forget' } }
     }
   }
@@ -111,6 +125,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const context = renderTurnContext(hits) + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
+  t.route = route
 
   const work = [...begun.history, ...begun.incoming]
   const appended = []
@@ -174,12 +189,12 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         const kind = flag.input?.kind
         if (begun.standing === STANDING.warned) {
           appended.push({ role: 'assistant', content: [{ type: 'text', text: LEFT_NOTE }] })
-          await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.left, kind }, account })
+          await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.left, kind }, account })
           return { status: 200, reply: gone() }
         }
         const warning = { type: 'text', text: WARNING_LINE }
         appended.push({ role: 'assistant', content: [warning] })
-        await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.warned, kind }, account })
+        await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.warned, kind }, account })
         return { status: 200, reply: { content: [...said, warning], stop_reason: 'end_turn', evan: STANDING.warned } }
       }
 
@@ -192,7 +207,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
       const screened = gate.screen(content)
       if (screened.blocked) {
         appended.push({ role: 'assistant', content: screened.content })
-        await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
+        await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
         return { status: 200, reply: { content: [...said, ...screened.content], stop_reason: 'end_turn', blocked: screened.blocked } }
       }
 
@@ -223,7 +238,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
           }
           appended.push({ role: 'user', content: partial })
         }
-        await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
+        await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
         return { status: 200, reply: { content: [...said, ...forClient(content)], stop_reason: reply.stop_reason } }
       }
 
@@ -243,7 +258,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     /* Out of server calls: a sentence, not an error. */
     const giveUp = { role: 'assistant', content: [{ type: 'text', text: 'I went round in circles on that one. Ask me another way?' }] }
     appended.push(giveUp)
-    await memory.commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
+    await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
     return { status: 200, reply: { content: [...said, ...giveUp.content], stop_reason: 'end_turn', exhausted: true } }
   } catch (err) {
     await memory.release()

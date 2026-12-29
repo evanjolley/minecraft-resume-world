@@ -6,6 +6,8 @@ import { mockUpstream } from '../agent/mock.js'
 import { meteredUpstream, ledgerClient } from './meter.js'
 import { createOutputFilter, canaryFor, canaryLine, extraTermsFor } from './filter.js'
 import { logEvent } from './abuse.js'
+import { classifyInput } from './injection.js'
+import { recordExchange } from '../store/messages.js'
 
 /*
  * THE ADAPTER BETWEEN THE GUARD AND THE BRAIN, AND THE ONLY ROAD TO A MODEL.
@@ -72,7 +74,7 @@ async function filterFor(env, deps) {
  * Pass `stream: false` to run without streaming from the model at all (the
  * JSON routes): no deltas, the same reply.
  */
-export async function openTurn({ env, ctx, request, cfg, channel, meta = {}, deps = {}, session }) {
+export async function openTurn({ env, ctx, request, cfg, channel, meta = {}, deps = {}, session, conversationId = null }) {
   const inner = innerUpstream(env, deps)
   const prep = await prepareEvan(request, env, { memory: deps.memory, now: deps.now, wired: !!inner, session })
   if (prep.response) return { response: prep.response }
@@ -82,10 +84,10 @@ export async function openTurn({ env, ctx, request, cfg, channel, meta = {}, dep
       status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     }) }
   }
-  return { stream: prep.stream, run: (emit, opts) => runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn: prep.turn, emit, ...opts }) }
+  return { stream: prep.stream, run: (emit, opts) => runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn: prep.turn, conversationId, emit, ...opts }) }
 }
 
-async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, emit = () => {}, stream = true }) {
+async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, conversationId, emit = () => {}, stream = true }) {
   const state = { capped: null, blocked: null, spentUsd: 0 }
   const { filter, system } = await filterFor(env, deps)
   const model = brainModel(env)
@@ -126,12 +128,14 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, emi
     take(fs.push(piece))
   } : null
 
-  const { status, reply: raw } = await runTurnCore({
+  const trace = {}
+  const startedAt = Date.now()
+  const { status, reply: raw, usage } = await runTurnCore({
     env, channel, delta: turn.delta, memory: turn.memory, clientTools: turn.clientTools, now: turn.now,
     account: turn.account, worldContext: turn.worldContext, upstream, system,
     chunks: deps.chunks ?? PROMPT.CHUNKS ?? [],
     gate: loggingGate(filter, env, ctx, state, { channel, ...meta }),
-    onText,
+    onText, trace,
   })
   if (stream && !streamBlocked) take(fs.end())
 
@@ -149,6 +153,7 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, emi
   }
   if (state.capped) reply = { ...reply, capped: state.capped.scope }
   emit('reply', reply)
+  record({ env, ctx, channel, meta, turn, conversationId, trace, status, reply, usage, state, at: startedAt })
   return { status, reply, capped: state.capped, blocked: state.blocked, spentUsd: state.spentUsd, filter }
 }
 
@@ -163,5 +168,35 @@ function loggingGate(filter, env, ctx, state, meta) {
       }
       return out
     },
+  }
+}
+
+/*
+ * THE MESSAGE LOG (worker/store/messages.js). One row per exchange, written
+ * after the reply has gone out, under waitUntil, so it can never slow or
+ * break the turn. Turns memory refused before any model call (the lease,
+ * the turn gap, a visitor he left) and the name shortcut are not exchanges
+ * and are not written.
+ */
+function record({ env, ctx, channel, meta, turn, conversationId, trace, status, reply, usage, state, at }) {
+  try {
+    if (!env?.DB || trace.refused || reply?.skipped) return
+    const message = typeof turn.delta?.content === 'string' ? turn.delta.content : ''
+    const blocks = Array.isArray(reply?.content) ? reply.content : []
+    const text = blocks.map((b) => (b.type === 'text' ? b.text
+      : b.type === 'tool_use' ? `[${b.name} ${JSON.stringify(b.input ?? {})}]` : '')).filter(Boolean).join('\n')
+    const who = channel === 'api' ? (meta.principal?.startsWith('key:') ? `api-${meta.principal}` : 'api-anon')
+      : turn.account ? 'account' : 'guest'
+    recordExchange(env, ctx, {
+      at, channel, who, visitorId: turn.visitorId,
+      conversation: conversationId, visit: conversationId ? null : trace.visitId ?? null,
+      turn: trace.committed ? { visitId: trace.visitId, position: trace.position } : null,
+      message, reply: text, model: usage?.models?.join(',') || trace.route?.model || null,
+      route: trace.route?.reasons ?? [], flags: message ? classifyInput(message).tags : [],
+      blocked: state.blocked ?? reply?.blocked ?? null, capped: state.capped?.scope ?? null, status,
+      costUsd: state.spentUsd, usage, poi: turn.poi ?? null,
+    })
+  } catch (e) {
+    console.error('messages record', String(e?.message ?? e).slice(0, 200))
   }
 }

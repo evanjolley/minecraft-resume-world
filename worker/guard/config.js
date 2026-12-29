@@ -34,6 +34,10 @@ const DEFAULT_LIMITS = {
    * separately and much lower (goalDailyUsd below). */
   goalVisitor: [{ w: 60, n: 30 }, { w: 86400, n: 3000 }],
   goalIpRange: [{ w: 60, n: 90 }, { w: 86400, n: 15000 }],
+  /* /bug reports (worker/guard/bug.js). A person filing bugs files a few;
+   * anything past this is a script. */
+  bugVisitor: [{ w: 600, n: 5 }, { w: 86400, n: 20 }],
+  bugIpRange: [{ w: 3600, n: 30 }, { w: 86400, n: 100 }],
 }
 
 const HARD_CAPS = {

@@ -186,7 +186,7 @@ export async function handleApi(request, env, ctx, deps = {}) {
   })
   const headers = { 'x-request-id': crypto.randomUUID() }
   if (verdict.remaining != null) headers['ratelimit-remaining'] = String(verdict.remaining)
-  const t = await openTurn({ env, ctx, request: inner, cfg, channel: 'api', meta, deps, session: null })
+  const t = await openTurn({ env, ctx, request: inner, cfg, channel: 'api', meta, deps, session: null, conversationId })
   if (t.response) {
     /* The brain refused before any model call (no key on this deploy,
      * memory not wired): its sentence becomes a typed error. */
