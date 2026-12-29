@@ -8,7 +8,7 @@ voxel engine on noa-engine, served as static files plus a Cloudflare Worker.
 - `docs/STATUS.md` for where things stand and what is next
 - `docs/SPRINT-1.md` for Evan's current direction and the shared agent rules
 - `docs/FUTURE.md` for the long-form roadmap, `docs/REPORTED.md` for bugs from play
-- `docs/builds/README.md` before touching any chapter plot
+- `docs/builds/README.md` and `docs/pois/<id>.md` before touching any POI build or the hub
 
 ## Hard rules
 - The repo is PUBLIC. Personal material about Evan lives only in gitignored `corpus/`.
