@@ -124,6 +124,28 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
 
   let guestToken = null
 
+  /*
+   * Passkey options fetched AHEAD of the tap, for phones.
+   *
+   * iOS Safari only shows the passkey sheet for a navigator.credentials call
+   * made inside the tap that asked for it, and a network round trip between
+   * the tap and the call can use that up. So the touch UI calls prepare()
+   * when the profile panel opens, and the button then reaches
+   * credentials.get with no await in front of it. One use per fetch: the
+   * challenge is single-use on the server, and its token lives 5 minutes
+   * (worker/account/passkey.js), so anything older than 4 is fetched fresh.
+   * Desktop never calls prepare(), so its path is the old one exactly.
+   */
+  const WARM_MS = 4 * 60 * 1000
+  const warm = new Map()   // path -> { at, opts }
+  const takeWarm = (path) => {
+    const w = warm.get(path)
+    warm.delete(path)
+    return w && Date.now() - w.at < WARM_MS ? w.opts : null
+  }
+  const REGISTER_OPTIONS = '/api/auth/passkey/register/options'
+  const LOGIN_OPTIONS = '/api/auth/passkey/login/options'
+
   const api = {
     state,
     get enabled() { return enabled },
@@ -159,6 +181,14 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
       return { ok: true, name: local.name }
     },
 
+    /** Fetch passkey options now so a later tap needs no round trip. Never throws. */
+    prepare() {
+      if (!enabled || !state.login) return
+      for (const path of state.account ? [] : [REGISTER_OPTIONS, LOGIN_OPTIONS]) {
+        call(path).then((opts) => { if (opts.ok) warm.set(path, { at: Date.now(), opts }) }).catch(() => {})
+      }
+    },
+
     /** Is a passkey possible in this browser at all? */
     passkeysSupported: () => typeof globalThis.PublicKeyCredential === 'function'
       && !!globalThis.navigator?.credentials?.create,
@@ -169,7 +199,7 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
      */
     async register(nickname) {
       try {
-        const opts = await call('/api/auth/passkey/register/options')
+        const opts = takeWarm(REGISTER_OPTIONS) ?? await call(REGISTER_OPTIONS)
         if (!opts.ok) return { ok: false, error: opts.data?.error ?? 'Sign-in is not available.' }
         const pk = opts.data.publicKey
         const cred = await navigator.credentials.create({ publicKey: {
@@ -197,7 +227,7 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
         const before = state.visitor
         const beforeToken = read(TOKEN_KEY)
         const beforeAccount = state.account
-        const opts = await call('/api/auth/passkey/login/options')
+        const opts = takeWarm(LOGIN_OPTIONS) ?? await call(LOGIN_OPTIONS)
         if (!opts.ok) return { ok: false, error: opts.data?.error ?? 'Sign-in is not available.' }
         const pk = opts.data.publicKey
         const cred = await navigator.credentials.get({ publicKey: {
