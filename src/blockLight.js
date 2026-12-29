@@ -711,7 +711,50 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     let gmI = 0, gmJ = 0, gmK = 0, gmValid = false, gmBuf = null
     const forget = () => { gmValid = false; gmBuf = null }
 
+    /*
+     * WHAT IN-GAME READERS SEE WHILE A FLOOD IS SLICED. Between chunkAdded and
+     * the flood's last slice a buffer can be half seeded: seedSky writes a
+     * roof's columns as 0 before the flood raises the cave under it, and a
+     * raise-only flood is darker than its result until it ends. Readers
+     * outside the slices (entity light, sounds, shaped blocks added
+     * meanwhile) used to see that for a frame or more, so a mob or a drop
+     * flashed dark. Now the first write to any chunk while `snapping` copies
+     * its buffer first, and `live` reads the copy until the flood ends: the
+     * last complete value, or DEFAULT for a chunk that had no light yet
+     * (sky 15, block 0, what it read before it arrived). Rejected: seeding
+     * into a scratch buffer and swapping at the end, because the flood and
+     * the seam walk write into neighbour chunks too, not just the new one.
+     */
+    const prev = new Map()   // chunk key -> buffer before this flood (null: none)
+    let snapping = false, lastSnap = null
+    function snapshot(on) {
+      snapping = on
+      lastSnap = null
+      if (!on) prev.clear()
+    }
+    function snap(k) {
+      lastSnap = k
+      if (prev.has(k)) return
+      const buf = store.get(k)
+      prev.set(k, buf ? buf.slice() : null)
+    }
+    /** The buffer a reader outside the flood should read (null: DEFAULT). */
+    function liveBuf(k) {
+      if (prev.size && prev.has(k)) return prev.get(k)
+      return store.get(k) ?? null
+    }
+    function live(x, y, z) {
+      if (!prev.size) return get(x, y, z)
+      const ci = cdiv(x), cj = cdiv(y), ck = cdiv(z)
+      const k = ckey(ci, cj, ck)
+      if (!prev.has(k)) return get(x, y, z)
+      const buf = prev.get(k)
+      if (!buf) return DEFAULT
+      return buf[(x - ci * CS) * CS2 + (y - cj * CS) * CS + (z - ck * CS)]
+    }
+
     function bufFor(k, ci, cj, ck) {
+      if (snapping && k !== lastSnap) snap(k)
       let buf = store.get(k)
       if (!buf) {
         buf = new Uint8Array(CS * CS * CS)
@@ -881,7 +924,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       return { counted: offCount.get(k) ?? 0, actual: n }
     }
 
-    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, pending, remove, removeGen, give, audit, forget }
+    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, pending, remove, removeGen, give, audit, forget, snapshot, live, liveBuf }
   }
 
   /*
@@ -917,7 +960,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   const instanceLight = installInstanceLight(noa, {
     buffers: (ci, cj, ck) => {
       const k = ckey(ci, cj, ck)
-      return [blockCh.store.get(k) ?? null, skyCh.store.get(k) ?? null]
+      return [blockCh.liveBuf(k), skyCh.liveBuf(k)]
     },
     skyDefault: skyCh.DEFAULT,
     daylight: () => terrainLevel,
@@ -1199,7 +1242,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   let lightWorld = noa.worldName
   function resetForWorld() {
     lightWorld = noa.worldName
-    for (const ch of [blockCh, skyCh]) { ch.store.clear(); ch.offCount.clear(); ch.forget() }
+    for (const ch of [blockCh, skyCh]) { ch.store.clear(); ch.offCount.clear(); ch.forget(); ch.snapshot(false) }
     coords.clear()
     dirty.clear()
   }
@@ -1258,6 +1301,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     if (!done) return false
     const chunk = settling
     settling = null
+    blockCh.snapshot(false); skyCh.snapshot(false)
     // Its own shaped blocks were added before it had light; seedSky writes
     // its buffer without marking it dirty, so ask here rather than rely on it.
     instanceLight.relightChunk(chunk)
@@ -1293,6 +1337,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     const scans = [seedChunk(chunk), seedSky(chunk)]
     seeding = (function* () { for (const g of scans) yield* g })()
     settling = chunk
+    blockCh.snapshot(true); skyCh.snapshot(true)
     lightStep(SLICE_MS)
     seedMs = performance.now() - t0
   })
@@ -2181,8 +2226,13 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       getBlockLight: (x, y, z) => { settle(); return api.getBlockLight(x, y, z) },
       getSkyLight: (x, y, z) => { settle(); return api.getSkyLight(x, y, z) },
       skyGateAudit: (x, y, z) => { settle(); return api.skyGateAudit(x, y, z) },
-      /** The plain getters, for readers inside the game loop. */
-      live: api,
+      /** For readers inside the game loop: no settle, and never a half
+       *  seeded value (see WHAT IN-GAME READERS SEE in makeChannel). */
+      live: {
+        ...api,
+        getBlockLight: (x, y, z) => blockCh.live(Math.floor(x), Math.floor(y), Math.floor(z)),
+        getSkyLight: (x, y, z) => skyCh.live(Math.floor(x), Math.floor(y), Math.floor(z)),
+      },
     }
   }
   return api
