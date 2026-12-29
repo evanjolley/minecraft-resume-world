@@ -434,6 +434,22 @@ function disposeMesh(key) {
   if (!e) return
   e.mesh.dispose()
   live.delete(key)
+  releaseArt(e.name)
+}
+
+/*
+ * The last painting showing a picture is gone: free its material and texture.
+ * Paintings live in POI worlds, and a world change disposes every mesh
+ * (resetPaintings), so without this each POI's art stayed on the GPU for the
+ * rest of the session. A later painting of the same name loads it again.
+ */
+function releaseArt(name) {
+  if (name == null || !ctx) return
+  for (const e of live.values()) if (e.name === name) return
+  ctx.materials.get(name)?.dispose()
+  ctx.materials.delete(name)
+  ctx.textures.get(name)?.dispose()
+  ctx.textures.delete(name)
 }
 
 /**
@@ -648,7 +664,7 @@ function render(x, y, z, entry) {
   // for targeting.js to argue with.
   mesh.isPickable = false
   ctx.noa.rendering.addMeshToScene(mesh, true, artOrigin(x, y, z, normal, right))
-  live.set(key, { mesh })
+  live.set(key, { mesh, name: entry.name })
 }
 
 /**
@@ -724,7 +740,19 @@ export function installPaintingArt(noa) {
    * number, for signText.js's reason.
    */
   let tick = 0
+  /*
+   * A WORLD CHANGE puts every drawn painting back to pending: its mesh is
+   * disposed (and, with the last user of a picture, its material and
+   * texture; see releaseArt) and the retry below draws it again if this
+   * world has its cells. Each POI's art used to stay on the GPU after you
+   * left it.
+   */
+  let world = noa.worldName
   noa.on('tick', () => {
+    if (noa.worldName !== world) {
+      world = noa.worldName
+      for (const key of [...live.keys()]) { disposeMesh(key); pending.add(key) }
+    }
     if (pending.size === 0 || ++tick % 20) return
     for (const key of [...pending]) {
       const [x, y, z] = key.split(',').map(Number)
