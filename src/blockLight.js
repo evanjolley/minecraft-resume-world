@@ -587,7 +587,48 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    *  channels: one remesh repaints both lanes, so one set is enough. */
   const dirty = new Set()
 
-  const blockAt = (x, y, z) => world.getBlockID(x, y, z)
+  /*
+   * THE VOXEL READ, WITH A ONE-CHUNK MEMO. The light pass reads voxels in
+   * tight spatial runs (a 2x2 per vertex, a flood's neighbours), so nearly
+   * every read lands in the chunk the previous one did. noa's getBlockID
+   * allocates two arrays and hashes the chunk index on every call; on a POI
+   * arrival that was a fifth of all meshing time under a 4x throttled CPU.
+   *
+   * Same answer by construction: the same `>> shift` and `& mask` noa uses
+   * for a power-of-two chunk size, and the voxel read through the chunk's own
+   * ndarray strides. The memo is dropped whenever noa stores or removes a
+   * chunk (both funnel through ChunkStorage, wrapped below), and `voxels` is
+   * compared on every hit because noa can swap a chunk's array in place.
+   * Any other chunk size falls back to getBlockID.
+   */
+  const SHIFT = Math.log2(CS) | 0
+  const MASK = CS - 1
+  let bmI = 0, bmJ = 0, bmK = 0, bmValid = false, bmChunk = null, bmVox = null
+  let bmData = null, bmOff = 0, bmS0 = 0, bmS1 = 0, bmS2 = 0
+  const storage = world._storage
+  const pow2 = (CS & MASK) === 0 && storage?.getChunkByIndexes
+  if (pow2) {
+    for (const name of ['storeChunkByIndexes', 'removeChunkByIndexes']) {
+      const orig = storage[name]
+      if (typeof orig !== 'function') continue
+      storage[name] = function (...a) { bmValid = false; bmChunk = null; return orig.apply(this, a) }
+    }
+  }
+  const blockAt = !pow2 ? (x, y, z) => world.getBlockID(x, y, z) : (x, y, z) => {
+    const ci = (x >> SHIFT) | 0, cj = (y >> SHIFT) | 0, ck = (z >> SHIFT) | 0
+    if (!bmValid || ci !== bmI || cj !== bmJ || ck !== bmK) {
+      bmI = ci; bmJ = cj; bmK = ck; bmValid = true
+      bmChunk = storage.getChunkByIndexes(ci, cj, ck)
+      bmVox = null
+    }
+    if (!bmChunk) return 0
+    const v = bmChunk.voxels
+    if (v !== bmVox) {
+      bmVox = v; bmData = v.data; bmOff = v.offset
+      bmS0 = v.stride[0]; bmS1 = v.stride[1]; bmS2 = v.stride[2]
+    }
+    return bmData[bmOff + (x & MASK) * bmS0 + (y & MASK) * bmS1 + (z & MASK) * bmS2]
+  }
   const isOpaque = (x, y, z) => opaqueById[blockAt(x, y, z)] === 1
   const blocksSky = (x, y, z) => skyOpaqueById[blockAt(x, y, z)] === 1
 
@@ -663,12 +704,20 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      */
     const offCount = new Map()
 
+    /* One-chunk memo for `get`, same reasoning as blockAt's: the key string
+     * and Map lookup per voxel read were the single biggest self cost of the
+     * mesh light pass. A missing buffer is memoised too (as null, meaning
+     * DEFAULT), so every store write and clear drops the memo. */
+    let gmI = 0, gmJ = 0, gmK = 0, gmValid = false, gmBuf = null
+    const forget = () => { gmValid = false; gmBuf = null }
+
     function bufFor(k, ci, cj, ck) {
       let buf = store.get(k)
       if (!buf) {
         buf = new Uint8Array(CS * CS * CS)
         if (DEFAULT) buf.fill(DEFAULT)
         store.set(k, buf)
+        forget()
         coords.set(k, [ci, cj, ck])
       }
       return buf
@@ -678,9 +727,14 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     const chunkIsOff = (ci, cj, ck) => (offCount.get(ckey(ci, cj, ck)) || 0) > 0
 
     function get(x, y, z) {
-      const buf = store.get(ckey(cdiv(x), cdiv(y), cdiv(z)))
-      if (!buf) return DEFAULT
-      return buf[cmod(x) * CS2 + cmod(y) * CS + cmod(z)]
+      const ci = cdiv(x), cj = cdiv(y), ck = cdiv(z)
+      if (!gmValid || ci !== gmI || cj !== gmJ || ck !== gmK) {
+        gmI = ci; gmJ = cj; gmK = ck; gmValid = true
+        gmBuf = store.get(ckey(ci, cj, ck)) || null
+      }
+      if (!gmBuf) return DEFAULT
+      // x - ci * CS is cmod(x) for the integer coordinates every caller passes.
+      return gmBuf[(x - ci * CS) * CS2 + (y - cj * CS) * CS + (z - ck * CS)]
     }
 
     function set(x, y, z, v) {
@@ -819,7 +873,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       return { counted: offCount.get(k) ?? 0, actual: n }
     }
 
-    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, pending, remove, give, audit }
+    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, pending, remove, give, audit, forget }
   }
 
   /*
@@ -1133,7 +1187,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   let lightWorld = noa.worldName
   function resetForWorld() {
     lightWorld = noa.worldName
-    for (const ch of [blockCh, skyCh]) { ch.store.clear(); ch.offCount.clear() }
+    for (const ch of [blockCh, skyCh]) { ch.store.clear(); ch.offCount.clear(); ch.forget() }
     coords.clear()
     dirty.clear()
   }
