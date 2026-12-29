@@ -293,13 +293,15 @@ test.describe('the effect swirl', () => {
      * the steady state on one body is about FOUR live motes. A single
      * snapshot of four coin flips comes up all-heads better than one run in
      * ten -- which is exactly how this test failed twice before anyone
-     * noticed the pool was that small. Six reads spread over half a second is
-     * thirty-odd motes, and the flake goes away without weakening anything.
+     * noticed the pool was that small. Ten reads spread over ~2.7 seconds,
+     * because overlapping reads see the SAME motes again: six reads over half
+     * a second were only a handful of distinct motes, and a full WebKit run
+     * (2026-12-29) drew every one of them in the same colour.
      */
     const motes = []
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       motes.push(...await swirlState(page))
-      await waitTicks(page, 3)
+      await waitTicks(page, 8)
     }
     // Nothing below means anything against an empty pool, and an empty pool
     // is exactly what a broken emitter produces.

@@ -178,14 +178,13 @@ test.describe('smelting', () => {
   test('a blast furnace does the same item in 100 ticks', async ({ page }) => {
     await open(page, 'blast_furnace')
     expect((await clocks(page)).cookTotal).toBe(100)
-    await page.evaluate(async () => {
+    // One evaluate, for the reason given on the 200-tick test above: live
+    // ticks landing between a fill and the steps made 99 already enough.
+    const out = await page.evaluate(async () => {
       const { itemId } = await import('/src/items.js')
-      const f = window.game.inventory.openFurnace
+      const { furnaces, openFurnace: f } = window.game.inventory
       f.slots[0] = { id: itemId('raw_gold'), count: 2 }
       f.slots[1] = { id: itemId('coal'), count: 1 }
-    })
-    const out = await page.evaluate(() => {
-      const { furnaces, openFurnace: f } = window.game.inventory
       furnaces.step(99)
       const at99 = f.slots[2]
       furnaces.step(1)
