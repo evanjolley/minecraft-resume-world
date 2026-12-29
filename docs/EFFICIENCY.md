@@ -266,3 +266,45 @@ What is left in a chunk call is noa's greedy mesher (up to 16 ms at 4x) plus one
 
 The 58-glowstone-radial order failure was not a settling race. After 18-respawn-render the pad's z < 0 chunks were not loaded, so noa.setBlock dropped half the pad. 58 now stands under the pad and waits for its chunks first.
 
+
+## Results, real world pass (Retina, 120 Hz, deploy build)
+
+2026-12-29. Evan reported the live site "a bit laggy" on his MacBook. Every pass above measured headless Chromium at 1280x720, DPR 1, 60 Hz. This one measured the `build:deploy` output served by test/helpers/deployServer.js on the real GPU (ANGLE Metal, Apple M4 Pro, which is a 14" MacBook Pro with a 120 Hz ProMotion panel), at 1512x982 and 1728x1117 CSS with DPR 2, 2560x1440 with DPR 1 and the old 1280x720. Headless with vsync off (a frame's gap is its cost, so p95 under 8.3 ms means the work fits 120 Hz), and headed with vsync at a real 120 Hz, with and without 3x CPU throttling. The machine had a load average of about 16 from other agents throughout, so single frames are noisy.
+
+What real conditions cost:
+
+- **Resolution is not the cost.** noa builds Babylon's Engine without `adaptToDeviceRatio`, so the canvas renders at CSS size even on Retina: 1728x1117 draws 1.9 MP, not 7.7 MP. GPU time per frame (timer query) is 0.7 to 1.9 ms at every surface, 2 to 3.4 ms at 2560x1440. MSAA x4 is on.
+- **Steady state already fits 120 Hz.** Uncapped p95 is 3.1 to 4.8 ms for idle, mouse look, walking and sprinting across chunk boundaries at every surface. Headed at 120 Hz every phase runs 120 fps with no frame over 16.7 ms, even at 3x CPU throttling. About 110 draw calls at the hub; the main thread's render cost is 1 to 3 ms, dominated by `uniformMatrix4fv` and other per draw GL calls.
+- **noa renders every rAF (no cap) and interpolates.** The camera position advances in proportion to each frame's dt between 30 Hz ticks, measured at 120 Hz. Mouse look is applied in render, so it lands on the next frame. WASD to first camera movement is a median of 48 ms (keydown waits for the next 30 Hz tick, plus interpolation), which is in line with vanilla's 20 Hz tick.
+- **The real hitches were synchronous GPU readbacks.** Each atlas page becomes a sampler2DArray through `texture._readPixelsSync()` (noa's TerrainMaterialPlugin and terrainAnimation.js's copy). That makes the main thread wait for the GPU. Measured 87 ms for one 16x2048 page, landing about 1.2 s after the travel fade lifted at patronus-sf, and also hit while sprinting into an area with a new page. Worst frames were 95 to 153 ms after arriving and 146 to 200 ms while sprinting. Swapping in a checkFramebufferStatus moved the same stall there (40 ms), so any sync GL query is the problem.
+- **120 Hz halves the chunk budget's room.** PLAY_MS was 8 ms a tick, sized for a 16.7 ms frame. On this M4 Pro the extra frame time never showed as a dropped frame, but on a slower laptop at 120 Hz an 8 ms tick plus render overruns 8.3 ms.
+
+What changed:
+
+| Change | File | Effect |
+|---|---|---|
+| Atlas strips are copied into their texture arrays on the GPU (`copyTexSubImage3D`), with no readback or sync query. noa's plugin is patched on its prototype | src/atlasArray.js, src/terrainAnimation.js, src/main.js | 0 readbacks. All 9 pages verified byte identical to their strips. Worst frame after POI arrival went from 95 to 153 ms to 8 to 17 ms, and worst frame while sprinting from 146 to 200 ms to 5 to 8 ms |
+| Chunk play budget = half the display's frame interval, capped at 8 ms (60 Hz unchanged). On faster displays, frames without a tick take a slice too, so throughput holds | src/chunkBudget.js | At 120 Hz world.tick max while sprinting went from 7.4 to 8.8 ms to 2.9 to 5.7 ms |
+| frameStats: refresh rate estimate, frame gap p50/p95, render CPU, GPU time (timer query, one in flight), draw calls per frame | src/frameStats.js | Feeds the budget, Auto scale, F3 and /bug |
+| Render Scale option (Auto, 50, 75, 100) in Options > Video Settings. Auto starts at 100% and only steps down (85, 70, 55) when the GPU uses over 85% of a frame for 1.5 s, and steps back up after 4 s of headroom with a 3 s cooldown. It is off under automation unless `?autoscale=1` | src/renderScale.js, src/settings.js, src/menu.js | At default settings the picture is unchanged (scale stayed 1 at every surface) |
+| `window.game.perfSummary()` (fps p50/p95, frame ms, GPU ms, refresh Hz, render scale and mode, draw calls, active meshes, render size, GPU name, chunk backlog). F3 shows `Render scale: 100% (auto)` | src/main.js, src/debugScreen.js | For the /bug payload |
+
+Before and after, uncapped real GPU, frame gap in ms (p50 / p95 / worst). Before is main for idle, look and walk; the worst frames for sprint and arrival come from the same spec run on the first commit of this pass, which did not touch the readback.
+
+| Surface | idle before | idle after | sprint worst before | sprint worst after | POI arrival worst before | POI arrival worst after |
+|---|---|---|---|---|---|---|
+| 1512x982 @2 | 1.5 / 3.1 / 3.3 | 2.1 / 3.3 / 4.7 | 146 | 6.1 | 116 | 8.0 |
+| 1728x1117 @2 | 1.5 / 3.2 / 3.6 | 1.9 / 3.2 / 6.2 | 148 | 6.3 | 99 | 9.5 |
+| 2560x1440 @1 | 2.4 / 3.9 / 4.7 | 2.8 / 4.5 / 6.6 | 200 | 8.1 | 153 | 16.8 |
+| 1280x720 @1 | 1.3 / 3.1 / 3.4 | 1.8 / 3.2 / 4.4 | 6.4 | 5.4 | 96 | 9.2 |
+
+Idle p50 differences are within the noise of a loaded machine (the after runs had load average 16). Terrain mesh hashes are unchanged at the hub, patronus-sf, nologo-ny and the-climb.
+
+Spec: `test/99-perf-realworld.spec.js` (PERF=1, NO_GL_FLAGS=1, needs `npm run build:deploy`; `HEADED=1` for a real 120 Hz window). Budgets on the real GPU: uncapped p95 under 8.3 ms in every phase at every surface, p95 under 16.7 ms at DPR 2, worst frame after the POI fade under 50 ms, 0 atlas readbacks and byte identical arrays, render scale 1 at default settings, plus Auto lowering under forced GPU pressure and coming back.
+
+Not done, and worth knowing:
+
+- Main thread render cost is mostly per draw GL calls (110 draws, about 0.6 ms of `uniformMatrix4fv` a frame). Merging static POI meshes or moving the terrain materials onto UBOs would cut it, but there is no frame budget problem to justify the risk today.
+- Full Retina resolution (`adaptToDeviceRatio`) would make the world sharper at 4x the pixels. It is a visual change, so it was not made. With Auto scale in place it would be safe to offer as a 200% option.
+- Frame cost while AI Evan's reply streams was not measured. His lines are paced by timers and appended as chat DOM rows, so the per frame cost should be small, but nothing here proves that.
+- WASD response (median 48 ms) is bounded by the 30 Hz tick. Item 12 above covers it, and it touches movement fidelity.

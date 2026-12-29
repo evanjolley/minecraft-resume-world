@@ -75,7 +75,9 @@ export function installRenderScale(noa) {
       const s = STEPS[step], up = STEPS[Math.max(0, step - 1)]
       relief = g * (up * up) / (s * s) < interval * 0.6
     } else {
-      pressure = gap > interval / 0.7 && frameStats.cpuMs < interval * 0.5
+      /* A gap of several frames is a main thread hitch (a chunk call, the
+       * travel fade's boosted ticks), not fill rate, so it never counts. */
+      pressure = gap > interval / 0.7 && gap < interval * 3 && frameStats.cpuMs < interval * 0.5
       relief = gap < interval * 1.15
     }
     pressureSince = pressure ? (pressureSince || now) : 0
