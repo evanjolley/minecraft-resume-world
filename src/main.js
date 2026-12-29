@@ -75,6 +75,7 @@ import { entitiesInBox } from './entityBox.js'
 import { installGamemode } from './gamemode.js'
 import { installCommands } from './commands.js'
 import { installTravel, useTravelSign } from './travel.js'
+import { installRenderWatchdog } from './renderWatchdog.js'
 import { HUB, poiOfDimension } from './poi.js'
 import { installBugReport } from './bugReport.js'
 import { installTitles, installTitleCommand } from './titles.js'
@@ -747,6 +748,8 @@ setPart6Sounds(sounds)
 
 /* Hub-and-spoke travel: hub signs, /hub, /tp <poi>, and AI Evan's trips. */
 const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds })
+/* Never a black screen with the game still running (src/renderWatchdog.js). */
+const renderWatchdog = installRenderWatchdog(noa, { travel })
 const particles = installParticles(noa, { interaction, movement })
 /*
  * The effect swirl. Still its own file, but only for the SPAWN RULES now --
@@ -1011,7 +1014,7 @@ installBugReport(chat, {
     position: [...noa.entities.getPosition(noa.playerEntity)],
     dimension: noa.worldName, poi: placeNow(), gamemode: authority.gamemode,
   }),
-  perf: () => window.game?.perfSummary?.() ?? quickPerf(),
+  perf: () => ({ ...(window.game?.perfSummary?.() ?? quickPerf()), render: renderWatchdog.state() }),
 })
 
 /* ------------------------------------------------------------------ *
@@ -1481,6 +1484,9 @@ window.game = {
     return p && m.diffuseTexture ? [{ mat: m.name, ...verifyStrip(m.diffuseTexture, p._atlasTextureArray) }] : []
   }),
   travel,
+  /* Camera, fade, pause and last-frame snapshot; also sent with /bug. */
+  renderState: () => renderWatchdog.state(),
+  renderWatchdog,
   titles,
   // `fluids` is exposed for the same reason `move` is: the test suite asserts
   // measured swim speeds and breath durations, and both need to know which
