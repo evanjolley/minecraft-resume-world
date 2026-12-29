@@ -1061,8 +1061,24 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   }
 
   let seedMs = 0
+  /*
+   * A NEW WORLD, NEW LIGHT. The stores are keyed by chunk index, and every
+   * POI and the hub reuse the same indices around the origin, so without this
+   * a torch in the hub went on lighting the same voxel in the next world and
+   * every world visited kept its buffers alive. noa invalidates every chunk
+   * when worldName changes, and the first chunk of the new world lands here.
+   */
+  let lightWorld = noa.worldName
+  function resetForWorld() {
+    lightWorld = noa.worldName
+    for (const ch of [blockCh, skyCh]) { ch.store.clear(); ch.offCount.clear() }
+    coords.clear()
+    dirty.clear()
+  }
+
   world.on('chunkAdded', (chunk) => {
     forgetChunkMemo()
+    if (noa.worldName !== lightWorld) resetForWorld()
     const t0 = performance.now()
     seedChunk(chunk)
     seedSky(chunk)
