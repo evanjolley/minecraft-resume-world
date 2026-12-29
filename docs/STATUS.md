@@ -17,9 +17,15 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 
 ### Last full runs
 
-Filled in from the final green-suite pass; see the bottom of this section.
+On commit ae87e05 (2026-12-29), quiet machine, back to back:
 
-- **Messages database and bug reports** (2026-12-29, `worker/store/messages.js`, D1 `world-messages`). Every AI Evan exchange (world chat and `/api/v1`) and every `/bug` report is stored, visitor ids HMAC-hashed, no IPs, 365-day retention by daily cron. Evan reads them with `npm run messages` (`--q`, `--since 2d`, `--conversation`, `--conversations`, `--bugs`). `/privacy` and the pause menu's Privacy screen say what is saved. `docs/SECURITY.md` "Privacy" has the details; specs 165 and 166
+- chromium: 1309 passed, 25 skipped, 0 failed
+- webkit: 1297 passed, 37 skipped, 0 failed
+- `npm run test:shots`: 27 passed
+- `NO_GL_FLAGS=1` 99-perf-budget on the M4 Pro: hub boot 729 ms, every place at 16.7 ms frames
+- Seen once and not reproduced: 79-effects swirl, 77-torch-flame and 150-touch mob tap. The swirl and torch failures look alike (particle emitters stopped spawning for a few seconds). If they come back, check whether a `tick` listener throws and skips the ones after it
+
+- **Messages database and bug reports** (2026-12-29, `worker/store/messages.js`, D1 `world-messages`). Every AI Evan exchange (world chat and `/api/v1`) and every `/bug` report is stored, visitor ids HMAC-hashed, no IPs, 365-day retention by daily cron. Evan reads them with `npm run messages` (`--q`, `--since 2d`, `--conversation`, `--conversations`, `--bugs`). `/privacy` and the pause menu's Privacy screen say what is saved. `docs/SECURITY.md` "Privacy" has the details; specs 165 and 166.
 
 ### Open
 
