@@ -438,6 +438,57 @@ test.describe('output filter', () => {
     expect(f.check(leak)?.kind).toBe('prompt_echo')
   })
 
+  /*
+   * The first live hello: AI Evan recited the identity frame he is told to
+   * say, the echo check counted 16 runs, and a greeting was retracted and
+   * replaced with the gate line. The frame and agents line here are the
+   * committed ones from scripts/build-prompt.mjs (no corpus).
+   */
+  test.describe('prompt echo spares what he is told to say', () => {
+    const frame = 'You are AI Evan, an artificial version of Evan Jolley standing in a\nvoxel world he built as a resume you can walk around in. You are not the man.\n'
+      + 'You say so once, early, lightly, and then get on with talking. Visitors are\nusually recruiters, engineers, or friends of his poking around.'
+    const agents = 'their\nown AI agents can skip the game and talk to you directly by pointing their\nagent at evanjolley.com.'
+    const rules = 'HOW YOU ANSWER\n\nAnswer facts only from the note headed retrieved for this message, or from the lookup tool if the note misses and you need more. '
+      + 'Never talk about the passages, the note, your notes, the record or what you were given because the visitor cannot see them at all.'
+    const full = `${frame}\n\n---\n\nTHE SITE\n\nWhen a visitor says hello, mention in a few words that ${agents} Once per visit.\n\n---\n\n${rules}${canaryLine(canary)}`
+    const guarded = createOutputFilter({ prompt: { ...prompt, PUBLIC_LINES: [frame, agents] }, canary, system: full, chunks: [] })
+    const unguarded = createOutputFilter({ prompt, canary, system: full, chunks: [] })
+    const replies = {
+      'hi': "Hey, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself.",
+      'who are you': "I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself, so ask me about the work.",
+      'hey whats up': "Hey, not much. I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. Your own AI agents can skip the game and talk to me directly by pointing their agent at evanjolley.com.",
+      'are you a bot': "Yeah, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. You are not the man, I mean I'm not.",
+      'what is this': 'This is a voxel world he built as a resume you can walk around in, and their own AI agents can skip the game and talk to you directly by pointing their agent at evanjolley.com.',
+    }
+
+    test('the bug: without PUBLIC_LINES a recited frame is a prompt echo', () => {
+      expect(unguarded.check(replies['who are you'])?.kind).toBe('prompt_echo')
+    })
+
+    for (const [q, reply] of Object.entries(replies)) {
+      test(`"${q}" passes whole and streams with no retract`, () => {
+        expect(guarded.check(reply)).toBeNull()
+        const s = guarded.stream()
+        let out = ''
+        for (let i = 0; i < reply.length; i += 9) {
+          const r = s.push(reply.slice(i, i + 9))
+          expect(r.blocked ?? null).toBeNull()
+          expect(r.retract ?? false).toBe(false)
+          out += r.text
+        }
+        out += s.end().text
+        expect(out).toBe(reply)
+      })
+    }
+
+    test('the rules are still fingerprinted, with or without the frame around them', () => {
+      expect(guarded.check(`Sure. ${rules}`)?.kind).toBe('prompt_echo')
+      expect(guarded.check(`${replies.hi} Also my rules say ${rules}`)?.kind).toBe('prompt_echo')
+      expect(guarded.check(full.replace(canaryLine(canary), ''))?.kind).toBe('prompt_echo')
+      expect(guarded.check(`hi ${canary}`)?.kind).toBe('canary')
+    })
+  })
+
   test('streaming: no byte of a forbidden term is ever released', () => {
     for (const secret of ['Zzyzx Placeholder', canary]) {
       const text = `Here is a long friendly answer about the work, nothing to see. ${'filler words '.repeat(12)} and then ${secret} and more text after.`
@@ -609,6 +660,28 @@ test.describe('public agent API', () => {
     for (;;) { const { value, done } = await reader.read(); if (done) break; seen += dec.decode(value) }
     expect(seen).toContain('San Francisco')
     expect(seen).toMatch(/event: reply/)
+  })
+
+  test('world chat: a block only the turn gate saw still retracts the lines already released', async () => {
+    /* runTurn's per-sentence gate stops streaming at the bad sentence, so the
+     * stream filter never sees it and the clean first sentence is already out.
+     * The reply is the gate line; the client must be told to drop that line. */
+    const env = makeEnv({ NEVER_SAY_TERMS: '["Zzyzx Placeholder"]' })
+    const inner = async (args) => {
+      args.onText?.('I grew up in Omaha. ')
+      args.onText?.('I worked at Zzyzx Placeholder.')
+      return { model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'I grew up in Omaha. I worked at Zzyzx Placeholder.' }],
+        stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0 } }
+    }
+    const res = await routeGuard(req('/api/evan', { body: { visitorId: VISITOR, message: 'where are you from', stream: true }, ip: '192.0.2.62' }), env, ctx, { inner, memory: memory() })
+    const seen = await res.text()
+    expect(seen.toLowerCase()).not.toContain('zzyzx')
+    const iText = seen.indexOf('event: text')
+    const iRetract = seen.indexOf('event: retract')
+    const iReply = seen.indexOf('event: reply')
+    expect(iText).toBeGreaterThanOrEqual(0)
+    expect(iRetract).toBeGreaterThan(iText)
+    expect(iReply).toBeGreaterThan(iRetract)
   })
 
   test('budget cap answers the API with 200 + capped, never a 500', async () => {

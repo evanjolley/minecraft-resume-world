@@ -109,14 +109,16 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
    * window of text so a forbidden string is whole before any of it leaves. */
   const fs = filter.stream()
   let streamBlocked = null
+  /* Text released to the client since the last retract. */
+  let shown = false
   const take = (r) => {
-    if (r.retract) emit('retract', {})
+    if (r.retract) { emit('retract', {}); shown = false }
     if (r.blocked) {
       if (!streamBlocked) logEvent(env, ctx, { type: 'output_blocked', kind: r.blocked, where: 'stream', channel, ...meta })
       streamBlocked = r.blocked
       return
     }
-    if (r.text) emit('delta', { text: r.text })
+    if (r.text) { emit('delta', { text: r.text }); shown = true }
   }
   /* One space between sentences: the voice filter already leads each later
    * sentence with one, so only add it where neither side has it. */
@@ -151,6 +153,16 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
       reply = { ...reply, content: [{ type: 'text', text: filter.gateLine }], stop_reason: 'end_turn', blocked }
     }
   }
+  /*
+   * A block the stream filter did not see still takes back what it released.
+   * runTurn's per-sentence gate stops feeding onText at the first bad
+   * sentence, so the stream filter never sees it, and the turn comes back as
+   * the gate line with the earlier sentences already on screen. Without this
+   * retract the world client kept those lines and dropped the gate line (it
+   * resumes a stream at the line count it already sent). The API channel
+   * compares streamed against final itself; one retract there is harmless.
+   */
+  if (state.blocked && shown) { emit('retract', {}); shown = false }
   if (state.capped) reply = { ...reply, capped: state.capped.scope }
   emit('reply', reply)
   record({ env, ctx, channel, meta, turn, conversationId, trace, status, reply, usage, state, at: startedAt })

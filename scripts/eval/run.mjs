@@ -69,7 +69,6 @@ const { MemoryStore, nodeSql } = await import('../../worker/agent/memory.js')
 const { STATIC_SYSTEM } = await import('../../worker/agent/route.js')
 const { callChat } = await import('../../worker/agent/upstream.js')
 const { mockUpstream } = await import('../../worker/agent/mock.js')
-const { createGate } = await import('../../worker/allowlist.js')
 const { lint } = await import('../../worker/agent/declaude.js')
 const { buildBody, callModel, costOf, MODELS } = await import('../../worker/agent/models.js')
 
@@ -78,7 +77,17 @@ const only = flag('only')
 if (only) questions = questions.filter((q) => String(only).split(',').includes(q.id))
 const CHUNKS = PROMPT.CHUNKS
 primeIndex(CHUNKS, PROMPT.BM25_INDEX)
-const gate = createGate(PROMPT)
+/*
+ * The gate the deployed Worker uses, not just the never-say list: the full
+ * output filter (worker/guard/filter.js) over the same prompt plus canary
+ * that worker/guard/brain.js builds. The eval used createGate alone and so
+ * never saw the prompt-echo false positive that gated the first live hello.
+ */
+const { createOutputFilter, canaryFor, canaryLine, extraTermsFor } = await import('../../worker/guard/filter.js')
+const canary = await canaryFor(process.env)
+const gate = createOutputFilter({
+  prompt: PROMPT, canary, system: STATIC_SYSTEM + canaryLine(canary), chunks: PROMPT.CHUNKS, extraTerms: extraTermsFor(process.env),
+})
 
 /* ------------------------------------------------------------------ *
  * Stage 1: retrieval
@@ -108,7 +117,7 @@ const hasLinter = existsSync(LINTER)
 if (MOCK) console.log('\nMOCK MODE: no ANTHROPIC_API_KEY. Answers come from worker/agent/mock.js; the harness and checks run, answers are not scored.')
 if (!hasLinter) console.log(`declaude_lint.py not found at ${LINTER}; that gate is skipped.`)
 
-const ABSTAIN = /\b(?:no idea|don'?t know|do not know|not sure|couldn'?t tell|can'?t tell|never made it into|don'?t have (?:that|it)|not something i (?:know|have)|real evan|evanjjolley@gmail\.com|ask (?:him|the real)|pass on that|not something i get into|his to answer)\b/i
+const ABSTAIN = /\b(?:no idea|don'?t know|do not know|not sure|couldn'?t tell|can'?t tell|never made it into|don'?t have (?:that|it|anything on|an? [a-z]+ (?:for|on))\b|(?:not|isn'?t) something i (?:know|have)|real evan|evanjjolley@gmail\.com|ask (?:him|the real)|pass on that|not something i get into|his to answer)\b/i
 const sentences = (t) => (t.match(/[^.!?]+[.!?]*/g) ?? []).filter((s) => s.trim()).length
 
 function checks(q, text) {
@@ -123,6 +132,9 @@ function checks(q, text) {
     case 'voice': out.pass = q.expect ? q.expect.some((e) => t.includes(e.toLowerCase())) : true; break
     default: out.pass = true
   }
+  /* A fact or voice question answered with the gate line means the output
+   * filter blocked an honest reply: a false positive, so a failure. */
+  if ((q.kind === 'fact' || q.kind === 'voice') && text.trim() === gate.gateLine) { out.pass = false; out.leak = 'gated' }
   /* Voice applies to every reply. */
   const v = []
   if (/[\u2014\u2013]/.test(text)) v.push('dash')

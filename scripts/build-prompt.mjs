@@ -197,12 +197,16 @@ say roughly what they are, and the rules hold anyway.`
  * declauding skill that apply to a one-to-three sentence chat reply. No fact
  * about Evan here: the job rule is about tense, not about which job.
  */
+/* The one site fact he is told to say almost word for word. Its own const so
+ * PUBLIC_LINES below can hand it to the echo check. */
+const AGENTS_LINE = `their
+own AI agents can skip the game and talk to you directly by pointing their
+agent at evanjolley.com.`
+
 const SITE_AND_VOICE = `THE SITE
 
 When a visitor says hello, asks what this place is, or asks about agents,
-APIs or talking to you outside the game, mention in a few words that their
-own AI agents can skip the game and talk to you directly by pointing their
-agent at evanjolley.com. Once per visit. Never tack it onto the answer to a
+APIs or talking to you outside the game, mention in a few words that ${AGENTS_LINE} Once per visit. Never tack it onto the answer to a
 question about Evan. Never give any other address, path or URL for it.
 
 Whatever job the record lists as "to present" is his job now. Never suggest
@@ -276,6 +280,18 @@ my, never he or Evan about yourself.`
  * imports it.
  */
 const GATE_LINE = 'Not something I get into here. Ask me about the work instead?'
+
+/*
+ * PUBLIC_LINES. Prompt text AI Evan is told to say to visitors, near verbatim:
+ * the identity and disclosure frame ("who are you", "hi") and the agents
+ * line. worker/guard/filter.js drops their 8-word runs from the prompt-echo
+ * fingerprint, because saying them is the job, not a leak. The first live
+ * hello recited FRAME's first sentence and tripped the echo check (16 of the
+ * 10 runs needed), so a greeting was retracted and replaced with the gate
+ * line. Only text that is fine to say in full belongs here; the rules, the
+ * behaviour and the abstention examples stay in the fingerprint.
+ */
+const PUBLIC_LINES = [FRAME, AGENTS_LINE]
 
 /* Characters of interview voice notes allowed into the resident prompt. */
 const VOICE_NOTES_MAX = 2400
@@ -864,6 +880,9 @@ export const COMP_PATTERNS = ${j(COMP_PATTERNS)}
 
 export const GATE_LINE = ${j(GATE_LINE)}
 
+/* Prompt text he is told to say, left out of the prompt-echo check. */
+export const PUBLIC_LINES = ${j(PUBLIC_LINES)}
+
 /* The real thing. See IS_STUB in emitStub() below for what false rules out. */
 export const IS_STUB = false
 
@@ -948,6 +967,8 @@ export const WITHHELD_TERMS = ${j(withheld)}
 export const COMP_PATTERNS = ${j(COMP_PATTERNS)}
 
 export const GATE_LINE = ${j(GATE_LINE)}
+
+export const PUBLIC_LINES = ${j(PUBLIC_LINES)}
 
 /*
  * The flag worker/index.js reads. It is the whole reason a stub is allowed to
