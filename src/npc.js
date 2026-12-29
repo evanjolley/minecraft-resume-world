@@ -508,6 +508,21 @@ export function installNPC(noa, {
   let lastRest = null
 
   /*
+   * ARRIVE STANDING, NOT FALLING, when he is put down beside a visitor.
+   *
+   * The 2.5-block release is right for boot and for `_reset` (38-npc-body
+   * proves gravity, not the caller, picks his height). It is wrong for a
+   * trip: the fade lifts the moment the near chunks mesh, and that is the
+   * same moment the gate lets go, so every arrival showed him dropping out
+   * of the air beside you, and a tour's joinVisitor did it in full view.
+   * So a world change and relocateNear ask for a settle: on the first tick
+   * the gate opens, he is set straight down onto the floor the live solver
+   * sees, if the island's patch agrees there is ground there and his feet
+   * and head cells are clear. Anything doubtful falls back to the drop.
+   */
+  let settleOnRelease = false
+
+  /*
    * The NAME, with nothing in front of it. `[Admin]` is a chat rank and it
    * belongs to chat.js's line format -- see identity.js for which of
    * Minecraft's two prefix mechanisms this is, and why the composition does
@@ -1019,7 +1034,8 @@ export function installNPC(noa, {
    * @param {[number, number, number]} column  feet coordinates; the y is a
    *   hint at the ground, as it is for the constructor's `position`.
    */
-  const relocate = ([x, y, z]) => {
+  const relocate = ([x, y, z], { settle = false } = {}) => {
+    settleOnRelease = settle
     endWalk(new Error('the world changed underneath the walk'))
     home[0] = x; home[2] = z
     floorX = Math.floor(x)
@@ -1048,6 +1064,24 @@ export function installNPC(noa, {
      */
     lastRest = null
     noa.ents.setPosition(entity, x, home[1] + SPAWN_DROP, z)
+  }
+
+  /** Set him straight down onto the floor below, if live voxels and the
+   *  patch agree on it. See settleOnRelease. */
+  const settleDown = () => {
+    const o = noa.worldOriginOffset
+    const [x, y, z] = at()
+    const fx = Math.floor(x), fz = Math.floor(z)
+    const live = (yy) => noa.physics.testSolid(fx - o[0], yy - o[1], fz - o[2])
+    for (let yy = Math.floor(y); yy >= home[1] - 3; yy--) {
+      if (!live(yy)) continue
+      const id = getVoxelID(fx, yy, fz, BLOCK_IDS)
+      if (id === 0 || !noa.registry.getBlockSolidity(id)) return
+      if (live(yy + 1) || live(yy + 2)) return
+      body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
+      noa.ents.setPosition(entity, x, yy + 1, z)
+      return
+    }
   }
 
   /** His column in a given world: the same offset from spawn he has always
@@ -1083,7 +1117,7 @@ export function installNPC(noa, {
      */
     if (currentDimension() !== seenWorld) {
       seenWorld = currentDimension()
-      relocate(columnIn(seenWorld))
+      relocate(columnIn(seenWorld), { settle: true })
     }
 
     /*
@@ -1205,6 +1239,7 @@ export function installNPC(noa, {
      * it exists to stop him falling through an unloaded floor, and a potion
      * must not be able to defeat that.
      */
+    if (settleOnRelease) { settleOnRelease = false; if (lastRest === null) settleDown() }
     body.gravityMultiplier = gravityFor(entity)
     if (body.atRestY() < 0) lastRest = [...at()]
 
@@ -1438,6 +1473,18 @@ export function installNPC(noa, {
     /** Mark a visitor line as heard without sending it to the brain, so a
      *  spec can time _speak() lines against it. */
     _markHeard(text = '') { heardAt = performance.now(); heardLen = String(text).length },
+    /**
+     * Run `fn` once every line queued so far is on screen (or after the same
+     * 15 s cap the tools get). For leaving: "Evan left the game" must not
+     * land while a line of his is still being typed, or that line shows up
+     * after he is gone.
+     */
+    afterSaid(fn) {
+      let fired = false
+      const go = () => { if (!fired) { fired = true; fn() } }
+      enqueue({ start(done) { try { go() } finally { done() } } })
+      setTimeout(go, QUIET_MAX_MS)
+    },
     /** True while he is composing a line that is not on screen yet. */
     get composing() { return composing },
     /**

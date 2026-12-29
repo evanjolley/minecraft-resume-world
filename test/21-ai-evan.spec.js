@@ -97,6 +97,12 @@ test('a visitor arrives as Guest, and the name is a roster entry not a string',
 
 test('Evan stands under a plain nameplate and talks with an [Admin] tag',
   async ({ page }) => {
+    /* A spec before this one may have just dropped him back home (133's and
+     * 135's trips end in _reset, which releases him 2.5 blocks up on
+     * purpose). Read him once he has landed; a man who never lands still
+     * fails the hovering claim below, ten seconds later. */
+    await page.waitForFunction(() => window.game.aiEvan.grounded, null, { timeout: 10_000 })
+      .catch(() => {})
     const evan = await page.evaluate(async () => {
       const { BLOCK_BY_ID } = await import('/src/blocks.js')
       const { roster, aiEvan, EVAN_ID, EVAN_POS } = window.game
