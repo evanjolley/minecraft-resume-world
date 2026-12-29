@@ -132,9 +132,28 @@ async function holdUntilBuilt() {
   over = true
 }
 
+/*
+ * ONE TRIP AT A TIME, AND A SECOND ONE WAITS rather than being refused. The
+ * fade now holds until the ground is meshed (up to HOLD_MAX_MS), long enough
+ * that a /hub typed right after a /tp used to be dropped with "Already
+ * travelling". A repeat of the trip already under way (a double click on a
+ * sign) joins it instead of fading twice.
+ */
+let trip = null
+let tripTo = null
+
 async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
   if (!ctx) return { ok: false, error: 'Travel is not installed yet' }
-  if (busy) return { ok: false, error: 'Already travelling' }
+  while (trip) {
+    if (tripTo === dimName) return trip
+    await trip
+  }
+  tripTo = dimName
+  trip = travel(dimName, facingDeg, poiId, pitchDeg)
+  try { return await trip } finally { trip = null; tripTo = null }
+}
+
+async function travel(dimName, facingDeg, poiId, pitchDeg) {
   busy = true
   const el = overlay()
   try {
