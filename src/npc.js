@@ -87,14 +87,75 @@ const LEAVE_RADIUS = 7
  * only breaks a sentence (at a word) when it is longer than a line.
  */
 export const CHAT_LINE_MAX = 256
-/* Typing pace for say(). ~35 ms a character is a fast phone typist; the
- * clamp keeps a one-word line from snapping in and a long one from dragging. */
-export const TYPING = { msPerChar: 35, minMs: 800, maxMs: 4000, gapMs: 600 }
+/*
+ * HOW FAST A PERSON TYPES IN MINECRAFT CHAT. docs/ai-evan/06-pacing.md has
+ * the reasoning behind every number. In short: he reads your line, then
+ * types his at a fast typist's 7 characters a second (about 84 wpm), and
+ * vanilla chat shows a line WHOLE when it is sent, never letter by letter.
+ * A long reply goes out as several sentence-sized lines, each typed after
+ * the one before was sent. The model's own latency counts as typing time:
+ * a line shows at max(when its text arrived, when a person could have sent
+ * it), so a slow model is never slowed down further. Caps keep it from
+ * being a chore to wait for.
+ */
+const PACE = {
+  readBaseMs: 400,   // noticing your message and starting to answer
+  readMsPerChar: 25, // reading it: 40 chars a second, a skim
+  readMaxMs: 1500,
+  charsPerSec: 7,    // ~84 wpm at 5 characters a word
+  shortChars: 12,    // "yeah", "lol", "sure thing": typed in one burst...
+  shortCharsPerSec: 10, // ...a little faster
+  jitter: 0.15,      // +-15% per line, so no two lines take the same time
+  lineMinMs: 350,
+  lineMaxMs: 5000,   // the longest any one line keeps you waiting
+  gapMs: 300,        // Enter, then T to open chat again
+  totalMaxMs: 12000, // from your Enter to his last line, give or take a gap
+  softChars: 100,    // sentences are grouped into lines up to about this
+}
+
+/** How long he takes to read a message of `len` characters. */
+const readMs = (len) =>
+  Math.min(PACE.readMaxMs, PACE.readBaseMs + PACE.readMsPerChar * Math.max(0, len))
+
+/** How long he takes to type one chat line, jittered. */
+function typeMs(text, random = Math.random) {
+  const n = String(text).length
+  const cps = n <= PACE.shortChars ? PACE.shortCharsPerSec : PACE.charsPerSec
+  const ms = (n / cps) * 1000 * (1 + PACE.jitter * (2 * random() - 1))
+  return Math.min(PACE.lineMaxMs, Math.max(PACE.lineMinMs, ms))
+}
+
+/**
+ * When a person could have SENT this line. `heardAt` is when you hit Enter
+ * (and `heardLen` how long your line was), `lastSentAt` when his previous
+ * line went out. The first line of a reply starts after he has read yours;
+ * every later one starts when the one before it was sent. Past the total
+ * cap, the lines that are left come at the gap plus a minimal type time.
+ * The caller shows the line at max(now, this).
+ */
+function humanSendAt({ text, heardAt, heardLen = 0, lastSentAt = -Infinity, random = Math.random }) {
+  const first = lastSentAt < heardAt
+  const start = first ? heardAt + readMs(heardLen) : lastSentAt + PACE.gapMs
+  const at = start + typeMs(text, random)
+  const cap = Math.max(heardAt + PACE.totalMaxMs, start + PACE.lineMinMs)
+  return Math.min(at, cap)
+}
+
 /* `?typing=off` posts lines at once. For the specs, which assert on what he
- * says, not on how fast; test/helpers/world.js boots every spec with it. */
+ * says, not on how fast; test/helpers/world.js boots every spec with it, and
+ * `aiEvan._setPacing(true)` turns it back on for the spec that checks pace. */
 const TYPING_OFF = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('typing') === 'off'
-export function chatParts(text, max = CHAT_LINE_MAX) {
+/**
+ * One reply as chat lines. `max` is chat's hard 256; `soft` is how long a
+ * line he would send gets before the next sentence starts a new one. A
+ * sentence never joins a line it would push past `soft`, and only a single
+ * sentence longer than `max` is broken, at words.
+ *
+ * GREEDY ON PURPOSE: adding text to the end only ever changes the LAST part,
+ * so while a reply streams every part but the last is final and can be sent.
+ */
+export function chatParts(text, max = CHAT_LINE_MAX, soft = max) {
   const out = []
   const push = (line) => { if (line.trim()) out.push(line.trim()) }
   for (const para of String(text ?? '').split(/\n+/).map((p) => p.trim()).filter(Boolean)) {
@@ -103,7 +164,7 @@ export function chatParts(text, max = CHAT_LINE_MAX) {
       /* Whole sentences first: a line break in the middle of a sentence
        * reads as two messages ("...something specific" / "you're curious
        * about?"). Only a sentence longer than a line is split, at words. */
-      if ((line + sentence).trimEnd().length <= max) { line += sentence; continue }
+      if ((line + sentence).trimEnd().length <= (line ? soft : max)) { line += sentence; continue }
       push(line)
       line = ''
       if (sentence.trimEnd().length <= max) { line = sentence; continue }
@@ -467,7 +528,19 @@ export function installNPC(noa, {
   /* ---- the agent ---- */
 
   const tools = createToolRegistry()
-  if (agent) for (const [def, run] of agent.tools) tools.register(def, run)
+  /*
+   * A TOOL WAITS FOR HIS MOUTH. "Follow me" has to be on screen before he
+   * walks off, and with paced lines the agent loop reaches the tool call
+   * seconds before the line it said first has been "typed". So each tool
+   * starts once every line queued before it is up (or after a long stop
+   * gap, so a wedged queue can never freeze him).
+   */
+  const QUIET_MAX_MS = 15000
+  const afterQuiet = (run) => async (input) => {
+    await Promise.race([whenQuiet(), new Promise((r) => setTimeout(r, QUIET_MAX_MS))])
+    return run(input)
+  }
+  if (agent) for (const [def, run] of agent.tools) tools.register(def, afterQuiet(run))
   const session = agent
     ? createAgentSession({ backend: agent.backend, tools, system: agent.system, announce: agent.announce })
     : null
@@ -476,127 +549,136 @@ export function installNPC(noa, {
    *  same in chat. The entry carries his rank; chat.js is what turns an entry
    *  into `[Admin] <Evan> ...`, and this file never formats a name. */
   /*
-   * HE TYPES. A reply that lands the instant you hit Enter, or four lines at
-   * once, reads as a bot (Evan, on the first live run). So every line waits
-   * as long as a quick typist would take to write it, counted from when you
-   * sent yours -- the model's own latency is time he was "typing" -- and a
-   * second line waits its own length plus a beat after the first.
+   * HE TYPES. A reply that lands the instant you hit Enter, or a paragraph
+   * 0.6 s after you asked, reads as a bot (Evan, on live runs). So every line
+   * waits until a person could have sent it (humanSendAt, PACE above), and
+   * shows WHOLE, the way vanilla chat shows a sent message.
    */
   let heardAt = -Infinity
-  let typingUntil = 0
+  let heardLen = 0
+  let lastSentAt = -Infinity
+  let paced = !TYPING_OFF
+
+  /*
+   * THE ONE CUE. While he is composing a line, his head drops a little, as
+   * if to the keyboard, and comes back up when it is sent. Rejected: a "..."
+   * on his nametag or a typing bubble; vanilla has neither, and a nod of the
+   * head is something a player's skin could plausibly do.
+   */
+  let composing = false
+  const TYPING_NOD = 0.3 // radians, about 17 degrees
+  let typingNod = 0
 
   /*
    * ONE MOUTH: everything he says goes through one queue, in order. A said
-   * line (an announce, a greeting, a non-streamed reply) and a streamed line
-   * used to be timed separately -- say() off typingUntil, a stream off its
-   * own pump -- and typingUntil only moved when a stream FINISHED, so a say()
-   * landing mid-stream, or the next turn's stream starting while the last
-   * one was still typing its backlog, put lines out of order or grew two
-   * lines at once. Now each said line and each stream is a job, a job starts
-   * only when the one before it has finished on screen, and the typing pace
-   * is worked out when the job starts.
+   * line (an announce, a greeting, a non-streamed reply) and a streamed reply
+   * are each a job, and a job starts only when the one before it has
+   * finished on screen. Timing is worked out from `lastSentAt` when a line
+   * is due, never from a second clock.
    *
    * Rejected: making say() read the live stream's state to push itself back.
-   * Two clocks that each try to account for the other is the bug, again.
+   * Two clocks that each try to account for the other was an earlier bug.
    */
   const queue = []
   let running = null
+  const idleWaiters = []
   const runNext = () => {
     if (running) return
     const job = queue.shift()
-    if (!job) return
+    if (!job) {
+      composing = false
+      for (const w of idleWaiters.splice(0)) w()
+      return
+    }
     running = job
     job.start(() => {
       if (running !== job) return
       running = null
-      typingUntil = performance.now()
       runNext()
     })
   }
   const enqueue = (job) => { queue.push(job); runNext() }
-  /* How long after now a job should start typing: right after you spoke, or
-   * a beat after the line before it, if that line was part of this reply. */
-  const startDelay = () => (TYPING_OFF || typingUntil < heardAt ? 0
-    : Math.max(0, typingUntil + TYPING.gapMs - performance.now()))
+  /** Resolves once every line queued so far is on screen. */
+  const whenQuiet = () => (running || queue.length
+    ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve())
+
+  const post = (text) => {
+    lastSentAt = performance.now()
+    composing = false
+    return chat.addMessage({ text, from: entry })
+  }
+  /** When this line may be sent: now if unpaced, else the human time. */
+  const dueAt = (text) => (paced ? humanSendAt({ text, heardAt, heardLen, lastSentAt }) : 0)
+
+  const splitLines = (text) => chatParts(text, CHAT_LINE_MAX, PACE.softChars)
 
   const say = (text) => {
-    for (const part of chatParts(text)) {
+    for (const part of splitLines(text)) {
       enqueue({
         start(done) {
-          if (TYPING_OFF) { chat.addMessage({ text: part, from: entry }); done(); return }
-          const now = performance.now()
-          const typing = Math.min(TYPING.maxMs, Math.max(TYPING.minMs, part.length * TYPING.msPerChar))
-          /* His own reply: the model's latency was time he was typing. */
-          const base = typingUntil < heardAt ? heardAt : typingUntil + TYPING.gapMs
-          const at = Math.max(now, base + typing)
-          setTimeout(() => { chat.addMessage({ text: part, from: entry }); done() }, at - now)
+          const wait = dueAt(part) - performance.now()
+          if (wait <= 0) { post(part); done(); return }
+          composing = true
+          setTimeout(() => { post(part); done() }, wait)
         },
       })
     }
   }
 
   /*
-   * A STREAMED REPLY IS ONE GROWING LINE. The words arrive a sentence at a
-   * time (agent.js `delta`); he still "types" them, at the same 35 ms a
-   * character, but into a line that is already on screen, so the first word
-   * shows as soon as it exists instead of after the whole reply plus a typing
-   * delay. A backlog is caught up so no line takes longer than TYPING.maxMs to
-   * finish behind the text that is already here. Lines split exactly as
-   * say() splits them (chatParts), so a long reply still becomes several
-   * chat lines, each growing in turn.
-   *
-   * `stream_end` carries the authoritative text (the server's final reply);
-   * `retract` takes every line of this stream back out. A stream is one job
-   * in the queue above: it holds the mouth from its first word until its
-   * last is on screen.
+   * A STREAMED REPLY, SENT A LINE AT A TIME. The words arrive a sentence at
+   * a time (agent.js `delta`) and are split exactly as say() splits them.
+   * Every part but the last is final (chatParts is greedy), so it can go out
+   * as soon as a person could have sent it; the last waits for more words or
+   * for `stream_end`, which carries the authoritative text. `retract` takes
+   * back whatever this stream already sent. A stream is one job in the queue
+   * above: it holds the mouth from its first word until its last line is up.
    */
-  let live = null // the stream deltas are arriving into: { target, shown, lines, timer, done, started, finish }
-  const STEP_MS = TYPING.msPerChar
-  const paintLive = (l) => {
-    const parts = chatParts(l.target.slice(0, l.shown))
-    for (let i = 0; i < parts.length; i++) {
-      if (!l.lines[i]) l.lines[i] = chat.addMessage({ text: parts[i], from: entry })
-      else l.lines[i].setText?.(parts[i])
-    }
-    while (l.lines.length > parts.length) l.lines.pop().remove?.()
-  }
+  let live = null // the stream deltas are arriving into
   const pump = (l) => {
+    clearTimeout(l.timer)
     l.timer = null
-    if (l.retracted) return
-    const backlog = l.target.length - l.shown
-    if (backlog <= 0) {
-      /* Caught up. Finished if the reply is over, else wait for more words
-       * (the next delta kicks the pump again). */
-      if (l.done) l.finish()
+    if (l.retracted || !l.started) return
+    const parts = splitLines(l.target)
+    const ready = l.done ? parts.length : parts.length - 1
+    if (l.sent >= ready) {
+      if (l.done) { l.finish(); return }
+      /* Waiting on the model: he is still typing as far as you can tell. */
+      if (paced && parts.length) composing = true
       return
     }
-    const step = TYPING_OFF ? backlog : Math.max(1, Math.ceil(backlog * STEP_MS / TYPING.maxMs))
-    l.shown += step
-    /* Whole words on screen: run on to the end of the word being typed. */
-    while (l.shown < l.target.length && !/\s/.test(l.target[l.shown])) l.shown++
-    paintLive(l)
-    l.timer = setTimeout(() => pump(l), TYPING_OFF ? 0 : STEP_MS * step)
+    const text = parts[l.sent]
+    /* Due time per line is fixed once, so a re-pump on the next delta does
+     * not re-roll the jitter. */
+    if (l.dueFor !== l.sent) { l.dueFor = l.sent; l.due = dueAt(text) }
+    const wait = l.due - performance.now()
+    if (wait > 0) {
+      composing = true
+      l.timer = setTimeout(() => pump(l), wait)
+      return
+    }
+    l.lines.push(post(text))
+    l.sent++
+    pump(l)
   }
-  /* Only a stream that holds the mouth types; a queued one just collects. */
-  const kick = (l) => { if (l.started && !l.timer && !l.retracted) l.timer = setTimeout(() => pump(l), 0) }
   const streamDelta = (text) => {
     if (!live) {
-      const l = { target: '', shown: 0, lines: [], timer: null, done: false, started: false, retracted: false, finish: () => {} }
+      const l = { target: '', sent: 0, lines: [], timer: null, done: false, started: false, retracted: false, dueFor: -1, due: 0, finish: () => {} }
       live = l
       enqueue({
         start(done) {
           l.finish = done
           l.started = true
           if (l.retracted) { done(); return }
-          l.timer = setTimeout(() => pump(l), startDelay())
+          pump(l)
         },
-        stream: l,
       })
     }
     /* Sentences from the server can arrive without the space between them. */
     if (/[.!?]$/.test(live.target) && /^[A-Z"'(]/.test(text)) live.target += ' '
     live.target += text
-    kick(live)
+    /* Only a line that is not already waiting out its due time needs a kick. */
+    if (!live.timer) pump(live)
   }
   const streamRetract = () => {
     const l = live
@@ -608,16 +690,15 @@ export function installNPC(noa, {
     for (const line of l.lines) line.remove?.()
     l.lines = []
     /* Holding the mouth: let go. Still queued: its start() lets go at once. */
-    if (l.started) l.finish()
+    if (l.started) { composing = false; l.finish() }
   }
   const streamEnd = (text) => {
     const l = live
     if (!l) { if (text) say(text); return }
-    l.target = String(text ?? l.target)
-    l.shown = Math.min(l.shown, l.target.length)
+    if (text) l.target = String(text)
     l.done = true
     live = null
-    kick(l)
+    if (!l.timer) pump(l)
   }
   const handle = (ev) => {
     if (ev.type === 'say') say(ev.text)
@@ -657,6 +738,7 @@ export function installNPC(noa, {
   const hear = (text) => {
     if (gone || !session) return false
     heardAt = performance.now()
+    heardLen = String(text).length
     /*
      * FROM ANYWHERE. Minecraft chat is server-wide: every player hears you,
      * however far apart you are. The first version only listened inside
@@ -1138,6 +1220,7 @@ export function installNPC(noa, {
        * is a character that pauses before it reacts.
        */
       heardAt = performance.now()
+      heardLen = 0
       if (script.greet) say(script.greet)
     } else if (talking && !remote && near > LEAVE_RADIUS && !walk && !session?.busy) {
       /* Not while he is walking, and not while a turn is still running --
@@ -1207,6 +1290,8 @@ export function installNPC(noa, {
     pose.swimAmount = pose.swimming
       ? Math.min(1, pose.swimAmount + MC.SWIM_AMOUNT_STEP * secs * MC.TICKS_PER_SECOND)
       : Math.max(0, pose.swimAmount - MC.SWIM_AMOUNT_STEP * secs * MC.TICKS_PER_SECOND)
+    /* Head eases down while he types a line and back up when it is sent. */
+    typingNod += ((composing ? TYPING_NOD : 0) - typingNod) * Math.min(1, secs * 8)
     poseSwimTilt(model, {
       swimAmount: pose.swimAmount, visuallySwimming: pose.swimming, inWater: inFluid(), pitch: 0,
     })
@@ -1214,7 +1299,7 @@ export function installNPC(noa, {
       limbSwing: stride.swing, limbSwingAmount: stride.amount, crouching: pose.crouching,
       attack: pose.attack, swimAmount: pose.swimAmount, visuallySwimming: pose.swimming,
       // Model pitch shares a sign with camera pitch: positive is DOWN.
-      headPitch: -Math.atan2(rise, Math.max(flat, 0.001)),
+      headPitch: -Math.atan2(rise, Math.max(flat, 0.001)) + typingNod,
       headYaw: angleDelta(bodyYaw, toLook),
     })
     model.root.rotation.y = bodyYaw
@@ -1348,6 +1433,13 @@ export function installNPC(noa, {
     /** Feed one agent event (say, delta, retract, stream_end) straight to
      *  his mouth, for the spec that checks the line queue keeps order. */
     _speak(ev) { handle(ev) },
+    /** Turn the human typing pace on or off (`?typing=off` boots it off). */
+    _setPacing(on) { paced = !!on },
+    /** Mark a visitor line as heard without sending it to the brain, so a
+     *  spec can time _speak() lines against it. */
+    _markHeard(text = '') { heardAt = performance.now(); heardLen = String(text).length },
+    /** True while he is composing a line that is not on screen yet. */
+    get composing() { return composing },
     /**
      * Put him down in a column in whatever world is loaded now.
      *

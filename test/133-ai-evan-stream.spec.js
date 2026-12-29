@@ -9,9 +9,10 @@ import { mockUpstream } from '../worker/agent/mock.js'
 /*
  * AI EVAN'S REPLY STREAMS INTO CHAT.
  *
- * The browser asks /api/evan with `stream: true` and shows the words as they
- * arrive, as one chat line that grows, instead of waiting for the whole
- * reply. Measured here against the mock model served over REAL HTTP (a node
+ * The browser asks /api/evan with `stream: true`, and each chat line goes
+ * out WHOLE (vanilla chat never shows a line letter by letter) at the later
+ * of when its text arrived and when a person could have typed it
+ * (src/npc.js PACE, docs/ai-evan/06-pacing.md). Measured here against the mock model served over REAL HTTP (a node
  * server the page's request is rerouted to), because Playwright's
  * route.fulfill hands the page a whole body at once and would measure
  * nothing. The mock is slowed to a model's pace: a first-token delay, then a
@@ -83,7 +84,7 @@ const watchChat = (page) => page.evaluate(() => {
   window.__evanObs = obs
 })
 
-test('a streamed reply shows its first words long before the reply is done, as one growing line', async ({ page }) => {
+test('a streamed reply over real HTTP comes out as whole lines, at a typist\'s pace, not 0.6 s after Enter', async ({ page }) => {
   test.setTimeout(60_000)
   const memory = new MemoryStore(nodeSql(new DatabaseSync(':memory:')))
   const bodies = []
@@ -103,36 +104,100 @@ test('a streamed reply shows its first words long before the reply is done, as o
       window.fetch = (input, init) => (String(input) === '/api/evan'
         ? window.__realFetch(mock, init) : window.__realFetch(input, init))
       window.game.useBrain('evan'); window.game.aiEvan._setTalking(true)
+      window.game.aiEvan._setPacing(true)
     }, url)
     await watchChat(page)
-    const timing = await page.evaluate(async () => {
+    const said = 'my name is Remy'
+    const timing = await page.evaluate(async (said) => {
       const g = window.game
       const t0 = window.__evanT0
-      g.aiEvan.hear('my name is Remy')
+      g.aiEvan.hear(said)
       const start = performance.now() - t0
       while (g.aiEvan.session.busy) await new Promise((r) => setTimeout(r, 20))
-      return { start, done: performance.now() - t0 }
-    })
+      const arrived = performance.now() - t0
+      while (!window.__evanLines.length) await new Promise((r) => setTimeout(r, 20))
+      await new Promise((r) => setTimeout(r, 300))
+      return { start, arrived }
+    }, said)
     const lines = await page.evaluate(() => window.__evanLines.map((r) => ({ firstAt: r.firstAt, texts: r.texts })))
     expect(bodies[0].stream).toBe(true)
     expect(lines.length).toBeGreaterThan(0)
-    const ttft = lines[0].firstAt - timing.start
-    const total = timing.done - timing.start
     console.log(JSON.stringify(await page.evaluate(() => window.__evanLog)))
-    console.log(`AI Evan stream: first visible text ${Math.round(ttft)} ms, whole reply ${Math.round(total)} ms`)
-    /* First words on screen well before the turn finishes... */
-    expect(ttft).toBeLessThan(total - 300)
-    expect(ttft).toBeLessThan(FIRST_TOKEN_MS + 1500)
-    /* ...and the first line grew in place rather than arriving whole. */
-    expect(lines[0].texts.length).toBeGreaterThan(1)
-    const final = lines[0].texts.at(-1)
-    for (const t of lines[0].texts) expect(final.startsWith(t.replace(/\s+$/, ''))).toBe(true)
+    const first = lines[0]
+    const text = first.texts[0].replace(/^.*<Evan>\s*/, '')
+    const shown = first.firstAt - timing.start
+    /* The floor: read your line, then type his at 7 chars/s less 15% jitter,
+     * capped at 5 s a line. */
+    const floor = Math.min(400 + 25 * said.length, 1500) + Math.min(5000, Math.max(350, text.length / 7 * 1000 * 0.85))
+    console.log(`AI Evan paced: reply text all in at ${Math.round(timing.arrived - timing.start)} ms, first line shown at ${Math.round(shown)} ms (floor ${Math.round(floor)} ms, ${text.length} chars)`)
+    expect(shown).toBeGreaterThanOrEqual(floor - 30)
+    expect(shown).toBeLessThan(Math.max(floor / 0.85 * 1.15, timing.arrived - timing.start) + 800)
+    /* Vanilla chat: a sent line appears whole, never letter by letter. */
+    for (const l of lines) expect(l.texts.length).toBe(1)
   } finally {
     await page.evaluate(() => {
       if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch }
-      window.__evanObs?.disconnect(); window.game.aiEvan._setTalking(false); window.game.useBrain('stub')
+      window.__evanObs?.disconnect(); window.game.aiEvan._setPacing(false)
+      window.game.aiEvan._setTalking(false); window.game.useBrain('stub')
     })
     server.close()
+  }
+})
+
+test('pacing: a long line waits for a human typing time, a slow model is not held past arrival, lines go out whole and in order', async ({ page }) => {
+  test.setTimeout(40_000)
+  try {
+    const r = await page.evaluate(async () => {
+      const e = window.game.aiEvan
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms))
+      const evanLines = () => [...document.querySelectorAll('.chat-line')].map((x) => x.textContent).filter((t) => /<Evan>/.test(t))
+      const waitFor = async (n) => { const t = performance.now(); while (evanLines().length < n) await sleep(10); return performance.now() - t }
+      e._setPacing(true)
+      const out = {}
+
+      /* FAST MODEL, LONG REPLY: all the text lands at once, 0 ms after Enter.
+       * Two sentence-sized lines; the first must wait its typing time, the
+       * second its own after that. */
+      let base = evanLines().length
+      e._markHeard('what did you study in college?')
+      const t0 = performance.now()
+      const long1 = 'I studied computer science and spent most of my free time building small games for friends.'
+      const long2 = 'Mostly in JavaScript.'
+      e._speak({ type: 'delta', text: `${long1} ${long2}` })
+      e._speak({ type: 'stream_end', text: `${long1} ${long2}` })
+      await waitFor(base + 1)
+      out.firstAt = performance.now() - t0
+      out.composingAfterFirst = e.composing
+      await waitFor(base + 2)
+      out.secondAt = performance.now() - t0
+      out.long = evanLines().slice(base)
+
+      /* SLOW MODEL, SHORT REPLY: the text only arrives 2.5 s after Enter,
+       * long past when a person would have typed "Sure thing.", so it shows
+       * the moment it arrives. */
+      base = evanLines().length
+      e._markHeard('can you show me around?')
+      await sleep(2500)
+      const t1 = performance.now()
+      e._speak({ type: 'delta', text: 'Sure thing.' })
+      e._speak({ type: 'stream_end', text: 'Sure thing.' })
+      out.slowLag = await waitFor(base + 1)
+      return out
+    })
+    console.log(`pacing: long line 1 at ${Math.round(r.firstAt)} ms, line 2 at ${Math.round(r.secondAt)} ms, slow short line ${Math.round(r.slowLag)} ms after arrival`)
+    expect(r.long.map((t) => t.replace(/^.*<Evan>\s*/, ''))).toEqual([
+      'I studied computer science and spent most of my free time building small games for friends.', 'Mostly in JavaScript.',
+    ])
+    /* Read 31 chars (1175 ms) + a 92-char line at 7 chars/s capped at 5 s. */
+    expect(r.firstAt).toBeGreaterThanOrEqual(1175 + 5000 - 30)
+    expect(r.firstAt).toBeLessThan(1175 + 5000 + 600)
+    /* Second line: the 300 ms gap plus 21 chars at 7/s, +-15%. */
+    expect(r.secondAt - r.firstAt).toBeGreaterThanOrEqual(300 + 21 / 7 * 1000 * 0.85 - 30)
+    expect(r.secondAt - r.firstAt).toBeLessThan(300 + 21 / 7 * 1000 * 1.15 + 600)
+    expect(r.composingAfterFirst).toBe(true)
+    expect(r.slowLag).toBeLessThan(150)
+  } finally {
+    await page.evaluate(() => window.game.aiEvan._setPacing(false))
   }
 })
 
