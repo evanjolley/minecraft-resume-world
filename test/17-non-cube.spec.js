@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  HEADING, look, teleport, position, settleOnGround, waitTicks, snapshotRegion,
+  HEADING, look, teleport, position, settleOnGround, waitTicks, snapshotRegion, resetWorld,
 } from './helpers/world.js'
 
 /*
@@ -92,7 +92,7 @@ test.describe('non-cube blocks', () => {
       await terrain.keep(
         [IDS_AT.x, IDS_AT.y, IDS_AT.z],
         [IDS_AT.x + IDS_AT.wide - 1, IDS_AT.y, IDS_AT.z + IDS_AT.deep - 1])
-      const since = errors.since()
+      const since = errors.mark()
 
       const placement = await page.evaluate(async ({ x, y, z, wide }) => {
         const noa = window.noa
@@ -248,6 +248,9 @@ test.describe('walking on slabs and stairs', () => {
 
   test.beforeAll(async ({ world }) => {
     const page = world.page
+    // Home first: a beforeAll otherwise builds in whatever world the previous
+    // spec left the page in (see 73-targeting's buildRig).
+    await resetWorld(page)
     restoreRig = await snapshotRegion(page,
       [RIG.x, RIG.y, RIG.z], [RIG.x + 19, RIG.y + 8, RIG.z + 9])
 

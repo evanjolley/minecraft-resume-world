@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  grantOp, look, HEADING, measureSpeed, teleport, waitTicks,
+  grantOp, look, HEADING, measureSpeed, teleport, waitTicks, waitGameMs, waitForResident,
 } from './helpers/world.js'
 
 /*
@@ -78,6 +78,7 @@ async function pool(page, terrain, kind, [x0, y0, z0], [x1, y1, z1]) {
   await page.evaluate(() => { window.game.fluids.flow.setEnabled(false) })
   await grantOp(page)
   await terrain.keep([x0, y0, z0], [x1, y1, z1])
+  await waitForResident(page, [x0, y0, z0], [x1, y1, z1])
   await page.evaluate(async ([k, from, to]) => {
     const id = window.game.fluids.ids[k]
     await window.game.authority.requestFill({ from, to, id })
@@ -97,13 +98,15 @@ function measureVerticalSpeed(page, ms = 800) {
   return page.evaluate((window_ms) => new Promise((resolve) => {
     const noa = window.noa
     const y = () => noa.ents.getPositionData(noa.playerEntity).position[1]
-    let y0 = 0, t0 = 0, armed = false
-    const fn = () => {
-      if (!armed) { y0 = y(); t0 = performance.now(); armed = true; return }
-      const dt = performance.now() - t0
-      if (dt < window_ms) return
+    // Game time, the dt each tick carries, not performance.now(): a burst of
+    // catch-up ticks lands at one wall-clock instant and skewed the ratio.
+    let y0 = 0, t = 0, armed = false
+    const fn = (tickMs) => {
+      if (!armed) { y0 = y(); armed = true; return }
+      t += tickMs
+      if (t < window_ms) return
       noa.off('tick', fn)
-      resolve(((y() - y0) / dt) * 1000)
+      resolve(((y() - y0) / t) * 1000)
     }
     noa.on('tick', fn)
   }), ms)
@@ -203,7 +206,7 @@ test.describe('swimming', () => {
      * of the ramp being averaged in, not a wrong constant. Five time constants
      * each side puts the whole window inside half a percent of terminal.
      */
-    await page.waitForTimeout(1500)
+    await waitGameMs(page, 1500)
 
     const v = await measureVerticalSpeed(page, 1500)
     expect(await page.evaluate(() => window.game.fluids.feet)).toBe('water')
@@ -218,7 +221,7 @@ test.describe('swimming', () => {
     await teleport(page, 11.5, 201, 11.5)
     await page.keyboard.down('Space')
     try {
-      await page.waitForTimeout(1500)
+      await waitGameMs(page, 1500)
       const v = await measureVerticalSpeed(page, 1500)
       expect(near(v, MC.WATER_RISE), `rose at ${v.toFixed(3)} b/s vs ${MC.WATER_RISE}`).toBe(true)
     } finally {
@@ -247,7 +250,7 @@ test.describe('swimming', () => {
       await a.requestGamemode('creative')
     })
     await teleport(page, ...SHAFT_TOP)
-    await page.waitForTimeout(1000)
+    await waitGameMs(page, 1000)
 
     const v = await measureVerticalSpeed(page, 1500)
     expect(near(-v, MC.LAVA_SINK), `sank at ${(-v).toFixed(3)} b/s vs ${MC.LAVA_SINK}`).toBe(true)

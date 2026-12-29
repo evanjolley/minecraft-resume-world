@@ -50,7 +50,11 @@ const place = (page, key, x, y, z, normal = null) => page.evaluate(async ([k, a,
   const id = BLOCK_TYPES.find(d => d.key === k).id
   const noa = window.noa
   noa.targetedBlock = n ? { normal: n, position: [a, b, c] } : null
-  if (n) noa._pickResult = { position: [a + 0.5, b + 0.5, c + 0.5] }
+  // Written INTO noa's result object, never replaced: the shape picker keeps
+  // using this object every tick, and a bare { position } has no
+  // _localPosition, so the first real hit after this threw inside noa's tick
+  // and stopped the clock for every spec that ran afterwards.
+  if (n) noa._pickResult.position.splice(0, 3, a + 0.5, b + 0.5, c + 0.5)
   noa.setBlock(id, a, b, c)
   noa.targetedBlock = null
 }, [key, x, y, z, normal])
@@ -300,7 +304,7 @@ test('/fill and /setblock place the default state, not the placement hook\'s', a
     const id = (k) => BLOCK_TYPES.find(b => b.key === k).id
     const noa = window.noa
     noa.targetedBlock = { normal: [1, 0, 0], position: [x, yy, z] }
-    noa._pickResult = { position: [x + 0.5, yy + 0.7, z + 0.5] }
+    noa._pickResult.position.splice(0, 3, x + 0.5, yy + 0.7, z + 0.5) // in place: see place()
     const a = window.game.authority
     const fill = await a.requestFill({ from: [x, yy, z], to: [x + 1, yy, z], id: id('oak_log') })
     const set = await a.requestBlockChange({ id: id('stone_stairs'), position: [x, yy, z + 2], cause: 'command' })

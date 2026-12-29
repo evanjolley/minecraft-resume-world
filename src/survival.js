@@ -216,7 +216,18 @@ export function createSurvival(noa, {
     changed()
   }
 
+  /*
+   * The hunger clocks, declared up here because reset() clears them: vanilla
+   * gives a respawned player a new FoodData, so its tick timer starts at 0.
+   * Leaving them running carried a nearly-due regen heal across a reset, and
+   * 19-fluids' fire test then read 2 burns minus 1 heal as "burned for 1".
+   */
+  let regenTimer = 0
+  let drainTimer = 0
+
   state.reset = () => {
+    regenTimer = 0
+    drainTimer = 0
     state.health = MAX_HEALTH
     state.food = MAX_FOOD
     state.saturation = 5
@@ -471,8 +482,6 @@ export function createSurvival(noa, {
    * Exhaustion (the thing sprinting and jumping actually spend) is
    * simplified here to a flat drain.
    */
-  let regenTimer = 0
-  let drainTimer = 0
 
   noa.on('tick', (dt) => {
     if (state.dead) return

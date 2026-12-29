@@ -310,7 +310,7 @@ test.describe('the held item', () => {
 
   test('screenshots: a tool, a flat item, at rest, mid-swing and from behind',
     async ({ page, errors }) => {
-      const since = errors.since()
+      const since = errors.mark()
       await useGamemode(page, 'creative')
       await aim(page, {})
 
