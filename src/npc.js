@@ -184,8 +184,39 @@ const NPC_HEIGHT_SCALE = 74 / 72
 /** ...and what that is in blocks. 1.85. */
 const NPC_HEIGHT = MC.PLAYER_HEIGHT * NPC_HEIGHT_SCALE
 
-/** Minecraft lets the head lead the body by ~50 degrees. Same rule as perspective.js. */
-const MAX_HEAD_TURN = (50 * Math.PI) / 180
+/*
+ * WHERE HIS HEAD POINTS, vanilla Java 1.21 mob semantics rather than a turret.
+ * The old rule aimed his head at the visitor every tick, including while he
+ * walked away from them, which read as a head on a swivel (Evan, from play).
+ *
+ * - LookControl: the head turns at most 10 degrees a tick in yaw and 40 in
+ *   pitch toward whatever is wanted, and with nothing wanted it returns to
+ *   the body.
+ * - BodyRotationControl: Mob.getMaxHeadYRot() is 75 degrees. Walking, the
+ *   body faces travel and the head is clamped to it; standing, the body is
+ *   dragged along once the head passes 75.
+ * - LookAtPlayerGoal: within 8 blocks, a 0.02 chance per tick to start, then
+ *   40 + random(40) ticks of looking, stopping early if the visitor leaves.
+ * - RandomLookAroundGoal: a 0.02 chance per tick when standing, a random
+ *   direction for 20 + random(20) ticks.
+ *
+ * Walking, a look at something more than 75 degrees off his travel heading
+ * is dropped, so a visitor behind him gets no over-the-shoulder stare, and an
+ * unprompted glance at the visitor lasts at most GLANCE_MAX_S. In conversation
+ * (you just spoke, or he is typing or just sent a line) he keeps looking at
+ * you, and lets go a second or three after it goes quiet.
+ */
+const DEG = Math.PI / 180
+const HEAD_MAX_YAW = 75 * DEG
+const HEAD_YAW_STEP = 10 * DEG
+const HEAD_PITCH_STEP = 40 * DEG
+const LOOK_PLAYER_RANGE = 8
+const LOOK_CHANCE = 0.02
+const GLANCE_MAX_S = 0.75
+/** How long after your line or his he counts as in conversation. */
+const ENGAGED_MS = 3000
+/** Conversation partners are looked at from further than a passing glance. */
+const ENGAGED_RANGE = 16
 
 /*
  * How far above the given position he is dropped in.
@@ -309,6 +340,8 @@ export function installNPC(noa, {
    * gravity, which is what this module means on its own.
    */
   gravityFor = () => 1,
+  /* Drives the look goals. Injectable so a spec can seed it (_setLookRandom). */
+  random = Math.random,
 }) {
   const entry = roster.get(id)
   if (!entry) throw new Error(`installNPC: no roster entry ${id}`)
@@ -1137,8 +1170,86 @@ export function installNPC(noa, {
   }
 
   let bodyYaw = 0
+  /** World yaw and pitch of his head (pitch positive is DOWN, like the camera). */
+  let headYaw = 0
+  let headPitch = 0
+  let lookRandom = random
+  /** Seconds left on each look goal, and the random-look direction. */
+  const look = { playerS: 0, aroundS: 0, aroundYaw: 0, engaged: false, release: 0 }
   /** The stride clock. Distance travelled, not time -- playerModel.js. */
   const stride = { swing: 0, amount: 0 }
+
+  /*
+   * One tick of the look goals and the head/body controls (see HEAD_MAX_YAW).
+   * Rates and chances are per vanilla tick (20 a second) and scaled to this
+   * tick's length, because noa ticks at 30 Hz.
+   */
+  function stepLook(secs, speed) {
+    const here = at()
+    const pp = playerPos()
+    const mcTicks = secs * MC.TICKS_PER_SECOND
+    const chance = (p) => lookRandom() < 1 - Math.pow(1 - p, mcTicks)
+    const moving = speed > 0.1
+    const travel = moving ? Math.atan2(body.velocity[0], body.velocity[2]) : bodyYaw
+    if (moving) bodyYaw += angleDelta(bodyYaw, travel) * Math.min(1, secs * 12)
+
+    /* Eye-to-eye: a point the mind chose is looked at as given, the visitor
+     * at their eyes. His own eyes are at his height's fraction of 1.62, so
+     * on level ground he looks very slightly down at you. */
+    const aim = ([x, y, z], eye) => {
+      const flat = Math.hypot(x - here[0], z - here[2])
+      const rise = (y + eye) - (here[1] + eyeHeight)
+      return { yaw: Math.atan2(x - here[0], z - here[2]), pitch: -Math.atan2(rise, Math.max(flat, 0.001)) }
+    }
+    const playerFlat = Math.hypot(pp[0] - here[0], pp[2] - here[2])
+
+    const engaged = composing || !!running || queue.length > 0
+      || performance.now() - Math.max(heardAt, lastSentAt) < ENGAGED_MS
+    if (engaged && !look.engaged) look.release = (20 + Math.floor(lookRandom() * 40)) / MC.TICKS_PER_SECOND
+    look.engaged = engaged
+    if (engaged && playerFlat < ENGAGED_RANGE) {
+      look.playerS = Math.max(look.playerS, look.release)
+      look.aroundS = 0
+    } else {
+      // LookAtPlayerGoal: canUse, then canContinueToUse (in range, time left).
+      if (look.playerS <= 0 && playerFlat < LOOK_PLAYER_RANGE && chance(LOOK_CHANCE)) {
+        look.playerS = (40 + Math.floor(lookRandom() * 40)) / MC.TICKS_PER_SECOND
+        look.aroundS = 0
+      }
+      if (playerFlat >= LOOK_PLAYER_RANGE) look.playerS = 0
+      // A passing glance while walking, never a stare.
+      if (moving) look.playerS = Math.min(look.playerS, GLANCE_MAX_S)
+      // RandomLookAroundGoal: standing only (it holds the MOVE flag).
+      if (!moving && look.playerS <= 0 && look.aroundS <= 0 && chance(LOOK_CHANCE)) {
+        look.aroundS = (20 + Math.floor(lookRandom() * 20)) / MC.TICKS_PER_SECOND
+        look.aroundYaw = lookRandom() * Math.PI * 2
+      }
+      if (moving) look.aroundS = 0
+    }
+    look.playerS = Math.max(0, look.playerS - secs)
+    look.aroundS = Math.max(0, look.aroundS - secs)
+
+    let want = null
+    if (pose.lookAt) want = aim(pose.lookAt, 0)
+    else if (look.playerS > 0) want = aim(pp, MC.EYE_HEIGHT)
+    else if (look.aroundS > 0) want = { yaw: look.aroundYaw, pitch: 0 }
+    if (want && moving && Math.abs(angleDelta(travel, want.yaw)) > HEAD_MAX_YAW) want = null
+
+    // LookControl: rate-limited toward the wanted look, else back to the body.
+    const yawTo = want ? want.yaw : bodyYaw
+    const pitchTo = want ? want.pitch : 0
+    const yStep = HEAD_YAW_STEP * mcTicks
+    const pStep = HEAD_PITCH_STEP * mcTicks
+    headYaw += Math.max(-yStep, Math.min(yStep, angleDelta(headYaw, yawTo)))
+    headPitch += Math.max(-pStep, Math.min(pStep, pitchTo - headPitch))
+
+    // BodyRotationControl: walking clamps the head; standing drags the body.
+    const rel = angleDelta(bodyYaw, headYaw)
+    if (Math.abs(rel) > HEAD_MAX_YAW) {
+      if (moving) headYaw = bodyYaw + Math.sign(rel) * HEAD_MAX_YAW
+      else bodyYaw += rel - Math.sign(rel) * HEAD_MAX_YAW
+    }
+  }
 
   noa.on('tick', (dt) => {
     if (gone) return
@@ -1342,42 +1453,8 @@ export function installNPC(noa, {
     const speed = Math.hypot(body.velocity[0], body.velocity[2])
     advanceStride(stride, speed, secs)
 
-    /*
-     * He looks at you. Same 50-degree head/body split perspective.js uses for
-     * the player, for the same reason: a model whose whole body snaps to face
-     * you reads as a turret, and the head alone reads as a person.
-     *
-     * WALKING CHANGES WHO LEADS, exactly as it does for the player. Standing,
-     * the body is anchored and the head turns to you. Walking, the body turns
-     * to face TRAVEL -- the same `min(1, secs * 12)` chase perspective.js
-     * uses -- and the head keeps tracking you within its 50 degrees, which is
-     * how a person walking past you looks at you.
-     */
-    const here = at()
-    /* What he looks at: the mind's chosen point when it has one (a block he
-     * is inspecting, the way ahead), else your eyes. */
-    const [px, py, pz] = pose.lookAt ?? playerPos()
-    const toPlayer = Math.atan2(px - here[0], pz - here[2])
-    const toLook = toPlayer
     if (pose.attack < 1) pose.attack = Math.min(1, pose.attack + secs / 0.3)
-    if (speed > 0.1) {
-      bodyYaw += angleDelta(bodyYaw, Math.atan2(body.velocity[0], body.velocity[2]))
-        * Math.min(1, secs * 12)
-    } else {
-      const off = angleDelta(bodyYaw, toPlayer)
-      if (Math.abs(off) > MAX_HEAD_TURN) bodyYaw += off - Math.sign(off) * MAX_HEAD_TURN
-    }
-
-    /*
-     * Eye-to-eye rather than eye-to-feet, or he stares at your shoes -- and
-     * the two eye heights are now DIFFERENT, which is the point of the whole
-     * change. MC.EYE_HEIGHT is 1.62 of 1.8, so his is that same fraction of
-     * his own height: standing on level ground he looks very slightly DOWN
-     * at you, which is exactly the two inches being asked for and the only
-     * place in the code they are visible without a screenshot.
-     */
-    const rise = (py + (pose.lookAt ? 0 : MC.EYE_HEIGHT)) - (here[1] + eyeHeight)
-    const flat = Math.hypot(px - here[0], pz - here[2])
+    stepLook(secs, speed)
 
     // LivingEntity.updateSwimAmount, shared with the player's model.
     if (pose.swimming && !inFluid()) pose.swimming = false
@@ -1396,9 +1473,8 @@ export function installNPC(noa, {
       // The typing nod rides on top of the look, inside vanilla's head range
       // (Entity.setXRot clamps to +-90 degrees), so looking down at a visitor
       // below him and typing never tips his head past straight down.
-      headPitch: Math.max(-HEAD_PITCH_MAX, Math.min(HEAD_PITCH_MAX,
-        -Math.atan2(rise, Math.max(flat, 0.001)) + typingNod)),
-      headYaw: angleDelta(bodyYaw, toLook),
+      headPitch: Math.max(-HEAD_PITCH_MAX, Math.min(HEAD_PITCH_MAX, headPitch + typingNod)),
+      headYaw: angleDelta(bodyYaw, headYaw),
     })
     model.root.rotation.y = bodyYaw
   })
@@ -1438,6 +1514,15 @@ export function installNPC(noa, {
     setDrive(fn) { drive = typeof fn === 'function' ? fn : null; if (!drive) { move.running = false; move.jumping = false; move.maxSpeed = MC.WALK_SPEED; pose.crouching = false } },
     /** Where he looks: [x, y, z] in world space, or null for the visitor. */
     lookAt(p) { pose.lookAt = p ? [p[0], p[1], p[2]] : null },
+    /** Head state for specs: yaw relative to body, world yaws, active goals. */
+    get look() {
+      return {
+        headYaw: angleDelta(bodyYaw, headYaw), worldHeadYaw: headYaw, bodyYaw, headPitch,
+        atPlayer: look.playerS > 0, around: look.aroundS > 0, engaged: look.engaged,
+      }
+    },
+    /** Seed the look goals' dice (a spec), or null for Math.random. */
+    _setLookRandom(fn) { lookRandom = typeof fn === 'function' ? fn : Math.random },
     /** One arm swing, Minecraft's 6-tick punch. */
     swing() { pose.attack = 0 },
     get crouching() { return pose.crouching },
