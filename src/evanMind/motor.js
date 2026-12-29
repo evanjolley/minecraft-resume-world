@@ -23,7 +23,29 @@ const STALL_REPLAN_S = 1.6
 const MAX_REPLANS = 3
 const SIDESTEP_S = 0.5
 
-export function createMotor({ npc, solidAt, fluidAt, maxNodes = 30_000, random = Math.random }) {
+/*
+ * SOMEONE IN THE WAY. The visitor has no collision with him (noa only gives
+ * the player entity collideEntities), so without this he walked straight
+ * through a visitor standing in a doorway, or stood pushing into them while
+ * the stall ladder hopped and sidestepped him into the frame. A person in
+ * the way is not a wall: he stops a pace short and waits, tries a route
+ * round them after a beat, and gives up only after a long wait.
+ *
+ * Rejected: adding collideEntities to his body. Then the visitor shoves him,
+ * which is the "walking into him pushes him into walls" bug in another form.
+ */
+const IN_WAY_AHEAD = 3 // route nodes checked ahead of him
+const IN_WAY_NODE = 0.95 // visitor this close to a node blocks it
+const IN_WAY_NEAR = 2.2 // ...and only once he is this close to the visitor
+const REROUTE_AFTER_S = 0.6
+/* A goal the visitor stands on is reached a pace in front of them. */
+const ARRIVE_AT_VISITOR = 1.3
+const BLOCKED_GIVE_UP_S = 10
+/* Path cost round the visitor, for the reroute: steep enough to prefer a
+ * longer way, finite so a lone doorway still plans (and he waits there). */
+const visitorCost = (v) => (x, y, z) => (Math.hypot(x + 0.5 - v[0], z + 0.5 - v[2]) < IN_WAY_NODE + 0.3 ? 40 : 0)
+
+export function createMotor({ npc, solidAt, fluidAt, maxNodes = 30_000, random = Math.random, visitor = () => npc.visitorPosition ?? null }) {
   let job = null
 
   const finish = (result) => {
@@ -43,18 +65,21 @@ export function createMotor({ npc, solidAt, fluidAt, maxNodes = 30_000, random =
         target: [target[0], target[target.length === 3 ? 2 : 1]],
         radius, sprint, extraCost, resolve,
         route: null, i: 0, best: Infinity, stalled: 0, replans: 0, sidestep: 0, sideHeading: 0,
+        waited: 0, rerouted: false,
       }
       if (!plan()) finish({ arrived: false, reason: 'no route' })
     })
   }
 
-  function plan() {
+  function plan(avoid = null) {
     const j = job
     const from = npc.position
     const here = Math.hypot(from[0] - j.target[0], from[2] - j.target[1])
     if (here <= j.radius) { j.route = []; return true }
+    const base = j.extraCost
+    const extraCost = avoid ? (base ? (x, y, z) => (base(x, y, z) || 0) + avoid(x, y, z) : avoid) : base
     const route = findRoute({
-      from, to: j.target, solidAt, fluidAt, radius: j.radius, extraCost: j.extraCost, maxNodes,
+      from, to: j.target, solidAt, fluidAt, radius: j.radius, extraCost, maxNodes,
     })
     if (!route) return false
     j.route = route
@@ -66,6 +91,27 @@ export function createMotor({ npc, solidAt, fluidAt, maxNodes = 30_000, random =
 
   function stop() {
     if (job) finish({ arrived: false, reason: 'stopped' })
+  }
+
+  /** The visitor, if they stand on one of the next few route nodes close
+   *  ahead of him; null when the way is clear. */
+  function inTheWay(p) {
+    const v = visitor()
+    if (!v || Math.abs(v[1] - p[1]) > 2) return null
+    const vx = v[0] - p[0]
+    const vz = v[2] - p[2]
+    const dv = Math.hypot(vx, vz)
+    /* Standing IN him is not "in the way": he is walking out of them. */
+    if (dv > IN_WAY_NEAR || dv < 0.5) return null
+    const route = job.route
+    for (let k = job.i; k < Math.min(route.length, job.i + IN_WAY_AHEAD); k++) {
+      const nx = route[k].x + 0.5 - p[0]
+      const nz = route[k].z + 0.5 - p[2]
+      /* Ahead of him only: a node he is leaving, or one behind the visitor's
+       * back from where he stands, is not blocked by them. */
+      if (Math.hypot(nx - vx, nz - vz) < IN_WAY_NODE && nx * vx + nz * vz > 0) return v
+    }
+    return null
   }
 
   /** One tick of control, or null when idle. */
@@ -93,6 +139,29 @@ export function createMotor({ npc, solidAt, fluidAt, maxNodes = 30_000, random =
       if (!plan()) { finish({ arrived: false, reason: 'no route' }); return null }
       return { running: false }
     }
+
+    /* Someone in the way: stand still (no stall count, so no hop or
+     * sidestep), try a way round once, give up after a long wait. Next to
+     * the goal already counts as there: "come here" ends a pace in front of
+     * the visitor standing on it. */
+    const v = inTheWay(p)
+    const atVisitor = v && Math.hypot(v[0] - j.target[0], v[2] - j.target[1]) < j.radius + 1.5
+    if (atVisitor && Math.hypot(v[0] - p[0], v[2] - p[2]) < ARRIVE_AT_VISITOR) {
+      finish({ arrived: true })
+      return null
+    }
+    if (v && !atVisitor) {
+      j.waited += secs
+      j.stalled = 0
+      j.best = Infinity
+      if (j.waited > BLOCKED_GIVE_UP_S) { finish({ arrived: false, reason: 'the visitor is in the way' }); return null }
+      if (!j.rerouted && j.waited > REROUTE_AFTER_S) {
+        j.rerouted = true
+        plan(visitorCost(v)) // no route keeps the old one: he waits on it
+      }
+      return { heading: Math.atan2(v[0] - p[0], v[2] - p[2]), running: false }
+    }
+    if (j.waited > 0) { j.waited = 0; j.rerouted = false }
 
     const n = route[j.i]
     const prev = j.i > 0 ? route[j.i - 1] : { x: Math.floor(p[0]), y: Math.floor(p[1] + 0.1), z: Math.floor(p[2]) }

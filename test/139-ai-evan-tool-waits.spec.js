@@ -200,6 +200,119 @@ test('paced: walking out of the talk mid-turn stops it: nothing more said, no wa
   }
 })
 
+test('the conversation ending mid walk_to stops him on the spot and hands his legs back after a beat', async ({ page }) => {
+  test.setTimeout(60_000)
+  try {
+    await meetEvan(page)
+    /* Far enough for a walk that is still going when the talk ends, close
+     * enough (inside LEAVE_RADIUS) that the talk is alive to end. */
+    const e0 = await page.evaluate(() => [...window.game.aiEvan.position])
+    await teleport(page, e0[0] + 6, SURFACE_Y, e0[2] + 0.5)
+    await settleOnGround(page)
+    const r = await page.evaluate(async () => {
+      const g = window.game
+      const e = g.aiEvan
+      const log = console.log
+      const results = []
+      console.log = (...a) => { if (/tool_result/.test(String(a[0])) && a[1] === 'walk_to') results.push(String(a[2])); return log.apply(console, a) }
+      e.hear('come here')
+      /* Wait for him to be walking, and a little into it. */
+      const t0 = performance.now()
+      while (!e.walking && performance.now() - t0 < 15_000) await new Promise((res) => setTimeout(res, 5))
+      if (!e.walking) { console.log = log; return { started: false } }
+      await new Promise((res) => setTimeout(res, 250))
+      const heldBefore = g.evanMind.held
+      e._setTalking(false)
+      const stoppedAt = [...e.position]
+      const walkingAfter = e.walking
+      /* The hold is released after the short abort linger, not the tool's. */
+      const t1 = performance.now()
+      while (g.evanMind.held && performance.now() - t1 < 5000) await new Promise((res) => setTimeout(res, 20))
+      const releasedMs = performance.now() - t1
+      await new Promise((res) => setTimeout(res, 1500))
+      const later = [...e.position]
+      console.log = log
+      return { started: true, heldBefore, walkingAfter, releasedMs, drift: Math.hypot(later[0] - stoppedAt[0], later[2] - stoppedAt[2]), results, said: e.session.transcript.length }
+    })
+    console.log(`walk_to ended by the talk ending: ${JSON.stringify(r)}`)
+    expect(r.started).toBe(true)
+    expect(r.heldBefore).toBe(true)
+    expect(r.walkingAfter).toBe(false)
+    expect(r.releasedMs).toBeLessThan(1200)
+    /* Momentum only: he does not carry on to the old destination. */
+    expect(r.drift).toBeLessThan(0.8)
+    /* Nothing was recorded for the dead turn. */
+    expect(r.said).toBe(0)
+  } finally {
+    await cleanUp(page)
+  }
+})
+
+test('evanMind.during: a tool ended by the conversation ending releases after a beat, not the full linger', async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    const m = window.game.evanMind
+    const abort = Object.assign(new Error('the conversation ended'), { name: 'AbortError' })
+    const t0 = performance.now()
+    await m.during('take_to_place', () => Promise.reject(abort), { linger: 8000 }).catch(() => {})
+    while (m.held && performance.now() - t0 < 9000) await new Promise((res) => setTimeout(res, 20))
+    const abortMs = performance.now() - t0
+    /* Any other failure keeps the tool's linger. */
+    await m.during('walk_to', () => Promise.reject(new Error('stuck')), { linger: 1500 }).catch(() => {})
+    const heldAfterFail = m.held
+    const t1 = performance.now()
+    while (m.held && performance.now() - t1 < 3000) await new Promise((res) => setTimeout(res, 20))
+    return { abortMs, heldAfterFail, failMs: performance.now() - t1 }
+  })
+  expect(r.abortMs).toBeLessThan(1000)
+  expect(r.heldAfterFail).toBe(true)
+  expect(r.failMs).toBeGreaterThan(1200)
+})
+
+test('tour.js: the conversation ending stops the tour at its next pause, and a leg in flight ends it', async () => {
+  const { createPlaceGuide } = await import('../src/tour.js')
+  const solidAt = (x, y, z) => y <= 0
+  const place = { id: 'omaha', label: 'Omaha', features: [{ id: 'f', label: 'F', x: 30, z: 0 }] }
+  const pois = { get: () => place, list: () => [place], poiAt: () => place, canTeleport: true, teleportPlayer: async () => {} }
+  const abortErr = () => Object.assign(new Error('the conversation ended'), { name: 'AbortError' })
+
+  /* 1. Ended while he waits for a visitor who fell behind: no more legs. */
+  {
+    let pos = [0.5, 1, 0.5]
+    let legs = 0
+    const ctl = new AbortController()
+    const npc = { get position() { return pos }, walkTo: async ([x, z]) => { legs++; pos = [x, 1, z] } }
+    let sleeps = 0
+    const guide = createPlaceGuide({
+      npc, pois, solidAt, joinVisitor: () => {},
+      visitor: () => (legs > 0 ? [-40, 1, 0] : [1, 1, 0]),
+      sleep: async () => { if (++sleeps === 3) ctl.abort() },
+    })
+    const err = await guide.leadTo('omaha', 'f', { signal: ctl.signal }).catch((e) => e)
+    expect(err?.name).toBe('AbortError')
+    expect(legs).toBe(1)
+  }
+
+  /* 2. Ended mid-leg: the leg's walk rejects (npc.js endWalk) and the tour
+   * does not start the next one. */
+  {
+    let pos = [0.5, 1, 0.5]
+    let legs = 0
+    const ctl = new AbortController()
+    const npc = {
+      get position() { return pos },
+      walkTo: async ([x, z]) => {
+        legs++
+        if (legs === 2) { ctl.abort(); throw abortErr() }
+        pos = [x, 1, z]
+      },
+    }
+    const guide = createPlaceGuide({ npc, pois, solidAt, joinVisitor: () => {}, visitor: () => pos, sleep: async () => {} })
+    const err = await guide.leadTo('omaha', 'f', { signal: ctl.signal }).catch((e) => e)
+    expect(err?.name).toBe('AbortError')
+    expect(legs).toBe(2)
+  }
+})
+
 /* ---- no page: the abort and the busy retry, at the seam ---- */
 
 test('agent.js: reset aborts the backend call, and the late reply is neither said nor recorded', async () => {

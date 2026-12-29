@@ -118,12 +118,12 @@ export function createEvanTools(world) {
      * binding. Registered only when the world supplies `leadTo`, so a caller
      * without places gets the old three tools.
      */
-    ...(world.leadTo ? [[CLIENT_TOOL_DEFS.take_to_place, async ({ place, feature }) => {
+    ...(world.leadTo ? [[CLIENT_TOOL_DEFS.take_to_place, async ({ place, feature }, ctx) => {
       if (!PLACE_IDS.includes(place)) {
         throw new Error(`no place called ${JSON.stringify(place)} -- pick one of ${PLACE_IDS.join(', ')}`)
       }
       if (feature != null && typeof feature !== 'string') throw new Error('feature must be a feature id string')
-      return world.leadTo(place, feature ?? null)
+      return world.leadTo(place, feature ?? null, { signal: ctx?.signal })
     }]] : []),
   ]
 }

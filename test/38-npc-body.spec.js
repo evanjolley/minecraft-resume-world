@@ -602,9 +602,13 @@ test('walk_to is a tool on the same seam, and the model chains it off a read',
     expect(results.at(-1).is_error).toBe(false)
     expect(arrival.ok).toBe(true)
 
-    // ...and the body moved because the tool ran.
+    // ...and the body moved because the tool ran. He stops a pace in front
+    // of the visitor standing on the spot, not inside them (motor.js,
+    // SOMEONE IN THE WAY).
     const end = await evanAt(page)
-    expect(Math.hypot(end[0] - player[0], end[2] - player[2])).toBeLessThanOrEqual(0.6)
+    const gap = Math.hypot(end[0] - player[0], end[2] - player[2])
+    expect(gap).toBeLessThanOrEqual(1.4)
+    expect(gap).toBeGreaterThan(0.5)
 
     const lines = await page.evaluate(() =>
       [...document.querySelectorAll('#chat-lines .chat-line')].map((el) => el.textContent))
