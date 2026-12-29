@@ -26,6 +26,7 @@ Turnstile siteverify, which Cloudflare makes single-use per token.
 | POST /api/session/logout | Visitor.bumpSessionGen | both revoke, token dead | idempotent |
 | POST /api/guard/ticket | GuardCounter ticketMint | one ticket, one 403 (Turnstile single-use), both counted | stateless ticket |
 | POST /api/evan (JSON and SSE) | counters, ledger reserve/settle, VisitorMemory begin/commit, AbuseLog | one answer, one 429 from the turn lease, one model call, one charge | model dies mid-stream: settled at estimate, lease released, retry answers. Worker dies after begin: lease expires after 90 s, then retry answers. commit throws: rolled back, retry commits once |
+| POST /api/evan, browser aborts mid-turn (visitor walked away) | same as above | the turn runs to the end under waitUntil; a message meanwhile gets the lease refusal marked `busy`, which the browser retries with backoff | settled at actual, memory committed whole once, lease released (test/140 "aborts a streamed turn") |
 | POST /api/v1/ask | same as /api/evan, keyed by conversation | same conversation: one answer, one 429 | same as /api/evan |
 | POST /api/evan/goal | counters, goal and global ledgers | two planner calls (each is a real request), both ledgers settled and equal | global ledger unreachable after the goal reserve: goal hold given back |
 | POST /api/admin/kill | SpendLedger.killed | idempotent | single put |
