@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { test, expect } from './fixtures.js'
-import { waitFrames, teleport, SURFACE_Y, DROP_X, DROP_Z, ID } from './helpers/world.js'
+import { waitFrames, teleport, SURFACE_Y, DROP_X, DROP_Z, ID, waitForChunksIdle } from './helpers/world.js'
 
 /*
  * Respawning must hand you back a world that is already drawn.
@@ -121,7 +121,15 @@ async function dieByFalling(page) {
    * directions at once -- meshing the floor, evicting the surface -- and a
    * count sampled mid-stream reads high by whatever has not been evicted yet.
    * The test would then blame the corpse for chunks that were always going.
+   *
+   * And noa's queues must be EMPTY first. A count can sit still for two
+   * seconds while the queues are not: on a loaded WebKit "before" read 24 of
+   * the fifty floor meshes, and the rest of the loader's work (evicting the
+   * surface) landed during the linger and read as 24 -> 17. The settle
+   * record is cleared too, so a previous call's count cannot count as hits.
    */
+  await waitForChunksIdle(page, 30_000)
+  await page.evaluate(() => { window.__meshSettle = undefined })
   await page.waitForFunction(() => {
     const n = window.noa.rendering.getScene().meshes
       .filter((m) => m.name.startsWith('chunk_')).length
