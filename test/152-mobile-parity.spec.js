@@ -295,6 +295,10 @@ test.describe('desktop parity on a phone', () => {
     await page.waitForFunction(() => !window.game.travel.busy, null, { timeout: 30_000 })
     await page.evaluate(() => window.game.travel.teleportToHub())
     await page.waitForFunction(() => !window.game.travel.busy && window.game.travel.currentPlace() === 'hub', null, { timeout: 30_000 })
+    /* Leaving the overworld and coming back rebuilds its chunks from the
+     * terrain, which has no pad in the sky: lay it again for the tests after
+     * this one, or the next one to stand on it falls through. */
+    await usePad(page, { length: 20 })
   })
 
   test('AI Evan: a tapped question gets a paced reply; his tour runs with the d-pad held', async () => {
@@ -346,6 +350,10 @@ test.describe('desktop parity on a phone', () => {
     expect(await page.evaluate(() => window.game.touch.held)).toEqual([])
     await page.evaluate(() => window.game.travel.teleportToHub())
     await page.waitForFunction(() => !window.game.travel.busy && window.game.travel.currentPlace() === 'hub', null, { timeout: 30_000 })
+    /* Leaving the overworld and coming back rebuilds its chunks from the
+     * terrain, which has no pad in the sky: lay it again for the tests after
+     * this one, or the next one to stand on it falls through. */
+    await usePad(page, { length: 20 })
   })
 
   test('options by tap: view bobbing toggles and render distance slides', async () => {
