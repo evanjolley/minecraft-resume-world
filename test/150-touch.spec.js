@@ -246,7 +246,7 @@ test.describe('touch controls', () => {
     await waitTicks(page, 2)
     const jumped = await page.evaluate(() => window.noa.inputs.state.jump)
     await up(7, j.x, j.y)
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(700)
     await up(6, x0 + 80, y0)
     await up(5, up_.x, up_.y)
     const b = await pos()

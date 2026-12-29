@@ -306,15 +306,24 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     press('sneak', down)
   }
 
+  /*
+   * Turn the camera by a drag. Written straight to heading and pitch rather
+   * than fed through pointerState.dx/dy: noa's camera has a "bugFix" that
+   * throws away any frame whose dx is over 400 units and 4x the last one,
+   * meant for a pointer-lock glitch, and a quick swipe on a slow frame
+   * crosses it (WebKit did, every time). noa still recomputes the direction
+   * vector on the next render, because sensitivityMultOutsidePointerlock is 1.
+   * Gated on sensitivityMult, which inputLock zeroes while a screen is up.
+   */
   function look(dxPx, dyPx) {
-    const mult = cam.sensitivityMult
-    if (!mult) return // a screen holds input (inputLock zeroes this)
-    const conv = 0.0066 * Math.PI / 180
+    if (!cam.sensitivityMult) return
     const rad = DEG_PER_PX * opts.sensitivity * Math.PI / 180
-    const ps = noa.inputs.pointerState
-    ps.dx += dxPx * rad / (cam.sensitivityX * mult * conv)
-    ps.dy += dyPx * rad / (cam.sensitivityY * mult * conv)
+    const twoPi = 2 * Math.PI
+    cam.heading = (((cam.heading + dxPx * rad) % twoPi) + twoPi) % twoPi
+    const max = Math.PI / 2 - 0.001
+    cam.pitch = Math.max(-max, Math.min(max, cam.pitch + dyPx * rad))
   }
+
 
   /* ---------------- world taps ---------------- */
   const touchAim = () => opts.aim === 'touch'
