@@ -14,6 +14,7 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 - **Performance** (`docs/EFFICIENCY.md`, `docs/HEALTH.md`). Real GPU boot under 1 s and 60 fps at every POI. Light and sky seeding run in 5 ms slices, a chunk's first mesh waits for its neighbours, and terrain stays byte-identical. Asset folders are content-hashed and cached for a year. 4G cold first frame 1.6 s, repeat visit 0 KB
 - **Production build.** `npm run build:deploy` ships the free CE textures and CC sounds, never the local vanilla files in `public/`. Spec 160 fails on any 404 in the built site
 - **Tests.** About 1,270 specs. See the last full runs below
+- **Title screen** (`src/titleScreen.js`, `docs/title/`). Live since Worker version e6fa9d42 (2026-12-29). Java-style layout, EVAN JOLLEY wordmark, rotate-your-phone prompt. It ships only the generic world splashes for now. The 44 lines about Evan in `corpus/splashes.json` wait for his approval; once approved, `npm run deploy` adds them
 
 ### Last full runs
 
