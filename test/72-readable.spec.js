@@ -51,6 +51,7 @@
  */
 import { test, expect } from './fixtures.js'
 import { flatPatch, FLAT_PRESETS } from '../src/flatworld.js'
+import { stampBuilds } from '../src/builds/index.js'
 import { GROUND_Y } from '../src/builds/plots.js'
 
 /*
@@ -215,7 +216,7 @@ const MIRRORED = { zy: 'east', xy: 'north' }
 test.describe('every readable thing reads', () => {
   const world = flatPatch({
     preset: FLAT_PRESETS.classic, width: 128, depth: 128,
-    surfaceY: GROUND_Y, ceilingY: GROUND_Y + 64,
+    surfaceY: GROUND_Y, ceilingY: GROUND_Y + 64, builds: stampBuilds,
   })
   const blockAt = (px, py, pz) => {
     if (px < 0 || px > 127 || pz < 0 || pz > 127) return 'out of the patch'

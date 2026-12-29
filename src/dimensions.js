@@ -260,14 +260,6 @@ import {
   currentDimension, spawnFor, SURFACE_Y, WORLDS,
 } from './island.js'
 import { flatPatch, FLAT_PRESETS } from './flatworld.js'
-/* Named here rather than left to flatPatch's default, so that the ONE fact
- * that tells the two generated worlds apart is visible in the table that
- * defines them. src/builds/index.js's own header calls this "where a reader
- * would most expect to find it" and left it as a one-line change; this is
- * that line. dimensions.js already pulls blocks.js and Babylon in behind it,
- * so the node-verifier argument that keeps this import out of island.js does
- * not apply here. */
-import { stampBuilds } from './builds/index.js'
 /* The overworld's own generator: the landscape and its six chapters, a
  * DIFFERENT survey of a different sized world -- see the second half of
  * src/builds/plots.js. It was a `builds` hook on a flatPatch row until the
@@ -294,6 +286,29 @@ import { installPortals } from './portals.js'
  * how you get a player stuck against nothing.
  */
 const CEILING_Y = SURFACE_Y + 64
+
+/* The archive world's generator, given the build stamper once it has loaded. */
+const archivePatch = (builds) => flatPatch({
+  preset: FLAT_PRESETS.classic,
+  /*
+   * ITS OWN SIZE, NOT PATCH_SIZE, and this line is the whole reason the
+   * archive survived the overworld growing.
+   *
+   * Both generated rows used to read `width: PATCH_SIZE`, which was
+   * correct exactly while both worlds were 128. PATCH_SIZE is
+   * WORLDS.overworld.size; the day the overworld became 256 that line
+   * would have regenerated this world at 256 as well, and every plot in
+   * src/builds/plots.js -- patch indices into a 128 square -- would have
+   * landed in the north-west quarter of a world four times too big, with
+   * stampBuilds's own geometry check the only thing between that and a
+   * silently wrong museum. The check would have caught it. Not relying on
+   * the check is better: a world states its own width.
+   */
+  width: WORLDS['claude-opus-5-1'].size, depth: WORLDS['claude-opus-5-1'].size,
+  surfaceY: SURFACE_Y, ceilingY: CEILING_Y,
+  /* The archive's eight builds and road, handed in by the row's `load`. */
+  builds,
+})
 
 /**
  * What a world is, in this build: a source, a spawn, a sky and a fog.
@@ -391,28 +406,15 @@ export const DIMENSIONS = {
   'claude-opus-5-1': {
     name: 'claude-opus-5-1',
     id: 'minecraft:overworld',
-    generate: () => flatPatch({
-      preset: FLAT_PRESETS.classic,
-      /*
-       * ITS OWN SIZE, NOT PATCH_SIZE, and this line is the whole reason the
-       * archive survived the overworld growing.
-       *
-       * Both generated rows used to read `width: PATCH_SIZE`, which was
-       * correct exactly while both worlds were 128. PATCH_SIZE is
-       * WORLDS.overworld.size; the day the overworld became 256 that line
-       * would have regenerated this world at 256 as well, and every plot in
-       * src/builds/plots.js -- patch indices into a 128 square -- would have
-       * landed in the north-west quarter of a world four times too big, with
-       * stampBuilds's own geometry check the only thing between that and a
-       * silently wrong museum. The check would have caught it. Not relying on
-       * the check is better: a world states its own width.
-       */
-      width: WORLDS['claude-opus-5-1'].size, depth: WORLDS['claude-opus-5-1'].size,
-      surfaceY: SURFACE_Y, ceilingY: CEILING_Y,
-      /* The default, said out loud. The two generated rows now differ in
-       * exactly this field, which is the point of naming it in both. */
-      builds: stampBuilds,
-    }),
+    /*
+     * LOADED ON DEMAND, like the POI rows. stampBuilds pulls in the eight
+     * archived builds, the road and the plot table, about 330 KB of source
+     * that used to sit in the boot chunk only so this command worked.
+     */
+    load: async () => {
+      const { stampBuilds } = await import('./builds/index.js')
+      return () => archivePatch(stampBuilds)
+    },
     sky: null,
     fog: { density: 0 },
   },
