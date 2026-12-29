@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS bug_reports (
   device     TEXT,                         -- JSON: ua, viewport, touch, dpr, gpu
   build      TEXT,
   errors     TEXT,                         -- JSON array, last ~20 console errors and warnings
-  chat       TEXT                          -- JSON array, last ~10 chat lines
+  chat       TEXT,                         -- JSON array, last ~10 chat lines
+  perf       TEXT                          -- JSON: fps, render scale, canvas size, GPU
 );
 CREATE INDEX IF NOT EXISTS bug_reports_at ON bug_reports (at);

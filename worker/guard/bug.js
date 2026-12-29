@@ -24,6 +24,23 @@ const str = (v, n = BUG_CAPS.field) => (typeof v === 'string' && v.trim() ? v.tr
 const fin = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null)
 const list = (v, count, chars) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(-count).map((x) => x.slice(0, chars)) : [])
 
+/* The perf snapshot: whatever window.game.perfSummary() returned, or the
+ * client's own sample. Kept as data, shallow, small: numbers, short strings
+ * and booleans one level deep, 2 KB at most. */
+function perfOf(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null
+  const out = {}
+  for (const [k, v] of Object.entries(p).slice(0, 40)) {
+    const key = String(k).slice(0, 40)
+    if (typeof v === 'number' && Number.isFinite(v)) out[key] = Math.round(v * 1000) / 1000
+    else if (typeof v === 'string') out[key] = v.slice(0, 200)
+    else if (typeof v === 'boolean') out[key] = v
+    else if (Array.isArray(v)) out[key] = v.filter(Number.isFinite).slice(0, 20)
+  }
+  const s = JSON.stringify(out)
+  return s.length <= 2048 ? s : null
+}
+
 export async function handleBug(request, env, ctx) {
   if (request.method !== 'POST') return json({ error: 'POST only' }, 405)
   if (!env.DB) return json({ error: 'bug reports are not wired up on this deploy' }, 503)
@@ -62,6 +79,7 @@ export async function handleBug(request, env, ctx) {
       device: JSON.stringify(device), build: str(b.build, 80),
       errors: JSON.stringify(list(b.errors, BUG_CAPS.errors, BUG_CAPS.errorChars)),
       chat: JSON.stringify(list(b.chat, BUG_CAPS.chat, BUG_CAPS.chatChars)),
+      perf: perfOf(b.perf),
     })
   } catch (e) {
     console.error('bug insert', String(e?.message ?? e).slice(0, 200))

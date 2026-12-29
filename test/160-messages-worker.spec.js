@@ -284,7 +284,8 @@ test.describe('/api/bug', () => {
   const bug = (extra = {}) => ({
     visitorId: VISITOR, text: 'fell through the floor at harvard', position: [1.234, 64, -9.5], dimension: 'poi:harvard', poi: 'harvard',
     gamemode: 'adventure', device: { ua: 'UA', viewport: '1280x720', touch: false, dpr: 2, gpu: 'Apple M2' }, build: 'index-abc123.js',
-    errors: Array.from({ length: 30 }, (_, i) => `error ${i}`), chat: ['<Player> hi', '<Evan> hey'], ...extra,
+    errors: Array.from({ length: 30 }, (_, i) => `error ${i}`), chat: ['<Player> hi', '<Evan> hey'],
+    perf: { fpsP50: 58.4, fpsP95: 31, renderScale: 0.75, gpu: 'Apple M2', nested: { no: 1 } }, ...extra,
   })
 
   test('stores a report with device, build, errors (last 20) and chat; admin reads it back', async () => {
@@ -303,6 +304,7 @@ test.describe('/api/bug', () => {
     const read = await admin(env, ctx, '/api/admin/bugs')
     expect(read.body.rows[0].device.viewport).toBe('1280x720')
     expect(read.body.rows[0].position).toEqual([1.23, 64, -9.5])
+    expect(read.body.rows[0].perf).toEqual({ fpsP50: 58.4, fpsP95: 31, renderScale: 0.75, gpu: 'Apple M2' })
   })
 
   test('text cap 1,000 characters, body cap 16 KB, empty and bad visitor refused', async () => {

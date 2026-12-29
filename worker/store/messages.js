@@ -107,7 +107,7 @@ export function recordExchange(env, ctx, r) {
   return p
 }
 
-const BUG_COLS = ['id', 'at', 'visitor', 'who', 'text', 'position', 'dimension', 'poi', 'gamemode', 'device', 'build', 'errors', 'chat']
+const BUG_COLS = ['id', 'at', 'visitor', 'who', 'text', 'position', 'dimension', 'poi', 'gamemode', 'device', 'build', 'errors', 'chat', 'perf']
 
 /** Write one bug report. Awaited by the route (the write is the point of the
  *  request), so this one does throw. */
@@ -171,5 +171,5 @@ export async function queryBugs(env, { since, q, limit, now } = {}) {
   const { results } = await env.DB.prepare(`SELECT * FROM bug_reports WHERE ${where.join(' AND ')} ORDER BY at DESC LIMIT ?`)
     .bind(...args, limitOf(limit)).all()
   const parse = (s) => { try { return s ? JSON.parse(s) : null } catch { return s } }
-  return results.map((r) => ({ ...r, position: parse(r.position), device: parse(r.device), errors: parse(r.errors), chat: parse(r.chat) }))
+  return results.map((r) => ({ ...r, position: parse(r.position), device: parse(r.device), errors: parse(r.errors), chat: parse(r.chat), perf: parse(r.perf) }))
 }
