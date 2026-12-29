@@ -2,6 +2,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { addWork } from './chunkBudget.js'
+import { installInstanceLight } from './instanceLight.js'
 
 /*
  * BLOCK LIGHT.
@@ -846,13 +847,34 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   const chunkIsLit = blockCh.chunkIsOff
   const chunkIsShaded = skyCh.chunkIsOff
 
+  /*
+   * Shaped blocks (torches, fences, signs, plants) are thin instances, not
+   * terrain, so their light is written into the instances themselves. See
+   * instanceLight.js. They read the same two arrays this file floods.
+   */
+  const instanceLight = installInstanceLight(noa, {
+    buffers: (ci, cj, ck) => {
+      const k = ckey(ci, cj, ck)
+      return [blockCh.store.get(k) ?? null, skyCh.store.get(k) ?? null]
+    },
+    skyDefault: skyCh.DEFAULT,
+    daylight: () => terrainLevel,
+    shade: MC_FACE_SHADE,
+    floor: LIGHT_FLOOR,
+    max: MAX_LIGHT,
+  })
+
   /** Turn the dirty set into remesh requests, then clear it. */
   function flushDirty(skipChunk) {
     for (const k of dirty) {
       const c = coords.get(k)
       const ijk = c || k.split('|').map(Number)
       const chunk = world._storage.getChunkByIndexes(ijk[0], ijk[1], ijk[2])
-      if (!chunk || chunk.isDisposed || chunk === skipChunk) continue
+      if (!chunk || chunk.isDisposed) continue
+      // Every dirty chunk, the skipped one and the not-yet-queued ones
+      // included: an instance needs no remesh to take new light.
+      instanceLight.relightChunk(chunk)
+      if (chunk === skipChunk) continue
       /*
        * `_terrainDirty` FIRST, and without it this whole function is a no-op
        * for the case it exists to serve. noa's `possiblyQueueChunkForMeshing`
@@ -1154,6 +1176,9 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     if (!done) return false
     const chunk = settling
     settling = null
+    // Its own shaped blocks were added before it had light; seedSky writes
+    // its buffer without marking it dirty, so ask here rather than rely on it.
+    instanceLight.relightChunk(chunk)
     // The chunk is about to be meshed by noa anyway; only its neighbours need
     // asking for.
     flushDirty(chunk)
@@ -1925,6 +1950,10 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     /** Vanilla's per-face table, so a spec can assert against it without
      *  retyping it (see 68-entity-shading / 36-face-shading). */
     faceShade: MC_FACE_SHADE,
+    /** Test seam: `{block, sky}` a shaped block's instance is drawn with, or
+     *  null if there is no shaped block at that cell. */
+    instanceLightAt: (x, y, z) => instanceLight.lightOf(Math.floor(x), Math.floor(y), Math.floor(z)),
+    instanceLightStats: () => ({ ...instanceLight.stats }),
     EMISSION,
     MAX_LIGHT,
   }
