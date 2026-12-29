@@ -160,7 +160,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
    * consecutive animation frames with nothing pending, because one quiet
    * frame can be the gap between a flood ending and the remesh it queues.
    */
-  const busy = () => backlog() > 0 || !!pendingWork()
+  const busy = () => backlog() > 0 || !!pendingWork() || !!noa._terrainMesher?.meshHeld?.()
   function settled({ frames = 3, timeout = 30_000 } = {}) {
     return new Promise((resolve, reject) => {
       const t0 = performance.now()

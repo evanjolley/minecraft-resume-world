@@ -1270,6 +1270,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       world._queueChunkForRemesh(c)
     }
     meshLater.clear()
+    releaseHeld()
     return true
   }
   let forced = 0, worstForcedMs = 0
@@ -1452,7 +1453,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * lands in the call that asked for it. */
   const INLINE_MS = 1
   let meshMs = 0
-  let meshJobs = 0, meshSlices = 0, worstMeshSliceMs = 0
+  let meshJobs = 0, meshSlices = 0, worstMeshSliceMs = 0, meshRestarts = 0
 
   function* meshPipeline(job) {
     const { chunk, meshes } = job
@@ -1516,8 +1517,14 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      * _terrainDirty after we return, so undo the count here; lightStep sets
      * the flag again when it queues the chunk. */
     if (settling) { meshLater.add(chunk); chunk._timesMeshed--; return }
+    /* FIRST MESH WAITS FOR THE NEIGHBOURHOOD (see HELD below). */
+    if (chunk._timesMeshed === 0 && chunk._neighborCount < 26 &&
+        neighbourPending(chunk.i, chunk.j, chunk.k)) {
+      held.add(chunk); heldCalls++; chunk._timesMeshed--; return
+    }
     const t0 = performance.now()
     let job = jobs.get(chunk)
+    if (job) meshRestarts++
     if (!job) {
       // The meshes on screen now: out of noa's reach until the swap.
       job = { chunk, old: chunk._terrainMeshes.splice(0), meshes: null, gen: null, ms: 0 }
@@ -1530,6 +1537,35 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     job.ms = 0
     if (!runJob(job, t0 + INLINE_MS + (performance.now() - t0))) jobs.set(chunk, job)
   }
+
+  /*
+   * HELD: a chunk's FIRST mesh waits until none of its 26 neighbours is still
+   * requested or being generated. noa queues a chunk for meshing as soon as
+   * six neighbours exist, and every later neighbour changes its boundary
+   * faces or its light, so a POI arrival meshed most chunks two to five
+   * times, each one a greedy mesh plus a full vertex light pass thrown away
+   * by the next. Held chunks are queued again from lightStep (when a chunk's
+   * flood ends, which is when a neighbour has just landed) and from noa's
+   * tick (a neighbour dropped out of range without ever arriving). Only the
+   * first mesh is held: an edit or a light change on a chunk already on
+   * screen is never delayed. The final mesh is the same one, built once.
+   * Rejected: holding until _neighborCount is 26, which never happens at the
+   * edge of the load area, so those chunks would need a timeout.
+   */
+  const held = new Set()
+  let heldCalls = 0
+  function releaseHeld() {
+    for (const c of held) {
+      if (c.isDisposed) { held.delete(c); continue }
+      if (c._neighborCount < 26 && neighbourPending(c.i, c.j, c.k)) continue
+      held.delete(c)
+      c._terrainDirty = true
+      world._queueChunkForRemesh(c)
+    }
+  }
+  noa.on('tick', () => { if (held.size && !settling) releaseHeld() })
+  /** True while some chunk's first mesh is held (chunkBudget's settled()). */
+  mesher.meshHeld = () => held.size > 0
 
   const meshPending = () => jobs.size > 0
   function meshStep(ms) {
@@ -2103,7 +2139,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     settleMeshes,
     /** Sliced mesh passes: jobs finished, slices run, the slowest slice,
      *  and how many chunks still show their old mesh. */
-    meshStats: () => ({ jobs: meshJobs, slices: meshSlices, worstSliceMs: worstMeshSliceMs, pending: jobs.size }),
+    meshStats: () => ({ jobs: meshJobs, slices: meshSlices, worstSliceMs: worstMeshSliceMs, pending: jobs.size, held: held.size, heldCalls, restarts: meshRestarts }),
     /*
      * Number of chunks currently holding light data.
      *
