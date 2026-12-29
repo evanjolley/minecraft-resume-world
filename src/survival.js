@@ -216,7 +216,21 @@ export function createSurvival(noa, {
     changed()
   }
 
+  /* Hunger drain and regeneration clocks; the tick handler is further down.
+   * Up here because reset() zeroes them. */
+  let regenTimer = 0
+  let drainTimer = 0
+
   state.reset = () => {
+    /*
+     * A fresh player gets fresh food clocks, as a respawn gets a new FoodData
+     * in vanilla. Left running, the regen clock carried whatever a previous
+     * life had banked, so the first point of regeneration after a reset came
+     * anywhere from 0 to 4 seconds in: a 2.5 s burn measured from a reset
+     * read 2 damage or 1 depending on what the specs before it had done.
+     */
+    regenTimer = 0
+    drainTimer = 0
     state.health = MAX_HEALTH
     state.food = MAX_FOOD
     state.saturation = 5
@@ -469,10 +483,9 @@ export function createSurvival(noa, {
    *   food >= 18       -> health regenerates slowly
    *   food == 0        -> you starve
    * Exhaustion (the thing sprinting and jumping actually spend) is
-   * simplified here to a flat drain.
+   * simplified here to a flat drain. The two timers are declared above
+   * state.reset, which zeroes them.
    */
-  let regenTimer = 0
-  let drainTimer = 0
 
   noa.on('tick', (dt) => {
     if (state.dead) return
