@@ -35,6 +35,23 @@
  */
 
 const PLAY_MS = 8
+/*
+ * HIGH REFRESH DISPLAYS. PLAY_MS was sized for 60 Hz, where a frame is
+ * 16.7 ms and 8 ms of chunk work plus 1 to 3 ms of render fits. A 120 Hz
+ * MacBook gives a frame 8.3 ms, so every tick that loaded terrain dropped a
+ * frame: measured 2026-12-29 on the deploy build, walking into new chunks,
+ * world.tick hit 7.9 ms and those frames ran 9 to 10 ms. On a laptop GPU
+ * that is a visible stutter four times a second.
+ *
+ * So the play budget is half the display's frame interval, capped at
+ * PLAY_MS (60 Hz keeps exactly 8), floored at MIN_PLAY_MS. To keep the
+ * throughput a 60 Hz screen gets, frames WITHOUT a tick also take a slice
+ * of the same size when the display runs faster than 60 Hz; at 120 Hz that
+ * is four 4 ms slices per tick instead of one 8 ms one. At 60 Hz nothing
+ * changes: no top up, same budget.
+ */
+const MIN_PLAY_MS = 3
+const HIGH_REFRESH_MS = 13          // anything faster than about 75 Hz
 const IDLE_MS = 16
 /* While the travel fade is opaque nobody sees a frame, so a tick may spend
  * most of one. Not unbounded: the fade's own CSS transition and the timer
@@ -72,7 +89,8 @@ const STEP_MS = 5
 
 /* `name` labels the work in stats.worstWhat. */
 
-export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } = {}) {
+export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS, frameInterval = () => 1000 / 60 } = {}) {
+  const playBudget = () => Math.max(MIN_PLAY_MS, Math.min(playMs, frameInterval() * 0.5))
   const world = noa.world
   const inner = world.tick.bind(world)
 
@@ -90,7 +108,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
    * reset: the budget only checks the clock BETWEEN calls, so one heavy
    * call is a dropped frame no budget can prevent. Specs and the
    * efficiency probe read and reset it. */
-  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, worstWhat: '', boosted: 0, workSteps: 0, deferred: 0 }
+  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, worstWhat: '', boosted: 0, workSteps: 0, deferred: 0, topUps: 0 }
 
   /*
    * HOW LONG THE NEXT CALL WILL PROBABLY TAKE. The loop below used to start
@@ -121,10 +139,12 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     stats.workSteps++
   }
 
+  let tickedThisFrame = false
   world.tick = function budgetedTick() {
     const t0 = performance.now()
     stats.ticks++
-    let budget = document.pointerLockElement ? playMs : idleMs
+    tickedThisFrame = true
+    let budget = document.pointerLockElement ? playBudget() : idleMs
     /* Behind an opaque fade nobody sees a long frame, so no prediction. */
     let predict = true
     if (boostUntil) {
@@ -150,6 +170,31 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
   }
 
   /*
+   * THE TOP UP, high refresh only (see HIGH_REFRESH_MS). Runs in beforeRender
+   * on a frame where no tick ran, after noa's own world.render, with the same
+   * per frame budget and the same prediction, so a slice never starts a call
+   * the recent ones say will not fit. Never while a boost is up (the tick
+   * already spends 80 ms then) and never when nobody is playing.
+   */
+  noa.on?.('beforeRender', () => {
+    const ticked = tickedThisFrame
+    tickedThisFrame = false
+    if (ticked || boostUntil || !document.pointerLockElement) return
+    if (frameInterval() > HIGH_REFRESH_MS) return
+    if (!(backlog() > 0 || pendingWork())) return
+    const t0 = performance.now()
+    const budget = playBudget()
+    stats.topUps++
+    let w
+    while ((backlog() > 0 || (w = pendingWork())) && performance.now() - t0 < budget) {
+      if ((w = pendingWork())) { stepWork(w); continue }
+      if (performance.now() - t0 + expect > budget) { stats.deferred++; break }
+      timed()
+      stats.extraCalls++
+    }
+  })
+
+  /*
    * SETTLED: one promise for "every piece of chunk work is done". noa's
    * queues, the light flood, and the sliced mesh passes that keep a chunk's
    * old mesh on screen until its new one is lit. Specs used to check noa's
@@ -173,6 +218,6 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
   }
   world.settled = settled
 
-  const installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork(), busy, settled }
+  const installed = { stats, backlog, boost, world, playBudget, pendingWork: () => !!pendingWork(), busy, settled }
   return installed
 }

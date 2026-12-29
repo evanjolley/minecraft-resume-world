@@ -238,6 +238,7 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
     return el
   }
 
+  const RENDER_SCALES = [0, 50, 75, 100]
   const SCREENS = {
     /* OptionsScreen: FOV | Difficulty, then the 2 x 150 grid, Done 200. */
     options: () => ({
@@ -271,6 +272,12 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
         fixed('Attack Indicator: Crosshair')],
         [fixed('Brightness: Moody'), fixed('Clouds: Fancy')],
         [toggle('Fullscreen', 'fullscreen'), fixed('Particles: All')],
+        /* Not vanilla: see src/renderScale.js. Slider positions are Auto,
+         * 50%, 75%, 100%; the saved value is 0 / 50 / 75 / 100. */
+        [Object.assign(mkSlider((i) => label.renderScale(RENDER_SCALES[i]),
+          Math.max(0, RENDER_SCALES.indexOf(settings.get('renderScale'))),
+          (i) => settings.set('renderScale', RENDER_SCALES[i]), { min: 0, max: 3, step: 1 }), { id: 'opt-render-scale' }),
+        fixed('Mipmap Levels: 4')],
       ],
     }),
     /* ControlsScreen. */

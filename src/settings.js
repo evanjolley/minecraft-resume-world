@@ -23,6 +23,9 @@ export const DEFAULTS = {
   sensitivity: 0.5,      // vanilla mouseSensitivity, 0..1, shown as 0..200%
   invertMouse: false,
   viewBobbing: true,
+  // Render scale, src/renderScale.js: 0 = Auto (100% unless the GPU falls
+  // behind), else a fixed 50 / 75 / 100 percent. Not a vanilla option.
+  renderScale: 0,
   fullscreen: false,
   volume: {
     master: 1, music: 1, records: 1, weather: 1, blocks: 1,
@@ -105,6 +108,7 @@ export function effectiveGuiScale(choice, w = window.innerWidth, h = window.inne
 export const label = {
   fov: (v) => `FOV: ${v === 70 ? 'Normal' : v === 110 ? 'Quake Pro' : v}`,
   renderDistance: (v) => `Render Distance: ${v} chunks`,
+  renderScale: (v) => `Render Scale: ${v ? `${v}%` : 'Auto'}`,
   guiScale: (v) => `GUI Scale: ${v === 0 ? 'Auto' : v}`,
   sensitivity: (v) => `Sensitivity: ${v === 0 ? '*yawn*' : v === 1 ? 'HYPERSPEED!!!' : `${Math.round(v * 200)}%`}`,
   volume: (name, v) => `${name}: ${v === 0 ? 'OFF' : `${Math.round(v * 100)}%`}`,
