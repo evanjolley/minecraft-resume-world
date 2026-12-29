@@ -18,14 +18,16 @@
  *      check-deploy-assets.mjs on dist/
  *   5. move textures/ sounds/ ui/ skins/ under content-hashed directories and
  *      point the bundle at them (hashAssetDirs below)
- *   6. assert public/'s source markers are byte-identical to before
+ *   5b. add Evan's gated vanilla set under dist/v/ (addVanilla below)
+ *   6. assert public/'s source markers, and every byte of its asset dirs,
+ *      are identical to before
  *
  * Rejected: build in place and restore from a backup afterwards. A failed or
  * interrupted build would leave public/ swapped, which is the bug this fixes.
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, copyFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, copyFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -114,21 +116,25 @@ async function recompressPngs(dir) {
  * ("paintings/x.png"), which a prefix rewrite cannot find safely.
  */
 const HASHED_DIRS = ['textures', 'sounds', 'ui', 'skins']
-function hashAssetDirs(dist) {
-  const files = (d, out = []) => {
-    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const p = join(d, e.name)
-      if (e.isDirectory()) files(p, out); else out.push(p)
-    }
-    return out
+const files = (d, out = []) => {
+  for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const p = join(d, e.name)
+    if (e.isDirectory()) files(p, out); else out.push(p)
   }
+  return out
+}
+/* Every relative path and byte under `from`, so any change renames the dir. */
+function dirHash(from, len = 12) {
+  const h = createHash('sha256')
+  for (const f of files(from)) h.update(f.slice(from.length)).update('\0').update(readFileSync(f))
+  return h.digest('hex').slice(0, len)
+}
+function hashAssetDirs(dist) {
   const map = {}
   for (const dir of HASHED_DIRS) {
     const from = join(dist, dir)
     if (!existsSync(from)) continue
-    const h = createHash('sha256')
-    for (const f of files(from)) h.update(f.slice(from.length)).update('\0').update(readFileSync(f))
-    const hash = h.digest('hex').slice(0, 12)
+    const hash = dirHash(from)
     const to = join(dist, 'h', hash)
     mkdirSync(to, { recursive: true })
     renameSync(from, join(to, dir))
@@ -169,6 +175,80 @@ function hashAssetDirs(dist) {
   return map
 }
 
+/*
+ * EVAN'S VANILLA SET, which never reaches a public visitor.
+ *
+ * Mojang's textures and sounds may not be served publicly, and Evan wants to
+ * see them on the real site while he builds it. So when this machine has a
+ * Minecraft install, the same two asset scripts build the vanilla set into a
+ * SECOND staging dir, and each directory lands at dist/v/<hash>/<dir>/.
+ * wrangler.toml routes /v/* through the Worker first, and worker/dev/vanilla.js
+ * serves it only to a browser holding the signed dev cookie (`npm run
+ * dev-unlock`); everyone else gets a 404. The page swaps /h/ for /v/ at
+ * fetch time through a service worker (deploy/vanilla-sw.js,
+ * src/vanillaDev.js), which reads dist/v/vanilla-dirs.json, also gated.
+ *
+ * Built fresh, not copied out of public/: public/textures can lag the code
+ * (an atlas layer index IS a block identity, so a stale atlas draws the wrong
+ * blocks) and it carries old files the current build no longer makes.
+ * Rejected: a second bundle with /v/ baked in. Vite's chunk preloads use
+ * absolute /assets/ paths, so a copied bundle under /v/ would load half of
+ * itself from the public one.
+ *
+ * No Minecraft install (CI, a cloud session) or `--no-vanilla` or
+ * WORLD_VANILLA=0: skipped with one line, and the public build is unchanged.
+ */
+function addVanilla(dist) {
+  if (process.argv.includes('--no-vanilla') || process.env.WORLD_VANILLA === '0') {
+    console.log('build:deploy: vanilla set skipped (--no-vanilla)')
+    return
+  }
+  const vstage = mkdtempSync(join(tmpdir(), 'world-deploy-vanilla-'))
+  try {
+    try {
+      const quiet = { cwd: ROOT, stdio: 'ignore', env: { ...process.env, WORLD_PUBLIC_DIR: vstage } }
+      execFileSync('node', ['scripts/build-textures.mjs', '--source=vanilla'], quiet)
+      execFileSync('node', ['scripts/build-sounds.mjs', '--source=vanilla'], quiet)
+    } catch {
+      console.log('build:deploy: vanilla set skipped (no local Minecraft install to build it from)')
+      return
+    }
+    const map = {}
+    let count = 0, bytes = 0, largest = 0
+    for (const dir of HASHED_DIRS) {
+      const from = join(vstage, dir)
+      if (!existsSync(from)) continue
+      for (const f of files(from)) { const n = statSync(f).size; count++; bytes += n; largest = Math.max(largest, n) }
+      const hash = dirHash(from)
+      mkdirSync(join(dist, 'v', hash), { recursive: true })
+      cpSync(from, join(dist, 'v', hash, dir), { recursive: true })
+      map[dir] = `/v/${hash}/${dir}`
+    }
+    writeFileSync(join(dist, 'v', 'vanilla-dirs.json'), JSON.stringify(map, null, 2) + '\n')
+    console.log(`build:deploy: vanilla set (Evan-only, behind the Worker): ${count} files, `
+      + `${(bytes / 1048576).toFixed(1)} MB, largest ${(largest / 1048576).toFixed(2)} MB`)
+  } finally {
+    rmSync(vstage, { recursive: true, force: true })
+  }
+}
+
+/* Cloudflare Workers static assets: 20,000 files (Free) and 25 MiB per file. */
+function checkAssetLimits(dist) {
+  const all = files(dist).filter((f) => !/\/(_headers|\.assetsignore)$/.test(f))
+  const big = all.filter((f) => statSync(f).size > 25 * 1048576)
+  const total = all.reduce((n, f) => n + statSync(f).size, 0)
+  console.log(`build:deploy: dist/ ${all.length} files, ${(total / 1048576).toFixed(1)} MB`)
+  if (all.length > 20000 || big.length) {
+    console.error(`build:deploy: over Cloudflare's asset limits: ${all.length} files (max 20000); `
+      + `over 25 MiB: ${big.join(', ') || 'none'}`)
+    process.exit(1)
+  }
+}
+
+/* Proof that public/ is untouched: every path and byte of the asset dirs. */
+const publicHash = () => HASHED_DIRS.map((d) => (existsSync(join(PUBLIC, d)) ? `${d}:${dirHash(join(PUBLIC, d), 64)}` : `${d}:-`)).join(' ')
+const publicBefore = publicHash()
+
 const marker = (dir) => {
   const f = join(PUBLIC, dir, '.source')
   return existsSync(f) ? readFileSync(f, 'utf8') : null
@@ -208,6 +288,10 @@ try {
   run('node', ['scripts/check-deploy-assets.mjs'])
   /* 5. After the check, which reads dist/textures/.source at its plain path. */
   hashAssetDirs(DIST)
+  /* 5b. Evan's vanilla set and the service worker that swaps it in. */
+  copyFileSync(join(ROOT, 'deploy', 'vanilla-sw.js'), join(DIST, 'vanilla-sw.js'))
+  addVanilla(DIST)
+  checkAssetLimits(DIST)
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }
@@ -220,4 +304,8 @@ for (const k of Object.keys(before)) {
     process.exit(1)
   }
 }
-console.log('build:deploy: dist/ ready; public/ untouched.')
+if (publicHash() !== publicBefore) {
+  console.error('build:deploy changed a file under public/. It must never touch public/.')
+  process.exit(1)
+}
+console.log('build:deploy: dist/ ready; public/ untouched (content hash of textures, sounds, ui, skins identical).')

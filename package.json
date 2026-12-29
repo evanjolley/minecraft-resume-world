@@ -34,6 +34,7 @@
     "test:shots": "SHOTS=1 playwright test -c test/playwright.config.js shots photograph",
     "smoke": "playwright test -c test/playwright.config.js test/01-world.spec.js test/43-browsers.spec.js --project=chromium",
     "build:deploy": "node scripts/build-deploy.mjs",
+    "dev-unlock": "node scripts/dev-unlock.mjs",
     "deploy": "npm run prompt && npm run build:deploy && npx --yes wrangler@4 deploy",
     "deploy:dry-run": "npm run prompt && npm run build:deploy && npx --yes wrangler@4 deploy --dry-run",
     "interview": "node scripts/interview.mjs",

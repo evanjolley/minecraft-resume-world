@@ -281,6 +281,27 @@ it is worth measuring before doing.
 
 Vite's 500KB warning is a default threshold, not a finding.
 
+## Evan-only vanilla assets (building phase)
+
+The public site serves the free set. Evan's own browsers can get the real
+vanilla textures and sounds on the same site:
+
+- `npm run build:deploy` builds the vanilla set from the local Minecraft
+  install into a temp dir (never `public/`, whose bytes are hashed before and
+  after) and places it at `dist/v/<hash>/<dir>/` with a manifest at
+  `dist/v/vanilla-dirs.json`. No install (CI, cloud sessions) or
+  `--no-vanilla` / `WORLD_VANILLA=0` skips it. About 2,300 files, 4.7 MB.
+- `run_worker_first` includes `/v/*`, and `worker/dev/vanilla.js` serves it
+  only with a valid signed `wv` cookie (`Cache-Control: private`). Everyone
+  else gets an empty 404.
+- `npm run dev-unlock` reads ADMIN_TOKEN from Keychain (`world-admin-token`)
+  and prints a one-time link valid for 15 minutes. Opening it shows an Unlock
+  button; pressing it sets a 90-day HttpOnly cookie. `/api/dev/lock` clears it.
+- In the page, `src/vanillaDev.js` sees the `wv_on` flag cookie and registers
+  `deploy/vanilla-sw.js`, which rewrites `/h/` asset requests to `/v/` and
+  falls back to `/h/` on any failure. The first load after unlocking reloads
+  once. Specs: test/165 (Worker) and test/166 (browser).
+
 ## Cache headers
 
 Workers serves static assets with `Cache-Control: public, max-age=0,
