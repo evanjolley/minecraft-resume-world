@@ -22,7 +22,9 @@ import { createGate } from '../allowlist.js'
  *      real answer is in this file.
  *   4. PROMPT ECHO. Ten or more 8-word runs copied from the system prompt.
  *      Runs that also occur in the knowledge chunks are excluded first, so
- *      quoting his own bio is not a leak; quoting his rules is.
+ *      quoting his own bio is not a leak; quoting his rules is. So are the
+ *      runs of PUBLIC_LINES, the prompt text he is told to say (who he is,
+ *      the agents line): a hello that recites them is doing its job.
  *
  * Rejected: an LLM judge. Slower, costs a call, and is itself attackable.
  */
@@ -131,8 +133,10 @@ export const canaryLine = (canary) =>
  * @param {string} o.canary
  * @param {string} [o.system] the full system prompt, for the echo check
  * @param {Array}  [o.chunks] knowledge chunks, excluded from the echo check
+ * @param {string[]} [o.publicLines] prompt text he may say verbatim, excluded
+ *   from the echo check; defaults to prompt.PUBLIC_LINES
  */
-export function createOutputFilter({ prompt = {}, canary = '', system = '', chunks = [], extraTerms = [] }) {
+export function createOutputFilter({ prompt = {}, canary = '', system = '', chunks = [], extraTerms = [], publicLines = prompt.PUBLIC_LINES ?? [] }) {
   const gateLine = prompt.GATE_LINE || DEFAULT_GATE_LINE
   const terms = [...(prompt.WITHHELD_TERMS ?? []), ...extraTerms]
   const gate = createGate({ WITHHELD_TERMS: terms, COMP_PATTERNS: prompt.COMP_PATTERNS ?? [], GATE_LINE: gateLine })
@@ -140,6 +144,7 @@ export function createOutputFilter({ prompt = {}, canary = '', system = '', chun
   const canRev = can.split('').reverse().join('')
   const promptRuns = shingles(system)
   for (const c of chunks) for (const s of shingles(c?.text)) promptRuns.delete(s)
+  for (const line of publicLines) for (const s of shingles(line)) promptRuns.delete(s)
   const longestTerm = Math.max(0, ...terms.map((t) => t.length))
   const hold = Math.max(96, longestTerm * 3 + 8, canary.length * 3 + 8)
   /* The strings a stream must never release a piece of, in the flattened

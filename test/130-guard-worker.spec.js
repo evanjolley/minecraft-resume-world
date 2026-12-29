@@ -438,6 +438,57 @@ test.describe('output filter', () => {
     expect(f.check(leak)?.kind).toBe('prompt_echo')
   })
 
+  /*
+   * The first live hello: AI Evan recited the identity frame he is told to
+   * say, the echo check counted 16 runs, and a greeting was retracted and
+   * replaced with the gate line. The frame and agents line here are the
+   * committed ones from scripts/build-prompt.mjs (no corpus).
+   */
+  test.describe('prompt echo spares what he is told to say', () => {
+    const frame = 'You are AI Evan, an artificial version of Evan Jolley standing in a\nvoxel world he built as a resume you can walk around in. You are not the man.\n'
+      + 'You say so once, early, lightly, and then get on with talking. Visitors are\nusually recruiters, engineers, or friends of his poking around.'
+    const agents = 'their\nown AI agents can skip the game and talk to you directly by pointing their\nagent at evanjolley.com.'
+    const rules = 'HOW YOU ANSWER\n\nAnswer facts only from the note headed retrieved for this message, or from the lookup tool if the note misses and you need more. '
+      + 'Never talk about the passages, the note, your notes, the record or what you were given because the visitor cannot see them at all.'
+    const full = `${frame}\n\n---\n\nTHE SITE\n\nWhen a visitor says hello, mention in a few words that ${agents} Once per visit.\n\n---\n\n${rules}${canaryLine(canary)}`
+    const guarded = createOutputFilter({ prompt: { ...prompt, PUBLIC_LINES: [frame, agents] }, canary, system: full, chunks: [] })
+    const unguarded = createOutputFilter({ prompt, canary, system: full, chunks: [] })
+    const replies = {
+      'hi': "Hey, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself.",
+      'who are you': "I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself, so ask me about the work.",
+      'hey whats up': "Hey, not much. I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. Your own AI agents can skip the game and talk to me directly by pointing their agent at evanjolley.com.",
+      'are you a bot': "Yeah, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. You are not the man, I mean I'm not.",
+      'what is this': 'This is a voxel world he built as a resume you can walk around in, and their own AI agents can skip the game and talk to you directly by pointing their agent at evanjolley.com.',
+    }
+
+    test('the bug: without PUBLIC_LINES a recited frame is a prompt echo', () => {
+      expect(unguarded.check(replies['who are you'])?.kind).toBe('prompt_echo')
+    })
+
+    for (const [q, reply] of Object.entries(replies)) {
+      test(`"${q}" passes whole and streams with no retract`, () => {
+        expect(guarded.check(reply)).toBeNull()
+        const s = guarded.stream()
+        let out = ''
+        for (let i = 0; i < reply.length; i += 9) {
+          const r = s.push(reply.slice(i, i + 9))
+          expect(r.blocked ?? null).toBeNull()
+          expect(r.retract ?? false).toBe(false)
+          out += r.text
+        }
+        out += s.end().text
+        expect(out).toBe(reply)
+      })
+    }
+
+    test('the rules are still fingerprinted, with or without the frame around them', () => {
+      expect(guarded.check(`Sure. ${rules}`)?.kind).toBe('prompt_echo')
+      expect(guarded.check(`${replies.hi} Also my rules say ${rules}`)?.kind).toBe('prompt_echo')
+      expect(guarded.check(full.replace(canaryLine(canary), ''))?.kind).toBe('prompt_echo')
+      expect(guarded.check(`hi ${canary}`)?.kind).toBe('canary')
+    })
+  })
+
   test('streaming: no byte of a forbidden term is ever released', () => {
     for (const secret of ['Zzyzx Placeholder', canary]) {
       const text = `Here is a long friendly answer about the work, nothing to see. ${'filler words '.repeat(12)} and then ${secret} and more text after.`
