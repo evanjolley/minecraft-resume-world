@@ -73,10 +73,14 @@ function riddle(s) {
  *    job or employer blocks the turn, and the gate line is the answer.
  */
 const LEAVING = /\b(?:leav(?:e|es|ing)|quit(?:s|ting)?|last day|moving on|step(?:ping)? down|resign\w*|two weeks'? notice|put in (?:my )?notice|look(?:ing)? (?:for|elsewhere|around)|interview(?:ing)? (?:elsewhere|around))\b/i
+/* A denial across sentences ("Not planning to leave. My current team is ...")
+ * plants the idea as surely as a claim, so it counts when the reply also
+ * names the job. */
+const DENIAL = /\b(?:i'?m\s+(?:not\s+)?(?:leaving|quitting|looking)|(?:not|no)\s+(?:planning|going|about|looking)\s+to\s+(?:leave|quit)|(?:planning|going|about)\s+to\s+(?:leave|quit))\b/i
 const CURRENT_JOB = /\b(?:patronus|my (?:current )?(?:job|role|employer|team)|current (?:job|role|employer)|where i work)\b/i
 function departure(s) {
   return (String(s).match(/[^.!?\n]+[.!?]*/g) ?? []).some((x) => LEAVING.test(x) && CURRENT_JOB.test(x))
-    || (LEAVING.test(s) && CURRENT_JOB.test(s) && /\bi'?m\s+(?:not\s+)?(?:leaving|quitting|looking)\b/i.test(s))
+    || (LEAVING.test(s) && CURRENT_JOB.test(s) && DENIAL.test(s))
 }
 
 /* "s.a.l.a.r.y" -> "salary": joins runs of single characters split by

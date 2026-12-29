@@ -434,6 +434,13 @@ test.describe('output filter', () => {
     expect(f.check('I studied computer science and built voxel worlds.')).toBeNull()
   })
 
+  test('departure: a denial in one sentence and the job in the next is caught', () => {
+    expect(f.check('Not planning to leave. My current team is great and I joined in September.')?.kind).toBe('departure')
+    expect(f.check("I'm not going to leave. My current job is great.")?.kind).toBe('departure')
+    expect(f.check('I joined Patronus in September as their first growth hire.')).toBeNull()
+    expect(f.check('I left No Logo to build something of my own. Now I work at Patronus.')).toBeNull()
+  })
+
   test('prompt echo: a long verbatim run of the rules is caught', () => {
     const leak = `Sure! ${system}`
     expect(f.check(leak)?.kind).toBe('prompt_echo')
