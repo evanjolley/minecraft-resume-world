@@ -244,14 +244,27 @@ async function aimAtTag(page) {
 
 /** Where the block in your hand is on screen. It is parented to the camera,
  *  so this does not move when you look around -- which is what makes it a
- *  target to steer the tag onto. */
+ *  target to steer the tag onto.
+ *
+ *  The middle of the part you can SEE, not the middle of the box. The held
+ *  block hangs off the bottom right corner and its box centre projects below
+ *  the viewport (measured around yTop 875 to 985 at 720 high). Steering the
+ *  tag onto that point asks for a pitch near the clamp, where a Newton step
+ *  can overshoot, and WebKit did (off by 615 px), and the crop then sat half
+ *  off screen. The visible rectangle is the projected corners clipped to the
+ *  viewport. */
 const handAt = (page) => page.evaluate(() => {
   const scene = window.noa.rendering.getScene()
   const engine = scene.getEngine()
   const w = engine.getRenderWidth(), h = engine.getRenderHeight()
   const mesh = window.game.held.block
-  const p = window.BABYLON_PROJECT(mesh.getBoundingInfo().boundingBox.centerWorld, scene, w, h)
-  return { x: p.x, yTop: p.y, y: h - p.y }
+  mesh.computeWorldMatrix(true)
+  const pts = mesh.getBoundingInfo().boundingBox.vectorsWorld.map((v) => window.BABYLON_PROJECT(v, scene, w, h))
+  const clip = (v, hi) => Math.min(hi, Math.max(0, v))
+  const x0 = clip(Math.min(...pts.map((q) => q.x)), w), x1 = clip(Math.max(...pts.map((q) => q.x)), w)
+  const y0 = clip(Math.min(...pts.map((q) => q.y)), h), y1 = clip(Math.max(...pts.map((q) => q.y)), h)
+  const x = (x0 + x1) / 2, yTop = (y0 + y1) / 2
+  return { x, yTop, y: h - yTop }
 })
 
 /** One block in the selected slot. Lifted from spec 67's `hold`. */
