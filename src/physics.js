@@ -665,6 +665,65 @@ function createDrive(noa, move) {
 }
 
 /*
+ * The first half second on the ground after a landing, as vanilla's own
+ * recurrence rather than noa's push.
+ *
+ * Vanilla picks a tick's friction from where the tick STARTED, so the
+ * landing tick is an air tick (retains 0.91) and the first ground tick moves
+ * at 0.91 x the landing speed PLUS a whole ground acceleration (0.098 walk,
+ * 0.1274 sprint) before 0.546 takes over:
+ *
+ *   sprint  air 5.66 -> 7.70, 6.75, 6.23, 5.94 ... 5.61 b/s
+ *   walk    air 3.75 -> 5.37, 4.89, 4.62 ...       4.32 b/s
+ *
+ * That carried surge is MCPK's "landing momentum" and is why a sprint-jump
+ * chain launches at 11.7. noa's movement component instead eased up from
+ * the air speed (sprint landed flat at 5.70), and before that the stale
+ * launch velocity was being written back on the landing tick (9.61 b/s).
+ *
+ * Kept in vanilla's units and on vanilla's 50 ms clock, and SAMPLED onto
+ * noa's 33 ms steps as the average speed over each step, so the position
+ * after every noa step is exactly where vanilla's would be at that moment.
+ * Ten vanilla ticks in, the recurrence is within 0.1% of the gear and the
+ * horizontal goes back to noa.
+ */
+function createLanding() {
+  const TICK = 1 / MC.TICKS_PER_SECOND
+  const GROUND_RETAIN = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
+  let n = -1
+  let t = 0
+  const moved = [0, 0], stored = [0, 0], out = [0, 0]
+  return {
+    active: () => n >= 0,
+    stop() { n = -1 },
+    /** The landing step just moved at (vx, vz) b/s and took `h` seconds. */
+    start(vx, vz, h) {
+      n = 0; t = h
+      moved[0] = vx * TICK; moved[1] = vz * TICK
+      stored[0] = moved[0] * MC.AIR_FRICTION; stored[1] = moved[1] * MC.AIR_FRICTION
+    },
+    done: () => n >= 10,
+    /** Average b/s over the next `h` seconds; acc is b/tick for new ticks. */
+    step(h, ax, az) {
+      let dx = 0, dz = 0, rem = h
+      while (rem > 1e-9) {
+        const end = (n + 1) * TICK
+        const span = Math.min(rem, end - t)
+        dx += moved[0] * span; dz += moved[1] * span
+        t += span; rem -= span
+        if (t >= end - 1e-9) {
+          n++
+          moved[0] = stored[0] + ax; moved[1] = stored[1] + az
+          stored[0] = moved[0] * GROUND_RETAIN; stored[1] = moved[1] * GROUND_RETAIN
+        }
+      }
+      out[0] = dx / TICK / h; out[1] = dz / TICK / h
+      return out
+    },
+  }
+}
+
+/*
  * Being INSIDE or landing ON a block that changes movement: climbing,
  * cobwebs, slime bounce and honey slide. The vanilla rules and their numbers
  * are in blockMovement.js; this is how they land on noa's continuous body.
@@ -988,6 +1047,23 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   // Did this airborne spell start from the ground (vs. a fluid or flight)?
   let fromGround = true
   let sinceJump = Infinity
+  const landing = createLanding()
+  // Where the player was at the end of the last tick, for the landing speed.
+  const lastPos = [0, 0, 0]
+  /*
+   * How fast the landing step moved, measured off the positions so a wall
+   * hit on the way down counts. null when it cannot be a landing at all: a
+   * setPosition between ticks (respawn, /tp, every test's reset) moves the
+   * player hundreds of b/s, and starting the recurrence from that flung the
+   * player across the map.
+   */
+  const MAX_LANDING_SPEED = 2 * SPRINT_JUMP_LAUNCH
+  const landingSpeed = (dt) => {
+    const p = noa.ents.getPositionData(noa.playerEntity).position
+    const secs = dt / 1000
+    const vx = (p[0] - lastPos[0]) / secs, vz = (p[2] - lastPos[2]) / secs
+    return Math.hypot(vx, vz) > MAX_LANDING_SPEED ? null : [vx, vz]
+  }
 
   /*
    * Sneak camera drop. Minecraft's eye height is 1.62 standing and 1.27
@@ -1279,8 +1355,30 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         drive.horizontal(body, secs, MC.AIR_FRICTION, target)
       }
       airTime += secs
+    } else if (!flight.flying && swim === null && !S.jump && !inBlock?.ownsHorizontal && !blockMoves.climbing
+        && (landing.active() || (prevAirborne && fromGround && landingSpeed(dt) !== null)) && !landing.done()) {
+      /*
+       * GROUNDED, just landed: vanilla's landing recurrence (createLanding).
+       * Not when the jump is held, since then this tick is a launch and the
+       * jump code below already models the landing's 0.91 carry.
+       */
+      const secs = dt / 1000
+      if (!landing.active()) {
+        const v = landingSpeed(dt)
+        landing.start(v[0], v[1], secs)
+      }
+      const acc = move.running ? (gear * (1 - MC.AIR_FRICTION * MC.DEFAULT_FRICTION)) / MC.TICKS_PER_SECOND : 0
+      const v = landing.step(secs, Math.sin(move.heading) * acc, Math.cos(move.heading) * acc)
+      body.velocity[0] = v[0]
+      body.velocity[2] = v[1]
+      drive.horizontal(body, secs, 1, 0)
     } else if (!flight.flying) {
       drive.release()
+    }
+    const onPlainGround = !flight.flying && swim === null && body.atRestY() < 0 && !surface
+    if (!onPlainGround || S.jump || landing.done()) {
+      if (landing.active() && onPlainGround) drive.release()
+      landing.stop()
     }
     if (flight.flying || swim !== null || body.atRestY() < 0) airTime = 0
 
@@ -1535,6 +1633,17 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         }
       }
     }
+    /*
+     * THE COUNT ENDS AT LIFT-OFF. sinceJump only advances on grounded ticks,
+     * so without this it froze at 0 or 1 through the whole arc and the
+     * LANDING tick read as "still grounded after the key": the branch above
+     * wrote the old launch velocity back onto the body for one or two steps.
+     * A sprint jump came down at 5.70 b/s and touched down at 9.61 (walk:
+     * 3.69 to 4.32), which is the "skip forward when I hit the ground"
+     * report. Vanilla's landing tick is an air tick; nothing restores speed.
+     */
+    if (!groundedNow) sinceJump = Infinity
+    { const p = noa.ents.getPositionData(noa.playerEntity).position; lastPos[0] = p[0]; lastPos[1] = p[1]; lastPos[2] = p[2] }
     prevAirborne = !groundedNow && !flight.flying && swim === null
     if (flight.flying || swim !== null) fromGround = false
     else if (groundedNow) fromGround = true

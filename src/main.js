@@ -17,6 +17,7 @@ import {
 import { installSignScreen } from './signScreen.js'
 import { getVoxelID, fillChunk, terrainInfo, SPAWN, currentDimension, spawnFor } from './island.js'
 import { installPhysics, installSpeedModes, MC } from './physics.js'
+import { installRenderLerp } from './renderLerp.js'
 import { createSurvival } from './survival.js'
 import { createFluids, installFluids } from './fluids.js'
 import { createInventory, installInventoryScreen } from './inventory.js'
@@ -350,6 +351,8 @@ roster.add({
 })
 
 const move = installPhysics(noa)
+// The camera is drawn between ticks by a true lerp (see renderLerp.js).
+installRenderLerp(noa, noa.playerEntity)
 
 /*
  * Fluid sensing is split from fluid EFFECTS because nothing else can sit in
