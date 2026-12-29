@@ -123,7 +123,7 @@ export function createEvanMind({
       const ang = Math.atan2(here[0] - p[0], here[2] - p[2])
       const spot = spotNear(ctx, p, 3, Number.isFinite(ang) ? ang : 0) ?? [Math.floor(p[0]) + 2, Math.floor(p[1]), Math.floor(p[2])]
       motor.stop()
-      npc.relocate([spot[0] + 0.5, spot[1], spot[2] + 0.5])
+      npc.relocate([spot[0] + 0.5, spot[1], spot[2] + 0.5], { settle: true })
     },
   }
 
