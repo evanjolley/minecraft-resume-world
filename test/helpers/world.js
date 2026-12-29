@@ -1487,6 +1487,16 @@ export async function enterWorld(page, name) {
   if (!res.ok) throw new Error(`enterWorld(${name}): ${res.error}`)
   await waitTicks(page, 20)
   await waitFrames(page, 10)
+  /*
+   * AND THE NEW WORLD'S CHUNKS HAVE LANDED. A dimension switch invalidates
+   * every chunk and noa re-fills them over the following ticks; twenty ticks
+   * covered that on Chromium, not on a loaded WebKit. A test that came home
+   * through resetWorld and then wrote a block (44-portals' creative test,
+   * straight after the nether trip) had its setBlock overwritten by a fill
+   * that landed after it. Soft, because a world that never goes quite idle
+   * is still a world to test in; the wait only has to outlast the refill.
+   */
+  await waitForChunksIdle(page, 15_000).catch(() => {})
   return res
 }
 
