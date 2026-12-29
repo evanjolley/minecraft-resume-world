@@ -252,7 +252,7 @@ export async function waitForWorld(page) {
  * the overworld and restoring it by coordinate alone would punch a hole in a
  * world that never had one.
  */
-export function installVoxelRecorder(page) {
+function installVoxelRecorder(page) {
   return page.evaluate(() => {
     if (window.__voxelLog) return
     const noa = window.noa
@@ -304,7 +304,7 @@ export function installVoxelRecorder(page) {
  * fixture unwinds its snapshots in reverse: two tests that touched the same
  * coordinate have to be undone newest-first or the older original loses.
  */
-export function restoreVoxels(page) {
+function restoreVoxels(page) {
   return page.evaluate(() => {
     const noa = window.noa
     const log = window.__voxelLog
@@ -1195,7 +1195,7 @@ export async function usePad(page, { length = 44 } = {}) {
  * island.js publishes it on `game.terrain` (terrainInfo().yMin), which is per
  * world by construction because it is read off the loaded patch.
  */
-export const worldFloor = (page) => page.evaluate(() => window.game.terrain.yMin)
+const worldFloor = (page) => page.evaluate(() => window.game.terrain.yMin)
 
 /*
  * Stand the player in a carved pocket on the world floor, on bedrock.

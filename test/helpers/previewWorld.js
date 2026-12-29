@@ -76,7 +76,7 @@ export async function enterPreview(page, spawn = ['climb', 8, 12]) {
  * stamped in the page, by the same code vite serves the game, and only the
  * answer crosses back.
  */
-export function inPage(page, fn, arg) {
+function inPage(page, fn, arg) {
   return page.evaluate(async ([src, arg]) => {
     const mod = await import('/test/helpers/previewStamp.js')
     // eslint-disable-next-line no-new-func

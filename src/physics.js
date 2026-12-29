@@ -546,7 +546,7 @@ function driveAxis(body, axis, dtSec, retain, target, drag) {
  * against ordinary ground. Both are exactly 1 and 0.546 when the block is
  * ordinary, which is what makes this safe to layer.
  */
-export function surfaceModel({ friction, speedFactor }) {
+function surfaceModel({ friction, speedFactor }) {
   const retain = MC.AIR_FRICTION * friction * speedFactor
   const plain = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
   /*

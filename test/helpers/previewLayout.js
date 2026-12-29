@@ -19,7 +19,7 @@ export const PREVIEW_WORLD = 'preview-chapters'
 export const PREVIEW_SIZE = 256
 export const PREVIEW_ORIGIN_X = 87
 export const PREVIEW_ORIGIN_Z = 56
-export const PREVIEW_GROUND_Y = 136
+const PREVIEW_GROUND_Y = 136
 
 export const PREVIEW_AT = {
   /* Hub-and-spoke POIs (src/builds/poi/), in their own local coordinates. */

@@ -12,15 +12,15 @@
  * frozen. These glyphs match its shapes where they overlap, so a 2 in New
  * York is the same 2 as the one on the roof in Omaha.
  *
- * MIRRORING. `wordRows(text, mirror)` does what font.js's `textRows` does:
- * with `mirror` it reverses every row. Which walls need it is NOT decided
+ * MIRRORING. `wordRows(text, mirror)` reverses every row when `mirror` is
+ * set. Which walls need it is NOT decided
  * here -- see docs/builds/README.md. Every readable wall in chapters 4 to 6
  * states its reasoning beside the call and is decoded by
  * test/99-chapters-4-6.spec.js, which reads the blocks back out of the world.
  */
 import { GLYPHS } from './font.js'
 
-export const EXTRA = {
+const EXTRA = {
   0: ['###', '#.#', '#.#', '#.#', '###'],
   1: ['.#.', '##.', '.#.', '.#.', '###'],
   2: ['###', '..#', '###', '#..', '###'],
@@ -40,7 +40,7 @@ export const EXTRA = {
   '/': ['..#', '..#', '.#.', '#..', '#..'],
 }
 
-export const ALL_GLYPHS = { ...GLYPHS, ...EXTRA }
+const ALL_GLYPHS = { ...GLYPHS, ...EXTRA }
 
 /** 3 per glyph plus a gap between, no trailing -- identical to font.js. */
 export const wordWidth = (text) => text.length * 4 - 1
@@ -56,17 +56,3 @@ export function wordRows(text, mirror = false) {
   return mirror ? rows.map(r => [...r].reverse().join('')) : rows
 }
 
-/**
- * Decode a 5-row grid of '#' and '.' back into text. The specs use it to read
- * a wall out of the world; it lives here so the decoder and the encoder can
- * never disagree about a glyph.
- */
-export function decodeRows(grid, length) {
-  let out = ''
-  for (let i = 0; i < length; i++) {
-    const cell = grid.map(row => row.slice(i * 4, i * 4 + 3)).join('')
-    const hit = Object.entries(ALL_GLYPHS).find(([, g]) => g.join('') === cell)
-    out += hit ? hit[0] : '?'
-  }
-  return out
-}

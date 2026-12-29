@@ -46,7 +46,7 @@
  * is sixty blocks lower.
  */
 import { stamper } from './stamp.js'
-import { GROUND_Y, PLOTS, ROAD } from './plots.js'
+import { GROUND_Y } from './plots.js'
 
 import { build as road } from './road.js'
 import { build as omaha } from './01-omaha.js'
@@ -106,8 +106,3 @@ export function stampBuilds(world, surfaceY) {
   for (const [id, build] of BUILDS) build(stamper(world, id))
   return world
 }
-
-/** For the spec and the console: what got registered, and where it lives. */
-export const registry = () => [ROAD, ...PLOTS].map(p => ({
-  id: p.id, label: p.label, x: [p.x0, p.x1], z: [p.z0, p.z1],
-}))

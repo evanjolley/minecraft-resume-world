@@ -239,7 +239,7 @@ export function flowVector(world, x, y, z) {
  * @param dx,dz  the corner's offset from the cell centre, each -0.5 or +0.5
  * @returns {[number, number]} u, v
  */
-export function flowUV(fx, fz, dx, dz) {
+function flowUV(fx, fz, dx, dz) {
   return [
     0.5 + 0.5 * (dx * -fz + dz * fx),
     0.5 + 0.5 * (dx * fx + dz * fz),

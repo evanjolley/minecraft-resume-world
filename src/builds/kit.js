@@ -38,7 +38,7 @@ export function wallSign(s, x, y, z, facing, lines) {
  * floorH 4 (three blocks of air a floor) or 5 (four); below 4 a player's
  * head meets the slab on the way up.
  */
-export function switchback(s, { a, b, z0 }, floors, floorH, block, { rail, light } = {}, y0 = 0) {
+function switchback(s, { a, b, z0 }, floors, floorH, block, { rail, light } = {}, y0 = 0) {
   if (floorH < 4) throw new Error(`switchback: a ${floorH}-block floor has no headroom`)
   const n = floorH
   const z1 = z0 + n - 1

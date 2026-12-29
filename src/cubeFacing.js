@@ -40,7 +40,7 @@ const NORMAL = { up: U, down: D, north: N, south: S, east: E, west: W }
 const VANILLA_FRAME = {
   up: [E, S], down: [E, N], north: [W, D], south: [E, D], east: [N, D], west: [S, D],
 }
-export const NOA_FRAME = { ...VANILLA_FRAME, up: [W, N] }
+const NOA_FRAME = { ...VANILLA_FRAME, up: [W, N] }
 
 const neg = (a) => a.map(x => -x || 0)
 const eq = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
@@ -67,7 +67,7 @@ function codeFor(face, [u, v]) {
 /** Derived oriented texture name -> { base, orient }, for MATERIAL_RECIPES. */
 export const ORIENTED_TEXTURES = new Map()
 
-export const orientedName = (tex, code) => {
+const orientedName = (tex, code) => {
   if (code === 'ac') return tex
   const name = `${tex}__o${code}`
   ORIENTED_TEXTURES.set(name, { base: tex, orient: code })

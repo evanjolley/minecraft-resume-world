@@ -71,8 +71,8 @@ import { MAX_LIGHT, LIGHT_FLOOR } from './blockLight.js'
  */
 
 /** Vanilla light.glsl's `* 0.6 + 0.4`, and the reason those two sum to 1. */
-export const ENTITY_FLOOR = 0.4
-export const ENTITY_DIFFUSE = 1 - ENTITY_FLOOR
+const ENTITY_FLOOR = 0.4
+const ENTITY_DIFFUSE = 1 - ENTITY_FLOOR
 
 /*
  * THE TWO LIGHTS, and why one was never going to be enough.
@@ -115,7 +115,7 @@ const normalize3 = (v) => {
 }
 
 /** Vanilla's level rig, pointing TOWARD the light, as Minecraft stores it. */
-export const ENTITY_LIGHT_VECTORS = [
+const ENTITY_LIGHT_VECTORS = [
   normalize3([0.2, 1.0, -0.7]),
   normalize3([-0.2, 1.0, 0.7]),
 ]

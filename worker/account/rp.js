@@ -29,15 +29,15 @@
  * cannot open a hole.
  */
 
-export const DEFAULT_RP_ID = 'evanjolley.com'
-export const DEFAULT_ORIGINS = ['https://world.evanjolley.com', 'https://evanjolley.com']
+const DEFAULT_RP_ID = 'evanjolley.com'
+const DEFAULT_ORIGINS = ['https://world.evanjolley.com', 'https://evanjolley.com']
 const LOCALHOST = /^http:\/\/localhost(:\d{1,5})?$/
 
 const under = (host, rpId) => host === rpId || host.endsWith(`.${rpId}`)
 
 const list = (s) => String(s ?? '').split(',').map((x) => x.trim().replace(/\/+$/, '')).filter(Boolean)
 
-export function allowedOrigins(env) {
+function allowedOrigins(env) {
   const configured = env?.PASSKEY_ORIGINS ? list(env.PASSKEY_ORIGINS) : DEFAULT_ORIGINS
   return [...new Set([...configured, ...list(env?.PASSKEY_ORIGIN)])]
 }

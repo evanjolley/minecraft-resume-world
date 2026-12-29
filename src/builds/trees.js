@@ -97,7 +97,7 @@ function blob(V, r, x, top, z, leaf) {
 }
 
 /** OAK: StraightTrunkPlacer(4, 2, 0) + Blob(2, 0, 3). 4 to 6 logs. */
-export function oak(V, x, y, z, wood = 'oak') {
+function oak(V, x, y, z, wood = 'oak') {
   const r = streamAt(x, y, z, 1)
   const h = 4 + int(r, 3)
   if (!room(V, x, y, z, h + 1)) return false
@@ -107,7 +107,7 @@ export function oak(V, x, y, z, wood = 'oak') {
 }
 
 /** BIRCH: StraightTrunkPlacer(5, 2, 0) + Blob(2, 0, 3). 5 to 7 logs. */
-export function birch(V, x, y, z) {
+function birch(V, x, y, z) {
   const r = streamAt(x, y, z, 2)
   const h = 5 + int(r, 3)
   if (!room(V, x, y, z, h + 1)) return false
@@ -118,7 +118,7 @@ export function birch(V, x, y, z) {
 
 /** JUNGLE_TREE_NO_VINE: StraightTrunkPlacer(4, 8, 0) + Blob(2, 0, 3). 4 to
  *  12 logs: the tall bare trunk with a small crown. */
-export function jungle(V, x, y, z) {
+function jungle(V, x, y, z) {
   const r = streamAt(x, y, z, 3)
   const h = 4 + int(r, 9)
   if (!room(V, x, y, z, h + 1)) return false
@@ -139,7 +139,7 @@ export function jungle(V, x, y, z) {
  *
  * One log, and a three-layer mound of leaves round it from the ground up.
  */
-export function jungleBush(V, x, y, z) {
+function jungleBush(V, x, y, z) {
   const r = streamAt(x, y, z, 4)
   if (!room(V, x, y, z, 1)) return false
   V.log(x, y, z, 'jungle_log')
@@ -164,7 +164,7 @@ export function jungleBush(V, x, y, z) {
  * ring wider than the last, so the tree is a stack of widening collars on a
  * bare spike.
  */
-export function spruce(V, x, y, z) {
+function spruce(V, x, y, z) {
   const r = streamAt(x, y, z, 5)
   const h = 5 + int(r, 3) + int(r, 2)
   if (!room(V, x, y, z, h + 1)) return false
@@ -196,7 +196,7 @@ export function spruce(V, x, y, z) {
  *
  * A tall bare pole with a short cone on top: the taiga's other tree.
  */
-export function pine(V, x, y, z) {
+function pine(V, x, y, z) {
   const r = streamAt(x, y, z, 6)
   const h = 6 + int(r, 5)
   if (!room(V, x, y, z, h + 1)) return false
@@ -277,7 +277,7 @@ function limb(V, a, b, place, log) {
   return true
 }
 
-export function fancyOak(V, x, y, z) {
+function fancyOak(V, x, y, z) {
   const r = streamAt(x, y, z, 7)
   const height = 3 + int(r, 12)
   const i = height + 2
@@ -340,7 +340,7 @@ export function fancyOak(V, x, y, z) {
  * and the y 1 row anything with x + z > 2 * range - 2. Single: radius 2 at
  * y -1 (corners dropped) and radius 1 at y 0.
  */
-export function darkOak(V, x, y, z) {
+function darkOak(V, x, y, z) {
   const r = streamAt(x, y, z, 8)
   const h = 6 + int(r, 3) + int(r, 2)
   for (const [ox, oz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
@@ -398,7 +398,7 @@ export function darkOak(V, x, y, z) {
  *     three layers under the top and radius 1 on the top, the side layers
  *     losing their corners.
  */
-export function hugeMushroom(V, x, y, z, red) {
+function hugeMushroom(V, x, y, z, red) {
   const r = streamAt(x, y, z, 9)
   let h = int(r, 3) + 4
   if (int(r, 12) === 0) h *= 2

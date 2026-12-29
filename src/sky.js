@@ -66,17 +66,14 @@ import { installSkyDome } from './skyDome.js'
  * but the conclusion it reaches -- "getting the real five-value table needs
  * per-face shading in the terrain fragment shader" -- has since been done.
  * blockLight.js owns MC_FACE_SHADE and applies it from `vNormalW`, terrain
- * reads no Babylon light at all any more, and this re-export exists so that
- * anyone who follows the comment above lands on the table rather than on a
- * missing symbol.
+ * reads no Babylon light at all any more.
  */
-export { MC_FACE_SHADE }
 
 /**
  * What a vertical face gets here. The mean of vanilla's 0.8 and 0.6, because
  * one ambient term cannot tell a north wall from an east one.
  */
-export const SIDE_SHADE = (MC_FACE_SHADE.north + MC_FACE_SHADE.east) / 2
+const SIDE_SHADE = (MC_FACE_SHADE.north + MC_FACE_SHADE.east) / 2
 
 /**
  * Straight down. Not "roughly down" -- any horizontal component at all is the

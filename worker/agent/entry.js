@@ -47,7 +47,7 @@ export const STUB_LINE = 'This build went out without my corpus, so I genuinely 
 const say = (text) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' })
 
 /** Turn the caller's `messages` (only the last one counts) into the one delta. */
-export function deltaOf(messages = []) {
+function deltaOf(messages = []) {
   const last = messages[messages.length - 1]
   return typeof last?.content === 'string'
     ? { role: 'user', content: last.content.trim().slice(0, 1000) }
@@ -94,7 +94,7 @@ export async function runTurnCore({
 }
 
 /** The SSE-framed form. See the header. */
-export function runAgentTurn({ env = {}, visitorId = null, channel = 'world', messages = [], worldContext = null, memory, clientTools = [], now = Date.now(), account = false, upstream = null, gate: g, system, chunks }) {
+function runAgentTurn({ env = {}, visitorId = null, channel = 'world', messages = [], worldContext = null, memory, clientTools = [], now = Date.now(), account = false, upstream = null, gate: g, system, chunks }) {
   const enc = new TextEncoder()
   const { readable, writable } = new TransformStream()
   const w = writable.getWriter()

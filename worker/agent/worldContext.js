@@ -30,16 +30,16 @@
  */
 import { PLACE_IDS } from '../../src/evanToolDefs.js'
 
-export const DIMENSIONS = ['overworld', 'nether', 'mountains']
-export const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator']
-export const WEATHER = ['clear', 'rain', 'thunder', 'snow']
-export const TIMES = ['dawn', 'day', 'dusk', 'night']
+const DIMENSIONS = ['overworld', 'nether', 'mountains']
+const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator']
+const WEATHER = ['clear', 'rain', 'thunder', 'snow']
+const TIMES = ['dawn', 'day', 'dusk', 'night']
 
 /* Block, item and mob ids: lower case, digits, underscores, an optional
  * `minecraft:` prefix (stripped). No spaces, so no sentences. */
-export const ID_RE = /^(?:minecraft:)?([a-z][a-z0-9_]{0,39})$/
+const ID_RE = /^(?:minecraft:)?([a-z][a-z0-9_]{0,39})$/
 /* Same rule as a player name everywhere else (src/identity.js, memory.js). */
-export const NAME_RE = /^[A-Za-z0-9_]{1,16}$/
+const NAME_RE = /^[A-Za-z0-9_]{1,16}$/
 
 export const LIMITS = {
   coord: 1_000_000,

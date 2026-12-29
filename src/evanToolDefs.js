@@ -17,8 +17,6 @@ import { MAX_NAME_LENGTH } from './identity.js'
  * lets it sit inside the cached prefix.
  */
 
-export const CHAPTER_IDS = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6']
-
 /*
  * THE PLACES HE CAN TAKE YOU, in tour order, and the chapter of Evan's life
  * each one is (the corpus and the visitor's memory are keyed by chapter).

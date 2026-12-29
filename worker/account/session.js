@@ -25,10 +25,10 @@ import { randomB64url } from './b64.js'
  * on a deploy with no secrets at all.
  */
 
-export const COOKIE = 'world_session'
+const COOKIE = 'world_session'
 const DAY = 24 * 60 * 60 * 1000
-export const GUEST_TTL = 365 * DAY
-export const ACCOUNT_TTL = 90 * DAY
+const GUEST_TTL = 365 * DAY
+const ACCOUNT_TTL = 90 * DAY
 
 /* `v_` plus 128 random bits. Short enough to be a WebAuthn user handle (64
  * bytes max) and a Durable Object name, and unguessable. */
@@ -137,14 +137,14 @@ export async function issueSession(env, id, account, gen = null) {
 }
 
 /** Ends every token issued so far for this account. Returns the new generation. */
-export async function revokeSessions(env, id) {
+async function revokeSessions(env, id) {
   if (!env.VISITOR) return null
   return visitorStub(env, id).bumpSessionGen()
 }
 
 /** Set-Cookie for a token. Secure is fine on http://localhost: browsers
  *  treat localhost as a secure context. */
-export function sessionCookie(token, account) {
+function sessionCookie(token, account) {
   const maxAge = Math.floor((account ? ACCOUNT_TTL : GUEST_TTL) / 1000)
   return `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`
 }

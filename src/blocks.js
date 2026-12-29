@@ -718,10 +718,10 @@ const CUBE_BY_KEY = new Map(CUBES.map(b => [b.key, b]))
  * Ids from 6000: blocks part 6 runs from 5119 concurrently, and the contiguity
  * check below lets the range up to here stand empty.
  * ------------------------------------------------------------------ */
-export const FACING_FIRST_ID = 6000
+const FACING_FIRST_ID = 6000
 const FACING_CUBES = []
 /** variant (or base) id -> { base, state } for every oriented cube. */
-export const CUBE_STATE = new Map()
+const CUBE_STATE = new Map()
 let facingNext = FACING_FIRST_ID
 
 /** placement(heading-facing, normal, heading, pitch) -> state name */
@@ -1659,8 +1659,6 @@ BAMBOO.push({
 /** The canonical bamboo block, for the item that places it. */
 export const BAMBOO_BLOCK_ID = BAMBOO_ID
 
-export const BAMBOO_SAPLING_ID = BAMBOO_ID + BAMBOO_VARIANTS * BAMBOO_LEAVES.length
-
 /* ------------------------------------------------------------------ *
  * Ground plants, for the landscape: grass, ferns, flowers, mushrooms,
  * the double-tall plants and the lily pad. Appended after bamboo, so
@@ -1792,7 +1790,7 @@ const CONNECTED_FAMILIES = [
 ]
 
 /** id -> { cls, base, accepts }, read by installConnections. */
-export const CONNECT_OF = new Map()
+const CONNECT_OF = new Map()
 const connectedSet = ([from, key, name, all, hardness, cls, accepts, extra]) => {
   const info = { cls, base: from, accepts: new Set(accepts) }
   const shape = cls === 'pane' ? 'pane' : 'fence'
@@ -1931,7 +1929,7 @@ NON_CUBE_VARIANTS.set(LADDER_ID, (facing, _half, normal) => {
 
 /* SNOW LAYERS: 1..8. `snow` is one layer and the item; clicking the top of a
  * snow layer with snow adds a layer (installPart3Behaviour). */
-export const SNOW_LAYER_ID = part3Take(8)
+const SNOW_LAYER_ID = part3Take(8)
 for (let n = 1; n <= 8; n++) {
   PART3.push({
     id: SNOW_LAYER_ID + n - 1, key: n === 1 ? 'snow' : `snow_${n}`, name: 'Snow', all: 'snow',
@@ -1951,7 +1949,7 @@ const PLATE_SOURCES = [
 ]
 
 /* PRESSURE PLATES: one id each, no powered state (no redstone here). */
-export const PRESSURE_PLATE_ID = part3Take(PLATE_SOURCES.length + 2)
+const PRESSURE_PLATE_ID = part3Take(PLATE_SOURCES.length + 2)
 ;[...PLATE_SOURCES,
   ['light_weighted', 'Light Weighted', 'gold_block', T(0.5)],
   ['heavy_weighted', 'Heavy Weighted', 'iron_block', T(0.5)],
@@ -1965,7 +1963,7 @@ export const PRESSURE_PLATE_ID = part3Take(PLATE_SOURCES.length + 2)
 
 /* BUTTONS: 8 states (4 walls, floor x2, ceiling x2); floor south is the item. */
 const BUTTON_CANONICAL = BUTTON_STATES.findIndex(([a, b]) => a === 'floor' && b === 'south')
-export const BUTTON_ID = part3Take(PLATE_SOURCES.length * BUTTON_STATES.length)
+const BUTTON_ID = part3Take(PLATE_SOURCES.length * BUTTON_STATES.length)
 PLATE_SOURCES.forEach(([m, M, tex, hardness], i) => {
   const base = BUTTON_ID + i * BUTTON_STATES.length
   BUTTON_STATES.forEach(([face, f], s) => {
@@ -1987,9 +1985,9 @@ PLATE_SOURCES.forEach(([m, M, tex, hardness], i) => {
 /* FENCE GATES: 4 facings x closed/open; south closed is the item. */
 const GATE_STATES = SIGN_FACINGS.flatMap(f => [[f, false], [f, true]])
 const GATE_CANONICAL = GATE_STATES.findIndex(([f, o]) => f === 'south' && !o)
-export const FENCE_GATE_ID = part3Take(PLANK_WOODS.length * GATE_STATES.length)
+const FENCE_GATE_ID = part3Take(PLANK_WOODS.length * GATE_STATES.length)
 /** id -> { base, facing, open } for fence gates and trapdoors, read by the toggle. */
-export const OPENABLE = new Map()
+const OPENABLE = new Map()
 PLANK_WOODS.forEach(([w, W], i) => {
   const base = FENCE_GATE_ID + i * GATE_STATES.length
   GATE_STATES.forEach(([f, open], s) => {
@@ -2004,7 +2002,7 @@ PLANK_WOODS.forEach(([w, W], i) => {
   NON_CUBE_VARIANTS.set(base + GATE_CANONICAL, (facing) =>
     base + GATE_STATES.findIndex(([f, o]) => f === facing && !o))
 })
-export const gateId = (base, facing, open) => base + GATE_STATES.findIndex(([f, o]) => f === facing && o === open)
+const gateId = (base, facing, open) => base + GATE_STATES.findIndex(([f, o]) => f === facing && o === open)
 
 /*
  * TRAPDOORS: 16 states (facing x half x open); north bottom closed is the
@@ -2016,7 +2014,7 @@ const TRAPDOOR_WOODS = [
   ['oak', 'Oak'], ['spruce', 'Spruce'], ['birch', 'Birch'], ['jungle', 'Jungle'], ['acacia', 'Acacia'],
   ['dark_oak', 'Dark Oak'], ['crimson', 'Crimson'], ['warped', 'Warped'], ['iron', 'Iron'],
 ]
-export const TRAPDOOR_ID = part3Take(TRAPDOOR_WOODS.length * TRAPDOOR_STATES.length)
+const TRAPDOOR_ID = part3Take(TRAPDOOR_WOODS.length * TRAPDOOR_STATES.length)
 TRAPDOOR_WOODS.forEach(([w, W], i) => {
   const base = TRAPDOOR_ID + i * TRAPDOOR_STATES.length
   TRAPDOOR_STATES.forEach(([f, half, open], s) => {
@@ -2035,11 +2033,11 @@ TRAPDOOR_WOODS.forEach(([w, W], i) => {
     return base + TRAPDOOR_STATES.findIndex(([a, h, o]) => a === f && h === half && !o)
   })
 })
-export const trapdoorId = (base, facing, half, open) =>
+const trapdoorId = (base, facing, half, open) =>
   base + TRAPDOOR_STATES.findIndex(([a, h, o]) => a === facing && h === half && o === open)
 
 /* RAILS: flat north_south and east_west only. */
-export const RAIL_ID = part3Take(2)
+const RAIL_ID = part3Take(2)
 PART3.push(
   { id: RAIL_ID, key: 'rail', name: 'Rail', all: 'rail', alpha: true, cutout: true, flatItem: true,
     shape: 'rail_north_south', hardness: T(0.7, false) },
@@ -2065,12 +2063,12 @@ NON_CUBE_VARIANTS.set(RAIL_ID, (facing) => (facing === 'north' || facing === 'so
  * none and substitutes the planks (scripts/build-textures.mjs).
  */
 const DOOR_WOODS = [...PLANK_WOODS, ['iron', 'Iron']]
-export const DOOR_STATES = SIGN_FACINGS.flatMap(f => ['left', 'right'].flatMap(h =>
+const DOOR_STATES = SIGN_FACINGS.flatMap(f => ['left', 'right'].flatMap(h =>
   [false, true].flatMap(o => ['lower', 'upper'].map(half => [f, h, o, half]))))
-export const DOOR_ID = part3Take(DOOR_WOODS.length * DOOR_STATES.length)
+const DOOR_ID = part3Take(DOOR_WOODS.length * DOOR_STATES.length)
 /** id -> { base, facing, hinge, open, half, iron } for every door state. */
 export const DOOR_OF = new Map()
-export const doorId = (base, facing, hinge, open, half) =>
+const doorId = (base, facing, hinge, open, half) =>
   base + DOOR_STATES.findIndex(([f, h, o, hf]) => f === facing && h === hinge && o === open && hf === half)
 DOOR_WOODS.forEach(([w, W], i) => {
   const base = DOOR_ID + i * DOOR_STATES.length
@@ -2092,7 +2090,7 @@ DOOR_WOODS.forEach(([w, W], i) => {
 
 /* The four trapdoor woods part 3 left out, same 16 states. */
 const TRAPDOOR_WOODS_2 = [['mangrove', 'Mangrove'], ['cherry', 'Cherry'], ['pale_oak', 'Pale Oak'], ['bamboo', 'Bamboo']]
-export const TRAPDOOR_ID_2 = part3Take(TRAPDOOR_WOODS_2.length * TRAPDOOR_STATES.length)
+const TRAPDOOR_ID_2 = part3Take(TRAPDOOR_WOODS_2.length * TRAPDOOR_STATES.length)
 TRAPDOOR_WOODS_2.forEach(([w, W], i) => {
   const base = TRAPDOOR_ID_2 + i * TRAPDOOR_STATES.length
   TRAPDOOR_STATES.forEach(([f, half, open], s) => {
@@ -2114,7 +2112,7 @@ TRAPDOOR_WOODS_2.forEach(([w, W], i) => {
  * LANTERNS: standing and hanging (LanternBlock: hanging when placed against
  * the underside of a block). Light 15, soul 10. Hardness 3.5, pickaxe.
  */
-export const LANTERN_ID = part3Take(4)
+const LANTERN_ID = part3Take(4)
 ;[['lantern', 'Lantern', 15], ['soul_lantern', 'Soul Lantern', 10]].forEach(([k, K, light], i) => {
   const id = LANTERN_ID + i * 2
   PART3.push(
@@ -2130,7 +2128,7 @@ export const LANTERN_ID = part3Take(4)
 })
 
 /* SOUL TORCH: the torch's five shapes with soul_torch art, light 10. */
-export const SOUL_TORCH_ID = part3Take(5)
+const SOUL_TORCH_ID = part3Take(5)
 PART3.push({
   id: SOUL_TORCH_ID, key: 'soul_torch', name: 'Soul Torch', all: 'soul_torch', alpha: true,
   shape: 'torch', cutout: true, flatItem: true, hardness: T(0, false),
@@ -2154,10 +2152,10 @@ NON_CUBE_VARIANTS.set(SOUL_TORCH_ID, (_f, _h, normal) => {
  * LEVERS: 12 positions (4 walls, floor x4, ceiling x4) x off/on. Floor
  * north off is the item. Right-click toggles (LeverBlock.pull). No redstone.
  */
-export const LEVER_STATES = LEVER_POSITIONS.flatMap(([face, f]) => [[face, f, false], [face, f, true]])
+const LEVER_STATES = LEVER_POSITIONS.flatMap(([face, f]) => [[face, f, false], [face, f, true]])
 const LEVER_CANONICAL = LEVER_STATES.findIndex(([a, b, on]) => a === 'floor' && b === 'north' && !on)
-export const LEVER_ID = part3Take(LEVER_STATES.length)
-export const leverId = (face, facing, on) =>
+const LEVER_ID = part3Take(LEVER_STATES.length)
+const leverId = (face, facing, on) =>
   LEVER_ID + LEVER_STATES.findIndex(([a, b, o]) => a === face && b === facing && o === on)
 LEVER_STATES.forEach(([face, f, on], s) => {
   OPENABLE.set(LEVER_ID + s, { kind: 'lever', face, facing: f, open: on })
@@ -2201,7 +2199,7 @@ function titleOf(k) { return k.replace(/(^|_)(\w)/g, (_, sp, c) => (sp ? ' ' : '
 
 /* SAPLINGS: cross models, flat items, need a block below. */
 const SAPLINGS = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'cherry', 'pale_oak']
-export const SAPLING_ID = part3Take(SAPLINGS.length)
+const SAPLING_ID = part3Take(SAPLINGS.length)
 SAPLINGS.forEach((w, i) => {
   PART3.push({
     id: SAPLING_ID + i, key: `${w}_sapling`, name: `${titleOf(w)} Sapling`, all: `${w}_sapling`,
@@ -2235,7 +2233,7 @@ PART3.push({
  * air and the click is not on the underside. Drops dirt. Moisture and
  * trampling are not modelled (nothing grows crops here).
  */
-export const FARMLAND_ID = part3Take(1)
+const FARMLAND_ID = part3Take(1)
 PART3.push({
   id: FARMLAND_ID, key: 'farmland', name: 'Farmland', top: 'farmland', side: 'dirt', bottom: 'dirt',
   shape: 'farmland', hardness: T(0.6, false),
@@ -2260,7 +2258,7 @@ for (const crop of Object.keys(CROP_ID)) {
     SUPPORT_RULES.set(CROP_ID[crop] + n, (get, x, y, z) => get(x, y - 1, z) === FARMLAND_ID)
   }
 }
-export function sugarCaneSupported(get, x, y, z) {
+function sugarCaneSupported(get, x, y, z) {
   const below = get(x, y - 1, z)
   if (below === SUGAR_CANE_ID) return true
   if (!CANE_SOIL.has(keyOfId(below))) return false
@@ -2300,9 +2298,9 @@ export function useHoe(noa, id, pos, heldKey, normal = null) {
  * plate's inner 14 px up to 4 px high) and release 20 ticks after the
  * player leaves (getPressedTime), 10 for the weighted ones. No redstone.
  */
-export const PRESSED_OF = new Map()
-export const UNPRESSED_OF = new Map()
-export const PRESSED_BUTTON_ID = part3Take(PLATE_SOURCES.length * BUTTON_STATES.length)
+const PRESSED_OF = new Map()
+const UNPRESSED_OF = new Map()
+const PRESSED_BUTTON_ID = part3Take(PLATE_SOURCES.length * BUTTON_STATES.length)
 PLATE_SOURCES.forEach(([m, M, tex, hardness], i) => {
   const base = BUTTON_ID + i * BUTTON_STATES.length
   BUTTON_STATES.forEach(([face, f], s) => {
@@ -2319,7 +2317,7 @@ PLATE_SOURCES.forEach(([m, M, tex, hardness], i) => {
 const PLATE_ALL = [...PLATE_SOURCES.map(([m, M, tex, h]) => [m, M, tex, h]),
   ['light_weighted', 'Light Weighted', 'gold_block', T(0.5)],
   ['heavy_weighted', 'Heavy Weighted', 'iron_block', T(0.5)]]
-export const PRESSED_PLATE_ID = part3Take(PLATE_ALL.length)
+const PRESSED_PLATE_ID = part3Take(PLATE_ALL.length)
 PLATE_ALL.forEach(([m, M, tex, hardness], i) => {
   const id = PRESSED_PLATE_ID + i
   PRESSED_OF.set(PRESSURE_PLATE_ID + i, id)
@@ -2338,7 +2336,7 @@ PLATE_ALL.forEach(([m, M, tex, hardness], i) => {
  * neighbours and lets fences and walls join a gate square to them; the
  * CONNECT_OF entries below are what it reads.
  */
-export const GATE_IN_WALL_ID = part3Take(PLANK_WOODS.length * GATE_STATES.length)
+const GATE_IN_WALL_ID = part3Take(PLANK_WOODS.length * GATE_STATES.length)
 PLANK_WOODS.forEach(([w, W], i) => {
   const normalBase = FENCE_GATE_ID + i * GATE_STATES.length
   const wallBase = GATE_IN_WALL_ID + i * GATE_STATES.length
@@ -2451,7 +2449,7 @@ export function usePart3Block(noa, id, pos) {
  * Doors open from either half (installPart4 keeps the other half in step);
  * iron ones do not open by hand (BlockSetType.IRON canOpenByHand false).
  */
-export function useDoor(noa, id, pos) {
+function useDoor(noa, id, pos) {
   const d = DOOR_OF.get(id)
   if (!d || d.iron) return false
   noa.setBlock(doorId(d.base, d.facing, d.hinge, !d.open, d.half), ...pos)
@@ -2566,12 +2564,12 @@ const PART6_LIMIT = 5999
  * signScreen.js read signs through isSignId / signNormal / isWallSign /
  * isHangingSign, which all answer from this map, so text works on every wood.
  */
-export const SIGN_OF = new Map()
+const SIGN_OF = new Map()
 for (let s = 0; s < SIGN_SEGMENTS; s++) SIGN_OF.set(STANDING_SIGN(s), { wood: 'oak', kind: 'standing', segment: s })
 for (const f of SIGN_FACINGS) SIGN_OF.set(WALL_SIGN.get(f), { wood: 'oak', kind: 'wall', facing: f })
 
 /* Standing and wall signs for the eleven woods after oak, 20 ids each. */
-export const SIGN_BASE = { oak: SIGN_ID }
+const SIGN_BASE = { oak: SIGN_ID }
 for (const [w, W] of PLANK_WOODS.filter(([w]) => w !== 'oak')) {
   const base = part3Take(SIGN_SEGMENTS + 4)
   SIGN_BASE[w] = base
@@ -2668,7 +2666,7 @@ function wallHangingCanPlace(ctx, f) {
   })
 }
 /** CeilingHangingSignBlock.canSurvive: the block above is sturdy at its bottom centre. */
-export const hangingCeilingSupported = (get, x, y, z, solidAt) => {
+const hangingCeilingSupported = (get, x, y, z, solidAt) => {
   const above = get(x, y + 1, z)
   return CONNECT_OF.has(above) || isHangingSign(above) || !!solidAt?.(x, y + 1, z)
 }
@@ -2748,8 +2746,8 @@ for (const [w, W] of HANGING_WOODS) {
  * wool is the same dye colour on a block texture), pole and bar oak planks.
  * Placement is the sign's (BannerItem is a StandingAndWallBlockItem).
  */
-export const BANNER_BASE = {}
-export const BANNER_OF = new Map()
+const BANNER_BASE = {}
+const BANNER_OF = new Map()
 DYES.forEach(([c, C]) => {
   const base = part3Take(SIGN_SEGMENTS + 4)
   BANNER_BASE[c] = base
@@ -2786,8 +2784,8 @@ DYES.forEach(([c, C]) => {
  * only the half you broke drops, so a bed always gives back one bed.
  * Sleeping is not modelled.
  */
-export const BED_OF = new Map()
-export const BED_BASE = {}
+const BED_OF = new Map()
+const BED_BASE = {}
 DYES.forEach(([c, C]) => {
   const base = part3Take(8)
   BED_BASE[c] = base
@@ -2819,8 +2817,8 @@ export const bedId = (base, facing, part) => base + SIGN_FACINGS.indexOf(facing)
  * latch, the nearest block textures to entity/chest/normal.png.
  */
 const CHEST_STAGES = CHEST_LID_DEGREES.length
-export const CHEST_ID = part3Take(SIGN_FACINGS.length * CHEST_KINDS.length * CHEST_STAGES)
-export const CHEST_OF = new Map()
+const CHEST_ID = part3Take(SIGN_FACINGS.length * CHEST_KINDS.length * CHEST_STAGES)
+const CHEST_OF = new Map()
 export const chestId = (facing, kind, stage = 0) =>
   CHEST_ID + (SIGN_FACINGS.indexOf(facing) * CHEST_KINDS.length + CHEST_KINDS.indexOf(kind)) * CHEST_STAGES + stage
 SIGN_FACINGS.forEach((f) => CHEST_KINDS.forEach((kind) => {
@@ -2849,8 +2847,8 @@ const CHEST_SIDE = { south: [1, 0, 0], north: [-1, 0, 0], west: [0, 0, -1], east
  */
 const RAIL_TYPES = [['rail', 'Rail'], ['powered_rail', 'Powered Rail'],
   ['detector_rail', 'Detector Rail'], ['activator_rail', 'Activator Rail']]
-export const RAIL_OF = new Map()
-export const RAIL_BASE = { rail: RAIL_ID }
+const RAIL_OF = new Map()
+const RAIL_BASE = { rail: RAIL_ID }
 RAIL_OF.set(RAIL_ID, { type: 'rail', shape: 'north_south' })
 RAIL_OF.set(RAIL_ID + 1, { type: 'rail', shape: 'east_west' })
 const RAIL_ID_OF = new Map([['rail:north_south', RAIL_ID], ['rail:east_west', RAIL_ID + 1]])
@@ -2874,7 +2872,7 @@ for (const [type, label] of RAIL_TYPES) {
     NON_CUBE_VARIANTS.set(base, (facing) => railId(type, facing === 'north' || facing === 'south' ? 'north_south' : 'east_west'))
   }
 }
-export const railId = (type, shape) => RAIL_ID_OF.get(`${type}:${shape}`) ?? null
+const railId = (type, shape) => RAIL_ID_OF.get(`${type}:${shape}`) ?? null
 const RAIL_ENDS = {
   north_south: ['north', 'south'], east_west: ['east', 'west'],
   ascending_north: ['north', 'south'], ascending_south: ['south', 'north'],
@@ -2970,7 +2968,7 @@ function railShapeFor(get, x, y, z, type, n, s, w, e, place) {
   return shape
 }
 /** RailState.place: the shape a rail takes as it is laid. */
-export function railShapeAt(get, x, y, z) {
+function railShapeAt(get, x, y, z) {
   const r = RAIL_OF.get(get(x, y, z))
   if (!r) return null
   const join = (dir) => {
@@ -3162,7 +3160,7 @@ export const BLOCK_TYPES = normaliseHardness(
  * Full cubes a fence or pane will NOT join, from vanilla's
  * `Block.isExceptionForConnection`: leaves, barrier, pumpkins, melon.
  */
-export const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
+const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
   .filter(b => /_leaves$|^(barrier|pumpkin|carved_pumpkin|jack_o_lantern|melon)$/.test(b.baseKey ?? b.key))
   .map(b => b.id))
 
@@ -3225,7 +3223,7 @@ export function faceMaterials(def) {
  * Every texture a block draws: its six cube faces plus any extra model slots
  * (`def.tex`, e.g. a pane's `edge`), for the texture build's material list.
  */
-export function textureNames(def) {
+function textureNames(def) {
   const out = faceMaterials(def).filter(Boolean)
   for (const n of Object.values(def.tex ?? {})) out.push(n)
   return out
@@ -3237,7 +3235,7 @@ export function textureNames(def) {
  * A slot is looked up in `def.tex`, then as a plain field (`top`, `side`),
  * then falls back to `def.all`, then to `def.side`.
  */
-export function shapeTextures(def, boxes) {
+function shapeTextures(def, boxes) {
   const names = []
   const index = {}
   for (const slot of shapeSlots(boxes)) {

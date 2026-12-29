@@ -32,7 +32,7 @@ import { bytesToB64url, utf8 } from '../account/b64.js'
  * document builds its URLs from the request (or PUBLIC_BASE_URL).
  */
 
-export const API_VERSION = '1.0.0'
+const API_VERSION = '1.0.0'
 const CONVERSATION = /^[A-Za-z0-9_-]{8,64}$/
 
 const CORS = {
@@ -52,7 +52,7 @@ function apiError(status, type, message, retryAfter) {
   return reply({ error: { type, message, ...(retryAfter ? { retry_after: Math.ceil(retryAfter) } : {}) } }, status, headers)
 }
 
-export function apiDoc(request, env) {
+function apiDoc(request, env) {
   const cfg = guardConfig(env)
   const base = (env.PUBLIC_BASE_URL || new URL(request.url).origin).replace(/\/$/, '')
   const win = (ws) => ws.map((x) => ({ per_seconds: x.w, requests: x.n }))

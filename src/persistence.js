@@ -52,18 +52,18 @@ import { paintingEntries, registerPainting, clearPainting } from './paintingArt.
  * spec measures. test/61-persistence.spec.js opts in.
  */
 
-export const SAVE_VERSION = 1
+const SAVE_VERSION = 1
 const DB_NAME = 'world'
 const STORE = 'saves'
 const SLOT = 'local'
 /* Matches worker/world/save.js. Beyond this the oldest edits are kept and new
  * ones are refused rather than the save silently failing to sync. */
-export const MAX_EDITS_PER_WORLD = 40_000
+const MAX_EDITS_PER_WORLD = 40_000
 const CHUNK = 32
 const LOCAL_SAVE_MS = 4_000
 const SYNC_MS = 30_000
 
-export function persistenceEnabled(storage = globalThis.localStorage) {
+function persistenceEnabled(storage = globalThis.localStorage) {
   try {
     if (storage?.getItem('world:persist') === '0') return false
     if (!globalThis.navigator?.webdriver) return true
@@ -99,7 +99,7 @@ async function idb(mode, fn) {
 }
 
 /** @returns {Promise<null | { save, syncedRev, dirty, owner }>} */
-export async function readLocal() {
+async function readLocal() {
   try { return (await idb('readonly', (s) => s.get(SLOT))) ?? null } catch { return null }
 }
 export async function writeLocal(record) {
@@ -125,7 +125,7 @@ function fnv(str) {
  * Edits: the union, and where both changed one coordinate `preferred` wins.
  * State (position, inventory, time): whichever was saved last.
  */
-export function mergeSaves(preferred, other) {
+function mergeSaves(preferred, other) {
   if (!other) return preferred
   if (!preferred) return other
   const worlds = {}

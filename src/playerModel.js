@@ -392,7 +392,7 @@ export function createFirstPersonArm(noa, material) {
  * @param {number} speed  horizontal speed, blocks/sec
  * @param {number} secs   tick length
  */
-export const STRIDE = {
+const STRIDE = {
   /** blocks/tick -> target amplitude, LivingEntity.calculateEntityAnimation */
   DISTANCE_GAIN: 4,
   /** WalkAnimationState.update's lerp factor, per Minecraft tick */

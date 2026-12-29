@@ -812,7 +812,7 @@ const NOT_IN_FLUID = Object.freeze({ fluid: null, height: 0 })
  * gates (creative invulnerability, the fallDamage game rule) and a second
  * place that subtracted from `health` would bypass all of them.
  */
-export function installFluidEffects(noa, { fluids, survival }) {
+function installFluidEffects(noa, { fluids, survival }) {
   noa.on('tick', (dt) => {
     const secs = dt / 1000
 
@@ -991,7 +991,7 @@ const BUDGET = 256
  *   twice as short, and the dimension can change under a running pool.
  * @param setBlock  the applier. See the note at installFluidFlow.
  */
-export function createFluidFlow(noa, { blockIds, flowTable, isNether, setBlock }) {
+function createFluidFlow(noa, { blockIds, flowTable, isNether, setBlock }) {
   /* id -> { fluid, level, falling }, and the inverse. Built once. */
   const metaById = new Map()
   const idFor = new Map()
@@ -1611,7 +1611,7 @@ const PUSH_DEFLATE_XZ = 0.001
  * the arrangement that stops the two disagreeing about who is in the water.
  */
 
-export function installFluidPush(noa, { flow }) {
+function installFluidPush(noa, { flow }) {
   let lastPush = [0, 0, 0]
 
   function pushOf(entity) {
