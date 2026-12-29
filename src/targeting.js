@@ -109,6 +109,17 @@ export function installShapeTargeting(noa, boxesFor) {
   const hi = [0, 0, 0]
   const cell = [0, 0, 0]
   const clip = { t: 0, axis: -1, sign: 0 }
+  /*
+   * WHERE A PICK WRITES. Only the camera's own pick (updateBlockTargets, no
+   * origin or direction given) writes noa._pickResult, because that object is not just a
+   * return value: placement reads `_pickResult.position` after the tick to
+   * get the sub-voxel hit height (slab halves, door hinges). Every other pick
+   * gets its own scratch. noa's shadow component picks straight down from
+   * every airborne entity with a shadow, AI Evan included, and when that
+   * shared the object it replaced the player's hit point with the ground
+   * under Evan, so a click high on a block's side placed a bottom slab.
+   */
+  const ownResult = { _localPosition: [0, 0, 0], position: [0, 0, 0], normal: [0, 0, 0] }
 
   noa._localPick = (pos = null, dirIn = null, dist = -1, blockTestFunction = null) => {
     if (dist === 0) return null
@@ -201,7 +212,7 @@ export function installShapeTargeting(noa, boxesFor) {
 
     if (!found) return null
 
-    const result = noa._pickResult
+    const result = (pos || dirIn) ? ownResult : noa._pickResult
     const rpos = result._localPosition
     const rnorm = result.normal
     rnorm[0] = 0; rnorm[1] = 0; rnorm[2] = 0
