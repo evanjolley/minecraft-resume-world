@@ -179,7 +179,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
   chat.command('op', 'Grants yourself operator status', async ([passphrase]) => {
     if (!passphrase) return chat.parseError('/op')
     report(await authority.requestOp(passphrase))
-  })
+  }, { args: [{ name: 'passphrase' }] })
 
   chat.command('deop', 'Gives up your operator status', async () => {
     report(await authority.requestDeop())
@@ -225,7 +225,10 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
         if (!at) return chat.parseError(`/summon ${args.join(' ')}`)
         mobs.summon(kind, at[0], at[1], at[2])
         say(`Summoned new ${kind[0].toUpperCase()}${kind.slice(1)}`)
-      }, opOnly)
+      }, { ...opOnly, args: [
+        { name: 'entity', options: () => Object.keys(mobs.SPECIES) },
+        { name: 'pos', optional: true },
+      ] })
   }
 
   /* ---------------- operators ---------------- */
@@ -234,7 +237,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     async ([mode]) => {
       if (!mode) return chat.parseError('/gamemode')
       report(await authority.requestGamemode(mode))
-    }, opOnly)
+    }, { ...opOnly, args: [{ name: 'gamemode', options: () => GAMEMODE_NAMES }] })
 
   /*
    * /time, vanilla's TimeCommand. `set` and `add` take the time argument with
@@ -264,9 +267,15 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
        * passphrase it answered "Unknown or incomplete command", which read as
        * a missing command. The clock is cosmetic and private, so there is
        * nothing to grief. */
-      suggest: (done) => (done.length === 0 ? ['set', 'add', 'query']
-        : done.length === 1 && done[0] === 'set' ? Object.keys(NAMED_TIMES)
-          : done.length === 1 && done[0] === 'query' ? ['daytime', 'gametime', 'day'] : []),
+      args: [
+        { name: 'set|add|query', literal: true, options: () => ['set', 'add', 'query'] },
+        {
+          name: 'time',
+          literal: (done) => done[0] === 'query',
+          options: (done) => (done[0] === 'set' ? Object.keys(NAMED_TIMES)
+            : done[0] === 'query' ? ['daytime', 'gametime', 'day'] : []),
+        },
+      ],
     })
 
   /*
@@ -341,7 +350,14 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     }
     report(res)
   }, {
-    suggest: (args) => (args.length <= 1 ? [...poiIds(), 'hub'] : []),
+    /* One argument, and the usage line, the autocomplete and the clickable
+     * list under a bare /tp all read it. The coordinate forms are operator
+     * extras and stay out of what a visitor is shown. */
+    args: [{
+      name: 'place',
+      options: (done) => (done.length === 0 ? [...poiIds(), 'hub'] : []),
+      describe: (id) => (id === 'hub' ? 'Spawn hub' : `${POI_BY_ID[id].name}, ${POI_BY_ID[id].label}`),
+    }],
     /* The typed or Tab-selected argument names a POI: build it now, so Enter
      * finds it ready. prewarm ignores anything that is not a POI id. */
     preview: (args) => { if (travel && args.length === 1) travel.prewarm(args[0]) },
@@ -368,7 +384,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     const count = rawCount === undefined ? 1 : Number(rawCount)
     if (!Number.isInteger(count) || count < 1) return fail(`Invalid count: ${rawCount}`)
     report(await authority.requestGive(def.id, count))
-  }, opOnly)
+  }, { ...opOnly, args: [{ name: 'item' }, { name: 'count', optional: true }] })
 
   chat.command('setblock', 'Sets one block: /setblock <x> <y> <z> <block>', async (args) => {
     const at = coords3(args)
@@ -380,7 +396,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     })
     if (!res.ok) return fail(res.error)
     say(`Changed the block at ${at[0]}, ${at[1]}, ${at[2]}`)
-  }, opOnly)
+  }, { ...opOnly, args: ['x', 'y', 'z', 'block'].map(name => ({ name })) })
 
   chat.command('fill', 'Fills a box: /fill <x1> <y1> <z1> <x2> <y2> <z2> <block>',
     async (args) => {
@@ -392,13 +408,16 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       report(await authority.requestFill({
         from: from.map(Math.floor), to: to.map(Math.floor), id: def.id,
       }))
-    }, opOnly)
+    }, { ...opOnly, args: ['x1', 'y1', 'z1', 'x2', 'y2', 'z2', 'block'].map(name => ({ name })) })
 
   chat.command('gamerule', `Sets a game rule: ${Object.keys(GAMERULES).join(', ')}`,
     async ([rule, value]) => {
       if (!rule) return chat.parseError('/gamerule')
       report(await authority.requestGamerule(rule, value))
-    }, opOnly)
+    }, { ...opOnly, args: [
+      { name: 'rule', options: () => Object.keys(GAMERULES) },
+      { name: 'value', optional: true },
+    ] })
 
   /*
    * /effect, in vanilla's grammar with vanilla's one-target simplification.
@@ -467,7 +486,13 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       const hidden = rawHide === 'true'
 
       report(await authority.requestEffect(bare(name), seconds, amplifier, hidden))
-    }, opOnly)
+    }, { ...opOnly, args: [
+      { name: 'give|clear', literal: true, options: () => ['give', 'clear'] },
+      { name: 'effect', options: () => EFFECT_KEYS, optional: (done) => done[0] === 'clear' },
+      { name: 'seconds', optional: true, options: (done) => (done[0] === 'give' ? ['infinite'] : []) },
+      { name: 'amplifier', optional: true },
+      { name: 'hideParticles', optional: true, options: () => ['true', 'false'] },
+    ] })
 
   /*
    * /weather, which used to report honestly that there was no weather to set.
@@ -500,7 +525,10 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
         if (duration === null) return fail(`Invalid time: ${rawDuration}`)
       }
       report(await authority.requestWeather(wkind, duration))
-    }, opOnly)
+    }, { ...opOnly, args: [
+      { name: 'weather', options: () => WEATHER_KINDS },
+      { name: 'duration', optional: true },
+    ] })
 
   /*
    * /dimension -- the way you get to the Nether, for now.
@@ -564,10 +592,11 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       report(await authority.requestDimension(name))
     }
     const list = authority.dimensionNames.join(', ')
+    const worldArgs = [{ name: 'world', options: () => authority.dimensionNames }]
     chat.command('world', `Moves you to another world: ${list}`,
-      async (args) => go(args, '/world'), opOnly)
+      async (args) => go(args, '/world'), { ...opOnly, args: worldArgs })
     chat.command('dimension', `Moves you to another dimension: ${list}`,
-      async (args) => go(args, '/dimension'), opOnly)
+      async (args) => go(args, '/dimension'), { ...opOnly, args: worldArgs })
   }
 
   return {

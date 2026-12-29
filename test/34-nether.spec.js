@@ -68,7 +68,9 @@ test('noa swaps its world data source, and the chunks really change', async ({ p
     const [x, y, z] = p.map(Math.floor)
     return { worldName: window.noa.worldName, under: window.noa.getBlock(x, y - 1, z) }
   })
-  expect(before.worldName).toBe('default')
+  // noa boots as 'default'; once any earlier spec has travelled and come
+  // back, dimensions.js has renamed it 'overworld'. Both are the overworld.
+  expect(['default', 'overworld']).toContain(before.worldName)
 
   const res = await enter(page, 'nether')
   expect(res.ok).toBe(true)
