@@ -83,6 +83,7 @@ import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
 import { installMobileUi } from './mobileUi.js'
+import { TOUCH_UI } from './touchUi.js'
 
 /*
  * THE BOOT GATE -- still a gate, no longer a download.
@@ -1588,6 +1589,16 @@ window.game = {
 
 // Phones only; a no-op on desktop. See src/mobileUi.js.
 window.game.mobileUi = installMobileUi(window.game)
+
+/*
+ * Touch controls (src/touch): movement, looking, breaking and using.
+ * Lazy-loaded behind touchUi.js's phone test so desktop never fetches them.
+ */
+if (TOUCH_UI) {
+  import('./touch/index.js').then((m) => m.installTouch(noa, {
+    inputLock, chat, aiEvan, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
+  }))
+}
 
 /*
  * DEV CONVENIENCE, AND MEANT TO BE DELETED.
