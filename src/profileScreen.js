@@ -1,3 +1,4 @@
+import { TOUCH_UI } from './touchUi.js'
 import { MAX_NAME_LENGTH } from './nickname.js'
 import { clearLocal, writeLocal } from './persistence.js'
 import { forgetVisitor, localVisitorId } from './aiEvan.js'
@@ -190,10 +191,16 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
 
   async function signIn() {
     busy(true); error.textContent = ''
-    await persist?.saveLocal()
+    /* The save is STARTED before the pause and awaited after the passkey
+     * call, not before it: saveLocal snapshots synchronously, so the order
+     * of what gets saved is unchanged, and account.login() reaches
+     * navigator.credentials still inside the tap (see account.prepare). */
+    const saved = persist?.saveLocal()
     const local = persist?.buildSave?.() ?? null
     persist?.pause()
-    const res = await account.login()
+    const loggingIn = account.login()
+    await saved
+    const res = await loggingIn
     if (!res.ok) { busy(false); persist?.resume(); error.textContent = res.error; return }
     if (!res.switched) {
       busy(false); persist?.resume()
@@ -366,6 +373,9 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     render()
     panel.classList.remove('hidden')
     pause.classList.add('profile-open')
+    // A phone would throw its keyboard over the panel on open; there the
+    // name field focuses when tapped, and the passkey options load now.
+    if (TOUCH_UI) { account.prepare?.(); return }
     input.focus()
     input.select()
   }

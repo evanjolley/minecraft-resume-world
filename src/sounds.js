@@ -753,6 +753,8 @@ const SYNTH_BED_VOLUME = 0.28
 /* Two seconds of white noise. Same trick as rainAudio.js, and deliberately
  * NOT imported from it: that module owns the rain graph, and reaching into it
  * for a buffer helper would make the two dispose together. */
+const GESTURES = ['mousedown', 'touchstart', 'touchend', 'keydown']
+
 function noiseBuffer(ctx, seconds = 2) {
   const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate)
   const d = buf.getChannelData(0)
@@ -962,12 +964,16 @@ export function installSounds(noa, deps = {}) {
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
     decodeAll()
     if (ctx.state === 'running') {
-      for (const ev of ['mousedown', 'touchstart', 'keydown']) {
+      for (const ev of GESTURES) {
         window.removeEventListener(ev, unlock, true)
       }
     }
   }
-  for (const ev of ['mousedown', 'touchstart', 'keydown']) {
+  /* touchend because phones grant audio activation on the END of a tap,
+   * never on touchstart: on iOS Safari and Android Chrome a gate that only
+   * hears touchstart (and a game that cancels the mouse events a tap would
+   * otherwise synthesize) never starts the context. Desktops never fire it. */
+  for (const ev of GESTURES) {
     // Capture phase, because menus and the chat box stop propagation on some
     // of these and the gate would never fire for a player who types first.
     window.addEventListener(ev, unlock, true)

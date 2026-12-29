@@ -82,6 +82,7 @@ import { heldTicketHeaders, warmTicket, warmTicketConfig } from './evanTicket.js
 import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
+import { installMobileUi } from './mobileUi.js'
 
 /*
  * THE BOOT GATE -- still a gate, no longer a download.
@@ -1584,6 +1585,9 @@ window.game = {
   ids,
   blockKey: (id) => BLOCK_TYPES.find(b => ids[b.key] === id)?.key ?? 'air',
 }
+
+// Phones only; a no-op on desktop. See src/mobileUi.js.
+window.game.mobileUi = installMobileUi(window.game)
 
 /*
  * DEV CONVENIENCE, AND MEANT TO BE DELETED.
