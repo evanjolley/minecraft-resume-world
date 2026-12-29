@@ -1,5 +1,11 @@
 # Future builds
 
+> **Historical.** Written for the road and plot overworld. The live world is hub
+> and spoke (`docs/GOAL.md` section 4): a spawn hub with signs and `/tp` to each
+> place in `TOUR_PLACES` (`src/evanToolDefs.js`). The old world is archived and
+> still loads with `/world claude-opus-5-1`. Read this for its reasoning, not
+> its layout.
+
 Everything here is secondary to one fact: **the island is empty.** That
 sentence has opened this file for the project's whole life and it is still the
 true one. The engine is in good shape and getting better; it now stands on flat
