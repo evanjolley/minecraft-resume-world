@@ -662,6 +662,28 @@ test.describe('public agent API', () => {
     expect(seen).toMatch(/event: reply/)
   })
 
+  test('world chat: a block only the turn gate saw still retracts the lines already released', async () => {
+    /* runTurn's per-sentence gate stops streaming at the bad sentence, so the
+     * stream filter never sees it and the clean first sentence is already out.
+     * The reply is the gate line; the client must be told to drop that line. */
+    const env = makeEnv({ NEVER_SAY_TERMS: '["Zzyzx Placeholder"]' })
+    const inner = async (args) => {
+      args.onText?.('I grew up in Omaha. ')
+      args.onText?.('I worked at Zzyzx Placeholder.')
+      return { model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'I grew up in Omaha. I worked at Zzyzx Placeholder.' }],
+        stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0 } }
+    }
+    const res = await routeGuard(req('/api/evan', { body: { visitorId: VISITOR, message: 'where are you from', stream: true }, ip: '192.0.2.62' }), env, ctx, { inner, memory: memory() })
+    const seen = await res.text()
+    expect(seen.toLowerCase()).not.toContain('zzyzx')
+    const iText = seen.indexOf('event: text')
+    const iRetract = seen.indexOf('event: retract')
+    const iReply = seen.indexOf('event: reply')
+    expect(iText).toBeGreaterThanOrEqual(0)
+    expect(iRetract).toBeGreaterThan(iText)
+    expect(iReply).toBeGreaterThan(iRetract)
+  })
+
   test('budget cap answers the API with 200 + capped, never a 500', async () => {
     const env = makeEnv({ AI_DAILY_BUDGET_USD: '0' })
     const m = fakeModel()
