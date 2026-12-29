@@ -24,11 +24,12 @@
  *
  * It records, it does not budget. The numbers go to the console as a table.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect, chromium } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDeployServer } from './helpers/deployServer.js'
+import { GL_FLAGS } from './helpers/launch.js'
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 const PORT = (Number(process.env.WORLD_PORT) || 5173) + 1
@@ -70,48 +71,83 @@ test.describe('boot on a throttled network (PERF=1)', () => {
   test.skip(!process.env.PERF, 'opt-in: PERF=1')
   test.skip(({ browserName }) => browserName !== 'chromium', 'CDP throttling is Chromium only')
 
-  let server
+  /*
+   * Its own Chromium, launched with the server's certificate pinned
+   * (`--ignore-certificate-errors-spki-list`). With only `ignoreHTTPSErrors`
+   * the page loads but Chrome never WRITES a response served under a
+   * certificate error to its HTTP cache, so the "warm" rows used to be cold
+   * boots over a warm connection. Pinned, the cert is valid and caching is
+   * real; the `cached` column counts requests the HTTP cache answered.
+   */
+  let server, browser
   test.beforeAll(async () => {
     if (!existsSync(join(DIST, 'index.html'))) throw new Error('no dist/: run `npm run build:deploy` first')
     server = await startDeployServer(DIST, PORT)
+    browser = await chromium.launch({ args: [...GL_FLAGS, `--ignore-certificate-errors-spki-list=${server.spki}`] })
   })
-  test.afterAll(() => server?.close())
+  test.afterAll(async () => {
+    await browser?.close()
+    server?.close()
+  })
 
-  test('cold and warm boot on Fast 3G and 4G', async ({ browser }) => {
-    test.setTimeout(600_000)
+  /* One visit in a NEW page of `context` (a new tab, as a returning visitor
+   * would open, rather than a same-URL navigation Chrome may treat as a reload). */
+  async function visit(context, cond) {
+    const page = await context.newPage()
+    await page.addInitScript(MARKS)
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Network.enable')
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, ...cond })
+    let bytes = 0, requests = 0, cached = 0, notModified = 0, counting = true
+    cdp.on('Network.loadingFinished', (e) => { if (counting) { bytes += e.encodedDataLength; requests++ } })
+    cdp.on('Network.responseReceived', (e) => {
+      if (!counting) return
+      if (e.response.fromDiskCache || e.response.fromMemoryCache) cached++
+      if (e.response.status === 304) notModified++
+    })
+    await page.goto(`https://127.0.0.1:${PORT}/?brain=stub&typing=off`, { waitUntil: 'commit' })
+    await page.waitForFunction(() => window.__boot?.frame != null, null, { timeout: 180_000, polling: 50 })
+    counting = false
+    await page.waitForFunction(() => window.__boot?.interactive != null, null, { timeout: 180_000, polling: 50 })
+    /* Atlas pages: done once the count has held still for 1.5 s. */
+    let last = -1, still = 0
+    while (still < 1500) {
+      const n = await page.evaluate(() => window.__boot.atlasCount || 0)
+      still = n === last ? still + 250 : 0; last = n
+      await page.waitForTimeout(250)
+    }
+    const b = await page.evaluate(() => window.__boot)
+    await page.close()
+    return { cardMs: Math.round(b.card), frameMs: Math.round(b.frame), texturedMs: Math.round(b.textured),
+      atlases: b.atlasCount, interactiveMs: Math.round(b.interactive), kbToFrame: Math.round(bytes / 1024),
+      requests, cached, notModified }
+  }
+
+  test('cold, warm within a day, and warm after a day, on Fast 3G and 4G', async () => {
+    test.setTimeout(900_000)
     const rows = []
     for (const [name, cond] of Object.entries(PROFILES)) {
-      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 } })
-      const page = await context.newPage()
-      await page.addInitScript(MARKS)
-      const cdp = await context.newCDPSession(page)
-      await cdp.send('Network.enable')
-      await cdp.send('Network.emulateNetworkConditions', { offline: false, ...cond })
-      for (const cache of ['cold', 'warm']) {
-        let bytes = 0, requests = 0, counting = true
-        const onDone = (e) => { if (counting) { bytes += e.encodedDataLength; requests++ } }
-        cdp.on('Network.loadingFinished', onDone)
-        await page.goto(`https://127.0.0.1:${PORT}/?brain=stub&typing=off`, { waitUntil: 'commit' })
-        await page.waitForFunction(() => window.__boot?.frame != null, null, { timeout: 180_000, polling: 50 })
-        counting = false
-        await page.waitForFunction(() => window.__boot?.interactive != null, null, { timeout: 180_000, polling: 50 })
-        cdp.off('Network.loadingFinished', onDone)
-        /* Atlas pages: done once the count has held still for 1.5 s. */
-        let last = -1, still = 0
-        while (still < 1500) {
-          const n = await page.evaluate(() => window.__boot.atlasCount || 0)
-          still = n === last ? still + 250 : 0; last = n
-          await page.waitForTimeout(250)
-        }
-        const b = await page.evaluate(() => window.__boot)
-        rows.push({ network: name, cache, cardMs: Math.round(b.card), frameMs: Math.round(b.frame),
-          texturedMs: Math.round(b.textured), atlases: b.atlasCount,
-          interactiveMs: Math.round(b.interactive), kbToFrame: Math.round(bytes / 1024), requests })
-      }
+      // Cold, then back the same day: everything fresh but index.html.
+      server.ageSeconds = 0
+      let context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+      rows.push({ network: name, cache: 'cold', ...await visit(context, cond) })
+      rows.push({ network: name, cache: 'warm, same day', ...await visit(context, cond) })
       await context.close()
+      /* Back after a day. Every response of the first visit claims to be a
+       * day old already (deployServer's ageSeconds), so the max-age=86400
+       * entries (paintings) are stale and revalidate, and the immutable /h/
+       * and /assets/ ones are still fresh. */
+      server.ageSeconds = 86_400 + 60
+      context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+      await visit(context, cond)
+      rows.push({ network: name, cache: 'warm, next day', ...await visit(context, cond) })
+      await context.close()
+      server.ageSeconds = 0
     }
     console.log(`boot on the deploy build (${process.env.NO_GL_FLAGS ? 'real GPU' : 'swiftshader'}):`)
     console.table(rows)
     for (const r of rows) expect(r.interactiveMs).toBeGreaterThan(0)
+    // The point of pinning the cert: a warm visit is answered by the cache.
+    for (const r of rows.filter((x) => x.cache !== 'cold')) expect(r.cached).toBeGreaterThan(r.requests / 2)
   })
 })

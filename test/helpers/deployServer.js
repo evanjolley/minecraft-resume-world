@@ -81,6 +81,12 @@ export function startDeployServer(dir, port) {
     const headers = { 'content-type': TYPES[ext] || 'application/octet-stream', etag: entry.etag,
       'cache-control': 'public, max-age=0, must-revalidate' }
     for (const r of rules) if (matches(r.pattern, url.pathname)) for (const [k, v] of r.headers) headers[k.toLowerCase()] = v
+    /* `server.ageSeconds`: pretend every response has sat in a shared cache
+     * this long. 150-boot-network sets a day to stand in for "the visitor
+     * comes back tomorrow": the browser stores each entry already that old,
+     * so max-age=86400 entries are stale on the next visit and year-long
+     * immutable ones are not, which is what a real day does to the cache. */
+    if (server.ageSeconds) headers.age = String(server.ageSeconds)
     if (req.headers['if-none-match'] === entry.etag) { res.writeHead(304, headers); return res.end() }
     const useBr = entry.br && /\bbr\b/.test(req.headers['accept-encoding'] || '')
     if (useBr) { headers['content-encoding'] = 'br'; headers.vary = 'accept-encoding' }
@@ -96,6 +102,7 @@ export function startDeployServer(dir, port) {
    * "warm" visit over it is really a cold one with a warm connection. A
    * browser launched with this pin treats the cert as valid, and caches.
    */
+  server.ageSeconds = 0
   server.spki = createHash('sha256')
     .update(new X509Certificate(tls.cert).publicKey.export({ type: 'spki', format: 'der' }))
     .digest('base64')
