@@ -76,6 +76,8 @@ export function createPoiDirectory({ stops = () => null, spawn = null } = {}) {
     list, get, poiAt,
     /** Can the player be teleported by an API (hub landed), or only walked? */
     get canTeleport() { return !!provider?.teleportPlayer },
+    /** Start building a place's world ahead of a trip there (travel.js prewarm). */
+    prewarm(id) { provider?.prewarm?.(id) },
     async teleportPlayer(id) {
       if (!provider?.teleportPlayer) return false
       await provider.teleportPlayer(id)

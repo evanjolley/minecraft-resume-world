@@ -212,6 +212,8 @@ function inspect(ctx, { poi, feature } = {}) {
 
 function guideTo(ctx, { poi } = {}) {
   const target = ctx.pois.get(poi)
+  /* The goal is picked; if it ends in a trip, the build can start now. */
+  if (target && ctx.pois.canTeleport) ctx.pois.prewarm?.(poi)
   const st = { phase: 'start', going: false, result: null, waitedMs: 0, waveT: 0 }
   return {
     poi,

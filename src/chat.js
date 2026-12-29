@@ -302,8 +302,8 @@ export function installChat(noa, {
    * @param {(args: string[], chat: object) => void | Promise<void>} run
    * @param {{ permission?: () => boolean }} [opts]
    */
-  const command = (cmdName, description, run, { permission = () => true, suggest = null } = {}) => {
-    commands.set(cmdName, { name: cmdName, description, run, permission, suggest })
+  const command = (cmdName, description, run, { permission = () => true, suggest = null, preview = null } = {}) => {
+    commands.set(cmdName, { name: cmdName, description, run, permission, suggest, preview })
   }
 
   /** Vanilla's exact two-line rejection, including the caret line that points
@@ -481,6 +481,19 @@ export function installChat(noa, {
       if (parts.length === 1 && token === '') suggestions = []   // a bare "/" lists nothing, like vanilla until you type
     }
     renderSuggestions()
+    previewTyped()
+  }
+  /* A command may look at its arguments while they are typed, before Enter:
+   * /tp uses it to start building the POI it names (travel.js prewarm). Runs
+   * on every edit and on every Tab, so a selected suggestion counts too. */
+  const previewTyped = () => {
+    const v = input.value
+    if (!v.startsWith('/')) return
+    const parts = v.slice(1).split(' ')
+    const cmd = commands.get(parts[0])
+    if (parts.length > 1 && cmd?.preview && cmd.permission()) {
+      try { cmd.preview(parts.slice(1)) } catch { /* a preview never blocks typing */ }
+    }
   }
   const renderSuggestions = () => {
     suggestEl.replaceChildren()
@@ -505,6 +518,7 @@ export function installChat(noa, {
     input.value = input.value.slice(0, suggestStart) + suggestions[suggestSel]
     input.setSelectionRange(input.value.length, input.value.length)
     renderSuggestions()
+    previewTyped()
   }
   input.addEventListener('input', computeSuggestions)
 

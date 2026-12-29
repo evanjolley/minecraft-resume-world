@@ -1148,6 +1148,12 @@ const aiEvan = installNPC(noa, {
       await bootCheck
       const reply = await brain(request)
       if (reply?.evan === 'left') evanLeaves()
+      /* A take_to_place in the reply: the destination is known now, before
+       * the line is said and the trip's fade starts, so its world starts
+       * building now (travel.js prewarm; anything not a POI id is ignored). */
+      for (const b of reply?.content ?? []) {
+        if (b?.type === 'tool_use' && b.name === 'take_to_place') travel.prewarm(b.input?.place)
+      }
       return reply
     },
     tools: createEvanTools({
