@@ -95,6 +95,7 @@ import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
 import { installMobileUi } from './mobileUi.js'
 import { TOUCH_UI } from './touchUi.js'
+import { installTitleScreen } from './titleScreen.js'
 
 /*
  * THE BOOT GATE -- still a gate, no longer a download.
@@ -1368,8 +1369,8 @@ if (!restored) {
 }
 
 /*
- * Pointer lock. There is no entry screen -- you spawn straight into the live
- * world -- so the first click on it captures the mouse. A click is required
+ * Pointer lock. The title screen's Play asks for it; otherwise (or if that
+ * was refused) the first click on the world captures the mouse. A click is required
  * because browsers only grant pointer lock from a real user gesture; there is
  * no way to have it on page load.
  */
@@ -1673,6 +1674,9 @@ window.game = {
 
 // Phones only; a no-op on desktop. See src/mobileUi.js.
 window.game.mobileUi = installMobileUi(window.game)
+
+// The title screen over the booting world; `?play` skips it. src/titleScreen.js.
+window.game.title = installTitleScreen(noa, { inputLock, menu, held, persist })
 
 /*
  * Touch controls (src/touch): movement, looking, breaking and using.

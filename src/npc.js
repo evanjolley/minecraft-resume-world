@@ -1304,7 +1304,8 @@ export function installNPC(noa, {
     steer(secs)
     const near = distanceTo()
     if (remote && near < GREET_RADIUS) remote = false
-    if (!talking && near < GREET_RADIUS) {
+    // Not behind the title screen: the visitor would never see the hello.
+    if (!talking && near < GREET_RADIUS && !document.body.classList.contains('title-open')) {
       talking = true
       /*
        * The greeting is emitted locally rather than routed through the agent.

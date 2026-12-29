@@ -413,7 +413,19 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
     def.onOpen?.()
   }
   function push(name) { stack.push(name); render() }
-  function back() { stack.pop(); render() }
+  /* A screen opened from the title (Options..., Privacy) has no pause menu
+   * under it: leaving its last screen closes the menu and calls this. */
+  let onExit = null
+  function back() {
+    stack.pop()
+    render()
+    if (!stack.length && onExit) {
+      const f = onExit
+      onExit = null
+      setOpen(false)
+      f()
+    }
+  }
   function closeOptions() { stack.length = 0; render() }
 
   const setOpen = (open) => {
@@ -439,6 +451,8 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
       inputLock.unlock('menu')
     }
   }
+
+  let quitToTitle = null
 
   /* ---- build the button layout ---- */
   const L = PAUSE_LAYOUT
@@ -471,12 +485,10 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
   const quitRow = document.createElement('div')
   quitRow.className = 'button-row'
   quitRow.appendChild(mkButton('Save and Quit to Title', () => {
-    // window.close() only works on windows a script opened, so a normal tab
-    // ignores it silently. With no title screen to return to, the honest
-    // equivalent is to close the menu and hand the cursor back, leaving the
-    // world running behind an un-captured mouse.
     setOpen(false)
-    window.close()
+    // The title screen (src/titleScreen.js) registers itself here.
+    if (quitToTitle) quitToTitle()
+    else window.close()
   }, { wide: true }))
   buttonRows.appendChild(quitRow)
 
@@ -507,7 +519,8 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
    */
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Escape') return
-    if (inputLock.otherScreenOpen('menu')) return
+    // 'title' too: Options... and Privacy open from the title screen.
+    if (inputLock.otherScreenOpen('menu', 'title')) return
     if (screen.classList.contains('hidden')) return
     if (stack.length) { back(); return }
     setOpen(false)
@@ -517,8 +530,11 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
   return {
     open: () => setOpen(true), close: () => setOpen(false),
     get isOpen() { return !screen.classList.contains('hidden') },
-    openPrivacy: () => { setOpen(true); stack.length = 0; push('privacy') },
-    openOptions: (name = 'options') => { setOpen(true); stack.length = 0; push('options'); if (name !== 'options') push(name) },
+    openPrivacy: ({ onExit: f = null } = {}) => { setOpen(true); stack.length = 0; onExit = f; push('privacy') },
+    openOptions: (name = 'options', { onExit: f = null } = {}) => {
+      setOpen(true); stack.length = 0; onExit = f; push('options'); if (name !== 'options') push(name)
+    },
+    setQuitToTitle: (f) => { quitToTitle = f },
     get screen() { return stack[stack.length - 1] ?? (screen.classList.contains('hidden') ? null : 'pause') },
     back,
   }

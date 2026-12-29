@@ -221,8 +221,8 @@ export function createInputLock(noa) {
      * not chat is currently holding a lock, which matters because it calls
      * this on the way out, after its own unlock has already run.
      */
-    otherScreenOpen(mine) {
-      for (const reason of screens) if (reason !== mine) return true
+    otherScreenOpen(...mine) {
+      for (const reason of screens) if (!mine.includes(reason)) return true
       return false
     },
 

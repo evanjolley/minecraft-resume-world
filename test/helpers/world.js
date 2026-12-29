@@ -167,8 +167,10 @@ const ALL_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'Control
  * and costs no request. Specs that want the memory route still route
  * /api/evan and call game.useBrain('evan'), which wins over this. `typing=off`
  * makes his lines post at once (src/npc.js, TYPING): specs check what he says.
+ * `play` skips the title screen (src/titleScreen.js), which a visitor clicks
+ * through; test/170-title-screen.spec.js covers it.
  */
-export const BOOT_URL = '/?brain=stub&typing=off'
+export const BOOT_URL = '/?brain=stub&typing=off&play'
 
 /**
  * Boot a page to a genuinely playable world.

@@ -57,6 +57,8 @@ const MARKS = () => {
   const poll = setInterval(() => {
     const card = document.getElementById('loading')
     if (card?.classList.contains('hidden')) mark('frame')
+    const title = document.getElementById('title')
+    if (title && !title.classList.contains('hidden') && card?.classList.contains('hidden')) mark('title')
     const noa = window.noa
     if (!noa || !window.game) return
     try {
@@ -92,7 +94,10 @@ test.describe('boot on a throttled network (PERF=1)', () => {
 
   /* One visit in a NEW page of `context` (a new tab, as a returning visitor
    * would open, rather than a same-URL navigation Chrome may treat as a reload). */
-  async function visit(context, cond) {
+  /* `play` skips the title screen, so the rows measure the world's boot the
+   * way they did before it existed; `title` is one visit as typed, timed to
+   * the title screen showing (it shows on the first frame). */
+  async function visit(context, cond, { title = false } = {}) {
     const page = await context.newPage()
     await page.addInitScript(MARKS)
     const cdp = await context.newCDPSession(page)
@@ -105,9 +110,16 @@ test.describe('boot on a throttled network (PERF=1)', () => {
       if (e.response.fromDiskCache || e.response.fromMemoryCache) cached++
       if (e.response.status === 304) notModified++
     })
-    await page.goto(`https://127.0.0.1:${PORT}/?brain=stub&typing=off`, { waitUntil: 'commit' })
+    await page.goto(`https://127.0.0.1:${PORT}/?brain=stub&typing=off${title ? '' : '&play'}`, { waitUntil: 'commit' })
     await page.waitForFunction(() => window.__boot?.frame != null, null, { timeout: 180_000, polling: 50 })
     counting = false
+    if (title) {
+      await page.waitForFunction(() => window.__boot?.title != null, null, { timeout: 180_000, polling: 50 })
+      const b = await page.evaluate(() => window.__boot)
+      await page.close()
+      return { cardMs: Math.round(b.card), frameMs: Math.round(b.frame), titleMs: Math.round(b.title),
+        kbToFrame: Math.round(bytes / 1024), requests }
+    }
     await page.waitForFunction(() => window.__boot?.interactive != null, null, { timeout: 180_000, polling: 50 })
     /* Atlas pages: done once the count has held still for 1.5 s. */
     let last = -1, still = 0
@@ -144,10 +156,15 @@ test.describe('boot on a throttled network (PERF=1)', () => {
       await context.close()
       server.ageSeconds = 0
     }
+    for (const [name, cond] of Object.entries(PROFILES)) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+      rows.push({ network: name, cache: 'cold, title screen', ...await visit(context, cond, { title: true }) })
+      await context.close()
+    }
     console.log(`boot on the deploy build (${process.env.NO_GL_FLAGS ? 'real GPU' : 'swiftshader'}):`)
     console.table(rows)
-    for (const r of rows) expect(r.interactiveMs).toBeGreaterThan(0)
+    for (const r of rows) expect(r.interactiveMs ?? r.titleMs).toBeGreaterThan(0)
     // The point of pinning the cert: a warm visit is answered by the cache.
-    for (const r of rows.filter((x) => x.cache !== 'cold')) expect(r.cached).toBeGreaterThan(r.requests / 2)
+    for (const r of rows.filter((x) => x.cache.startsWith('warm'))) expect(r.cached).toBeGreaterThan(r.requests / 2)
   })
 })
