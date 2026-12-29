@@ -26,7 +26,7 @@ import { readFileSync, statSync, existsSync, mkdtempSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join, extname, normalize } from 'node:path'
 import { brotliCompressSync, constants as Z } from 'node:zlib'
-import { createHash } from 'node:crypto'
+import { createHash, X509Certificate } from 'node:crypto'
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -89,5 +89,15 @@ export function startDeployServer(dir, port) {
     res.writeHead(200, headers)
     res.end(req.method === 'HEAD' ? undefined : body)
   })
+  /*
+   * The certificate's SPKI pin, for `--ignore-certificate-errors-spki-list`.
+   * `ignoreHTTPSErrors` alone gets the page to load, but Chrome does not WRITE
+   * a response served under a certificate error to its HTTP cache, so every
+   * "warm" visit over it is really a cold one with a warm connection. A
+   * browser launched with this pin treats the cert as valid, and caches.
+   */
+  server.spki = createHash('sha256')
+    .update(new X509Certificate(tls.cert).publicKey.export({ type: 'spki', format: 'der' }))
+    .digest('base64')
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)))
 }

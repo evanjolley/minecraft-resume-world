@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks, useGamemode, SURFACE_Y, ID } from './helpers/world.js'
+import { waitTicks, useGamemode, SURFACE_Y, ID, waitForChunksIdle } from './helpers/world.js'
 
 /*
  * THE SKY CHANNEL'S GATE COUNTS WHAT IT SAYS IT COUNTS.
@@ -39,10 +39,7 @@ import { waitTicks, useGamemode, SURFACE_Y, ID } from './helpers/world.js'
 const audit = (page, x, y, z) =>
   page.evaluate(([a, b, c]) => window.blockLight.skyGateAudit(a, b, c), [x, y, z])
 
-const drained = (page) => page.waitForFunction(() => {
-  const w = window.noa.world
-  return w._chunksToMesh.count() + w._chunksToMeshFirst.count() === 0
-}, null, { timeout: 30_000 })
+const drained = (page) => waitForChunksIdle(page, 30_000)
 
 /** In the chunk spanning x[-64,-33] z[-32,-1], clear of other specs' rigs. */
 const CX = -60

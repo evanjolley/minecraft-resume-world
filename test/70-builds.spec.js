@@ -37,7 +37,7 @@
  */
 import { test, expect } from './fixtures.js'
 import {
-  SURFACE_Y, getBlock, ID, teleport, BUILT_WORLD, enterWorld, leaveWorld,
+  SURFACE_Y, getBlock, ID, teleport, BUILT_WORLD, waitTicks, waitForChunksIdle,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 import { stamper } from '../src/builds/stamp.js'
@@ -392,8 +392,8 @@ test.describe('all eight stages are in the world', () => {
  * ------------------------------------------------------------------------
  */
 test.describe('the stages are standing in the running game', () => {
-  test.beforeEach(async ({ page }) => { await enterWorld(page, BUILT_WORLD) })
-  test.afterEach(async ({ page }) => { await leaveWorld(page) })
+  // Entered once for the describe, not per test: resetWorld keeps you here.
+  test.use({ homeWorld: BUILT_WORLD })
 
   test('Omaha: the house is standing, and you can walk into it', async ({ page }) => {
     /*
@@ -408,7 +408,8 @@ test.describe('the stages are standing in the running game', () => {
      */
     const door = [49 - ORIGIN_X, SURFACE_Y, 17 - ORIGIN_Z]
     await teleport(page, door[0] + 6.5, SURFACE_Y + 1, door[2] + 0.5)
-    await page.waitForTimeout(800)
+    await waitTicks(page, 2)
+    await waitForChunksIdle(page)
 
     // Doorway: air where you walk in, and a wall either side of it.
     expect(await getBlock(page, door[0], SURFACE_Y, door[2])).toBe(ID.air)
@@ -455,7 +456,8 @@ test.describe('the stages are standing in the running game', () => {
      * the chunk in memory.
      */
     await teleport(page, px(28) + 0.5, SURFACE_Y + 4, pz(13) + 0.5)
-    await page.waitForTimeout(800)
+    await waitTicks(page, 2)
+    await waitForChunksIdle(page)
 
     // The jambs first. If these are air the chunk is not loaded and the air
     // assertions below prove nothing, so this is the guard that stops this
@@ -483,7 +485,8 @@ test.describe('the stages are standing in the running game', () => {
     // Visual by nature, and the one that catches the failure a census cannot:
     // a build that reads from above and not at eye level.
     await teleport(page, 63 - ORIGIN_X + 0.5, SURFACE_Y + 1, 20 - ORIGIN_Z + 0.5)
-    await page.waitForTimeout(1200)
+    await waitTicks(page, 2)
+    await waitForChunksIdle(page)
     await shot(page, 'omaha-from-road')
   })
 })

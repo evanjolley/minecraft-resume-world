@@ -79,8 +79,12 @@ export const test = base.extend({
   // Auto-used so a test body never has to remember. Reset runs BEFORE, not
   // after: an assertion that fails mid-test would skip an `after` hook and
   // poison every test that followed.
-  page: async ({ world }, use) => {
-    await resetWorld(world.page)
+  /* The world a test starts in. `test.use({ homeWorld: BUILT_WORLD })` keeps a
+   * describe in that world across its tests; see resetWorld. */
+  homeWorld: ['overworld', { option: true }],
+
+  page: async ({ world, homeWorld }, use) => {
+    await resetWorld(world.page, { home: homeWorld })
     await use(world.page)
   },
 

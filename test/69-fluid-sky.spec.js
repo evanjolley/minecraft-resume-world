@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import sharp from 'sharp'
-import { teleport, look, waitFrames, waitTicks, useGamemode, HEADING, SURFACE_Y } from './helpers/world.js'
+import { teleport, look, waitFrames, waitTicks, useGamemode, HEADING, SURFACE_Y, waitForChunksIdle } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 /*
@@ -199,10 +199,7 @@ async function buildRoom(page, [cx, cz], { fluid, roofed }) {
  * than either of them -- the thing under test is written DURING meshing, so a
  * probe that runs early reads the previous mesh's buffers.
  */
-const drained = (page) => page.waitForFunction(() => {
-  const w = window.noa.world
-  return w._chunksToMesh.count() + w._chunksToMeshFirst.count() === 0
-}, null, { timeout: 20_000 })
+const drained = (page) => waitForChunksIdle(page, 20_000)
 
 /**
  * Read the two light lanes off the surface vertices of one pool.

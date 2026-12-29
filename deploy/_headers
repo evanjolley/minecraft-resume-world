@@ -50,29 +50,26 @@
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 
-# NOT immutable, and this is the subtle one. These names come out of public/
-# verbatim, so `atlas0.png` is a permanent URL whose CONTENT changes every time
-# the block palette does -- and an atlas layer index IS a block identity, so a
-# stale atlas doesn't look slightly old, it draws the wrong blocks. A day is
-# long enough to skip revalidation across a visit and short enough that a
-# palette change cannot haunt anyone.
+# textures/, sounds/, ui/ and skins/ ship under /h/<hash>/<dir>/, where the
+# hash covers every path and byte in that directory (scripts/build-deploy.mjs,
+# hashAssetDirs), and the bundle is rewritten to name the hashed path. Same
+# property as /assets/*: different bytes, different URL. So a warm visit
+# fetches none of the ~900 small files and revalidates none of them either,
+# which used to be a round trip each.
 #
-# The real fix is content-hashed atlas filenames out of build-textures.mjs, at
-# which point these move up to join /assets/*.
-/textures/*
-  Cache-Control: public, max-age=86400
+# The old rule here was `max-age=86400` on the plain /textures/* names, because
+# a stale atlas draws the wrong blocks: an atlas layer index IS a block
+# identity. That hazard is now the hash's job. Do not ship files under /h/ by
+# any route other than hashAssetDirs, or the promise below stops being true.
+/h/*
+  Cache-Control: public, max-age=31536000, immutable
 
-/ui/*
-  Cache-Control: public, max-age=86400
-
-/skins/*
+# Custom paintings keep their plain names (paintings.js builds them relative to
+# the page, which the hash rewrite cannot find), so they stay on a day.
+/paintings/*
   Cache-Control: public, max-age=86400
 
 # Left on the must-revalidate default on purpose: index.html is what points at
-# every hashed bundle, so caching it is caching the whole deploy. The resume is
-# a document Evan will replace without renaming.
-
-# Same reasoning as /textures/*: these filenames come out of public/ verbatim,
-# so they are permanent URLs whose bytes change when the sound source changes.
-/sounds/*
-  Cache-Control: public, max-age=86400
+# every hashed bundle and every hashed asset directory, so caching it is
+# caching the whole deploy. The resume is a document Evan will replace without
+# renaming.

@@ -181,7 +181,8 @@ export function installItemEntities(noa, deps = {}) {
     let mesh
     // `!def.flat`: a torch places a block and is still drawn as a sprite,
     // because vanilla's item model for it is `item/generated`. See items.js.
-    if (isBlockItem(id) && !def.flat) {
+    const cube = isBlockItem(id) && !def.flat
+    if (cube) {
       const block = BLOCK_BY_ID.get(def.places)
       if (!block) return null
       mesh = createHeldBlockMesh(noa, `drop-${def.key}`)
@@ -254,7 +255,10 @@ export function installItemEntities(noa, deps = {}) {
      * player is lit by the player's light. Worst case is a drop across a dark
      * room from a glowstone you are standing on.
      */
-    if (!isBlockItem(id)) {
+    /* `!cube`, not `!isBlockItem(id)`: a torch is a block item drawn by the
+     * sprite branch, so it builds its own material and needs the call too.
+     * Keyed on the item it was, a dropped torch stayed at emissive 0 forever. */
+    if (!cube) {
       trackEntityLight(mesh.material, () => noa.ents.getPosition(noa.playerEntity))
       // Without this the two lines above are dead. playerModel.js says why.
       keepMaterialLive(mesh.material)

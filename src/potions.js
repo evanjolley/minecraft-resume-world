@@ -1,4 +1,23 @@
 import { EFFECT_BY_KEY } from './effects.js'
+/*
+ * BABYLON BY FILE PATH, `.js` and all, and that is for node rather than Vite.
+ *
+ * scripts/build-textures.mjs (and 102-recipe-reachability, inside the test
+ * runner) import items.js under BARE NODE, and items.js imports this file for
+ * the potion table. Node resolves no extensionless deep path, so the usual
+ * `@babylonjs/core/Maths/math.color` throws ERR_MODULE_NOT_FOUND there; the
+ * same path with `.js` loads fine, and Vite resolves both spellings to one
+ * module, so nothing is bundled twice.
+ *
+ * entityLight.js and playerModel.js still use extensionless Babylon paths, so
+ * they cannot be imported from here: main.js hands their two functions in as
+ * `light`. Rejected: the dynamic import() this replaced. It hid the five
+ * modules from node, and cost the boot five facade chunks fetched one round
+ * trip after the main bundle, for modules that bundle already held.
+ */
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
+import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 import { MC, currentEyeHeight } from './physics.js'
 import { entitiesInBox, entityBox } from './entityBox.js'
 /* The cycle. See the note at the top of the file: this binding is in the
@@ -600,47 +619,11 @@ const MAX_FLIGHT_SECONDS = 20
 export function installPotions(noa, {
   inventory, effects, inputLock, authority, sounds = null,
   swirl = null,
+  /* `{ trackEntityLight, keepMaterialLive }`, handed in by main.js. See the
+   * Babylon note at the top of the file for why they are not imported here. */
+  light = null,
 } = {}) {
   const scene = noa.rendering.getScene()
-
-  /*
-   * BABYLON IS LOADED DYNAMICALLY HERE, and it is not a code-splitting trick.
-   *
-   * scripts/build-textures.mjs imports items.js under BARE NODE to read
-   * ITEM_TEXTURES, items.js imports this file for the potion table, and
-   * Babylon's deep paths (`@babylonjs/core/Meshes/Builders/planeBuilder`) have
-   * no file extension -- only a bundler resolves those, node throws
-   * ERR_MODULE_NOT_FOUND. A static import at the top of this file therefore
-   * breaks `npm run textures`, which is a build step, from a rendering detail.
-   *
-   * A dynamic import is not in the static graph, so node never follows it and
-   * Vite still bundles it. `gfx` is null for the first frames after load,
-   * which is why meshFor bails rather than throwing -- nothing can be in the
-   * air that early anyway.
-   *
-   * Rejected: splitting the table into a fourth file so items.js could import
-   * data without reaching rendering. It is the tidier graph and it is a file
-   * whose entire reason for existing is a module resolver's opinion about
-   * file extensions.
-   */
-  let gfx = null
-  Promise.all([
-    import('@babylonjs/core/Meshes/Builders/planeBuilder'),
-    import('@babylonjs/core/Materials/Textures/texture'),
-    import('@babylonjs/core/Maths/math.color'),
-    /*
-     * These two are local and would resolve under node on their own --
-     * playerModel.js would not, because it reaches Babylon statically, and it
-     * is in this list for the same reason the three above are.
-     */
-    import('./entityLight.js'),
-    import('./playerModel.js'),
-  ]).then(([plane, tex, color, light, model]) => {
-    gfx = {
-      CreatePlane: plane.CreatePlane, Texture: tex.Texture, Color3: color.Color3,
-      trackEntityLight: light.trackEntityLight, keepMaterialLive: model.keepMaterialLive,
-    }
-  })
 
   /* Resolved lazily, INSIDE the closure, for the cycle reason at the top of
    * this file: items.js is still evaluating when this module is loaded. */
@@ -765,15 +748,14 @@ export function installPotions(noa, {
   function meshFor(itemKey) {
     let m = meshes.get(itemKey)
     if (m) return m
-    if (!gfx) return null
-    m = gfx.CreatePlane(`splash-${itemKey}`, { size: THROW_SIZE * 2, sideOrientation: 2 }, scene)
+    m = CreatePlane(`splash-${itemKey}`, { size: THROW_SIZE * 2, sideOrientation: 2 }, scene)
     m.material = noa.rendering.makeStandardMaterial(`splash-${itemKey}-mat`)
-    const tex = new gfx.Texture(`/textures/item/${itemKey}.png`, scene, true, false,
-      gfx.Texture.NEAREST_SAMPLINGMODE)
+    const tex = new Texture(`/textures/item/${itemKey}.png`, scene, true, false,
+      Texture.NEAREST_SAMPLINGMODE)
     tex.hasAlpha = true
     m.material.diffuseTexture = tex
     m.material.useAlphaFromDiffuseTexture = true
-    m.material.specularColor = new gfx.Color3(0, 0, 0)
+    m.material.specularColor = new Color3(0, 0, 0)
     m.material.backFaceCulling = false
     /*
      * WITHOUT THESE THE BOTTLE IS BLACK, and it took a screenshot to see it:
@@ -786,8 +768,10 @@ export function installPotions(noa, {
      * the thing is a few blocks from the person who threw it and in the air
      * for under a second.
      */
-    gfx.trackEntityLight(m.material, () => noa.ents.getPosition(noa.playerEntity))
-    gfx.keepMaterialLive(m.material)
+    if (light) {
+      light.trackEntityLight(m.material, () => noa.ents.getPosition(noa.playerEntity))
+      light.keepMaterialLive(m.material)
+    }
     m.isPickable = false
     m.alwaysSelectAsActiveMesh = true
     m.setEnabled(false)
@@ -845,8 +829,7 @@ export function installPotions(noa, {
      * Still lazy per item key -- this is the same one-mesh-per-potion cache,
      * asked at the moment there is something to draw rather than at the
      * moment we are already drawing. It also gives the texture a frame's head
-     * start to upload. A null return (gfx not loaded yet) is ignored for the
-     * same reason beforeRender ignored it.
+     * start to upload.
      */
     meshFor(itemKey)
     sounds?.throw?.()

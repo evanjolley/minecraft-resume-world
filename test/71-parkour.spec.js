@@ -28,7 +28,7 @@
  */
 import { test, expect } from './fixtures.js'
 import {
-  SURFACE_Y, teleport, settleOnGround, position, BUILT_WORLD, enterWorld, leaveWorld,
+  SURFACE_Y, teleport, settleOnGround, position, BUILT_WORLD,
 } from './helpers/world.js'
 
 /*
@@ -46,8 +46,8 @@ import {
  * seconds each to prove nothing.
  */
 const inTheCourse = () => {
-  test.beforeEach(async ({ page }) => { await enterWorld(page, BUILT_WORLD) })
-  test.afterEach(async ({ page }) => { await leaveWorld(page) })
+  // Entered once for the describe, not per test: resetWorld keeps you here.
+  test.use({ homeWorld: BUILT_WORLD })
 }
 import { flatPatch, FLAT_PRESETS } from '../src/flatworld.js'
 import { GROUND_Y, ORIGIN_X, ORIGIN_Z, plot } from '../src/builds/plots.js'
