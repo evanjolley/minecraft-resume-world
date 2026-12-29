@@ -615,8 +615,13 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     const p = playerPos()
     const follow = noa.ents.getState(noa.camera.cameraTarget, 'followsEntity')
     const eye = [p[0], p[1] + (follow?.offset?.[1] ?? 1.62), p[2]]
-    const h = noa.camera.heading, pt = noa.camera.pitch
-    const dir = [Math.sin(h) * Math.cos(pt), -Math.sin(pt), Math.cos(h) * Math.cos(pt)]
+    /*
+     * The camera's direction, not one rebuilt from heading and pitch: on a
+     * phone src/touch wraps getDirection to return the ray under the finger,
+     * so a tap or hold on a cow hits that cow wherever it is on screen. On
+     * desktop it is the same vector noa derives from heading and pitch.
+     */
+    const dir = noa.camera.getDirection()
     const reach = authority.caps().instantBreak ? REACH_CREATIVE : REACH
     let best = null, bestT = reach
     // A block in the way stops the swing: vanilla picks the nearer hit.

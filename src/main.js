@@ -1602,7 +1602,7 @@ window.game.mobileUi = installMobileUi(window.game)
  */
 if (TOUCH_UI) {
   import('./touch/index.js').then((m) => m.installTouch(noa, {
-    inputLock, chat, aiEvan, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
+    inputLock, chat, aiEvan, mobs, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
   }))
 }
 

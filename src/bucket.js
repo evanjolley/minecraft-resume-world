@@ -120,12 +120,10 @@ function bucketRay(noa, stopAtSource) {
    * crosshair. physics.js owns the eased eye height the camera uses. */
   const eye = [p[0], p[1] + currentEyeHeight(), p[2]]
 
-  /* noa's heading gives forward = (sin h, cos h) and its pitch is positive
-   * looking DOWN, which is why y is negated. Same conversion as itemEntity's
-   * throw -- if one is ever wrong they are both wrong together. */
-  const h = noa.camera.heading
-  const cp = Math.cos(noa.camera.pitch)
-  const dir = [Math.sin(h) * cp, -Math.sin(noa.camera.pitch), Math.cos(h) * cp]
+  /* The camera's own direction, which on a phone src/touch wraps to the ray
+   * under the finger, so a tapped bucket fills or pours where it was tapped.
+   * On desktop it is the vector noa derives from heading and pitch. */
+  const dir = noa.camera.getDirection()
 
   const reach = noa.blockTestDistance ?? 5
   let prev = [Math.floor(eye[0]), Math.floor(eye[1]), Math.floor(eye[2])]

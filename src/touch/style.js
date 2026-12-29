@@ -36,15 +36,24 @@ html.touch #hud { z-index: 8; }
 #touch-ui .tc-btn.hidden { display: none; }
 #touch-ui .tc-dpad .tc-diag { visibility: hidden; }
 #touch-ui .tc-dpad.fwd .tc-diag { visibility: visible; }
+/*
+ * Bottom offsets are set by the HUD, not by taste. At GUI scale 2 (every
+ * phone's, settings.js) the hotbar, hearts and xp bar take the bottom 84 px
+ * of the screen's middle 364, so on a phone under ~730 px wide (iPhone SE,
+ * small Androids) the d-pad's right arrow would sit on the hearts. 34 px up
+ * puts that row above the bars on every phone; the down arrow, the one
+ * button lower than that, is left of the hotbar even at 640 wide.
+ * test/153-mobile-layout.spec.js measures it on four phones.
+ */
 #touch-ui .tc-dpad {
   position: absolute; left: calc(16px + var(--sa-left, 0px));
-  bottom: calc(16px + var(--sa-bottom, 0px));
+  bottom: calc(34px + var(--sa-bottom, 0px));
   width: calc(var(--tb) * 3); height: calc(var(--tb) * 3);
 }
 #touch-ui .tc-stick {
-  position: absolute; left: calc(20px + var(--sa-left, 0px));
-  bottom: calc(20px + var(--sa-bottom, 0px));
-  width: calc(var(--tb) * 2.6); height: calc(var(--tb) * 2.6); border-radius: 50%;
+  position: absolute; left: calc(16px + var(--sa-left, 0px));
+  bottom: calc(56px + var(--sa-bottom, 0px));
+  width: calc(var(--tb) * 2.4); height: calc(var(--tb) * 2.4); border-radius: 50%;
   background: rgba(0, 0, 0, 0.3); border: 2px solid rgba(255, 255, 255, 0.4);
 }
 #touch-ui .tc-knob {
@@ -53,7 +62,7 @@ html.touch #hud { z-index: 8; }
   background: rgba(255, 255, 255, 0.4);
 }
 #touch-ui .tc-right {
-  position: absolute; right: calc(24px + var(--sa-right, 0px));
+  position: absolute; right: calc(16px + var(--sa-right, 0px));
   bottom: calc(28px + var(--sa-bottom, 0px));
   width: calc(var(--tb) * 1.2); height: calc(var(--tb) * 2.4);
 }

@@ -59,7 +59,7 @@ const DEG_PER_PX = 0.25
 /** Reach for tapping AI Evan; vanilla interaction reach. */
 const TALK_REACH = 6
 
-export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = () => {} }) {
+export function installTouch(noa, { inputLock, chat, aiEvan, mobs, flight, haptic = () => {} }) {
   const root = document.documentElement
   const style = document.createElement('style')
   style.textContent = TOUCH_CSS
@@ -147,8 +147,31 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
    * get their own taps and everything else falls through to here.
    */
 
+  /* ---------------- measured boxes ---------------- */
+  /*
+   * Control and canvas boxes, measured once and kept until the layout can
+   * have changed (resize, rotation, a layout option, a screen closing).
+   * Every touchmove used to read them fresh, and a read right after the
+   * previous move's class toggle forces a synchronous layout per move; a
+   * held touch-aimed break read the canvas box every frame.
+   */
+  let rects = null
+  const box = (k) => {
+    if (!rects) {
+      rects = {
+        dpad: dpad.getBoundingClientRect(), stick: stick.getBoundingClientRect(),
+        right: right.getBoundingClientRect(), canvas: noa.container.canvas.getBoundingClientRect(),
+      }
+    }
+    return rects[k]
+  }
+  const remeasure = () => { rects = null }
+  window.addEventListener('resize', remeasure, { passive: true })
+  window.visualViewport?.addEventListener('resize', remeasure, { passive: true })
+
   /* ---------------- options ---------------- */
   function applyOptions() {
+    rects = null
     dpad.style.display = opts.layout === 'dpad' ? '' : 'none'
     stick.style.display = opts.layout === 'joystick' ? '' : 'none'
     root.style.setProperty('--touch-crosshair', opts.aim === 'crosshair' ? 'block' : 'none')
@@ -188,6 +211,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   }
 
   /* ---------------- geometry ---------------- */
+
   const inRect = (r, x, y, pad = 0) =>
     r && r.width > 0 && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad
   const hotbarEl = document.getElementById('hotbar')
@@ -214,7 +238,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
 
   /** Unit world-space ray through screen point (x, y), from the camera's angles. */
   function screenRay(x, y, out = [0, 0, 0]) {
-    const r = noa.container.canvas.getBoundingClientRect()
+    const r = box('canvas')
     const t = Math.tan(noa.rendering.camera.fov / 2)
     const nx = ((x - r.left) / r.width * 2 - 1) * t * (r.width / r.height)
     const ny = (1 - (y - r.top) / r.height * 2) * t
@@ -266,7 +290,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   }
 
   function dpadMove(x, y) {
-    const r = dpad.getBoundingClientRect()
+    const r = box('dpad')
     if (!inRect(r, x, y, 20)) { setDir(false, false, false, false); return }
     const col = Math.max(0, Math.min(2, Math.floor((x - r.left) / r.width * 3)))
     const row = Math.max(0, Math.min(2, Math.floor((y - r.top) / r.height * 3)))
@@ -276,7 +300,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   }
 
   function stickMove(x, y) {
-    const r = stick.getBoundingClientRect()
+    const r = box('stick')
     const R = r.width / 2
     let dx = (x - (r.left + R)) / R, dy = (y - (r.top + R)) / R
     const m = Math.hypot(dx, dy)
@@ -362,9 +386,12 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     if (holdId !== null) return
     if (touchAim()) aimDir = dir
     noa.once('tick', () => {
-      press('alt-fire', true)
+      // A mob under the finger takes a hit (Bedrock's tap-to-attack);
+      // mobs.js aims along getDirection, which is the finger's ray here.
+      const action = mobs?.targeted?.() ? 'fire' : 'alt-fire'
+      press(action, true)
       noa.once('tick', () => {
-        press('alt-fire', false)
+        press(action, false)
         if (holdId === null) aimDir = null
       })
     })
@@ -378,9 +405,9 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
       if (layer.classList.contains('screen-open')) continue
 
       // Jump / fly buttons.
-      if (inRect(right.getBoundingClientRect(), x, y, 12)) {
+      if (inRect(box('right'), x, y, 12)) {
         let action = 'jump'
-        if (flight?.flying) action = y > right.getBoundingClientRect().top + right.offsetHeight / 2 ? 'sneak' : 'jump'
+        if (flight?.flying) action = y > box('right').top + box('right').height / 2 ? 'sneak' : 'jump'
         rightTouches.set(id, action)
         haptic()
         if (action === 'sneak') syncSneak(); else press('jump', true)
@@ -389,22 +416,22 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
       }
       // Movement control.
       if (!moveTouch) {
-        if (opts.layout === 'dpad' && inRect(dpad.getBoundingClientRect(), x, y, 8)) {
+        if (opts.layout === 'dpad' && inRect(box('dpad'), x, y, 8)) {
           moveTouch = { id, kind: 'dpad' }
-          const r = dpad.getBoundingClientRect()
+          const r = box('dpad')
           const col = Math.floor((x - r.left) / r.width * 3), row = Math.floor((y - r.top) / r.height * 3)
           if (row === 1 && col === 1) { haptic(); setSneakToggle(!sneakToggled); continue }
           dpadMove(x, y)
           continue
         }
-        if (opts.layout === 'joystick' && inRect(stick.getBoundingClientRect(), x, y, 30)) {
+        if (opts.layout === 'joystick' && inRect(box('stick'), x, y, 30)) {
           moveTouch = { id, kind: 'stick' }
           stickMove(x, y)
           continue
         }
       }
       // Everything else is the world: look, tap, hold.
-      const w = { x0: x, y0: y, x, y, t0: performance.now(), mode: 'pending', timer: 0 }
+      const w = { x0: x, y0: y, x, y, t0: e.timeStamp, mode: 'pending', timer: 0 }
       w.timer = setTimeout(() => { if (w.mode === 'pending') startHold(id) }, HOLD_MS)
       world.set(id, w)
     }
@@ -454,8 +481,18 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
       if (!w) continue
       world.delete(id)
       clearTimeout(w.timer)
-      if (w.mode === 'hold' && holdId === id) endHold()
-      else if (w.mode === 'pending' && e.type === 'touchend') tap(w.x, w.y)
+      /*
+       * A finger that lifted before HOLD_MS is a tap, by the events' own
+       * clocks, even if the hold timer got to run first. On a slow frame the
+       * timer and the touchend are both queued behind it and the timer can
+       * win, which turned a quick tap (open a chest, pour a bucket) into a
+       * fraction of a break that did nothing.
+       */
+      const quick = e.type === 'touchend' && e.timeStamp - w.t0 < HOLD_MS
+      if (w.mode === 'hold' && holdId === id) {
+        endHold()
+        if (quick) tap(w.x, w.y)
+      } else if (w.mode === 'pending' && e.type === 'touchend') tap(w.x, w.y)
     }
   }
 
@@ -486,6 +523,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     if (open !== wasOpen) {
       wasOpen = open
       layer.classList.toggle('screen-open', open)
+      rects = null
       if (open) cancelAll()
     }
     const flying = !!flight?.flying
