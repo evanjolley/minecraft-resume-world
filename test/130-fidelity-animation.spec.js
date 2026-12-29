@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   look, HEADING, waitTicks, fovDegrees, teleport, settleOnGround, useGamemode,
-  doubleTapFly, DROP_X, DROP_Z, SURFACE_Y,
+  doubleTapFly, DROP_X, DROP_Z, SURFACE_Y, waitSettled,
 } from './helpers/world.js'
 
 /*
@@ -25,10 +25,14 @@ const persp = (page) => page.evaluate(() => {
   }
 })
 
+/** The walk amplitude, for waiting until it has finished easing. */
+const strideAmount = async (page) => (await persp(page)).stride.amount
+
 /** Stride phase advanced per second over `ms`, and the amplitude at the end. */
 async function strideRate(page, ms) {
   const a = await persp(page)
   const t0 = Date.now()
+  // The window IS the measurement: phase per second needs a span of time.
   await page.waitForTimeout(ms)
   const b = await persp(page)
   return { rate: (b.stride.swing - a.stride.swing) / ((Date.now() - t0) / 1000), amount: b.stride.amount }
@@ -53,7 +57,7 @@ test.describe('walk cycle: WalkAnimationState', () => {
     await flatGround.build()
     await look(page, { heading: HEADING.westPlusX })
     await page.keyboard.down('KeyW')
-    await page.waitForTimeout(900)
+    await waitSettled(page, strideAmount, { changedFrom: 0, eps: 0.01 })
     const m = await strideRate(page, 1500)
     await page.keyboard.up('KeyW')
     expect(m.amount).toBeCloseTo(0.8634, 1)
@@ -65,7 +69,7 @@ test.describe('walk cycle: WalkAnimationState', () => {
     await look(page, { heading: HEADING.westPlusX })
     await page.keyboard.down('KeyW')
     await page.keyboard.down('ControlLeft')
-    await page.waitForTimeout(900)
+    await waitSettled(page, strideAmount, { changedFrom: 0, eps: 0.01 })
     const m = await strideRate(page, 1200)
     await page.keyboard.up('ControlLeft')
     await page.keyboard.up('KeyW')
@@ -76,7 +80,7 @@ test.describe('walk cycle: WalkAnimationState', () => {
   test('standing still: the phase stops and the arms only breathe', async ({ page }) => {
     await settleOnGround(page)
     await holdNothing(page)
-    await page.waitForTimeout(800)
+    await waitSettled(page, strideAmount)
     const m = await strideRate(page, 600)
     expect(m.rate).toBeLessThan(0.05)
     const s = await persp(page)
@@ -99,7 +103,9 @@ test('holding an item raises the arm 18 degrees: ArmPose.ITEM', async ({ page })
     g.inventory.select(0)
     g.inventory.emitChange()
   })
-  await page.waitForTimeout(500)
+  await page.waitForFunction(() => window.game.perspective.pose.holding,
+    null, { timeout: 5_000, polling: 50 }).catch(() => {})
+  await waitTicks(page, 2)
   const s = await persp(page)
   expect(s.pose.holding).toBe(true)
   const bobX = Math.sin(s.pose.ageInTicks * 0.067) * 0.05
@@ -117,7 +123,9 @@ test.describe('flying', () => {
     await useGamemode(page, 'creative')
     await doubleTapFly(page)
     await page.keyboard.down('Space')
-    await page.waitForTimeout(600)
+    await page.waitForFunction((y) => window.noa.ents
+      .getPositionData(window.noa.playerEntity).position[1] > y,
+    SURFACE_Y + 1.5, { timeout: 5_000, polling: 50 })
     await page.keyboard.up('Space')
     await teleport(page, DROP_X, 205, DROP_Z)
     await waitTicks(page, 3)
@@ -126,6 +134,8 @@ test.describe('flying', () => {
   test('descending with Shift does not crouch the model (updatePlayerPose)', async ({ page }) => {
     await fly(page)
     await page.keyboard.down('ShiftLeft')
+    // A measurement window: the claim is that the model does NOT crouch while
+    // Shift is held, so there is no event to wait for, only time to give it.
     await page.waitForTimeout(300)
     const s = await persp(page)
     await page.keyboard.up('ShiftLeft')
@@ -135,13 +145,12 @@ test.describe('flying', () => {
 
   test('FOV: x1.1 flying, x1.265 sprint-flying', async ({ page }) => {
     await fly(page)
-    await page.waitForTimeout(600)
-    expect(await fovDegrees(page)).toBeCloseTo(77, 1)
+    const flyingFov = await waitSettled(page, fovDegrees)
+    expect(flyingFov).toBeCloseTo(77, 1)
     await look(page, { heading: HEADING.eastMinusX })
     await page.keyboard.down('KeyW')
     await page.keyboard.down('ControlLeft')
-    await page.waitForTimeout(900)
-    const fov = await fovDegrees(page)
+    const fov = await waitSettled(page, fovDegrees, { changedFrom: flyingFov, eps: 0.01 })
     await page.keyboard.up('ControlLeft')
     await page.keyboard.up('KeyW')
     expect(fov).toBeCloseTo(88.55, 1)
@@ -151,7 +160,9 @@ test.describe('flying', () => {
     await fly(page)
     await look(page, { heading: HEADING.eastMinusX })
     await page.keyboard.down('KeyD')
-    await page.waitForTimeout(1200)
+    // Until the torso has finished turning and the stride has finished easing.
+    const turn = async (p) => { const v = await persp(p); return [v.bodyYaw, v.stride.amount] }
+    await waitSettled(page, turn, { changedFrom: await turn(page), eps: 0.005 })
     const s = await persp(page)
     await page.keyboard.up('KeyD')
     let off = (s.bodyYaw - s.heading) % (2 * Math.PI)
