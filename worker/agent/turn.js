@@ -103,13 +103,29 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const queryText = visitorText || lastVisitorLine(begun.history)
   const hits = retrieveForTurn(queryText, chunks, { previous: visitorText ? lastVisitorLine(begun.history) : '' })
   /* What the world tells the brain this turn (where they are, what they just
-   * did), after the retrieval note, same uncached slot. */
+   * did), after the retrieval note. */
   const context = renderTurnContext(hits) + (worldContext ? `\n\nTHE WORLD RIGHT NOW\n${String(worldContext).slice(0, 1500)}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
 
   const work = [...begun.history, ...begun.incoming]
   const appended = []
+  /*
+   * THE TURN NOTE IS STORED. It goes in as a mid-conversation system message
+   * right after the visitor's message and is committed with the reply, so
+   * the transcript is append-only: turn N+1's request starts with exactly
+   * turn N's request plus its reply. A note sent once and then dropped would
+   * be a history edit, which misses the cache from that point and, on the
+   * models with preserved thinking, invalidates every later thinking block.
+   * It always sits after a user message and before an assistant one (every
+   * path that commits it also appends a reply), which is where the API
+   * accepts a system message. Paths that make no model call never add it.
+   */
+  if (context) {
+    const note = { role: 'system', content: context }
+    work.push(note)
+    appended.push(note)
+  }
   const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
   const said = []
   let forget = false
@@ -128,7 +144,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         if (gate.check?.(out)) { gated = true; return }
         onText(out)
       } : null
-      const reply = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, context, model: route.model, onText: stream })
+      const reply = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, model: route.model, onText: stream })
       if (stream && !gated) { const rest = voice.end(); if (rest && !gate.check?.(rest)) onText(rest) }
       if (!reply.error) cleanVoice(reply)
       if (reply.error) {

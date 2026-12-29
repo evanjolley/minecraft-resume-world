@@ -96,10 +96,10 @@ export function logRoute(route, extra = {}) {
  * Haiku 5.5 runs adaptive thinking by default; `disabled` is accepted at
  * effort high or below, and this is chat at low effort, so it is off. Sonnet
  * 5.5 rejects `disabled`; its off switch is `between_tools`. Off on both
- * means no thinking blocks in the stored transcript, which is also what makes
- * the per-turn retrieval note (a mid-conversation system message that is not
- * stored) safe: there is no thinking block whose history it could invalidate.
- * Any other model keeps its default.
+ * means no thinking blocks in the stored transcript. Any other model keeps its
+ * default, and its thinking blocks stay valid turn to turn because the
+ * transcript is append-only: the per-turn retrieval note is stored with the
+ * reply (worker/agent/turn.js), never sent once and dropped.
  */
 export function thinkingFor(model) {
   if (/^claude-haiku-5/.test(model)) return { type: 'disabled' }
@@ -115,10 +115,12 @@ export function thinkingFor(model) {
  * @param {Array}  a.system         system blocks (cache_control already placed by the caller)
  * @param {Array}  a.messages
  * @param {Array}  [a.tools]
- * @param {string} [a.context]      per-turn note (retrieval), sent as a trailing
- *                                  mid-conversation system message AFTER the
- *                                  last cache breakpoint, so it never
- *                                  invalidates the cached history
+ * @param {string} [a.context]      a note for a ONE-SHOT call, sent as a trailing
+ *                                  mid-conversation system message. Not for a
+ *                                  conversation that is replayed later: a note
+ *                                  that is not stored makes the next request's
+ *                                  history differ (the chat turn stores its
+ *                                  note in `messages` instead, turn.js)
  * @param {number} [a.maxTokens]
  * @param {string} [a.effort]
  * @param {boolean} [a.stream]

@@ -74,7 +74,7 @@ const chatModel = (env) => env?.AGENT_MODEL || CHAT_MODEL
  * memory, which differs per visitor and so sits AFTER the breakpoint, where
  * it cannot invalidate anyone else's cache.
  */
-export function chatBody({ env, staticSystem, memoryBlock, messages, tools, model = null, context = '' }) {
+export function chatBody({ env, staticSystem, memoryBlock, messages, tools, model = null }) {
   return buildBody({
     model: model ?? chatModel(env),
     maxTokens: MAX_TOKENS,
@@ -83,15 +83,15 @@ export function chatBody({ env, staticSystem, memoryBlock, messages, tools, mode
       { type: 'text', text: staticSystem, cache_control: { type: 'ephemeral', ttl: '1h' } },
       ...(memoryBlock ? [{ type: 'text', text: memoryBlock }] : [{ type: 'text', text: '(no memory of this visitor yet)' }]),
     ],
+    /* The turn's retrieval note is already in `messages`, stored like every
+     * other message (turn.js), so nothing is appended here. */
     messages: withTailBreakpoint(messages),
     tools,
-    /* Retrieval for this turn, after the last breakpoint (models.js buildBody). */
-    context,
   })
 }
 
 /*
- * THE SECOND BREAKPOINT, on the newest message.
+ * THE SECOND BREAKPOINT, on the newest user or assistant message.
  *
  * History is resent every turn, which is the quadratic term in the bill
  * (02-operations.md 3.1). With a breakpoint at the tail, turn n reads turns
@@ -100,20 +100,26 @@ export function chatBody({ env, staticSystem, memoryBlock, messages, tools, mode
  * the next turn of the same visit is seconds away, and nobody else can use
  * this visitor's history anyway.
  *
- * A COPY of the last message, marked. The stored transcript is never touched,
- * so the history stays byte-identical turn to turn (a string and a single
- * text block render the same; cache_control does not change the bytes the
- * cache keys on).
+ * A trailing system message (the turn note) is skipped: its content is
+ * text only, so the marker goes on the message before it. The note is still
+ * in the prefix the next turn sends, so it is read from cache from then on.
+ *
+ * A COPY of the marked message. The stored transcript is never touched, so
+ * the history stays byte-identical turn to turn (a string and a single text
+ * block render the same; cache_control does not change the bytes the cache
+ * keys on).
  */
 function withTailBreakpoint(messages) {
-  if (!messages.length) return messages
-  const last = messages[messages.length - 1]
-  const blocks = typeof last.content === 'string'
-    ? [{ type: 'text', text: last.content }]
-    : last.content.map((b) => ({ ...b }))
+  let i = messages.length - 1
+  while (i >= 0 && messages[i].role === 'system') i--
+  if (i < 0) return messages
+  const m = messages[i]
+  const blocks = typeof m.content === 'string'
+    ? [{ type: 'text', text: m.content }]
+    : m.content.map((b) => ({ ...b }))
   if (!blocks.length) return messages
   blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: { type: 'ephemeral' } }
-  return [...messages.slice(0, -1), { ...last, content: blocks }]
+  return [...messages.slice(0, i), { ...m, content: blocks }, ...messages.slice(i + 1)]
 }
 
 /**
@@ -122,13 +128,11 @@ function withTailBreakpoint(messages) {
  * Anthropic outage when OPENROUTER_API_KEY is set (models.js chat).
  */
 export async function callChat(args) {
-  /* Context goes in once, by chat(), not also by chatBody. */
-  const body = chatBody({ ...args, context: '' })
-  const r = await chat({
+  const body = chatBody(args)
+  return chat({
     env: args.env, model: body.model, system: body.system, messages: body.messages,
-    tools: body.tools, context: args.context ?? '', maxTokens: body.max_tokens, onText: args.onText ?? null,
+    tools: body.tools, maxTokens: body.max_tokens, onText: args.onText ?? null,
   })
-  return r
 }
 
 /**

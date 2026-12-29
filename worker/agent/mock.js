@@ -57,7 +57,8 @@ export async function mockUpstream(args) {
 }
 
 async function mockReply({ memoryBlock, messages }) {
-  const last = messages[messages.length - 1]
+  /* The turn note (a system message) may trail the visitor's message. */
+  const last = messages.findLast((m) => m.role !== 'system')
 
   if (Array.isArray(last?.content)) {
     const out = []
