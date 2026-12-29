@@ -11,7 +11,7 @@ import {
   resetPaintings, paintingTextureBytes,
 } from './paintingArt.js'
 import { installSignScreen } from './signScreen.js'
-import { getVoxelID, terrainInfo, SPAWN, currentDimension, spawnFor } from './island.js'
+import { getVoxelID, fillChunk, terrainInfo, SPAWN, currentDimension, spawnFor } from './island.js'
 import { installPhysics, installSpeedModes, MC } from './physics.js'
 import { createSurvival } from './survival.js'
 import { createFluids, installFluids } from './fluids.js'
@@ -258,13 +258,9 @@ const persist = installPersistence(noa, {
 // expects setChunkData in response. Forget that call and the chunk simply
 // never appears, with no error.
 noa.world.on('worldDataNeeded', (id, data, x, y, z) => {
-  for (let i = 0; i < data.shape[0]; i++) {
-    for (let j = 0; j < data.shape[1]; j++) {
-      for (let k = 0; k < data.shape[2]; k++) {
-        data.set(i, j, k, getVoxelID(x + i, y + j, z + k, ids))
-      }
-    }
-  }
+  // Column by column into the fresh (all air) typed array; the same answers
+  // as getVoxelID per voxel at about a tenth of the cost. See island.js.
+  fillChunk(data, x, y, z, ids)
   // The visitor's saved edits, over the generated chunk. See persistence.js.
   persist.overlayChunk(data, x, y, z)
   noa.world.setChunkData(id, data)
