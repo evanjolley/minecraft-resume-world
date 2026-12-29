@@ -59,9 +59,8 @@ const DEG_PER_PX = 0.25
 /** Reach for tapping AI Evan; vanilla interaction reach. */
 const TALK_REACH = 6
 
-export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, flight }) {
+export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = () => {} }) {
   const root = document.documentElement
-  root.classList.add('touch')
   const style = document.createElement('style')
   style.textContent = TOUCH_CSS
   document.head.appendChild(style)
@@ -75,8 +74,11 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
     applyOptions()
   }
 
-  /* ---------------- pointer lock off, look on ---------------- */
-  noa.container.setPointerLock = () => {}
+  /*
+   * Look without pointer lock. mobileUi.js already makes pointer lock a
+   * no-op on phones; noa then multiplies look input by this (default 0)
+   * because it assumes no lock means no game, so it has to be 1 here.
+   */
   noa.camera.sensitivityMultOutsidePointerlock = 1
 
   /* ---------------- virtual keys ---------------- */
@@ -122,7 +124,7 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
   const dpadBtn = {}
   DPAD.forEach(([name, glyph], i) => {
     if (!name) return
-    const b = el('tc-btn', dpad, glyph)
+    const b = el(name === 'ul' || name === 'ur' ? 'tc-btn tc-diag' : 'tc-btn', dpad, glyph)
     b.style.left = `calc(var(--tb) * ${i % 3})`
     b.style.top = `calc(var(--tb) * ${Math.floor(i / 3)})`
     dpadBtn[name] = b
@@ -138,12 +140,12 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
   const flyDown = el('tc-btn hidden', right, '\u25bc')
   flyDown.style.cssText = 'right:0;bottom:0;width:100%;height:48%'
 
-  const invBtn = el('tc-btn tc-inv', layer, '\u2026')
-
-  const top = el('tc-top', layer)
-  const chatBtn = el('tc-btn', top, '\u{1F4AC}')
-  const pauseBtn = el('tc-btn', top, 'II')
-  const backBtn = el('tc-btn hidden', top, '\u2715')
+  /*
+   * Chat, pause, the inventory button, hotbar taps and the close button on
+   * screens are mobileUi.js's (the same Pocket Edition places). This layer
+   * sits UNDER them -- see the z-index note in style.js -- so their buttons
+   * get their own taps and everything else falls through to here.
+   */
 
   /* ---------------- options ---------------- */
   function applyOptions() {
@@ -190,12 +192,18 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
     r && r.width > 0 && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad
   const hotbarEl = document.getElementById('hotbar')
 
-  function placeInventoryButton() {
-    const r = hotbarEl?.getBoundingClientRect()
-    if (!r || !r.width) { invBtn.style.display = 'none'; return }
-    invBtn.style.display = ''
-    invBtn.style.left = `${r.right + 6}px`
-    invBtn.style.top = `${r.top + (r.height - 44) / 2}px`
+  /*
+   * Hold a hotbar slot to drop what is in it, Bedrock's gesture. mobileUi.js
+   * selects the slot on the same touchstart; its stopPropagation does not
+   * stop a second listener on the same element, so this one still runs.
+   */
+  let dropTimer = 0
+  hotbarEl?.addEventListener('touchstart', () => {
+    clearTimeout(dropTimer)
+    dropTimer = setTimeout(() => { haptic(15); keyTap(document, 'KeyQ', 'q') }, DROP_HOLD_MS)
+  }, { passive: true })
+  for (const t of ['touchend', 'touchcancel', 'touchmove']) {
+    hotbarEl?.addEventListener(t, () => clearTimeout(dropTimer), { passive: true })
   }
 
   /* ---------------- aim ---------------- */
@@ -244,7 +252,6 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
   const rightTouches = new Map() // id -> action ('jump' | 'sneak')
   const world = new Map() // id -> { x0, y0, x, y, t0, mode, timer }
   let holdId = null
-  const hotbarTouches = new Map() // id -> { slot, timer, dropped }
 
   const setDir = (f, b, l, r) => {
     press('forward', f); press('backward', b); press('left', l); press('right', r)
@@ -254,6 +261,8 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
     dpadBtn.right.classList.toggle('on', r && !f)
     dpadBtn.ul.classList.toggle('on', f && l)
     dpadBtn.ur.classList.toggle('on', f && r)
+    // Bedrock shows the diagonals only while you are already going forward.
+    dpad.classList.toggle('fwd', f)
   }
 
   function dpadMove(x, y) {
@@ -316,6 +325,7 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
     w.mode = 'hold'
     holdId = id
     if (touchAim()) aimDir = screenRay(w.x, w.y, [0, 0, 0])
+    haptic()
     press('fire', true)
   }
 
@@ -352,43 +362,18 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
   }
 
   /* ---------------- touch routing ---------------- */
-  function hotbarSlot(x, y) {
-    const r = hotbarEl?.getBoundingClientRect()
-    if (!inRect(r, x, y, 4) || !r.width) return -1
-    return Math.max(0, Math.min(8, Math.floor((x - r.left) / r.width * 9)))
-  }
-
   function onStart(e) {
     e.preventDefault()
     for (const t of e.changedTouches) {
       const { clientX: x, clientY: y, identifier: id } = t
-      // The top bar works even while a screen is up.
-      if (inRect(top.getBoundingClientRect(), x, y, 4)) {
-        if (inRect(backBtn.getBoundingClientRect(), x, y, 4) && !backBtn.classList.contains('hidden')) back()
-        else if (inRect(pauseBtn.getBoundingClientRect(), x, y, 4)) { releaseAll(); menu.open() }
-        else if (inRect(chatBtn.getBoundingClientRect(), x, y, 4)) { releaseAll(); chat.open('') }
-        continue
-      }
       if (layer.classList.contains('screen-open')) continue
 
-      const slot = hotbarSlot(x, y)
-      if (slot >= 0) {
-        inventory.select(slot)
-        const h = { slot, dropped: false }
-        h.timer = setTimeout(() => { h.dropped = true; keyTap(document, 'KeyQ', 'q') }, DROP_HOLD_MS)
-        hotbarTouches.set(id, h)
-        continue
-      }
-      if (invBtn.style.display !== 'none' && inRect(invBtn.getBoundingClientRect(), x, y, 6)) {
-        releaseAll()
-        keyTap(window, 'KeyE', 'e')
-        continue
-      }
       // Jump / fly buttons.
       if (inRect(right.getBoundingClientRect(), x, y, 12)) {
         let action = 'jump'
         if (flight?.flying) action = y > right.getBoundingClientRect().top + right.offsetHeight / 2 ? 'sneak' : 'jump'
         rightTouches.set(id, action)
+        haptic()
         if (action === 'sneak') syncSneak(); else press('jump', true)
         ;(action === 'sneak' ? flyDown : (flight?.flying ? flyUp : jumpBtn)).classList.add('on')
         continue
@@ -399,7 +384,7 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
           moveTouch = { id, kind: 'dpad' }
           const r = dpad.getBoundingClientRect()
           const col = Math.floor((x - r.left) / r.width * 3), row = Math.floor((y - r.top) / r.height * 3)
-          if (row === 1 && col === 1) { setSneakToggle(!sneakToggled); continue }
+          if (row === 1 && col === 1) { haptic(); setSneakToggle(!sneakToggled); continue }
           dpadMove(x, y)
           continue
         }
@@ -456,8 +441,6 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
         for (const b of [jumpBtn, flyUp, flyDown]) b.classList.remove('on')
         continue
       }
-      const h = hotbarTouches.get(id)
-      if (h) { clearTimeout(h.timer); hotbarTouches.delete(id); continue }
       const w = world.get(id)
       if (!w) continue
       world.delete(id)
@@ -467,15 +450,9 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
     }
   }
 
-  function back() {
-    if (menu.isOpen) menu.close()
-    else keyTap(document, 'Escape', 'Escape')
-  }
-
   function cancelAll() {
     for (const w of world.values()) clearTimeout(w.timer)
-    for (const h of hotbarTouches.values()) clearTimeout(h.timer)
-    world.clear(); hotbarTouches.clear(); rightTouches.clear()
+    world.clear(); rightTouches.clear()
     if (holdId !== null) endHold()
     if (moveTouch) endMove()
     releaseAll()
@@ -494,15 +471,12 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
   document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false })
 
   /* ---------------- per-frame sync ---------------- */
-  let wasOpen = false, wasFlying = false, layoutAt = 0
+  let wasOpen = false, wasFlying = false
   noa.on('beforeRender', () => {
     const open = inputLock.locked || !!document.getElementById('touch-settings')
     if (open !== wasOpen) {
       wasOpen = open
       layer.classList.toggle('screen-open', open)
-      backBtn.classList.toggle('hidden', !open)
-      pauseBtn.classList.toggle('hidden', open)
-      chatBtn.classList.toggle('hidden', open)
       if (open) cancelAll()
     }
     const flying = !!flight?.flying
@@ -519,8 +493,6 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
       const w = world.get(holdId)
       if (w) screenRay(w.x, w.y, aimDir)
     }
-    const now = performance.now()
-    if (now - layoutAt > 500) { layoutAt = now; placeInventoryButton() }
   })
 
   const api = {

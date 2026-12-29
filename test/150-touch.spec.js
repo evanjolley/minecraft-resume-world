@@ -132,7 +132,7 @@ test.describe('touch controls', () => {
     expect(await page.evaluate(() => document.documentElement.classList.contains('touch'))).toBe(true)
     await expect(page.locator('#touch-ui')).toBeVisible()
     await expect(page.locator('#crosshair')).toBeHidden()
-    // setPointerLock is a no-op: asking for it changes nothing.
+    // Pointer lock is a no-op on phones (mobileUi.js): asking changes nothing.
     await page.evaluate(() => window.noa.container.setPointerLock(true))
     expect(await page.evaluate(() => !!document.pointerLockElement)).toBe(false)
     // The page itself refuses browser gestures.
@@ -215,14 +215,12 @@ test.describe('touch controls', () => {
     await look(Math.PI / 2, 0.5)
     const bx = PAD_X0 + 4, by = PAD_Y - 1, bz = PAD_Z
     await page.evaluate((id) => { window.game.inventory.add(id, 8) }, await page.evaluate(() => window.game.ids.cobblestone))
-    // Select the hotbar slot holding cobblestone by tapping the hotbar.
+    // Hotbar taps are mobileUi's (test/151); select the slot directly.
     const slot = await page.evaluate((id) => window.game.inventory.slots.findIndex(s => s && s.id === id),
       await page.evaluate(() => window.game.ids.cobblestone))
     expect(slot).toBeGreaterThanOrEqual(0)
     expect(slot).toBeLessThan(9)
-    const hb = await page.evaluate(() => { const r = document.getElementById('hotbar').getBoundingClientRect(); return { l: r.left, w: r.width, y: r.top + r.height / 2 } })
-    await tapAt(hb.l + hb.w * (slot + 0.5) / 9, hb.y)
-    expect(await page.evaluate(() => window.game.inventory.selected)).toBe(slot)
+    await page.evaluate((i) => window.game.inventory.select(i), slot)
     // The top face of the pad block 4 ahead.
     const s = await project([bx + 0.5, by + 1, bz + 0.5])
     expect(await block(bx, by + 1, bz)).toBe(0)
@@ -271,10 +269,10 @@ test.describe('touch controls', () => {
     const s = await project([ev[0], ev[1] + 1.2, ev[2]])
     await tapAt(s.x, s.y)
     await expect.poll(() => page.evaluate(() => window.game.chat.isOpen), { timeout: 3000 }).toBe(true)
-    // While a screen is up only the top bar's back button is live.
-    await expect(page.locator('#touch-ui .tc-top .tc-btn').nth(2)).toBeVisible()
-    const back = await centre('#touch-ui .tc-top .tc-btn:nth-child(3)')
-    await tapAt(back.x, back.y)
+    // While a screen is up the controls step aside for mobileUi's close button.
+    await expect(page.locator('#touch-ui')).toBeHidden()
+    const back = await centre('#m-close')
+    await page.touchscreen.tap(back.x, back.y)
     await expect.poll(() => page.evaluate(() => window.game.chat.isOpen)).toBe(false)
     await expect.poll(() => page.evaluate(() => window.game.inputLock.locked)).toBe(false)
     await page.evaluate(() => window.game.aiEvan.relocate(window.game.EVAN_DROP))

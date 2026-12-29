@@ -83,6 +83,7 @@ import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
 import { installMobileUi } from './mobileUi.js'
+import { TOUCH_UI } from './touchUi.js'
 
 /*
  * THE BOOT GATE -- still a gate, no longer a download.
@@ -1590,13 +1591,13 @@ window.game = {
 window.game.mobileUi = installMobileUi(window.game)
 
 /*
- * Touch controls (src/touch), lazy-loaded so desktop never fetches them.
- * Touch-FIRST devices only: a laptop with a touchscreen keeps its mouse.
- * `?touch=1` forces them on for testing, `?touch=0` off.
+ * Touch controls (src/touch): movement, looking, breaking and using.
+ * Lazy-loaded behind touchUi.js's phone test so desktop never fetches them.
  */
-if (!/[?&]touch=0\b/.test(location.search) && (/[?&]touch=1\b/.test(location.search) ||
-    matchMedia('(pointer: coarse)').matches)) {
-  import('./touch/index.js').then((m) => m.installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, flight: movement.flight }))
+if (TOUCH_UI) {
+  import('./touch/index.js').then((m) => m.installTouch(noa, {
+    inputLock, chat, aiEvan, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
+  }))
 }
 
 /*
