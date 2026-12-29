@@ -1,31 +1,23 @@
 # Future builds
 
-> **Historical.** Written for the road and plot overworld. The live world is hub
-> and spoke (`docs/GOAL.md` section 4): a spawn hub with signs and `/tp` to each
-> place in `TOUR_PLACES` (`src/evanToolDefs.js`). The old world is archived and
-> still loads with `/world claude-opus-5-1`. Read this for its reasoning, not
-> its layout.
+The long roadmap and the reasoning behind it. `docs/GOAL.md` is the current
+spec and wins wherever this file disagrees, and `docs/STATUS.md` says where the
+work stands today.
 
-Everything here is secondary to one fact: **the island is empty.** That
-sentence has opened this file for the project's whole life and it is still the
-true one. The engine is in good shape and getting better; it now stands on flat
-ground built to be built on. None of that is what a visitor came for. They came
-to find out who Evan is, and right now the world cannot tell them.
+The world is hub and spoke. A visitor lands on the spawn hub
+(`src/builds/hub.js`), a plaza ringed with one travel sign per place in
+`src/poi.js`, and a sign or `/tp <poi>` takes them to that place. Each place is
+its own generated world with vanilla looking terrain round a build from
+`src/builds/poi/<id>.js`, generated the first time somebody goes there. Six
+places are built (Omaha, Harvard, Bilibili, No Logo in New York, Patronus in
+San Francisco and The Climb), each with research notes in `docs/pois/`.
+AI Evan can take visitors between them.
 
-Checked against `3b8ef66` on 2026-09-16, which is the commit every count and
-every file:line below was read at. **Two agents were live while this was
-written** and nothing uncommitted is claimed as shipped. What they hold, so
-that a reader who finds the world different knows which difference is theirs:
-
-- **A world registry**, making the superflat, an imported mountain seed and the
-  Nether switchable without a rebuild. In the working tree it is three rows in
-  `src/dimensions.js` plus `test/51-worlds.spec.js`, and `public/terrain/`
-  already carries `mountains.bin` (3.5MB raw, 1.4MB gzipped — which is why the
-  superflat is what you boot into and the seed patch is what you opt into).
-- **Water translucency and the falling rule.** Water renders opaque and spreads
-  sideways over empty air rather than falling first; `src/fluids.js`,
-  `src/blocks.js` and `test/46-water-look.spec.js` are theirs. Treat
-  `docs/REPORTED.md` #15 as finished on the spread and unfinished on the look.
+Much of the history below was written while the world was a single overworld
+of chapter plots along a road. That world is archived as
+`/world claude-opus-5-1` and loads on demand. Where an entry below talks about
+plots, a path or chapters, read it as a record of how the reasoning went, not
+as the current layout.
 
 ## Already built
 
@@ -487,33 +479,14 @@ on effort.
    often a recruiter. **Two minutes of that is worth more than anything else
    outstanding**, and a brain dump can carry it as easily as a recording could.
 
-9. **NO LONGER TRUE, and this is the biggest change on the page — content
-   exists.** This entry read "No resume content exists. This has been the
-   gap since the beginning." It is not the gap any more.
+9. **Content exists.** This entry read "No resume content exists" for most of
+   the project's life. Now every place in `src/poi.js` has a build stamped
+   from research (`docs/pois/<id>.md`), the hub links them, and open
+   questions for Evan are collected in `docs/QUESTIONS-FOR-EVAN.md`. What
+   remains is polish per place and answers to those questions.
 
-   **What exists now.** A 256×256 overworld with a **winding path 413 blocks
-   long** through **six biomes** — plains, birch forest, bamboo jungle, river,
-   windswept hills, jagged peaks — chosen so the world gets more dramatic as
-   the life does, ending in a literal climb up a literal mountain. Six
-   chapters alternate left and right off that path with **61–84 blocks between
-   spur mouths**, against the first attempt's 28 and no spurs at all. New York
-   sits on an island cut off the river. Every plot is sketched, bordered and
-   labelled with a real sign.
-
-   **And chapter 1 is built**: Millard North High School, from the owner's own
-   photographs plus the architect's project page, with the 2016 renovation's
-   double-height commons behind the glass — which the architect's page
-   confirms is the point of that whole project. A painting of the real
-   photograph hangs beside it on a display wall, so a visitor can compare.
-
-   **What remains is the other five chapters**, and the machinery is now
-   proven rather than speculative: a stamping API, a plot table, real signs,
-   paintings with a custom-image pipeline, and a house rule that makes
-   parallel work safe — *resize your own plot, nudge the path, grow the
-   island, never change anything inside another chapter.*
-
-   The archive of the first attempt lives at `/world claude-opus-5-1` and is
-   asserted byte-identical by digest on every run.
+   The archive of the first attempt, the road world, lives at
+   `/world claude-opus-5-1`.
 
 ## Sequencing
 
@@ -528,37 +501,21 @@ decision.
 four, then six, and it is five now — and the item that left is the one that had
 been sitting at the head of it.
 
-**The terrain licence question is no longer first, because it is no longer on
-the path.** It used to open this list, on the grounds that content authored
-onto an unshippable patch is content authored twice. Generating the overworld
-removed the premise rather than answering the question: `src/flatworld.js`
-produces the ground in the browser from a layer preset, so for the world a
-visitor lands in there is no Mojang generator output to argue about. What is
-left of decision 1 in `DECISIONS.md` applies to the Nether and to the imported
-seed patch, neither of which any content depends on, and
-`check-deploy-assets.mjs` keeps both out of a deploy without anyone deciding
-anything. The same change deletes the other two items that used to sit here:
-the 404KB download, and spawn under a closed canopy. **You cannot spawn under
-a canopy in a superflat.**
-
-The risk worth naming is now a different one, and it is smaller. The superflat
-is explicitly *for now* — `flatworld.js` says so, and the world registry in
-flight makes swapping to the mountain seed a row rather than a rebuild. So
-"which world the content is built on" is still open. It costs nothing while the
-island is empty and it costs a rebuild once it is not, which is the same shape
-the old warning had, minus the licence.
+**The terrain licence question is no longer on the path.** The hub and every
+place are generated in the browser by `src/builds/terrain.js`, so for the world
+a visitor walks there is no Mojang generator output to argue about. What is
+left of decision 1 in `DECISIONS.md` applies to the imported Nether, which no
+content depends on, and `check-deploy-assets.mjs` keeps it out of a deploy.
 
 **REORDERED 2026-09-17.** The first three entries here were "do the interview,
 then signs, then content", and **all three have moved**. Signs shipped. The
 interview became a brain dump with no audio. Content stopped being hypothetical
 the moment Millard North went up. What follows is the list as it now stands.
 
-1. **The other five chapters** (item 9). Chapter 1 is built and the machinery
-   is proven — stamping API, plot table, signs, paintings, a biome map anchored
-   to the plot table, and a house rule that makes parallel work safe. This is
-   the whole point of the project and nothing technical blocks it. Each chapter
-   is a research pass plus a build pass, and the owner has a reference-photo
-   workflow that worked: his own pictures plus whatever the architect or the
+1. **Polish the places** (item 9). Every place is built. What remains is
+   per place polish and the answers in `docs/QUESTIONS-FOR-EVAN.md`. Each
+   change is a research pass plus a build pass, and the reference photo
+   workflow that worked is his own pictures plus whatever the architect or the
    institution publishes.
 2. **The brain dump** (item 8). Blocks nothing and nothing blocks it, which is
    why it used to be first — but it is prose now, not a recording session, so
@@ -883,7 +840,9 @@ you are both standing in it.
 
 Two things fall out of that, and the second is the bigger one.
 
-**It is a tool call on the seam that already exists.** `walk_to(plot)` sits
+**It is a tool call on the seam that already exists.** It shipped as
+`take_to_place` (see `docs/ai-evan/04-memory.md` section 5); the original plan
+follows. `walk_to(plot)` sits
 beside `set_player_name` in `aiEvan.js`, registered through the same registry,
 retried through the same `is_error` path when it names a plot that is not
 there. Nothing in `agent.js` changes. This is what the first slice was built
@@ -1470,13 +1429,9 @@ so that nobody re-derives it and nobody mistakes a decision for an oversight.
   id.
 - **Spawn signage or a guided path.** Folded upward rather than deleted: the
   signage half is item 1 and the guided path is section 2's tour, which are
-  the two halves of one problem and are both on the critical path now. The
-  observation that produced this bullet has got WORSE rather than stale. It
-  used to be "a visitor drops into a dark forest under a canopy with no idea
-  what to do". A visitor now drops onto an empty superflat plain with no idea
-  what to do, which is less atmospheric and exactly as uninformative — and the
-  forest at least looked like something. One sign at spawn is the cheap half
-  and there is nothing else competing for the job.
+  the two halves of one problem. Both are now built. A visitor lands on the
+  hub with a travel sign for every place and a plaque saying AI Evan is there
+  and how to talk to him, and AI Evan's `take_to_place` tool is the tour.
 - **Mobile.** Explicitly dropped, and that's a real decision — but pointer lock
   does not exist on touch devices, so phone visitors currently get a world they
   cannot move in. A fixed camera flythrough would at least show them something.
@@ -1694,10 +1649,8 @@ so that nobody re-derives it and nobody mistakes a decision for an oversight.
   is durability.
   Two things make this less speculative than it sounds. Creative flight already
   exists and already has its own velocity handling, so the notion of a second
-  movement mode is established rather than new. And the world it would be used
-  in is currently a superflat plain, where there is nothing to launch from and
-  nothing to fly over — so this is worth more after there is terrain or a build
-  to see from the air, which is the same gap most of section 1 is waiting on.
+  movement mode is established rather than new. And the places now have
+  terrain and tall builds to launch from, with The Climb the obvious one.
 
 ## Someday
 

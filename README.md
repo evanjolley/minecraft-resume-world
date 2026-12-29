@@ -1,16 +1,21 @@
 # world
 
-Walkable voxel world for world.evanjolley.com. Resume builds + parkour, with
-concurrent visitors able to see each other.
+Walkable voxel world for world.evanjolley.com. Evan's resume as places in a
+Minecraft world, with AI Evan there to show visitors around. Single player:
+every visitor has a private world and a private chat.
 
-The ground is a 128x128 Classic Flat superflat, generated in the browser by
-`src/flatworld.js` from a layer preset. It used to be a cut of real Minecraft
-1.21.8 terrain read out of Mojang's own region files, and that pipeline still
-exists and still builds the Nether — `docs/TERRAIN.md` is that story. It stopped
-being the overworld because the owner wanted flat ground to build on, and two
-things left with it: the largest download on the page, and, for the world a
-visitor lands in, the question of whether Mojang's generator output may be
-republished. `docs/FUTURE.md` is what happens next.
+The world is hub and spoke. Everyone lands on the spawn hub (`src/builds/hub.js`),
+a stone brick plaza ringed with travel signs, one per place in `src/poi.js`.
+A sign, or `/tp <poi>`, takes you to that place. Each place is its own small
+generated world: vanilla looking terrain in the place's biome from
+`src/builds/terrain.js`, with the build from `src/builds/poi/<id>.js` stamped
+onto a flattened plot in the middle. A place is generated the first time
+somebody goes there, so boot only pays for the hub. `/hub` comes back, `/pois`
+lists the places, and `docs/builds/README.md` is how to build one.
+
+The imported terrain pipeline (`scripts/terrain/`, `docs/TERRAIN.md`) still
+builds the Nether. The old road and plot world is archived as
+`/world claude-opus-5-1` and loads on demand.
 
 ## Run it
 
@@ -116,16 +121,14 @@ Two traps found while calibrating, both worth knowing if you retune:
   gravity silently doubles. Jump impulse is therefore *calibrated*, not
   derived; re-run the binary search if you change gravity or air drag.
 
-The world is 128x128 (8x8 Minecraft chunks), walled on all four sides with
-barrier blocks. The overworld is Classic Flat -- grass, two dirt, bedrock -- so
-there is no ore, no cave and no view, on purpose: it is a build surface.
+Each space (the hub and every place) is bounded by barrier blocks.
 `src/dimensions.js` is the registry, and a row there either names a `generate`
 thunk or an `asset` URL to fetch, which is the one place generated and imported
-worlds are told apart. The Nether is an imported patch and still reachable by
-`/dimension nether` locally; it is absent from a deployed build, because
-`scripts/check-deploy-assets.mjs` refuses `dist/terrain/` outright over the
-licence question in `docs/DEPLOYMENT.md`, and `src/dimensions.js` reports the
-404 to the player rather than failing silently.
+worlds are told apart. Every place is a `poi:<id>` row. The Nether is an
+imported patch and still reachable by `/dimension nether` locally; it is absent
+from a deployed build, because `scripts/check-deploy-assets.mjs` refuses
+`dist/terrain/` outright over the licence question in `docs/DEPLOYMENT.md`, and
+`src/dimensions.js` reports the 404 to the player rather than failing silently.
 
 X is mirrored on the way out of the extractor, and that is the one thing in
 the pipeline that is not a straight copy. Babylon's scene is left-handed and
@@ -139,8 +142,7 @@ left-handed scene. `docs/TERRAIN.md` has the argument.
 `src/island.js` still answers `(x, y, z) => blockID` and is still pure, and it
 is a lookup either way -- the generator emits exactly the shape
 `src/terrainFormat.js`'s decoder returns, so there is one lookup path rather
-than two. That was the main call in `flatworld.js` and the alternative is
-written up there: a `source` object with `imported` and `generated`
+than two. The alternative was a `source` object with `imported` and `generated`
 implementations reads cleaner in the abstract, costs a polymorphic call per
 voxel per chunk, and gives you two things that can disagree about the barrier,
 the bounds or the palette. `terrainFormat.js` is still shared by the browser
@@ -196,10 +198,9 @@ and steel, four seconds, through.
 
 Deliberately NOT implemented: mobs, durability, enchanting. Hunger *drain* is written but
 switched off via `HUNGER_DRAIN_ENABLED` in `survival.js`, because a visitor
-reading a resume plot shouldn't starve while doing it.
+walking round a resume shouldn't starve while doing it.
 
-Not yet done: resume content (the whole point -- the world is still empty),
-multiplayer presence, and deployment.
+Multiplayer presence is cancelled. Deployment status is in `docs/STATUS.md`.
 
 The browser suite is **924 tests across 50 spec files**, run with `npm test`.
 It drives real browsers against a real engine rather than mocking noa, which is
@@ -264,8 +265,8 @@ one was.
 
 ## Layout
 
-- `island.js` — pure `(x,y,z) => blockID`, now a lookup into the imported
-  terrain rather than arithmetic. Pure because noa requests chunks in
+- `island.js` — pure `(x,y,z) => blockID`, a lookup into the generated or
+  imported patch for the current world. Pure because noa requests chunks in
   arbitrary order, possibly twice, possibly off-thread.
 - `terrainFormat.js` — the VOX1 decoder, shared with `scripts/terrain/`.
 - `fluids.js` — water and lava, and what being in one does to you.
@@ -277,6 +278,8 @@ one was.
 - `hud.js` — hotbar, hearts, hunger, XP, coordinates.
 - `blockIcon.js` — CSS-cube inventory icons.
 - `respawn.js` — void death and respawn.
+- `poi.js` — the table of places; `travel.js` moves you between them.
+- `builds/hub.js`, `builds/poi/`, `builds/terrain.js` — the hub, the places, the land round them.
 - `main.js` — engine options, chunk callback, wiring.
 
 ## Gotcha for the scripted flythrough
@@ -289,17 +292,5 @@ The mobile flythrough will hit this. Workaround is
 
 ## Next
 
-The full argument, with what is blocked on effort and what is blocked on a
-decision, is in `docs/FUTURE.md`. The short version:
-
-1. Resolve whether generated Minecraft terrain may be republished. It is the
-   first item because everything downstream inherits the answer, and the
-   conservative default currently keeps `public/terrain/` out of the deploy.
-   `docs/DEPLOYMENT.md` sets out the positions.
-2. Resume content in the world. This has been the real gap for the whole
-   project. The authoring story is to build in real Minecraft and import, and
-   `scripts/terrain/` already reads the region format that needs.
-3. A credits surface, which is cheap and which blocks deployment.
-4. Deploy. The pipeline is built and exercised on every push; what is missing
-   is an account, two secrets and a domain decision.
-5. Then AI Evan, video screens, and multiplayer presence, in that order.
+`docs/GOAL.md` is the spec and `docs/STATUS.md` says where things stand.
+`docs/FUTURE.md` keeps the longer roadmap and the reasoning behind it.
