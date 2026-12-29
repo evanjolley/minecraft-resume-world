@@ -108,6 +108,17 @@ async function hold(page, key) {
     g.inventory.select(0)
     g.inventory.emitChange()
   }, key)
+  /*
+   * The equip dip (heldItem.js, ItemInHandRenderer.tick) lowers the old item,
+   * swaps at the bottom and raises the new one, about seven ticks in all. Until
+   * it is back up the viewmodel sits up to 0.6 lower than the resting chain
+   * this file measures against, so wait for the swap AND the rise to finish.
+   */
+  await page.waitForFunction(() => {
+    const e = window.game.held.equip
+    const slot = window.game.inventory.slots[window.game.inventory.selected]
+    return e.shownId === (slot?.id ?? null) && e.progress <= 1e-6
+  }, null, { timeout: 10_000, polling: 20 })
   // The FIRST time any sprite is held its pixels are still being fetched, so
   // this waits on the meshes rather than on a fixed number of ticks.
   await page.waitForFunction(() => {
