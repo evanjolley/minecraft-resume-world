@@ -44,6 +44,8 @@ function snap(ms) {
 
 export const frameStats = {
   cpuMs: 0,
+  /** Draw calls in the last frame (Babylon's counter only accumulates). */
+  drawCalls: 0,
   gpuMs: 0,
   gpuAvailable: false,
   interval: () => intervalMs,
@@ -79,7 +81,7 @@ function summary() {
     cpuMsP50: c.p50, cpuMsP95: c.p95,
     gpuMs: frameStats.gpuAvailable ? +frameStats.gpuMs.toFixed(2) : null,
     refreshHz: Math.round(1000 / intervalMs),
-    drawCalls: eng?._drawCalls?.current ?? null,
+    drawCalls: frameStats.drawCalls,
     activeMeshes: sceneRef?.getActiveMeshes?.().length ?? null,
     renderWidth: eng?.getRenderWidth?.() ?? null,
     renderHeight: eng?.getRenderHeight?.() ?? null,
@@ -137,8 +139,12 @@ export function installFrameStats(noa) {
       open = true
     }
   })
+  let drawsBefore = 0
   noa.on('afterRender', () => {
     frameStats.cpuMs = performance.now() - renderStart
+    const draws = engine._drawCalls?.current ?? 0
+    frameStats.drawCalls = draws - drawsBefore
+    drawsBefore = draws
     if (!timer || !query) return
     if (open) { gl.endQuery(timer.TIME_ELAPSED_EXT); open = false; return }
     if (gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {

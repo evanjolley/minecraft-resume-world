@@ -41,6 +41,7 @@ import { installBlockLight } from './blockLight.js'
 import { installChunkBudget } from './chunkBudget.js'
 import { installFrameStats, frameStats } from './frameStats.js'
 import { installRenderScale } from './renderScale.js'
+import { patchNoaTerrainPlugin, atlasStats, verifyStrip } from './atlasArray.js'
 import { createArmorReduction } from './armor.js'
 import { createEffects } from './effects.js'
 import { installEffectSwirl } from './effectSwirl.js'
@@ -228,6 +229,10 @@ const noa = new Engine({
  * as the 33rd) and every boot printed it.
  */
 noa.setMaxListeners?.(64)
+
+// Atlas pages become texture arrays by a GPU copy instead of a synchronous
+// readback that stalled up to ~90 ms after a POI arrival. See atlasArray.js.
+patchNoaTerrainPlugin(noa.rendering.getScene())
 
 const ids = registerBlocks(noa)
 
@@ -1425,6 +1430,13 @@ window.game = {
   }),
   renderScale,
   frameStats,
+  atlasStats,
+  /* For the perf spec: every atlas texture array against its strip, byte
+   * for byte (sync readbacks, slow, never in play). */
+  verifyAtlasArrays: () => noa.rendering.getScene().materials.flatMap((m) => {
+    const p = m.pluginManager?._plugins?.find?.(x => x._atlasTextureArray)
+    return p && m.diffuseTexture ? [{ mat: m.name, ...verifyStrip(m.diffuseTexture, p._atlasTextureArray) }] : []
+  }),
   travel,
   titles,
   // `fluids` is exposed for the same reason `move` is: the test suite asserts

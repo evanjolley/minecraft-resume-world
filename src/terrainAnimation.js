@@ -51,10 +51,9 @@
  * hand-copied constants.
  * ------------------------------------------------------------------------
  */
+import { stripToArray } from './atlasArray.js'
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase.js'
-import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
-import { Constants } from '@babylonjs/core/Engines/constants.js'
 import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 import { ATLAS_PAGES } from './blocks.js'
 
@@ -357,12 +356,8 @@ class AnimatedTerrainPlugin extends MaterialPluginBase {
     const { width, height } = texture.getSize()
     const numLayers = Math.round(height / width)
     this.layers = numLayers
-    const data = texture._readPixelsSync()
-    this._atlasTextureArray = new RawTexture2DArray(
-      data, width, width, numLayers,
-      Constants.TEXTUREFORMAT_RGBA, texture.getScene(), true, false,
-      Texture.NEAREST_SAMPLINGMODE,
-    )
+    // A GPU copy, not a readback: see atlasArray.js.
+    this._atlasTextureArray = stripToArray(texture)
   }
 
   prepareDefines(defines) { defines['NOA_TWOD_ARRAY_TEXTURE'] = true }

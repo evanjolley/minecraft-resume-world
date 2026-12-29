@@ -99,6 +99,8 @@ export function installRenderScale(noa) {
     /** 'auto' or the fixed percent. */
     mode: () => (mode ? mode : 'auto'),
     autoAllowed: () => autoAllowed,
+    /** Same as the Options slider: 0 = Auto, or 50 / 75 / 100. Saved. */
+    set: (v) => settings.set('renderScale', v),
     changes: () => changes.slice(),
     /** For the perf spec: force the auto step (index into STEPS). */
     _forceStep(i) { step = Math.max(0, Math.min(STEPS.length - 1, i)); lastChange = performance.now(); apply() },
