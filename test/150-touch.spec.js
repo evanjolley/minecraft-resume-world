@@ -260,48 +260,64 @@ test.describe('touch controls', () => {
   })
 
   test('tapping AI Evan opens chat with him', async () => {
-    const e = await page.evaluate(() => [...window.game.EVAN_POS])
-    test.skip(!e || e.some(n => !Number.isFinite(n)), 'AI Evan is not in this world')
-    // Stand three blocks from him and face him.
-    await page.evaluate(([x, y, z]) => {
-      window.noa.ents.setPosition(window.noa.playerEntity, [x - 3, y, z])
-    }, e)
-    await waitTicks(page, 3)
-    const me = await pos()
+    // Bring him onto the pad, four blocks ahead, so the scene is known.
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
+    await page.evaluate(([x, y, z]) => window.game.aiEvan.relocate([x, y, z]), [PAD_X0 + 5.5, PAD_Y, PAD_Z + 0.5])
+    await page.waitForFunction(() => window.game.aiEvan.onGround, null, { timeout: 5000 })
     const ev = await page.evaluate(() => [...window.game.EVAN_POS])
-    await look(Math.atan2(ev[0] - me[0], ev[2] - me[2]), 0.1)
-    const s = await project([ev[0], ev[1] + 1.0, ev[2]])
-    await tapAt(s.x + 15, s.y)
+    const me = await page.evaluate(() => [...window.noa.camera.getTargetPosition()])
+    // Look a little away from him: the tap, not the crosshair, has to find him.
+    await look(Math.atan2(ev[0] - me[0], ev[2] - me[2]) + 0.2, 0.05)
+    const s = await project([ev[0], ev[1] + 1.2, ev[2]])
+    await tapAt(s.x, s.y)
     await expect.poll(() => page.evaluate(() => window.game.chat.isOpen), { timeout: 3000 }).toBe(true)
-    // The top bar's back button closes it.
+    // While a screen is up only the top bar's back button is live.
     await expect(page.locator('#touch-ui .tc-top .tc-btn').nth(2)).toBeVisible()
-    await page.evaluate(() => window.game.chat.close())
+    const back = await centre('#touch-ui .tc-top .tc-btn:nth-child(3)')
+    await tapAt(back.x, back.y)
+    await expect.poll(() => page.evaluate(() => window.game.chat.isOpen)).toBe(false)
     await expect.poll(() => page.evaluate(() => window.game.inputLock.locked)).toBe(false)
+    await page.evaluate(() => window.game.aiEvan.relocate(window.game.EVAN_DROP))
   })
 
   test('tapping a hub travel sign travels', async () => {
-    const sign = await page.evaluate(() => window.game.travel.signs().find(s => s.id === 'harvard'))
+    const sign = await page.evaluate(() => {
+      const s = window.game.travel.signs().find(t => t.id === 'harvard')
+      return s && { ...s, key: window.game.blockKey(window.noa.getBlock(...s.at)) }
+    })
     test.skip(!sign, 'no harvard sign')
     const [sx, sy, sz] = sign.at
-    // Find an open standing spot within reach of the sign.
-    await page.evaluate(([x, y, z]) => {
-      const g = (a, b, c) => window.noa.getBlock(a, b, c)
-      for (const [dx, dz] of [[0, 2], [0, -2], [2, 0], [-2, 0], [0, 3], [0, -3], [3, 0], [-3, 0]]) {
-        for (let dy = -2; dy <= 1; dy++) {
-          const X = x + dx, Y = y + dy, Z = z + dz
-          if (g(X, Y - 1, Z) && !g(X, Y, Z) && !g(X, Y + 1, Z)) {
-            window.noa.ents.setPosition(window.noa.playerEntity, [X + 0.5, Y, Z + 0.5]); return
-          }
+    // A wall sign is a thin board on one side of its cell. Find a spot to
+    // stand from which some point of the board is the first thing a targeting
+    // ray meets, the same test noa's own targeting applies.
+    const found = await page.evaluate(([x, y, z]) => {
+      const noa = window.noa
+      const g = (a, b, c) => noa.getBlock(a, b, c)
+      const F = [0.5, 0.35, 0.65, 0.15, 0.85]
+      for (const [fx, fz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const dist of [2, 3]) for (let dy = -2; dy <= 1; dy++) {
+        const X = x + fx * dist, Y = y + dy, Z = z + fz * dist
+        if (!g(X, Y - 1, Z) || g(X, Y, Z) || g(X, Y + 1, Z)) continue
+        const eye = [X + 0.5, Y + 1.62, Z + 0.5]
+        for (const a of F) for (const b of F) for (const c of F) {
+          const P = [x + a, y + b, z + c]
+          const hit = noa.pick(eye, [P[0] - eye[0], P[1] - eye[1], P[2] - eye[2]], 6, noa.blockTargetIdCheck)
+          if (!hit) continue
+          const cell = hit.position.map(Math.floor)
+          const struck = [cell[0] - hit.normal[0], cell[1] - hit.normal[1], cell[2] - hit.normal[2]]
+          if (struck[0] === x && struck[1] === y && struck[2] === z) return { stand: [X + 0.5, Y, Z + 0.5], P }
         }
       }
+      return null
     }, [sx, sy, sz])
+    expect(found, 'somewhere to see the sign from').not.toBeNull()
+    await page.evaluate((p) => window.noa.ents.setPosition(window.noa.playerEntity, p), found.stand)
     await waitTicks(page, 10)
+    const board = found.P
     const me = await page.evaluate(() => [...window.noa.camera.getTargetPosition()])
-    const c = [sx + 0.5, sy + 0.5, sz + 0.5]
-    const h = Math.atan2(c[0] - me[0], c[2] - me[2])
-    const p = -Math.atan2(c[1] - me[1], Math.hypot(c[0] - me[0], c[2] - me[2]))
+    const h = Math.atan2(board[0] - me[0], board[2] - me[2])
+    const p = -Math.atan2(board[1] - me[1], Math.hypot(board[0] - me[0], board[2] - me[2]))
     await look(h + 0.15, p) // a little to one side: the tap, not the crosshair, aims
-    const s = await project(c)
+    const s = await project(board)
     await tapAt(s.x, s.y)
     await expect.poll(() => page.evaluate(() => window.game.travel.currentPlace()), { timeout: 10_000 }).toBe('harvard')
     await page.waitForFunction(() => !window.game.travel.busy, null, { timeout: 10_000 })
