@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, SPAWN, HEADING, aim, targetedBlock, getBlock, setBlock,
-  waitTicks, useGamemode, tapKey, measureFps,
+  waitTicks, useGamemode, tapKey, measureFps, waitSettled,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -145,7 +145,8 @@ test.describe('dropped items', () => {
     // Out of the block it broke, which is a block above the grass.
     expect(await page.evaluate(() => window.__spawnY)).toBeGreaterThan(SURFACE_Y + 0.5)
 
-    await page.waitForTimeout(1200)
+    // Until it stops falling, not a fixed 1.2 s: the claim is where it rests.
+    await waitSettled(page, async (p) => (await floor(p))[0].y)
     const rested = (await floor(page))[0]
     /*
      * The surface is at y=64 and the item box is 0.25 tall, so a drop resting
@@ -189,7 +190,9 @@ test.describe('dropped items', () => {
       await waitTicks(page, 2)
       expect(await invCount(page, ID.dirt), 'picked up inside the delay').toBe(0)
 
-      await page.waitForTimeout(700)
+      // The rest of the pickup delay: collected as soon as it is up.
+      await page.waitForFunction((want) => window.game.inventory.slots
+        .some(s => s?.id === want), ID.dirt, { timeout: 5_000, polling: 50 }).catch(() => {})
       expect(await invCount(page, ID.dirt)).toBe(1)
     })
 
@@ -214,7 +217,8 @@ test.describe('dropped items', () => {
     expect(mid[0].count, 'a collected drop is still carrying items').toBe(0)
     expect(await invCount(page, ID.cobblestone)).toBe(1)
 
-    await page.waitForTimeout(400)
+    await page.waitForFunction(() => window.game.drops.list.length === 0, null,
+      { timeout: 5_000, polling: 50 }).catch(() => {})
     expect(await floor(page), 'the collect animation never finished').toHaveLength(0)
   })
 
@@ -389,7 +393,8 @@ test.describe('dropped items', () => {
     await waitTicks(page, 3)
     await shotRegion(page, 'drops-air', 'centre')
 
-    await page.waitForTimeout(1500)
+    // Landed: every drop's height has stopped changing.
+    await waitSettled(page, async (p) => (await floor(p)).map(d => d.y))
     await shotRegion(page, 'drops-ground', 'centre')
   })
 })
