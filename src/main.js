@@ -1584,6 +1584,16 @@ window.game = {
 }
 
 /*
+ * Touch controls (src/touch), lazy-loaded so desktop never fetches them.
+ * Touch-FIRST devices only: a laptop with a touchscreen keeps its mouse.
+ * `?touch=1` forces them on for testing, `?touch=0` off.
+ */
+if (!/[?&]touch=0\b/.test(location.search) && (/[?&]touch=1\b/.test(location.search) ||
+    matchMedia('(pointer: coarse)').matches)) {
+  import('./touch/index.js').then((m) => m.installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, flight: movement.flight }))
+}
+
+/*
  * DEV CONVENIENCE, AND MEANT TO BE DELETED.
  *
  * Evan asked to spawn with operator and creative while he is terraforming --
