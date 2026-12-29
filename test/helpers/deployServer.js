@@ -51,7 +51,13 @@ function parseHeaders(dir) {
 }
 const matches = (pattern, path) => pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern
 
-export function startDeployServer(dir, port) {
+/*
+ * `intercept(request)`, optional: a fetch-style handler that sees every
+ * request first and returns a Response, or null to fall through to the
+ * static files. 166-vanilla-dev passes worker/dev/vanilla.js through it, the
+ * way wrangler.toml's run_worker_first puts the Worker in front of /v/*.
+ */
+export function startDeployServer(dir, port, { intercept } = {}) {
   const rules = parseHeaders(dir)
   const cache = new Map()
   const certDir = mkdtempSync(join(tmpdir(), 'world-deploy-cert-'))
@@ -59,7 +65,24 @@ export function startDeployServer(dir, port) {
     '-keyout', join(certDir, 'key.pem'), '-out', join(certDir, 'cert.pem')], { stdio: 'ignore' })
   const tls = { key: readFileSync(join(certDir, 'key.pem')), cert: readFileSync(join(certDir, 'cert.pem')) }
   rmSync(certDir, { recursive: true, force: true })
-  const server = createSecureServer({ ...tls, allowHTTP1: true }, (req, res) => {
+  const server = createSecureServer({ ...tls, allowHTTP1: true }, async (req, res) => {
+    if (intercept) {
+      const headers = Object.entries(req.headers).filter(([k]) => !k.startsWith(':'))
+      const chunks = []
+      for await (const c of req) chunks.push(c)
+      const request = new Request(`https://127.0.0.1:${port}${req.url}`, {
+        method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
+      })
+      const out = await intercept(request)
+      if (out) {
+        const h = {}
+        out.headers.forEach((v, k) => { if (k !== 'set-cookie') h[k] = v })
+        const sc = out.headers.getSetCookie()
+        if (sc.length) h['set-cookie'] = sc
+        res.writeHead(out.status, h)
+        return res.end(Buffer.from(await out.arrayBuffer()))
+      }
+    }
     const url = new URL(req.url, 'http://x')
     let path = decodeURIComponent(url.pathname)
     if (path.startsWith('/api/')) { res.writeHead(503, { 'content-type': 'application/json' }); return res.end('{}') }

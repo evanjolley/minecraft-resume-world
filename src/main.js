@@ -1,3 +1,5 @@
+// Evan-only vanilla assets on the deployed site; must run before any asset loads.
+import './vanillaDev.js'
 import { Engine } from 'noa-engine'
 
 import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, SUPPORT_RULES, usePart3Block, useHoe, chestCells, setChestLid, isChestId, setPart6Sounds } from './blocks.js'
