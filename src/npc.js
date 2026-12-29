@@ -565,8 +565,8 @@ export function installNPC(noa, {
       clearTimeout(timer)
     }
     /* The conversation was reset while this waited: the turn is gone. */
-    if (ctx?.signal?.aborted) throw new Error('the conversation ended')
-    return run(input)
+    if (ctx?.signal?.aborted) throw Object.assign(new Error('the conversation ended'), { name: 'AbortError' })
+    return run(input, ctx)
   }
   if (agent) for (const [def, run] of agent.tools) tools.register(def, afterQuiet(def.name, run))
   const session = agent
@@ -747,9 +747,18 @@ export function installNPC(noa, {
     for (const job of jobs) job.cancel?.()
     runNext()
   }
+  /*
+   * The conversation is over, so is anything it asked his legs to do: a
+   * walk_to or a tour leg in flight stops on this tick instead of carrying
+   * him on to a place nobody is waiting at. The rejection is an AbortError,
+   * which the mind's during() reads as "release the hold after a beat".
+   * The tour's own pauses between legs watch the turn's abort signal
+   * (tour.js), so it does not start another leg either.
+   */
   const endConversation = () => {
     session?.reset()
     hush()
+    if (walk) endWalk(Object.assign(new Error('the conversation ended'), { name: 'AbortError' }))
   }
   const handle = (ev) => {
     if (ev.type === 'say') say(ev.text)
@@ -1410,6 +1419,8 @@ export function installNPC(noa, {
      *  hands them back. A walkTo in flight still takes priority. */
     /** Tool walks (walkTo) go through this motor: createMotor({ npc: this, ... }). */
     useMotor(m) { walkMotor = m && typeof m.go === 'function' ? m : null },
+    /** Where the visitor stands, for the motors' "someone in the way". */
+    get visitorPosition() { return playerPos() },
     setDrive(fn) { drive = typeof fn === 'function' ? fn : null; if (!drive) { move.running = false; move.jumping = false; move.maxSpeed = MC.WALK_SPEED; pose.crouching = false } },
     /** Where he looks: [x, y, z] in world space, or null for the visitor. */
     lookAt(p) { pose.lookAt = p ? [p[0], p[1], p[2]] : null },

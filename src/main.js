@@ -1177,7 +1177,7 @@ const aiEvan = installNPC(noa, {
        * walk him off between the tour's legs; a tour stop lingers while the
        * reply about it is being said. */
       walkTo: ({ x, z }) => evanMind.during('walk_to', () => aiEvan.walkTo([x, z]), { linger: TOOL_LINGER_MS.walk_to }),
-      leadTo: (place, feature) => evanMind.during('take_to_place', () => guide.leadTo(place, feature), { linger: TOOL_LINGER_MS.take_to_place }),
+      leadTo: (place, feature, opts) => evanMind.during('take_to_place', () => guide.leadTo(place, feature, opts), { linger: TOOL_LINGER_MS.take_to_place }),
       playerState: () => {
         const [x, y, z] = noa.ents.getPosition(noa.playerEntity)
         const target = noa.targetedBlock

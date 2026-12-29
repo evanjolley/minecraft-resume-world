@@ -29,6 +29,9 @@ import { validateGoal } from './goalMenu.js'
  */
 
 const TOO_CLOSE = 1.1
+const SIDESTEP_RETRY_MS = 800
+const ABORT_LINGER_MS = 400
+const SIDESTEP_MAX_NODES = 8
 const TELEPORT_JUMP = 12
 
 /**
@@ -67,6 +70,7 @@ export function createEvanMind({
     remoteCalls: 0,
     player: { last: null, idleS: 0, poi: null, met: false },
     holds: new Map(), // reason -> count
+    sidestepAt: -Infinity,
   }
   const held = () => state.holds.size > 0
 
@@ -248,13 +252,22 @@ export function createEvanMind({
 
     /* Personal space, always on: if the visitor is standing in him and he
      * is not mid-route, he steps aside rather than being pushed through. */
-    if (d < TOO_CLOSE && !motor.busy) {
+    /* One try per SIDESTEP_RETRY_MS: a cornered try (no spot, or only one
+     * round a wall) used to re-run every tick, an A* per frame and a new
+     * random direction each time, which read as him being shoved about.
+     * A spot whose route is a detour is refused: crowded in a corridor he
+     * stays put rather than going round a wall to get away. */
+    const now = clock()
+    if (d < TOO_CLOSE && !motor.busy && now - state.sidestepAt > SIDESTEP_RETRY_MS) {
+      state.sidestepAt = now
       const p = playerPos()
       const here = npc.position
       const ang = Math.atan2(here[0] - p[0], here[2] - p[2]) + (random() - 0.5)
       const spot = spotNear(ctx, p, 2.6, ang, { minFromPlayer: 2 })
-      if (spot) motor.go([spot[0] + 0.5, spot[2] + 0.5], { radius: 0.6 })
-      const now = clock()
+      if (spot) {
+        motor.go([spot[0] + 0.5, spot[2] + 0.5], { radius: 0.6 })
+        if ((motor.route?.length ?? 0) > SIDESTEP_MAX_NODES) motor.stop()
+      }
       if (now - (state.tooCloseAt ?? -Infinity) > 4000) { state.tooCloseAt = now; emit('player_too_close') }
     }
 
@@ -295,7 +308,17 @@ export function createEvanMind({
      *  after `linger` ms. Released on a throw too. */
     async during(reason, fn, { linger = 0 } = {}) {
       const release = hold(reason)
-      try { return await fn() } finally { release({ linger }) }
+      try {
+        const out = await fn()
+        release({ linger })
+        return out
+      } catch (err) {
+        /* The conversation ended under the tool (npc.js endConversation):
+         * there is no reply coming about the stop to stand still for, so
+         * the mind gets him back after a beat rather than the full linger. */
+        release({ linger: err?.name === 'AbortError' ? Math.min(linger, ABORT_LINGER_MS) : linger })
+        throw err
+      }
     },
     get held() { return held() },
     think: () => think(true),

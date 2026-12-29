@@ -368,6 +368,109 @@ test.describe('in the engine', () => {
     expect(Math.max(...samples.map((s) => s[2]))).toBeGreaterThan(AZ1 - 1.5)
   })
 
+  /* A wall across the arena at x = 12 with doorways at the given z rows. */
+  const wallWithDoors = (doors) => {
+    const solids = []
+    for (let z = AZ0; z <= AZ1; z++) {
+      if (doors.includes(z)) continue
+      for (let y = AY; y < AY + 3; y++) solids.push([12, y, z])
+    }
+    return solids
+  }
+
+  /** Visitor's distance from Evan, sampled while the motor runs. */
+  const watchGap = (page) => page.evaluate(() => {
+    const g = window.game
+    const n = window.noa
+    window.__gaps = []
+    window.__gapTimer = setInterval(() => {
+      const p = n.ents.getPosition(n.playerEntity)
+      const e = g.aiEvan.position
+      window.__gaps.push(Math.hypot(p[0] - e[0], p[2] - e[2]))
+    }, 50)
+  })
+  const gaps = (page) => page.evaluate(() => { clearInterval(window.__gapTimer); return window.__gaps })
+
+  test('a visitor standing in the only doorway: he waits a pace short, then goes once they move', async ({ page }) => {
+    await arena(page, { px: 12.5, pz: 0.5, solids: wallWithDoors([0]) })
+    await placeEvan(page, 4.5, 0.5)
+    await watchGap(page)
+    /* The visitor steps out of the doorway after 3 s. Record where he was. */
+    await page.evaluate(([y]) => {
+      setTimeout(() => {
+        window.__atMove = [...window.game.aiEvan.position]
+        window.noa.ents.setPosition(window.noa.playerEntity, [8.5, y + 0.1, -5.5])
+      }, 3000)
+    }, [AY])
+    const { r, end, samples } = await motorGo(page, 20.5, 0.5)
+    const g = await gaps(page)
+    const atMove = await page.evaluate(() => window.__atMove)
+    expect(r.arrived, JSON.stringify(r)).toBe(true)
+    expect(Math.hypot(end[0] - 20.5, end[2] - 0.5)).toBeLessThan(1.6)
+    /* Never through them: always at least most of a pace away while they
+     * stood there, and still on his side of the wall when they moved. */
+    expect(Math.min(...g.slice(0, 50))).toBeGreaterThan(0.8)
+    expect(atMove[0]).toBeLessThan(11.6)
+    /* Waiting is standing still, not jittering: over the last second before
+     * the visitor moved he barely moved. */
+    const before = samples.filter((_, i) => i * 50 > 2000 && i * 50 < 2900)
+    const spread = Math.max(...before.map((s) => Math.hypot(s[0] - before[0][0], s[2] - before[0][2])))
+    expect(spread).toBeLessThan(0.35)
+  })
+
+  test('a visitor in one doorway with another free: he reroutes through the free one', async ({ page }) => {
+    await arena(page, { px: 12.5, pz: 0.5, solids: wallWithDoors([0, 6]) })
+    await placeEvan(page, 4.5, 0.5)
+    await watchGap(page)
+    const { r, end, samples } = await motorGo(page, 20.5, 0.5)
+    const g = await gaps(page)
+    expect(r.arrived, JSON.stringify(r)).toBe(true)
+    expect(Math.hypot(end[0] - 20.5, end[2] - 0.5)).toBeLessThan(1.6)
+    expect(Math.min(...g)).toBeGreaterThan(0.8)
+    /* Through the z = 6 doorway. */
+    expect(Math.max(...samples.map((s) => s[2]))).toBeGreaterThan(5)
+  })
+
+  test('with the mind on: a visitor walking into him at a dead end does not shove him about', async ({ page }) => {
+    /* A one-wide corridor along x at z = 0, closed at x = 10, open at x = 0.
+     * The only free ground "away" from the visitor is past the end wall,
+     * reachable only the long way round. */
+    const solids = []
+    for (let x = AX0; x <= AX1; x++) for (const z of [-1, 1]) for (let y = AY; y < AY + 3; y++) solids.push([x, y, z])
+    for (let y = AY; y < AY + 3; y++) solids.push([10, y, 0])
+    await arena(page, { px: 2.5, pz: 4.5, solids })
+    await placeEvan(page, 9.5, 0.5)
+    const out = await page.evaluate(async ([y]) => {
+      const g = window.game
+      const n = window.noa
+      g.evanMind.usePlanner('local')
+      g.evanMind.start()
+      g.evanMind.setGoal({ goal: 'wait' })
+      const go = g.evanMind.motor.go
+      let calls = 0
+      g.evanMind.motor.go = (...a) => { calls++; return go(...a) }
+      const samples = []
+      /* The visitor keeps walking into him from the open end. */
+      for (let i = 0; i < 40; i++) {
+        const e = g.aiEvan.position
+        n.ents.setPosition(n.playerEntity, [Math.min(e[0] - 0.3, 9.2), y + 0.1, 0.5])
+        await new Promise((r) => setTimeout(r, 100))
+        samples.push([...g.aiEvan.position])
+      }
+      g.evanMind.motor.go = go
+      return { calls, samples }
+    }, [AY])
+    /* He stays in the pocket: not marched past the visitor and round the
+     * walls, never in a wall. */
+    for (const s of out.samples) {
+      expect(Math.floor(s[2])).toBe(0)
+      expect(s[0]).toBeGreaterThan(8)
+      expect(s[0]).toBeLessThan(10)
+    }
+    /* Tries are throttled (one per 0.8 s), not one A* per frame. */
+    expect(out.calls).toBeLessThanOrEqual(10)
+  })
+
   test('with the mind on: he never stands inside the visitor, and steps aside when crowded', async ({ page }) => {
     await arena(page, { px: 12.5, pz: 0.5 })
     await placeEvan(page, 4.5, 0.5)

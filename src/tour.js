@@ -119,17 +119,26 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
     return Math.hypot(ax - bx, az - bz)
   }
 
-  async function waitForVisitor() {
+  async function waitForVisitor(check) {
     const start = clock()
     while (gap() > WAIT_RADIUS) {
       if (clock() - start > GIVE_UP_MS) return false
       await sleep(250)
+      check()
     }
     return true
   }
 
-  /** @returns {Promise<object>} the take_to_place tool result */
-  async function leadTo(placeId, featureId = null) {
+  /**
+   * @param {{ signal?: AbortSignal }} [opts]  the turn's abort signal: once
+   *   the conversation ends the tour stops at its next pause (npc.js stops a
+   *   leg already walking) and throws an AbortError.
+   * @returns {Promise<object>} the take_to_place tool result
+   */
+  async function leadTo(placeId, featureId = null, { signal } = {}) {
+    const check = () => {
+      if (signal?.aborted) throw Object.assign(new Error('the conversation ended'), { name: 'AbortError' })
+    }
     let place = pois.get(placeId)
     if (!place) throw new Error(`no place called ${placeId}; known: ${pois.list().map((p) => p.id).join(', ')}`)
 
@@ -140,6 +149,7 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
       if (!pois.canTeleport) throw new Error(`cannot travel to ${place.label} from here`)
       await pois.teleportPlayer(placeId)
       travelled = true
+      check()
     }
     /* A moment for the new world to settle: the trip swaps noa's world, and
      * noa drops the old chunks on its own tick (npc.js relocate has the
@@ -151,6 +161,7 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
     if (travelled) { pois.get(placeId); await sleep(600); place = pois.get(placeId) ?? place }
     /* He comes along: put him beside them, the way a friend who typed the
      * same /tp would land. Also when he wandered off at this place. */
+    check()
     if (gap() > WAIT_RADIUS) { joinVisitor(); await sleep(100) }
 
     const features = place.features ?? []
@@ -180,16 +191,18 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
     }
     const points = waypoints(path)
     for (let i = 0; i < points.length; i++) {
-      if (!(await waitForVisitor())) {
+      check()
+      if (!(await waitForVisitor(check))) {
         return { arrived: false, ...base, feature: feature.id, visitorWithYou: false, reason: 'the visitor stopped following' }
       }
       const [x, , z] = points[i]
       const last = i === points.length - 1
       /* Through-points are passed loosely, so he keeps walking instead of
        * stopping dead every eight blocks; only the last one is exact. */
+      check()
       await npc.walkTo([x + 0.5, z + 0.5], { radius: last ? 0.5 : 1.2 })
     }
-    const withYou = gap() <= WAIT_RADIUS || (await waitForVisitor())
+    const withYou = gap() <= WAIT_RADIUS || (await waitForVisitor(check))
     return { arrived: true, ...base, feature: feature.id, featureLabel: feature.label, walked: true, visitorWithYou: withYou }
   }
 
