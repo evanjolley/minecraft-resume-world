@@ -4,7 +4,7 @@ import { chatCommand, visibleCommands } from './helpers/world.js'
 /*
  * /bug, /privacy and the pause menu's Privacy screen (src/bugReport.js,
  * src/privacy.js, src/menu.js). /api/bug is mocked with page.route: the
- * server half is test/160-messages-worker.spec.js.
+ * server half is test/165-messages-worker.spec.js.
  */
 
 const systemIn = (lines) => lines.filter((l) => l.kind === 'system').map((l) => l.text)

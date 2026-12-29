@@ -146,7 +146,7 @@ What the site saves, in the words visitors see: `/privacy` in chat, or Privacy i
 
 Each row: time, visitor hash, who (`account`, `guest`, `api-key:<id>`, `api-anon`), conversation (`w_<visitor>_<visit>` for world chat, the `conversation_id` for the API), channel, the visitor's message, the reply as delivered (after the voice filter and the output filter, so a blocked turn stores the gate line), model, routing reasons, injection tags, the filter layer that blocked, the cap that answered, status, cost and tokens, and the place the visitor was at.
 
-Writes happen after the reply, in `ctx.waitUntil`, and every error is swallowed and counted, so a slow or broken database never touches a turn. A row's id is the turn's idempotency key (visitor, visit and position in the transcript), and the write is an upsert, so a turn written twice is one row. Turns that memory refused before any model call (the lease, the turn gap) are not exchanges and are not written. `test/160-messages-worker.spec.js` covers all of this.
+Writes happen after the reply, in `ctx.waitUntil`, and every error is swallowed and counted, so a slow or broken database never touches a turn. A row's id is the turn's idempotency key (visitor, visit and position in the transcript), and the write is an upsert, so a turn written twice is one row. Turns that memory refused before any model call (the lease, the turn gap) are not exchanges and are not written. `test/165-messages-worker.spec.js` covers all of this.
 
 Reading it:
 
