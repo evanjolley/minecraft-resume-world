@@ -42,7 +42,7 @@ import { installChunkBudget } from './chunkBudget.js'
 import { createArmorReduction } from './armor.js'
 import { createEffects } from './effects.js'
 import { installEffectSwirl } from './effectSwirl.js'
-import { itemName, itemId, dropFor, rollDrops, unmappedDrops, stackMax, item as itemDef } from './items.js'
+import { itemName, itemId, dropFor, rollDrops, unmappedDrops, stackMax, item as itemDef, foodOf } from './items.js'
 import { itemModelStats } from './itemModel.js'
 import { installSounds } from './sounds.js'
 import { installParticles } from './particles.js'
@@ -778,6 +778,7 @@ const buckets = installBuckets(noa, { inventory, authority, inputLock, effects }
  */
 const potions = installPotions(noa, {
   inventory, effects, inputLock, authority, vitalsFor, sounds: sounds.potions,
+  aimRay: () => window.game?.touch?.aimRay ?? null,
   // The shatter burst. Same shape as `sounds`: breakPotion has always known
   // the colour vanilla sends as level event 2002's data int and had nowhere
   // to send it.
@@ -1603,6 +1604,11 @@ window.game.mobileUi = installMobileUi(window.game)
 if (TOUCH_UI) {
   import('./touch/index.js').then((m) => m.installTouch(noa, {
     inputLock, chat, aiEvan, mobs, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
+    // What a held finger USES rather than breaks with: eating and drinking.
+    holdUses: () => {
+      const s = inventory.selectedStack()
+      return !!s && (!!foodOf(s.id) || potions.potionOf(s)?.form === 'drink')
+    },
   }))
 }
 

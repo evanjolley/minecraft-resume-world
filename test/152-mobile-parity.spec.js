@@ -295,6 +295,10 @@ test.describe('desktop parity on a phone', () => {
     await page.waitForFunction(() => !window.game.travel.busy, null, { timeout: 30_000 })
     await page.evaluate(() => window.game.travel.teleportToHub())
     await page.waitForFunction(() => !window.game.travel.busy && window.game.travel.currentPlace() === 'hub', null, { timeout: 30_000 })
+    /* Leaving the overworld and coming back rebuilds its chunks from the
+     * terrain, which has no pad in the sky: lay it again for the tests after
+     * this one, or the next one to stand on it falls through. */
+    await usePad(page, { length: 20 })
   })
 
   test('AI Evan: a tapped question gets a paced reply; his tour runs with the d-pad held', async () => {
@@ -346,6 +350,10 @@ test.describe('desktop parity on a phone', () => {
     expect(await page.evaluate(() => window.game.touch.held)).toEqual([])
     await page.evaluate(() => window.game.travel.teleportToHub())
     await page.waitForFunction(() => !window.game.travel.busy && window.game.travel.currentPlace() === 'hub', null, { timeout: 30_000 })
+    /* Leaving the overworld and coming back rebuilds its chunks from the
+     * terrain, which has no pad in the sky: lay it again for the tests after
+     * this one, or the next one to stand on it falls through. */
+    await usePad(page, { length: 20 })
   })
 
   test('options by tap: view bobbing toggles and render distance slides', async () => {
@@ -398,5 +406,162 @@ test.describe('desktop parity on a phone', () => {
     }
     await page.evaluate(() => document.getElementById('profile-choice')?.classList.add('hidden'))
     await page.evaluate(() => window.game.profile.close?.())
+  })
+  /* ---- blocks you use by tapping them, and things you hold or throw ---- */
+  const keyHere = (x, y, z) => page.evaluate(([a, b, c]) => window.game.blockKey(window.noa.getBlock(a, b, c)), [x, y, z])
+  const give = (key, slot = 0) => page.evaluate(([k, s]) => {
+    const inv = window.game.inventory
+    inv.slots[s] = { id: window.game.itemId(k), count: 1 }; inv.select(s); inv.emitChange?.()
+  }, [key, slot])
+  const clearHand = () => page.evaluate(() => { window.game.inventory.slots[0] = null; window.game.inventory.emitChange?.() })
+  /* Placed through the game with no target, so it faces from the player as a hand would. */
+  const putFacing = (key, x, y, z) => page.evaluate(([k, a, b, c]) => {
+    window.noa.targetedBlock = null
+    window.noa.setBlock(window.game.ids[k], a, b, c)
+  }, [key, x, y, z])
+
+  test('an oak door opens and shuts by tap', async () => {
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0.1)
+    await putFacing('oak_door', X + 1, Y, Z)
+    await expect.poll(() => keyHere(X + 1, Y + 1, Z)).toMatch(/oak_door.*upper/)
+    // Its upper half, so the tap is plainly on the door and not the floor.
+    await tapWorld([X + 1.1, Y + 1.3, Z + 0.5])
+    await expect.poll(() => keyHere(X + 1, Y, Z), { timeout: 3000 }).toMatch(/_open_/)
+    await page.waitForTimeout(300)
+    // Open, the leaf lies along a side of the cell: tap where it now is.
+    const leaf = await page.evaluate(([x, y, z]) => window.game.shapes.shapeBoxesFor(window.noa.getBlock(x, y, z))?.[0], [X + 1, Y, Z])
+    await tapWorld([X + 1 + (leaf[0] + leaf[3]) / 2, Y + 1.3, Z + (leaf[2] + leaf[5]) / 2])
+    await expect.poll(() => keyHere(X + 1, Y, Z), { timeout: 3000 }).not.toMatch(/_open_/)
+    await set(null, X + 1, Y + 1, Z); await set(null, X + 1, Y, Z)
+  })
+
+  test('a lever flips by tap and a button presses and springs back', async () => {
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0.6)
+    await putFacing('lever', X, Y, Z)
+    await tapWorld([X + 0.5, Y + 0.2, Z + 0.5])
+    await expect.poll(() => keyHere(X, Y, Z), { timeout: 3000 }).toMatch(/_on$/)
+    await page.waitForTimeout(300)
+    await tapWorld([X + 0.5, Y + 0.2, Z + 0.5])
+    await expect.poll(() => keyHere(X, Y, Z), { timeout: 3000 }).not.toMatch(/_on$/)
+    await set(null, X, Y, Z)
+
+    await putFacing('oak_button', X, Y, Z)
+    await tapWorld([X + 0.5, Y + 0.06, Z + 0.5])
+    await expect.poll(() => keyHere(X, Y, Z), { timeout: 3000 }).toMatch(/pressed/)
+    // A wooden button stays down 30 ticks, 1.5 s, then lets go on its own.
+    await expect.poll(() => keyHere(X, Y, Z), { timeout: 5000 }).not.toMatch(/pressed/)
+    await set(null, X, Y, Z)
+  })
+
+  test('a bed goes down by tap, foot where tapped and head beyond it', async () => {
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0.6)
+    await give('red_bed')
+    await tapWorld([X + 0.5, Y, Z + 0.5])
+    await expect.poll(() => keyHere(X, Y, Z), { timeout: 3000 }).toMatch(/^red_bed.*foot$/)
+    expect(await keyHere(X + 1, Y, Z)).toMatch(/^red_bed.*head$/)
+    await set(null, X, Y, Z); await set(null, X + 1, Y, Z)
+    await clearHand()
+  })
+
+  test('food and drinkable potions are used by holding a finger down, as in Bedrock', async () => {
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, -0.2)
+    await give('potion_swiftness')
+    const s = await centre('#game')
+    await down(7, s.x, s.y - 60)
+    await expect.poll(() => page.evaluate(() => window.game.potions.drinking), { timeout: 2000 }).toBe('swiftness')
+    // Vanilla's 32 ticks, 1.6 s, and the bottle comes back.
+    await expect.poll(() => page.evaluate(() => window.game.itemName(window.game.inventory.slots[0]?.id)), { timeout: 4000 }).toBe('Glass Bottle')
+    await up(7, s.x, s.y - 60)
+    expect(await page.evaluate(() => window.game.effects.has(window.noa.playerEntity, 'speed'))).toBe(true)
+    // Let go early and nothing is swallowed.
+    await give('potion_swiftness')
+    await down(7, s.x, s.y - 60)
+    await expect.poll(() => page.evaluate(() => window.game.potions.drinking), { timeout: 2000 }).toBe('swiftness')
+    await up(7, s.x, s.y - 60)
+    await waitTicks(page, 3)
+    expect(await page.evaluate(() => window.game.potions.drinking)).toBe(null)
+    expect(await page.evaluate(() => window.game.itemName(window.game.inventory.slots[0]?.id))).toMatch(/Potion of Swiftness/)
+    await page.evaluate(() => window.game.effects.clear?.(window.noa.playerEntity))
+    // Food the same way: a hungry player eats a steak by holding.
+    await page.evaluate(() => { window.game.survival.food = 10; window.game.survival.saturation = 0 })
+    await give('cooked_beef')
+    await down(7, s.x, s.y - 60)
+    await expect.poll(() => page.evaluate(() => window.game.survival.food), { timeout: 4000 }).toBeGreaterThan(10)
+    await up(7, s.x, s.y - 60)
+    await page.evaluate(() => { window.game.survival.food = 20 })
+    await clearHand()
+  })
+
+  test('a splash potion is thrown toward the tapped point, 20 degrees up', async () => {
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0)
+    await give('splash_potion_swiftness')
+    const vw = page.viewportSize()
+    // Well off the crosshair, up and to the right.
+    const tx = vw.width * 0.72, ty = vw.height * 0.35
+    const ray = await page.evaluate(([x, y]) => window.game.touch.screenRay(x, y), [tx, ty])
+    await page.evaluate(() => { window.__shot = null; const f = window.game.potions.flying; const push = f.push; f.push = function (s) { window.__shot = { ...s }; f.push = push; return push.call(this, s) } })
+    await tapAt(tx, ty)
+    await expect.poll(() => page.evaluate(() => !!window.__shot), { timeout: 3000 }).toBe(true)
+    const shot = await page.evaluate(() => window.__shot)
+    const heading = Math.atan2(shot.vx, shot.vz), want = Math.atan2(ray[0], ray[2])
+    expect(Math.abs(heading - want)).toBeLessThan(0.01)
+    const pitchUp = Math.atan2(shot.vy, Math.hypot(shot.vx, shot.vz))
+    expect(pitchUp - Math.asin(ray[1])).toBeCloseTo(20 * Math.PI / 180, 2)
+    await clearHand()
+  })
+
+  test('a sign is edited on its back side by tapping it from behind', async () => {
+    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0.1)
+    // A standing sign whose text faces away from the player: east, +x, since
+    // the player stands west of it. Picked by the game's own sign normal.
+    const key = await page.evaluate(async () => {
+      const { signNormal } = await import('/src/blocks.js')
+      for (let r = 0; r < 16; r++) {
+        const k = r === 0 ? 'oak_sign' : `oak_sign_r${r}`
+        const n = signNormal(window.game.ids[k])
+        if (n && n[0] > 0.99) return k
+      }
+      return null
+    })
+    expect(key).not.toBeNull()
+    await set(key, X, Y, Z)
+    await tapWorld([X + 0.5, Y + 0.8, Z + 0.5])
+    await expect.poll(() => page.evaluate(() => window.game.signScreen.isOpen), { timeout: 3000 }).toBe(true)
+    expect(await page.evaluate(() => window.game.signScreen.editingSide)).toBe('back')
+    await tapEl('.sign-edit-line[data-line="0"]')
+    await page.keyboard.type('back')
+    await tapEl('#sign-edit-done')
+    expect(await page.evaluate(() => window.game.signScreen.isOpen)).toBe(false)
+    const text = await page.evaluate(([x, y, z]) => JSON.stringify(window.game.signs.signTextAt(x, y, z) ?? null), [X, Y, Z])
+    expect(text).toContain('back')
+    await set(null, X, Y, Z)
+  })
+
+  test('creative search takes typing from the phone keyboard', async () => {
+    await page.evaluate(async (pass) => {
+      await window.game.authority.requestOp(pass)
+      await window.game.authority.requestGamemode('creative')
+    }, OP_PASSPHRASE)
+    await tapEl('#m-inv')
+    await expect(page.locator('#creative')).toBeVisible()
+    const idx = await page.evaluate(async () => (await import('/src/creative.js')).TABS.findIndex(t => t.id === 'search'))
+    const tab = page.locator('#creative-panel .gui-tab').nth(idx)
+    const b = await tab.boundingBox()
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
+    await expect.poll(() => page.evaluate(() => window.game.inventoryScreen.creative.currentTab())).toBe('search')
+    // A tap on the field itself, which is what raises a phone's keyboard.
+    const f = await page.locator('#creative-search').boundingBox()
+    expect(f).not.toBeNull()
+    await page.touchscreen.tap(f.x + f.width / 2, f.y + f.height / 2)
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('creative-search')
+    // 16 px or more, or iOS zooms the page in on focus.
+    expect(await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('creative-search')).fontSize))).toBeGreaterThanOrEqual(16)
+    await page.keyboard.type('diamond')
+    await expect.poll(() => page.evaluate(() => document.getElementById('creative-search').value)).toBe('diamond')
+    const names = await page.evaluate(() => window.game.inventoryScreen.creative.listing().map(e => window.game.itemName(e.id ?? e)))
+    expect(names.length).toBeGreaterThan(0)
+    for (const n of names) expect(n.toLowerCase()).toContain('diamond')
+    await tapEl('#m-close')
+    await page.evaluate(async () => { await window.game.authority.requestGamemode('survival') })
   })
 })

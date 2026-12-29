@@ -68,10 +68,14 @@ html.touch #hud { z-index: 8; }
 }
 #touch-settings {
   position: fixed; inset: 0; z-index: 26; display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.6); color: #fff;
+  /* Opaque enough that the pause menu under it does not read through the
+   * panel: at 0.6/0.7 its button labels showed between the settings rows. */
+  background: rgba(0, 0, 0, 0.8); color: #fff;
 }
+/* The pause grid under it showed its labels through the panel rows. */
+body:has(#touch-settings) #pause-buttons { visibility: hidden; }
 #touch-settings .panel { display: grid; gap: 12px; padding: 16px; min-width: 260px;
-  background: rgba(0, 0, 0, 0.7); border: 2px solid #555; }
+  background: #1c1c1c; border: 2px solid #555; }
 #touch-settings label { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 #touch-settings select, #touch-settings input { font: inherit; font-size: 16px; }
 `
