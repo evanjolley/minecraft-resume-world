@@ -129,14 +129,22 @@ function play(page, p, sprint) {
     }
     await new Promise(r => setTimeout(r, 120))
     return new Promise((resolve) => {
-      let ticks = 0, jumped = false, airborne = false, landedAt = 0
+      let ticks = 0, jumped = false, airborne = false, landedAt = 0, released = false
       const fn = () => {
         ticks++
         const pos = noa.ents.getPositionData(ent).position
         const grounded = body.atRestY() < 0
         const h = Math.atan2(p.aim[0] - pos[0], p.aim[1] - pos[2])
         if (!airborne) noa.camera.heading = h
-        if (!landedAt) { S.forward = true; S.sprint = sprint }
+        /* Let go of forward once the feet are over the landing pad, as a
+         * player does. Since the landing follows vanilla's momentum
+         * (physics.js createLanding), a sprint jump that keeps W held until
+         * touchdown slides about half a block on, off a one-deep pad. */
+        const L = p.land
+        if (airborne && !landedAt && pos[0] > L.x0 + 0.3 && pos[0] < L.x1 - 0.3
+            && pos[2] > L.z0 + 0.3 && pos[2] < L.z1 - 0.3) released = true
+        if (!landedAt && !released) { S.forward = true; S.sprint = sprint }
+        else if (released) { S.forward = false; S.sprint = false }
         /* Jump when the front of the feet is over nothing solid. */
         const fxp = Math.floor(pos[0] + Math.sin(noa.camera.heading) * 0.35)
         const fzp = Math.floor(pos[2] + Math.cos(noa.camera.heading) * 0.35)
