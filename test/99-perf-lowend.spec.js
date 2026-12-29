@@ -19,9 +19,13 @@
  * (NO_GL_FLAGS=1, ANGLE Metal) and is NOT throttled, so these profiles model
  * a slow CPU in front of a decent GPU. That is the right lever here: the
  * measured cost of this world is main thread work (chunk meshing, light),
- * while rendering is about 1 ms of CPU a frame. The mobile profile adds a
- * 390x844 viewport at deviceScaleFactor 3 with touch, which is what triples
- * the pixels the GPU fills.
+ * while rendering is about 1 ms of CPU a frame. The mobile profile adds an
+ * 844x390 LANDSCAPE viewport at deviceScaleFactor 3 with touch and Pixel 7's
+ * Android Chrome user agent, which is what triples the pixels the GPU fills.
+ * Landscape because portrait is the 'Rotate to play' overlay: a 390x844
+ * page measured a paused world behind a card, not play. The UA is Android's,
+ * not an iPhone's, because the engine underneath is Chromium either way and
+ * an iOS UA would switch on IS_IOS paths WebKit owns.
  *
  * WHAT IS MEASURED, per profile:
  *   bootMs        navigation to a playable world (waitForWorld's gates)
@@ -54,7 +58,7 @@
  *   - without throttling the 1x row only records; 99-perf-budget.spec.js
  *     already owns the desktop budgets.
  */
-import { test, expect } from '@playwright/test'
+import { test, expect, devices } from '@playwright/test'
 import { BOOT_URL, waitForWorld, waitTicks } from './helpers/world.js'
 import { POIS } from '../src/poi.js'
 
@@ -88,7 +92,8 @@ for (const prof of PROFILES) {
   test(`low end profile ${prof.name}`, async ({ browser }) => {
     test.setTimeout(600_000)
     const ctx = await browser.newContext(prof.mobile
-      ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
+      ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
+        userAgent: devices['Pixel 7'].userAgent }
       : { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
     const page = await ctx.newPage()
     const cdp = await ctx.newCDPSession(page)
@@ -107,6 +112,11 @@ for (const prof of PROFILES) {
     await page.goto(BOOT_URL, { waitUntil: 'domcontentloaded' })
     await waitForWorld(page)
     const bootMs = Date.now() - t0
+    if (prof.mobile) {
+      /* The point of the landscape viewport: measure play, not the card. */
+      await expect(page.locator('#m-rotate')).toBeHidden()
+      expect(await page.evaluate(() => document.documentElement.classList.contains('touch'))).toBe(true)
+    }
     const firstFrameMs = Math.round(await page.evaluate(() => window.__firstFrame ?? -1))
     const renderer = await page.evaluate(() => {
       const gl = window.noa.rendering.getScene().getEngine()._gl
