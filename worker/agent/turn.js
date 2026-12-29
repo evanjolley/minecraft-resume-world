@@ -23,6 +23,7 @@ import { CONDUCT_TOOL, STANDING, WARNING_LINE, LEFT_NOTE } from './conduct.js'
 import { retrieveForTurn, renderTurnContext } from './knowledge.js'
 import { routeTurn, logRoute } from './models.js'
 import { createVoiceFilter, filterText } from './declaude.js'
+import { renderWorldNote } from './worldContext.js'
 
 /*
  * Client tools whose result the model does not need to hear. set_player_name
@@ -65,7 +66,7 @@ export const TURN_CAPS = {
  * @param {number} a.now
  * @param {boolean} [a.account]  signed in with a passkey on this request
  */
-export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = '' }) {
+export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = null }) {
   /* The first call's spend reservation starts now, alongside begin(), so the
    * two Durable Object round trips overlap (worker/guard/meter.js prepare).
    * Every way out below that makes no model call gives it back. */
@@ -102,9 +103,12 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const visitorText = typeof delta.content === 'string' ? delta.content : ''
   const queryText = visitorText || lastVisitorLine(begun.history)
   const hits = retrieveForTurn(queryText, chunks, { previous: visitorText ? lastVisitorLine(begun.history) : '' })
-  /* What the world tells the brain this turn (where they are, what they just
-   * did), after the retrieval note. */
-  const context = renderTurnContext(hits) + (worldContext ? `\n\nTHE WORLD RIGHT NOW\n${String(worldContext).slice(0, 1500)}` : '')
+  /* The trusted part first (retrieval from Evan's corpus), then what the
+   * browser says about the world, validated field by field and labelled as
+   * untrusted visitor data (worker/agent/worldContext.js). Only world chat
+   * has a world; the public API never carries one. */
+  const world = channel === 'world' ? renderWorldNote(worldContext) : ''
+  const context = renderTurnContext(hits) + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
 

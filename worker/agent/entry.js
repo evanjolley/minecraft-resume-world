@@ -61,7 +61,7 @@ export function deltaOf(messages = []) {
  * @returns {Promise<{ status:number, reply:object, usage:object }>}
  */
 export async function runTurnCore({
-  env = {}, channel = 'world', delta, messages, worldContext = '', memory, clientTools = [], now = Date.now(), account = false,
+  env = {}, channel = 'world', delta, messages, worldContext = null, memory, clientTools = [], now = Date.now(), account = false,
   upstream: inject = null, gate: g = gate, system = STATIC_SYSTEM, chunks = PROMPT.CHUNKS ?? [], onText = null,
 }) {
   const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cost: 0, models: [] }
@@ -94,7 +94,7 @@ export async function runTurnCore({
 }
 
 /** The SSE-framed form. See the header. */
-export function runAgentTurn({ env = {}, visitorId = null, channel = 'world', messages = [], worldContext = '', memory, clientTools = [], now = Date.now(), account = false, upstream = null, gate: g, system, chunks }) {
+export function runAgentTurn({ env = {}, visitorId = null, channel = 'world', messages = [], worldContext = null, memory, clientTools = [], now = Date.now(), account = false, upstream = null, gate: g, system, chunks }) {
   const enc = new TextEncoder()
   const { readable, writable } = new TransformStream()
   const w = writable.getWriter()

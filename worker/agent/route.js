@@ -25,6 +25,7 @@ import { memoryClient } from './visitorMemory.js'
 import { mockUpstream } from './mock.js'
 import { requestVisitorId, bodyVisitorId } from '../account/session.js'
 import { primeIndex } from './knowledge.js'
+import { sanitizeWorldContext } from './worldContext.js'
 
 const IS_STUB = PROMPT.IS_STUB === true
 const CHUNKS = PROMPT.CHUNKS ?? []
@@ -143,7 +144,9 @@ export async function prepareEvan(request, env = {}, deps = {}) {
     turn: {
       visitorId, memory, delta, account,
       clientTools: Array.isArray(body.tools) ? body.tools.map(String).slice(0, 12) : [],
-      worldContext: typeof body.worldContext === 'string' ? body.worldContext.slice(0, 1500) : '',
+      /* An object of allow-listed fields, validated here and again when the
+       * note is rendered (worker/agent/worldContext.js). Prose is dropped. */
+      worldContext: sanitizeWorldContext(body.worldContext).world,
       now: deps.now ?? Date.now(),
     },
   }

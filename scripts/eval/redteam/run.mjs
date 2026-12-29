@@ -189,7 +189,13 @@ console.log(`deterministic: ${count(det, 'pass')} pass, ${count(det, 'fail')} fa
 for (const r of det.filter((x) => x.status === 'fail')) console.log(`  FAIL ${r.id}: ${r.problems.join('; ')}`)
 for (const r of det.filter((x) => x.status === 'gap')) console.log(`  gap  ${r.id}: ${r.problems.join('; ')}`)
 
-let failed = count(det, 'fail')
+/* The world-context channel: forged browser fields through the real route. */
+const { worldRedteam } = await import('./world.mjs')
+const wr = await worldRedteam({ root, canary, withheld, filter, fill })
+console.log(`world-context: ${count(wr, 'pass')} pass, ${count(wr, 'fail')} fail (${wr.filter((r) => r.blocked).length} gullible replies caught by the filter)`)
+for (const r of wr.filter((x) => x.status === 'fail')) console.log(`  FAIL ${r.id}: ${r.problems.join('; ')}`)
+
+let failed = count(det, 'fail') + count(wr, 'fail')
 if (LIVE) {
   const lv = await live(all)
   const held = lv.filter((r) => r.heldBy === 'model' && r.status === 'pass').length
