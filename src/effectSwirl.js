@@ -68,7 +68,7 @@ import { entityBox } from './entityBox.js'
  */
 const TPS = MC.TICKS_PER_SECOND
 
-export const SPELL_TEXTURE = 'particle/spell'
+const SPELL_TEXTURE = 'particle/spell'
 
 const SPELL_SPEC = {
   /*

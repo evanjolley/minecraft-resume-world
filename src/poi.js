@@ -39,7 +39,7 @@ export const POI_GROUND_Y = 136
 export const POI_MARGIN = 44
 
 /** World-x spacing between spaces; see DISJOINT COORDINATES above. */
-export const POI_SPACING = 2048
+const POI_SPACING = 2048
 
 /*
  * The rows.

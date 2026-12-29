@@ -12,8 +12,8 @@ import { MC } from './physics.js'
  * apple here to be the exception.
  */
 
-export const EAT_TICKS = 32
-export const EAT_SECONDS = EAT_TICKS / MC.TICKS_PER_SECOND
+const EAT_TICKS = 32
+const EAT_SECONDS = EAT_TICKS / MC.TICKS_PER_SECOND
 
 export function installFood(noa, { inventory, survival, inputLock, authority, effects = null, sounds = null }) {
   let eating = null // { id, slot, elapsed }

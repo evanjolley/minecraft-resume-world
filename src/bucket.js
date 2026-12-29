@@ -39,10 +39,10 @@ import { MC, currentEyeHeight } from './physics.js'
  * inserted above them. There is no key -> id export to import, which is the
  * only reason this is a find() and not a Map lookup. */
 const blockIdOf = (key) => BLOCK_TYPES.find(b => b.key === key).id
-export const WATER = blockIdOf('water')
-export const LAVA = blockIdOf('lava')
+const WATER = blockIdOf('water')
+const LAVA = blockIdOf('lava')
 
-export const EMPTY_BUCKET = itemId('bucket')
+const EMPTY_BUCKET = itemId('bucket')
 
 /*
  * MILK, and it does not exist yet.
@@ -67,13 +67,13 @@ let MILK_BUCKET = null
 try { MILK_BUCKET = itemId('milk_bucket') } catch { /* wave two */ }
 
 /** Filled bucket item -> the source block it pours. */
-export const POURS = new Map([
+const POURS = new Map([
   [itemId('water_bucket'), WATER],
   [itemId('lava_bucket'), LAVA],
 ])
 
 /** Source block -> the filled bucket scooping it gives you. */
-export const SCOOPS = new Map([
+const SCOOPS = new Map([
   [WATER, itemId('water_bucket')],
   [LAVA, itemId('lava_bucket')],
 ])
@@ -85,7 +85,7 @@ export const SCOOPS = new Map([
  * block has its own id and is not in this Map, so it answers false without
  * this file knowing flow exists.
  */
-export const isSource = (id) => SCOOPS.has(id)
+const isSource = (id) => SCOOPS.has(id)
 
 /* How finely the ray is walked, in blocks. A sixteenth is a quarter of a
  * pixel at this scale -- fine enough that no cell corner is ever skipped, and
@@ -113,7 +113,7 @@ const RAY_STEP = 1 / 16
  *          `adjacent` is the last cell the ray passed through before it
  *          stopped -- the face you clicked, and where a poured source goes.
  */
-export function bucketRay(noa, stopAtSource) {
+function bucketRay(noa, stopAtSource) {
   const p = noa.ents.getPositionData(noa.playerEntity).position
   /* Sneaking (1.27) and swimming or crawling (0.4) lower the camera, and a
    * bucket ray has to start where the camera is or it disagrees with the

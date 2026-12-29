@@ -46,9 +46,9 @@ export const MEMORY_MODEL = 'claude-haiku-5-5'
  * and AGENT_MODEL=claude-sonnet-5-5 still gets it.
  */
 const FALLBACK_MODELS = new Set(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1'])
-export const hasFallback = (model) => FALLBACK_MODELS.has(model)
+const hasFallback = (model) => FALLBACK_MODELS.has(model)
 
-export const MAX_TOKENS = 800
+const MAX_TOKENS = 800
 
 function headers(env, model) {
   return {
@@ -139,7 +139,7 @@ export async function callChat(args) {
  * One summary call, raw: { content, usage, model } like a chat reply, so the
  * spend meter can price it (worker/guard/meter.js).
  */
-export function summaryCall(env) {
+function summaryCall(env) {
   return async ({ system, messages, schema }) => {
     const model = env?.MEMORY_MODEL || MEMORY_MODEL
     const res = await fetch(API, {

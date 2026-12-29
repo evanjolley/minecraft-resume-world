@@ -24,7 +24,7 @@ import { bytesToB64url, b64urlToBytes, fromUtf8, utf8 } from './b64.js'
  * CBOR, the subset WebAuthn uses: ints, byte and text strings, arrays, maps.
  * ------------------------------------------------------------------ */
 
-export function decodeCbor(bytes, start = 0) {
+function decodeCbor(bytes, start = 0) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
   const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
   let pos = start
@@ -88,7 +88,7 @@ const FLAG_UP = 0x01
 const FLAG_UV = 0x04
 const FLAG_AT = 0x40
 
-export function parseAuthData(bytes) {
+function parseAuthData(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
   if (u8.length < 37) throw new Error('authData too short')
   const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
@@ -112,7 +112,7 @@ export function parseAuthData(bytes) {
  * COSE key -> JWK, and signature checking
  * ------------------------------------------------------------------ */
 
-export function coseToJwk(cose) {
+function coseToJwk(cose) {
   if (!(cose instanceof Map)) throw new Error('COSE key is not a map')
   const kty = cose.get(1)
   const alg = cose.get(3)

@@ -730,9 +730,3 @@ export function installSignText(noa) {
   })
 }
 
-/** For tests and world switches: forget every sign in the world. */
-export function resetSignText() {
-  for (const key of [...live.keys()]) disposeSign(key)
-  texts.clear()
-  pending.clear()
-}

@@ -13,7 +13,7 @@
  * day and night exactly equal and put sunrise at tick 0.
  */
 
-export const TICKS_PER_DAY = 24000
+const TICKS_PER_DAY = 24000
 
 const TAU = Math.PI * 2
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
@@ -27,9 +27,9 @@ const mix = (a, b, t) => [
 const luma = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11
 
 /** Plains, the biome every sky color here assumes. Biome.skyColor 0x78A7FF. */
-export const BIOME_SKY = [0x78 / 255, 0xa7 / 255, 0xff / 255]
+const BIOME_SKY = [0x78 / 255, 0xa7 / 255, 0xff / 255]
 /** Plains fog. Biome.fogColor 0xC0D8FF. */
-export const BIOME_FOG = [0xc0 / 255, 0xd8 / 255, 0xff / 255]
+const BIOME_FOG = [0xc0 / 255, 0xd8 / 255, 0xff / 255]
 
 /**
  * DimensionType.timeOfDay. 0 is noon (sun overhead), 0.25 sunset, 0.5
@@ -59,7 +59,7 @@ const daylight = (angle) => clamp01(Math.cos(angle * TAU) * 2 + 0.5)
  * color toward a grey of its own luminance, 60% as bright under rain and 20%
  * under thunder. `weight` is 0.75 for the sky and 0.95 for clouds.
  */
-export function weatherTint(c, rain, thunder, weight) {
+function weatherTint(c, rain, thunder, weight) {
   let out = c
   if (rain > 0) { const g = luma(out) * 0.6; out = mix(out, [g, g, g], rain * weight) }
   if (thunder > 0) { const g = luma(out) * 0.2; out = mix(out, [g, g, g], thunder * weight) }

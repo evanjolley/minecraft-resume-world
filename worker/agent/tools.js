@@ -19,7 +19,7 @@ export const CHAPTERS = TOUR_PLACES.map((p) => ({
   label: `${p.name}, ${p.label}`,
 }))
 
-export const SERVER_TOOLS = [
+const SERVER_TOOLS = [
   {
     name: 'corpus_lookup',
     description:

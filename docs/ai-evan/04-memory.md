@@ -176,7 +176,7 @@ is, how he talks and how he behaves. Everything factual is behind
 light plural folding) instead of raw overlap, so a rare name outranks "the" as
 the corpus grows. Chunks may carry `kind` (fact, story, opinion) and `chapter`
 (ch1 to ch6), and `chapter_notes` uses the chapter to find what to say at each
-plot. Every hit still renders its `source:` line, so the two trust classes stay
+place. Every hit still renders its `source:` line, so the two trust classes stay
 visible to the model.
 
 **Voice** is the one interview output that is resident.
@@ -200,7 +200,7 @@ Uses `claude-opus-5-5` through the Anthropic SDK, structured output for every
 call.
 
 **The plan** (`scripts/interview/plan.mjs`) is the corpus doc's missing pieces
-re-cut by the world's plots. The record (Group A), one section per chapter plot
+re-cut by the world's places. The record (Group A), one section per chapter
 with the role questions from Group B folded into the chapter they belong to,
 opinions (C and D), voice (E) and boundaries (F). Each section has two to five
 seed questions. After each answer the model may ask one follow-up, up to two
@@ -245,8 +245,7 @@ after 45 seconds. The result tells the model whether they arrived, whether
 the visitor is with him, and which other features it can name next.
 
 Each stop is a place in that table, so a new POI joins the tour by getting a
-row there. The old road and plot overworld, whose stops were derived from
-`src/builds/plots.js`, is archived and still loads with `/world claude-opus-5-1`.
+row there.
 
 While a turn is running, `npc.js` no longer ends the conversation when the gap
 grows, since the gap is his doing.

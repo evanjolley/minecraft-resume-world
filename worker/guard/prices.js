@@ -9,7 +9,7 @@
  * and a model this table has never heard of must make the ledger stricter,
  * not free.
  */
-export const PRICES = {
+const PRICES = {
   'claude-haiku-5-5': { in: 0.10, out: 0.50, cacheRead: 0.01 },
   'claude-sonnet-5-5': { in: 2.00, out: 10.00, cacheRead: 0.10 },
   'claude-opus-5-5': { in: 4.00, out: 20.00, cacheRead: 0.20 },
@@ -29,7 +29,7 @@ export const PRICES = {
 }
 const WORST = { in: 10.00, out: 50.00, cacheRead: 1.00 }
 
-export const priceOf = (model) => PRICES[model] ?? WORST
+const priceOf = (model) => PRICES[model] ?? WORST
 
 const M = 1e6
 

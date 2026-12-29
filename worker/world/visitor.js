@@ -19,7 +19,7 @@ import { VisitorStore } from './store.js'
 
 /* Only these may be called from outside. Everything else on the store is
  * internal. */
-export const VISITOR_METHODS = ['getProfile', 'setNickname', 'addCredential', 'getCredential',
+const VISITOR_METHODS = ['getProfile', 'setNickname', 'addCredential', 'getCredential',
   'setSignCount', 'consumeChallenge', 'credentialCount', 'getSave', 'putSave', 'forget',
   'sessionGen', 'bumpSessionGen', 'register', 'login']
 

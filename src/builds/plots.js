@@ -107,7 +107,7 @@ export const PLOTS = [
 ]
 
 /** Every allocation, the road included, by id. */
-export const ALL = Object.fromEntries([ROAD, ...PLOTS].map(p => [p.id, p]))
+const ALL = Object.fromEntries([ROAD, ...PLOTS].map(p => [p.id, p]))
 
 /**
  * Look up a plot by id, loudly.
@@ -217,17 +217,13 @@ export const SPAWN_PATCH_Z = 120
  * says `sizeX` and `sizeZ` (see src/island.js), and a square world is the
  * case where they are equal.
  */
-export const LAND_W = 288
-export const LAND_D = 400
+const LAND_W = 288
+const LAND_D = 400
 /** Patch column of world x = 0, and patch row of world z = 0, for the
  *  overworld. WORLDS.overworld.originX / originZ, copied rather than
  *  imported for the reason GROUND_Y is a copy. */
 export const LAND_ORIGIN_X = 144
 export const LAND_ORIGIN_Z = 16
-
-/** Where the visitor lands and where the path starts, in patch indices. */
-export const LAND_SPAWN_X = LAND_ORIGIN_X
-export const LAND_SPAWN_Z = LAND_ORIGIN_Z
 
 /*
  * THE WHOLE MAP, as one allocation. The path, the river, the trees and the
@@ -235,7 +231,7 @@ export const LAND_SPAWN_Z = LAND_ORIGIN_Z
  * patch, and the six chapters are handed to it as NO-GO rectangles. See
  * `forbid` in src/builds/stamp.js.
  */
-export const LAND = {
+const LAND = {
   id: 'land', label: 'The path and the landscape',
   x0: 0, x1: LAND_W - 1, z0: 0, z1: LAND_D - 1,
 }
@@ -259,8 +255,8 @@ export const LAND = {
  * plot keeps its entrance where the spur arrives and gives the difference
  * back to the landscape on its far side.
  */
-export const SLOT = { w: 74, d: 76 }
-export const CHAPTER_SIZE = {
+const SLOT = { w: 74, d: 76 }
+const CHAPTER_SIZE = {
   ch1: { w: 66, d: 63 },
   ch2: { w: 74, d: 76 },
   ch3: { w: 70, d: 64 },   // Bilibili's build says SIZE 70 x 64
@@ -272,8 +268,8 @@ export const CHAPTER_SIZE = {
 /** The two columns of plots. LEFT plots end at x = 95 (their path-side
  *  edge; +x is west in this engine, so that is their east edge); RIGHT
  *  plots start at 192. The 96 columns between are the path's corridor. */
-export const LEFT_EDGE_X = 95
-export const RIGHT_EDGE_X = 192
+const LEFT_EDGE_X = 95
+const RIGHT_EDGE_X = 192
 
 /*
  * THE SIX CHAPTERS, north to south, alternating sides of the path.
@@ -327,28 +323,6 @@ export const CHAPTERS = ROWS.map((r) => {
   return { ...r, x0, x1: x0 + w - 1, z1: r.z0 + d - 1 }
 })
 
-/*
- * SIGHT LINES: where the trees stand aside so a chapter reads from its
- * approach.
- *
- * Seen at eye level from the walk, the Science Center was mostly behind
- * the wood and One Post Street's base behind conifers. For every chapter
- * listed here, src/builds/land.js draws a line from each point of the walk
- * on the way in (from `approach` blocks out to where the spur leaves) to
- * every point round the middle `frame` share of the plot's footprint, and
- * src/builds/flora.js keeps every tree's canopy off those lines. The
- * corners of the plot stay framed by whatever grew there, the grass and
- * flowers still grow under the lines (it is a meadow, not a lawn), and the
- * forest everywhere else is untouched. Same inputs, same clearing: no
- * randomness goes into it.
- *
- * To open another chapter's view, add a row. To narrow a clearing, lower
- * `frame` or `approach`.
- */
-export const SIGHT_LINES = [
-  { id: 'ch2', approach: 80, frame: 0.5 },
-  { id: 'ch5', approach: 80, frame: 0.5 },
-]
 
 /** Every overworld allocation by id. Separate from ALL above, because the two
  *  surveys are two coordinate systems and a single map would let a typo in
@@ -357,7 +331,7 @@ export const LAND_ALL = Object.fromEntries([LAND, ...CHAPTERS].map(p => [p.id, p
 
 /** Look up a chapter (or the landscape) by id, loudly. Same contract as
  *  `plot`, different survey. */
-export function landPlot(id) {
+function landPlot(id) {
   const found = LAND_ALL[id]
   if (!found) {
     throw new Error(`no overworld plot ${JSON.stringify(id)} -- known: ${Object.keys(LAND_ALL).join(', ')}`)

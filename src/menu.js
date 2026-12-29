@@ -33,7 +33,7 @@ const LINKS = [
  * sits a quarter of the way down the free height (alignInRectangle 0.25)
  * and the title at y 40.
  */
-export const PAUSE_LAYOUT = { full: 204, half: 98, button: 20, colGap: 8, rowGap: 4, rows: 5, titleY: 40 }
+const PAUSE_LAYOUT = { full: 204, half: 98, button: 20, colGap: 8, rowGap: 4, rows: 5, titleY: 40 }
 
 /*
  * Key Binds, vanilla's categories and order. `noa` names an input this world

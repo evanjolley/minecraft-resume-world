@@ -15,11 +15,12 @@ are 200-byte PNGs and `du` rounds every one of them up to 4KB. Either way
 every candidate serves it for free without noticing. If static hosting were
 all this needed, GitHub Pages would do and the question would be boring.
 
-The deciding factor is **multiplayer**, which is on the roadmap and which this
-codebase has already been shaped around — `src/authority.js` exists precisely so
-a server can take over the deciding without any command changing.
+The deciding factor was **multiplayer**. That is cancelled (the world is single
+player), and what the Cloudflare choice carries now is the Worker and its
+Durable Objects for AI Evan, the guard and accounts. `src/authority.js` still
+exists so a server can take over the deciding without any command changing.
 
-## What multiplayer actually needs
+## What multiplayer would have needed
 
 One long-lived room that holds state in memory and fans WebSocket messages out
 to everyone in it. That is the whole requirement.
@@ -660,11 +661,10 @@ build if `dist/terrain/` exists, alongside the two `.source` marker checks;
 into `dist/` wholesale and this data reached the deploy artifact once already
 without ever being committed.
 
-The practical consequence, which belongs here rather than in `FUTURE.md`:
-until this resolves, a deployed build has no terrain to load, and
-`src/island.js` throws rather than serving an empty world. So this question
-does not merely delay a nicety -- it is the reason there is nothing to
-deploy.
+The practical consequence is small now. The hub and every place are generated
+in the browser by `src/builds/terrain.js`, so a deployed build has its whole
+world without `terrain/`. Only the imported Nether is missing, and
+`src/dimensions.js` reports that 404 to the player.
 
 ## Open: may Evan's cape be served? (does not block deployment)
 

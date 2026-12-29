@@ -252,7 +252,7 @@ export async function waitForWorld(page) {
  * the overworld and restoring it by coordinate alone would punch a hole in a
  * world that never had one.
  */
-export function installVoxelRecorder(page) {
+function installVoxelRecorder(page) {
   return page.evaluate(() => {
     if (window.__voxelLog) return
     const noa = window.noa
@@ -304,7 +304,7 @@ export function installVoxelRecorder(page) {
  * fixture unwinds its snapshots in reverse: two tests that touched the same
  * coordinate have to be undone newest-first or the older original loses.
  */
-export function restoreVoxels(page) {
+function restoreVoxels(page) {
   return page.evaluate(() => {
     const noa = window.noa
     const log = window.__voxelLog
@@ -402,6 +402,47 @@ export function waitTicks(page, n = 1) {
     const fn = () => { if (--left <= 0) { off(); resolve() } }
     window.noa.on('tick', fn)
   }), n)
+}
+
+/**
+ * Wait until a value read from the page stops moving: `read(page)` returns a
+ * number or an array of numbers, and it has to hold within `eps` for `ticks`
+ * engine ticks in a row. Replaces "sleep long enough for the ease to finish".
+ *
+ * NOT TAUTOLOGICAL for an eased value. The wait only says the value stopped,
+ * the caller still asserts WHERE it stopped, so an ease that plateaus at the
+ * wrong number fails exactly as it did after a fixed sleep.
+ *
+ * `changedFrom`: the value it must first move away from. Without it a read
+ * taken before the key press reaches a tick looks settled at the old value.
+ */
+export async function waitSettled(page, read, {
+  eps = 1e-3, ticks = 4, timeout = 10_000, changedFrom,
+} = {}) {
+  const flat = (v) => [v].flat()
+  const near = (a, b) => flat(a).every((x, i) => Math.abs(x - flat(b)[i]) <= eps)
+  const end = Date.now() + timeout
+  let moved = changedFrom === undefined
+  let last = await read(page), still = 0
+  while (Date.now() < end) {
+    await waitTicks(page, 1)
+    const v = await read(page)
+    if (!moved) { moved = !near(v, changedFrom); last = v; continue }
+    still = near(v, last) ? still + 1 : 0
+    last = v
+    if (still >= ticks) return v
+  }
+  throw new Error(`waitSettled: still moving after ${timeout}ms (last ${JSON.stringify(last)})`)
+}
+
+/** Wait until noa has no chunk left to request, generate or mesh, then two frames. */
+export async function waitForChunksIdle(page, timeout = 20_000) {
+  await page.waitForFunction(() => {
+    const w = window.noa.world
+    return ['_chunksToRequest', '_chunksPending', '_chunksToMesh', '_chunksToMeshFirst']
+      .every((q) => (w[q]?.count?.() ?? 0) === 0)
+  }, null, { timeout, polling: 50 })
+  await waitFrames(page, 2)
 }
 
 /** Wait for n whole rendered frames -- for anything that only updates on render. */
@@ -1195,7 +1236,7 @@ export async function usePad(page, { length = 44 } = {}) {
  * island.js publishes it on `game.terrain` (terrainInfo().yMin), which is per
  * world by construction because it is read off the loaded patch.
  */
-export const worldFloor = (page) => page.evaluate(() => window.game.terrain.yMin)
+const worldFloor = (page) => page.evaluate(() => window.game.terrain.yMin)
 
 /*
  * Stand the player in a carved pocket on the world floor, on bedrock.

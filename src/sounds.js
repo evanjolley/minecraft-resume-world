@@ -409,7 +409,7 @@ function ruleFor(key) {
 const RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, ruleFor(b.baseKey ?? b.key)]))
 
 /** Which rule claimed a block key, as { group, why }, or null if none did. */
-export const soundRuleForKey = (key) => RULE_BY_KEY.get(key) ?? null
+const soundRuleForKey = (key) => RULE_BY_KEY.get(key) ?? null
 
 /**
  * Every registered block no rule claims.
@@ -649,7 +649,7 @@ const MIX = {
  * Vanilla sound event -> MIX key, for callers that think in sounds.json
  * names. Only events that exist in this world are listed.
  */
-export const VANILLA_EVENTS = {
+const VANILLA_EVENTS = {
   'entity.player.hurt': 'hurt',
   'entity.player.death': 'death',
   'entity.player.big_fall': 'fallBig',
@@ -689,11 +689,11 @@ for (const [k, m] of Object.entries(MIX)) {
 }
 
 /* The Music & Sounds screen's sliders, vanilla's SoundSource order. */
-export const SOUND_CATEGORIES = ['master', 'music', 'records', 'weather', 'blocks', 'hostile',
+const SOUND_CATEGORIES = ['master', 'music', 'records', 'weather', 'blocks', 'hostile',
   'neutral', 'players', 'ambient', 'voice']
 
 /* Vanilla AmbientMoodSettings.LEGACY_CAVE_SETTINGS. */
-export const CAVE_MOOD = { tickDelay: 6000, blockSearchExtent: 8, soundPositionOffset: 2.0 }
+const CAVE_MOOD = { tickDelay: 6000, blockSearchExtent: 8, soundPositionOffset: 2.0 }
 
 // Minecraft's LivingEntity.getFallDamageSound: more than 4 half-hearts of fall
 // damage is a "big" fall. Not a distance -- the damage number is what's tested,

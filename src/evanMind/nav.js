@@ -21,8 +21,8 @@
  * hub-and-spoke rebuild moves every POI; A* over live voxels never goes stale.
  */
 
-export const DROP_DOWN = 3
-export const WATER_DROP = 6
+const DROP_DOWN = 3
+const WATER_DROP = 6
 
 /** Feet at y, solid floor, two blocks of dry air. */
 export function standable(x, y, z, solidAt, fluidAt = () => false) {
@@ -32,7 +32,7 @@ export function standable(x, y, z, solidAt, fluidAt = () => false) {
 }
 
 /** Feet in water at y with no solid block in the body's two cells. */
-export function swimmable(x, y, z, solidAt, fluidAt = () => false) {
+function swimmable(x, y, z, solidAt, fluidAt = () => false) {
   return fluidAt(x, y, z) && !solidAt(x, y, z) && !solidAt(x, y + 1, z)
 }
 

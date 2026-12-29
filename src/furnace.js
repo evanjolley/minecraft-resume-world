@@ -31,7 +31,7 @@ import { BLOCK_TYPES } from './blocks.js'
  */
 
 /** Minecraft's tick, in milliseconds. 20 ticks a second, by definition. */
-export const MS_PER_TICK = 50
+const MS_PER_TICK = 50
 
 /*
  * The three blocks, and the only thing that differs between them.
@@ -47,7 +47,7 @@ export const MS_PER_TICK = 50
  * and a smoker cannot smelt iron. recipes.js tags each row; smeltingResult
  * takes the furnace's kind.
  */
-export const FURNACE_KINDS = {
+const FURNACE_KINDS = {
   furnace: { cookTicks: 200 },
   blast_furnace: { cookTicks: 100 },
   smoker: { cookTicks: 100 },
@@ -67,14 +67,14 @@ export const FURNACE_BLOCKS = new Map(
  * read it too. One table, one owner; crafting.js can import it the day
  * remainders land there (its header already flags them as missing).
  */
-export const FUEL_REMAINDER = new Map([
+const FUEL_REMAINDER = new Map([
   [itemId('lava_bucket'), itemId('bucket')],
 ])
 
 /** The three slots, by name, so nothing indexes them by a bare number. */
 export const INPUT = 0, FUEL = 1, OUTPUT = 2
 
-export function createFurnaceState(kind = 'furnace') {
+function createFurnaceState(kind = 'furnace') {
   return {
     kind,
     /** null | { id, count }, in INPUT/FUEL/OUTPUT order. */
@@ -88,7 +88,7 @@ export function createFurnaceState(kind = 'furnace') {
   }
 }
 
-export const isLit = (f) => f.burn > 0
+const isLit = (f) => f.burn > 0
 
 /**
  * AbstractFurnaceBlockEntity.canBurn: is there an input that smelts, and room
@@ -98,7 +98,7 @@ export const isLit = (f) => f.burn > 0
  * the output slot stops dead rather than voiding the next one -- and it stops
  * without spending fuel, because canSmelt is also the guard on lighting.
  */
-export function canSmelt(f) {
+function canSmelt(f) {
   const input = f.slots[INPUT]
   if (!input) return false
   const result = smeltingResult(input.id, f.kind)
@@ -127,7 +127,7 @@ function smeltOne(f) {
  * @see the numbered notes at the top of this file -- every branch below is
  *      one of them.
  */
-export function furnaceTick(f) {
+function furnaceTick(f) {
   const wasLit = isLit(f)
 
   if (isLit(f)) f.burn--

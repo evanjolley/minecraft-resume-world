@@ -32,7 +32,7 @@ import { logEvent } from './abuse.js'
 const IS_STUB = PROMPT.IS_STUB === true
 
 /** The model the brain will call, for the reservation estimate. */
-export const brainModel = (env) => env?.AGENT_MODEL || CHAT_MODEL
+const brainModel = (env) => env?.AGENT_MODEL || CHAT_MODEL
 
 /** Which upstream handleEvan would choose, or null to let it refuse itself. */
 function innerUpstream(env, deps) {
@@ -165,5 +165,3 @@ function loggingGate(filter, env, ctx, state, meta) {
     },
   }
 }
-
-export { STATIC_SYSTEM }

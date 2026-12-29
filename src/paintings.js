@@ -100,7 +100,7 @@ const VANILLA_BY_SIZE = {
 const NOT_PLACEABLE = new Set(['earth', 'wind', 'fire', 'water'])
 
 /** name -> { name, w, h, custom:false, placeable } for all 51. */
-export const VANILLA_VARIANTS = new Map(
+const VANILLA_VARIANTS = new Map(
   Object.entries(VANILLA_BY_SIZE).flatMap(([size, names]) => {
     const [w, h] = size.split('x').map(Number)
     return names.map(name => [name, {
@@ -151,24 +151,12 @@ export const CUSTOM_PAINTINGS = [
 ]
 
 /** name -> { name, w, h, custom:true, ... } */
-export const CUSTOM_VARIANTS = new Map(
+const CUSTOM_VARIANTS = new Map(
   CUSTOM_PAINTINGS.map(p => [p.name, { ...p, custom: true, placeable: false }]))
 
 /** Every painting in the world, vanilla and custom, by name. */
 export const PAINTINGS = new Map([...VANILLA_VARIANTS, ...CUSTOM_VARIANTS])
 
-/**
- * The variants that a player clicking a wall may be given, largest first.
- *
- * LARGEST FIRST because that is vanilla's rule and it is not obvious: 1.21's
- * `PaintingItem.placePainting` collects every variant that fits, then keeps
- * only those of the maximum area. Click a 4x4 wall and you never get a 1x1 --
- * you get one of the five 4x4s. Sorting here means the caller filters by fit
- * and takes the first area it meets.
- */
-export const PLACEABLE = [...VANILLA_VARIANTS.values()]
-  .filter(v => v.placeable)
-  .sort((a, b) => (b.w * b.h) - (a.w * a.h))
 
 /**
  * Where a painting's art file lives, as a URL the browser can fetch.
@@ -185,6 +173,3 @@ export const artUrl = (name) =>
   CUSTOM_VARIANTS.has(name)
     ? `paintings/${name}.png`
     : `paintings/vanilla/${name}.png`
-
-/** The frame: vanilla's painting/back.png, the same 16x16 on every painting. */
-export const BACK_ART_URL = 'paintings/vanilla/back.png'

@@ -62,7 +62,7 @@ const SYNONYMS = {
 }
 
 /** Lowercase words, stopwords out, a light plural/tense fold. */
-export function queryTokens(s) {
+function queryTokens(s) {
   const raw = String(s ?? '').toLowerCase().match(/[a-z0-9']+/g) ?? []
   const extra = raw.map((w) => SYNONYMS[w.replace(/'s$/, '')] ?? '').join(' ')
   return tokens(`${raw.join(' ')} ${extra}`)
@@ -108,7 +108,7 @@ function indexOf(chunks) {
 }
 
 /** A chunk's chapter: an explicit field, or the interview file naming it. */
-export function chapterOf(c) {
+function chapterOf(c) {
   if (c.chapter) return c.chapter
   const m = /^interview-(ch[1-6])\b/.exec(c.id ?? '')
   return m ? m[1] : null
@@ -124,7 +124,7 @@ export function searchKnowledge(query, chunks, opts = {}) {
 }
 
 /** Same search, with scores: [{ c, s }]. */
-export function scoreKnowledge(query, chunks, { chapter = null, limit = 3, kinds = null, minScore = 0 } = {}) {
+function scoreKnowledge(query, chunks, { chapter = null, limit = 3, kinds = null, minScore = 0 } = {}) {
   if (!Array.isArray(chunks) || !chunks.length) return []
   const { docs, df, avg, n } = indexOf(chunks)
   const q = [...new Set(queryTokens(query))]

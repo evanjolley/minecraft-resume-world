@@ -17,7 +17,7 @@ import { validateGoal } from './goalMenu.js'
  */
 
 export const THINK_EVERY_MS = 5000
-export const MAX_QUIET_MS = 25_000
+const MAX_QUIET_MS = 25_000
 
 /** Coarse fingerprint of a summary: what would change a person's mind. */
 export function signature(s) {
@@ -31,7 +31,7 @@ export function signature(s) {
 
 /** Should the goal layer run now? */
 /* Goals he commits to: only the visitor speaking or vanishing interrupts them. */
-export const COMMITTED = new Set(['guide_to', 'lead_tour_step', 'teleport_with_player', 'inspect', 'emote', 'react'])
+const COMMITTED = new Set(['guide_to', 'lead_tour_step', 'teleport_with_player', 'inspect', 'emote', 'react'])
 const INTERRUPTS = new Set(['player_spoke', 'player_teleported'])
 
 export function shouldThink({ now, lastAt, lastSig, sig, events, goalStatus, goal = null }) {
@@ -48,7 +48,7 @@ export function shouldThink({ now, lastAt, lastSig, sig, events, goalStatus, goa
  * ------------------------------------------------------------------ */
 
 /** POI whose label or id a chat line mentions, or null. */
-export function poiMentioned(text, pois) {
+function poiMentioned(text, pois) {
   const t = String(text ?? '').toLowerCase()
   if (!t) return null
   for (const p of pois) {

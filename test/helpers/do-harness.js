@@ -55,7 +55,7 @@ export async function outside(fn) {
   try { return await als.exit(fn) } finally { await g.enter() }
 }
 
-export class InjectedCrash extends Error {
+class InjectedCrash extends Error {
   constructor(what) { super(`injected crash at ${what}`); this.injected = true }
 }
 
@@ -107,7 +107,7 @@ export function kvStorage(faults) {
 
 /* ---- SQLite storage with transactionSync ---- */
 
-export function sqlStorage(faults) {
+function sqlStorage(faults) {
   const db = new DatabaseSync(':memory:')
   let depth = 0
   const sql = {

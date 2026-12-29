@@ -301,14 +301,18 @@ test.describe('sounds', () => {
 
   test('the terrain is full of blocks nothing has a sound for', async ({ page }) => {
     /*
-     * The palette the importer actually wrote, read from the terrain file
-     * rather than restated here -- so re-importing a patch with a block type
+     * The palettes the importer actually wrote for the two imported patches
+     * (the mountains and the Nether), read from their manifests rather than
+     * restated here. The old overworld's terrain.json is not read: nothing
+     * at runtime loads that patch any more -- so re-importing a patch with a block type
      * nobody mapped fails THIS test rather than quietly sounding like a
      * quarry. `null` is a deliberate silence (water, lava); a missing rule is
      * not.
      */
     const { fallbacks, silent, families } = await page.evaluate(async () => {
-      const palette = (await (await fetch('/terrain/terrain.json')).json()).palette
+      const palettes = await Promise.all(['mountains', 'nether'].map(async (n) =>
+        (await (await fetch(`/terrain/${n}.json`)).json()).palette))
+      const palette = [...new Set(palettes.flat())]
       const rules = palette.filter(k => k !== 'air')
         .map(key => [key, window.game.sounds.ruleForKey(key)])
       return {
@@ -323,7 +327,7 @@ test.describe('sounds', () => {
     expect(silent).toEqual(['water', 'lava'])
     // Not an exhaustive list -- the point is that the patch is NOT all stone.
     expect(families).toEqual(expect.arrayContaining(
-      ['deepslate', 'grass', 'gravel', 'moss', 'sculk', 'snow', 'tuff', 'wood']))
+      ['amethyst', 'basalt', 'deepslate', 'grass', 'gravel', 'sculk', 'tuff', 'wood']))
   })
 
   test('leaves are classified as stone, like every other surprise',

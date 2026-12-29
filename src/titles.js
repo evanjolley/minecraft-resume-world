@@ -15,8 +15,8 @@
  * the GUI Scale zoom, the same as the HUD.
  */
 
-export const TITLE_DEFAULTS = { fadeIn: 10, stay: 70, fadeOut: 20 }
-export const ACTIONBAR_TICKS = 60
+const TITLE_DEFAULTS = { fadeIn: 10, stay: 70, fadeOut: 20 }
+const ACTIONBAR_TICKS = 60
 const TICK_MS = 50
 
 /*
@@ -24,7 +24,7 @@ const TICK_MS = 50
  * takes. Only `text`, `extra` and string arrays are flattened, and `color`
  * on the root is kept.
  */
-export function parseComponent(raw) {
+function parseComponent(raw) {
   const s = String(raw ?? '').trim()
   if (!s) return { text: '', color: null }
   if (/^[[{"]/.test(s)) {
@@ -48,7 +48,7 @@ const NAMED = {
 const colorOf = (c) => (c ? NAMED[c] ?? (/^#[0-9a-f]{6}$/i.test(c) ? c : null) : null)
 
 /** Vanilla's time argument: a bare number is ticks, or 1t / 1s / 1d. */
-export function parseTicks(tok) {
+function parseTicks(tok) {
   const m = /^(\d+(?:\.\d+)?)([tsd]?)$/.exec(String(tok ?? ''))
   if (!m) return null
   const n = Number(m[1]) * (m[2] === 's' ? 20 : m[2] === 'd' ? 24000 : 1)

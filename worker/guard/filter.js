@@ -27,7 +27,7 @@ import { createGate } from '../allowlist.js'
  * Rejected: an LLM judge. Slower, costs a call, and is itself attackable.
  */
 
-export const DEFAULT_GATE_LINE = 'Not something I get into here. Ask me about the work instead?'
+const DEFAULT_GATE_LINE = 'Not something I get into here. Ask me about the work instead?'
 
 const ORDINALS = 'first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|'
   + 'thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|'

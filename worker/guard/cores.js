@@ -182,7 +182,7 @@ export async function ledgerKill(storage, { on, now = Date.now() }) {
 
 /* ---------------- the abuse log ---------------- */
 
-export const LOG_CAP = 5000
+const LOG_CAP = 5000
 const pad = (n) => String(n).padStart(12, '0')
 
 /** Append one event; the oldest falls off past LOG_CAP. Daily counts by type
