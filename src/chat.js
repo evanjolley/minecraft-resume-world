@@ -643,6 +643,18 @@ export function installChat(noa, {
     // For the transport that does not exist yet: read-only views of state a
     // network layer will want.
     get history() { return history.slice() },
+    /**
+     * Empty the scrollback, as vanilla's F3+D does (ChatComponent.clearMessages
+     * with history kept). The sent-message history survives, the same as
+     * there. The test harness calls it between specs: a full 100-line
+     * scrollback trims one line for every line it adds, so a "wait for two
+     * more lines" counted on the DOM never comes true once earlier files
+     * have filled it.
+     */
+    clearMessages() {
+      while (log.length) log.pop().el.remove()
+      paint()
+    },
     get commands() { return [...commands.keys()] },
     /** Only what the caller may actually run -- same filter /help uses. */
     get suggestions() { return suggestions.slice() },

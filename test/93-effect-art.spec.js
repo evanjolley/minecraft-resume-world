@@ -403,13 +403,19 @@ test.describe('the effect swirl', () => {
     // still drifting off the player.
     const before = await page.evaluate(() => window.game.effectSwirl.live)
     expect(before).toBe(0)
-    const out = await page.evaluate(() => {
+    /*
+     * The count is read in the SAME evaluate as the break. The splash lands
+     * three blocks off, inside its own radius, so it poisons the player too,
+     * and a tick that falls between two evaluates lets that poison add a
+     * swirl mote or two on top of the hundred (WebKit: 102).
+     */
+    const { out, after } = await page.evaluate(() => {
       const pos = window.noa.ents.getPositionData(window.noa.playerEntity).position
-      return window.game.potions.breakPotion({
+      const out = window.game.potions.breakPotion({
         id: 'poison', x: pos[0] + 3, y: pos[1] + 1, z: pos[2],
       })
+      return { out, after: window.game.effectSwirl.live }
     })
-    const after = await page.evaluate(() => window.game.effectSwirl.live)
 
     // Level event 2002 spawns 100. The pool is 512 and nothing else was in
     // flight, so all 100 land.

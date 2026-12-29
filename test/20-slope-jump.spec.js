@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { look, HEADING, settleOnGround, ID, PAD_Y, PAD_Z, PAD_X0 } from './helpers/world.js'
+import { look, HEADING, settleOnGround, ID, PAD_Y, PAD_Z, PAD_X0, waitForChunksIdle } from './helpers/world.js'
 import { MC } from '../src/physics.js'
 
 /*
@@ -68,6 +68,12 @@ async function buildStaircase(page) {
     window.__stairGravity = body.gravityMultiplier
     body.gravityMultiplier = 0
   }, [PAD_X0, PAD_Y, PAD_Z])
+
+  // Let the loader finish around the new position first. A chunk can exist
+  // and still have a fill in flight that lands after our writes, and the
+  // probe below only proves one cell; a staircase partly overwritten that
+  // way left Chromium's second test unable to settle at all.
+  await waitForChunksIdle(page, 20_000).catch(() => {})
 
   // Probe with the write itself: "did setBlock take" is the only load check
   // worth trusting here.

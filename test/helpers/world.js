@@ -636,6 +636,9 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
   await page.evaluate((spawn) => {
     const { noa, game } = window
     if (game.chat.isOpen) game.chat.close()
+    // A full scrollback trims a line per line added, which freezes every
+    // count-based chat wait (21, 112, 113) once earlier files filled it.
+    game.chat.clearMessages?.()
     if (game.menu.isOpen) game.menu.close()
 
     game.survival.clearFallTracking()
@@ -843,7 +846,18 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
 }
 
 /** Poll until the body is resting on terrain again after a teleport. */
-export function settleOnGround(page, timeout = 10_000) {
+export async function settleOnGround(page, timeout = 10_000) {
+  /*
+   * Wake the body first. voxel-physics-engine puts a body to sleep after ten
+   * still ticks with gravity off, and a sleeping body is never iterated, so
+   * its `resting` flags are never written. A spec that parks the player with
+   * gravityMultiplier 0 while it builds (20-slope-jump) and then hands
+   * gravity back left a body hovering 0.002 above stone, asleep, reading
+   * atRestY() === 0 forever. A zero impulse is the public way to wake it.
+   */
+  await page.evaluate(() => {
+    window.noa.ents.getPhysics(window.noa.playerEntity).body.applyImpulse([0, 0, 0])
+  })
   return page.waitForFunction(() => {
     const noa = window.noa
     return noa.ents.getPhysics(noa.playerEntity).body.atRestY() < 0
@@ -907,8 +921,18 @@ export async function snapshotRegion(page, [x0, y0, z0], [x1, y1, z1]) {
         for (let z = c; z <= f; z++) out.push([x, y, z, window.noa.getBlock(x, y, z)])
     return out
   }, [x0, y0, z0, x1, y1, z1])
+  const world = await page.evaluate(() => window.game.dimensions?.active ?? null)
 
   return async () => {
+    /*
+     * Undo in the world the snapshot came from. A test that ends on the far
+     * side of a portal (44-portals' trip to the nether) used to have its
+     * overworld box "restored" into the nether's coordinates, leaving the lit
+     * overworld portal standing for the next test's frame to collide with.
+     */
+    if (world && await page.evaluate(() => window.game.dimensions?.active ?? null) !== world) {
+      await enterWorld(page, world)
+    }
     await page.evaluate((list) => {
       for (const [x, y, z, id] of list) {
         if (window.noa.getBlock(x, y, z) !== id) window.noa.setBlock(id, x, y, z)
@@ -1487,6 +1511,16 @@ export async function enterWorld(page, name) {
   if (!res.ok) throw new Error(`enterWorld(${name}): ${res.error}`)
   await waitTicks(page, 20)
   await waitFrames(page, 10)
+  /*
+   * AND THE NEW WORLD'S CHUNKS HAVE LANDED. A dimension switch invalidates
+   * every chunk and noa re-fills them over the following ticks; twenty ticks
+   * covered that on Chromium, not on a loaded WebKit. A test that came home
+   * through resetWorld and then wrote a block (44-portals' creative test,
+   * straight after the nether trip) had its setBlock overwritten by a fill
+   * that landed after it. Soft, because a world that never goes quite idle
+   * is still a world to test in; the wait only has to outlast the refill.
+   */
+  await waitForChunksIdle(page, 15_000).catch(() => {})
   return res
 }
 
