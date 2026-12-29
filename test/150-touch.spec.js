@@ -278,7 +278,16 @@ test.describe('touch controls', () => {
     await tapAt(s.x, s.y)
     await expect.poll(() => page.evaluate((id) => window.game.mobs.list.find(m => m.id === id)?.health ?? -1, mob.id),
       { timeout: 3000 }).toBeLessThan(mob.health)
-    expect(await page.evaluate(() => window.game.touch.aiming)).toBe(false)
+    /*
+     * Polled, not read once. src/touch's tap() presses fire on the tick after
+     * the tap and releases it, clearing the finger's aim, on the tick after
+     * THAT -- so the health poll above can resolve in the one tick between
+     * them, and a single read then sees the aim still held (full WebKit run,
+     * 2026-12-29). The claim is that the aim is let go, not that it is let go
+     * before the health is read.
+     */
+    await expect.poll(() => page.evaluate(() => window.game.touch.aiming),
+      { timeout: 1000 }).toBe(false)
     await page.evaluate(() => window.game.mobs.clear())
   })
 

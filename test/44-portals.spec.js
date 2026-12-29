@@ -5,6 +5,7 @@ import { test, expect } from './fixtures.js'
 import {
   HEADING, look, setBlock, getBlock, teleport, position,
   waitFrames, waitTicks, holdMouse, useGamemode, grantOp,
+  waitForResident, worldSettled,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -74,12 +75,26 @@ async function buildFrame(page, { skip = [] } = {}) {
    * so a setBlock issued into a chunk that is mid-re-fill is overwritten by
    * the fill that lands after it. Nothing else in this file waits for chunks
    * because nothing else writes the first block of a test.
+   *
+   * Six ticks was the first answer and it is a guess about how long a
+   * re-fill takes: in a full WebKit run (2026-12-29) 'creative shortens the
+   * wait', which runs straight after the test that rides the portal to the
+   * Nether, failed to light a frame it had just built. So the wait is for
+   * the thing itself -- the frame's chunks resident and all chunk work
+   * finished -- and the frame is read back afterwards, so a write that is
+   * still lost says so here instead of as a refusal to light.
    */
   await waitTicks(page, 6)
-  await page.evaluate(([cells, id]) => {
-    for (const [x, y, z] of cells) window.noa.setBlock(id, x, y, z)
-  }, [FRAME.filter(c => !skipped.has(c.join(','))), obsidian])
+  await waitForResident(page, [X0, Y0, Z], [X1, Y1, Z])
+  await worldSettled(page)
+  const cells = FRAME.filter(c => !skipped.has(c.join(',')))
+  await page.evaluate(([cs, id]) => {
+    for (const [x, y, z] of cs) window.noa.setBlock(id, x, y, z)
+  }, [cells, obsidian])
   await waitFrames(page, 2)
+  const missing = await page.evaluate(([cs, id]) =>
+    cs.filter(([x, y, z]) => window.noa.getBlock(x, y, z) !== id), [cells, obsidian])
+  expect(missing, 'frame blocks lost after they were written').toEqual([])
 }
 
 /** Clear the whole box back to air, between the halves of a pair. */

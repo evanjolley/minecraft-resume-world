@@ -898,6 +898,13 @@ export function installSky(noa) {
       periodCells: CLOUD_PERIOD,
       cellAt: cellFilled,
       get offset() { return drift },
+      /*
+       * Back to where a fresh page starts. For the test harness's world
+       * reset: the drift runs on a clock nothing else resets, so a spec's
+       * screenshots used to depend on how long the suite had been running
+       * before it -- see test/90-sign-crispness.spec.js's crosshair note.
+       */
+      resetDrift() { drift = 0 },
     },
   }
 }

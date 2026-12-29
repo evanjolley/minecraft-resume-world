@@ -113,6 +113,16 @@ test.describe('death messages', () => {
        * measure under 5 (the short string), and it has most of a block of slack
        * before it drops under 4 and stops doing damage at all.
        */
+      /*
+       * Alive before the drop, asserted. This test failed once in a full
+       * Chromium run (2026-12-29) with no death line at all and did not
+       * reproduce alone, with 29 before it, or three times over; a death that
+       * was already true here would explain it (waitForDeath returns at once
+       * and the line is from before the mark), so that is ruled in or out by
+       * name, and the chat since the mark goes into the failure message.
+       */
+      expect(await page.evaluate(() => window.game.survival.dead),
+        'the player was already dead before the drop').toBe(false)
       let from = await mark(page)
       // 30 blocks, because the fall has to be REAL for the distance to be
       // real: damage is floor(d - 3), so 23 is the shortest drop that empties
@@ -122,7 +132,9 @@ test.describe('death messages', () => {
       await teleport(page, PAD_X0 + 0.5, PAD_Y + 30, PAD_Z + 0.5)
       await waitForDeath(page)
       await waitTicks(page, 2)
-      expect((await deathLine(page, from))?.text).toBe(`${who} fell from a high place`)
+      const since = await linesSince(page, from)
+      expect(since.find((l) => l.kind === 'system')?.text,
+        `chat since the mark: ${JSON.stringify(since)}`).toBe(`${who} fell from a high place`)
 
       /*
        * The short one, and it is a real death rather than a contrived one:
