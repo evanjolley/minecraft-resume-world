@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { grantOp, look, HEADING, ID, teleport } from './helpers/world.js'
+import { grantOp, look, HEADING, ID, teleport, waitGameMs, waitForResident } from './helpers/world.js'
 
 /*
  * Getting INTO water, getting OUT of it, and going down on purpose.
@@ -65,6 +65,7 @@ async function fill(page, terrain, spans) {
   await page.evaluate(() => { window.game.fluids.flow.setEnabled(false) })
   await grantOp(page)
   for (const [, from, to] of spans) await terrain.keep(from, to)
+  for (const [, from, to] of spans) await waitForResident(page, from, to)
   await page.evaluate(async (list) => {
     for (const [id, from, to] of list) {
       await window.game.authority.requestFill({ from, to, id })
@@ -143,13 +144,15 @@ const verticalSpeed = (page, ms = 1200) => page.evaluate((window_ms) =>
   new Promise((resolve) => {
     const noa = window.noa
     const y = () => noa.ents.getPositionData(noa.playerEntity).position[1]
-    let y0 = 0, t0 = 0, armed = false
-    const fn = () => {
-      if (!armed) { y0 = y(); t0 = performance.now(); armed = true; return }
-      const dt = performance.now() - t0
-      if (dt < window_ms) return
+    // Game time, the dt each tick carries, not performance.now(): a burst of
+    // catch-up ticks lands at one wall-clock instant and skewed the ratio.
+    let y0 = 0, t = 0, armed = false
+    const fn = (tickMs) => {
+      if (!armed) { y0 = y(); armed = true; return }
+      t += tickMs
+      if (t < window_ms) return
       noa.off('tick', fn)
-      resolve(((y() - y0) / dt) * 1000)
+      resolve(((y() - y0) / t) * 1000)
     }
     noa.on('tick', fn)
   }), ms)
@@ -191,7 +194,7 @@ test.describe('entering water', () => {
     // this too; it is restated here because this file is what would break it.
     await fill(page, terrain, [['water', SHAFT_MIN, SHAFT_MAX]])
     await teleport(page, 11.5, 195, 11.5)
-    await page.waitForTimeout(1500)
+    await waitGameMs(page, 1500)
     const v = await verticalSpeed(page, 1500)
     expect(near(-v, MC.WATER_SINK), `sank at ${(-v).toFixed(3)} b/s`).toBe(true)
   })
@@ -288,7 +291,7 @@ test.describe('sinking on purpose', () => {
        * looks exactly like a wrong constant and is not. 19-fluids' climb test
        * documents the same trap.
        */
-      await page.waitForTimeout(1500)
+      await waitGameMs(page, 1500)
       const v = await verticalSpeed(page, 1000)
       expect(await page.evaluate(() => window.game.fluids.feet)).toBe('water')
       expect(near(-v, MC.WATER_SNEAK_SINK), `sank at ${(-v).toFixed(3)} b/s`
@@ -309,7 +312,7 @@ test.describe('sinking on purpose', () => {
     await teleport(page, 11.5, 199, 11.5)
     await page.keyboard.down('ShiftLeft')
     try {
-      await page.waitForTimeout(1000)
+      await waitGameMs(page, 1000)
       const v = await verticalSpeed(page, 1000)
       expect(near(-v, MC.LAVA_SNEAK_SINK), `sank at ${(-v).toFixed(3)} b/s`
         + ` vs ${MC.LAVA_SNEAK_SINK}`).toBe(true)

@@ -431,6 +431,40 @@ export async function look(page, { heading = 0, pitch = 0 } = {}) {
 export const worldSettled = (page, timeout = 30_000) =>
   page.evaluate((t) => window.noa.world.settled({ timeout: t }), timeout)
 
+/**
+ * Wait for `ms` of GAME time: the sum of the dt noa hands each tick. Under
+ * load noa runs catch-up ticks in a burst, so wall-clock sleeps and
+ * performance.now() windows drift against what the physics actually did.
+ */
+export function waitGameMs(page, ms) {
+  return page.evaluate((want) => new Promise((resolve) => {
+    let t = 0
+    const fn = (dt) => { t += dt; if (t >= want) { window.noa.off('tick', fn); resolve() } }
+    window.noa.on('tick', fn)
+  }), ms)
+}
+
+/**
+ * Every chunk overlapping the box is in noa's store and not disposed. A
+ * setBlock or fill into a chunk that is not resident is silently lost, so a
+ * rig built before its chunks arrive is a rig that is not there.
+ */
+export function waitForResident(page, min, max, timeout = 20_000) {
+  return page.waitForFunction(([a, b]) => {
+    const w = window.noa.world
+    const CS = w._chunkSize
+    for (let i = Math.floor(a[0] / CS); i <= Math.floor(b[0] / CS); i++) {
+      for (let j = Math.floor(a[1] / CS); j <= Math.floor(b[1] / CS); j++) {
+        for (let k = Math.floor(a[2] / CS); k <= Math.floor(b[2] / CS); k++) {
+          const c = w._storage.getChunkByIndexes(i, j, k)
+          if (!c || c.isDisposed) return false
+        }
+      }
+    }
+    return true
+  }, [min, max], { timeout, polling: 50 })
+}
+
 export function waitTicks(page, n = 1) {
   return page.evaluate((count) => new Promise((resolve) => {
     let left = count
