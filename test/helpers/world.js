@@ -843,7 +843,18 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
 }
 
 /** Poll until the body is resting on terrain again after a teleport. */
-export function settleOnGround(page, timeout = 10_000) {
+export async function settleOnGround(page, timeout = 10_000) {
+  /*
+   * Wake the body first. voxel-physics-engine puts a body to sleep after ten
+   * still ticks with gravity off, and a sleeping body is never iterated, so
+   * its `resting` flags are never written. A spec that parks the player with
+   * gravityMultiplier 0 while it builds (20-slope-jump) and then hands
+   * gravity back left a body hovering 0.002 above stone, asleep, reading
+   * atRestY() === 0 forever. A zero impulse is the public way to wake it.
+   */
+  await page.evaluate(() => {
+    window.noa.ents.getPhysics(window.noa.playerEntity).body.applyImpulse([0, 0, 0])
+  })
   return page.waitForFunction(() => {
     const noa = window.noa
     return noa.ents.getPhysics(noa.playerEntity).body.atRestY() < 0
