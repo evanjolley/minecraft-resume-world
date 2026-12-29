@@ -22,7 +22,7 @@
  */
 import { settings } from './settings.js'
 
-export const BOB = {
+const BOB = {
   WALK_DIST_GAIN: 0.6,
   BOB_LERP: 0.4,
   BOB_CAP: 0.1,

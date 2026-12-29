@@ -27,7 +27,7 @@ import { DECLAUDE_RULES } from './declaudeRules.js'
  * live eval output only 4 still tripped a rule after repair, so dropping the
  * rest costs almost nothing. 'meta' is ours: a sentence about the retrieved
  * passages or about "the visitor" is the model thinking out loud. */
-export const BLOCKING = { has: () => true }
+const BLOCKING = { has: () => true }
 
 const META = /\b(?:the|these|those|my) (?:passages?|notes?|record|retrieved \w+|reference)\b|\bthe visitor\b|\bvisitor (?:is|asks|wants)\b|\bthe note\b|\bin my notes\b/i
 
@@ -58,10 +58,10 @@ export function lint(text) {
   return out
 }
 
-export const blocking = (findings) => findings.filter((f) => BLOCKING.has(f.cat))
+const blocking = (findings) => findings.filter((f) => BLOCKING.has(f.cat))
 
 /** Deterministic repairs. Returns the repaired text. */
-export function repair(text) {
+function repair(text) {
   let s = String(text ?? '')
   /* Dashes. Spaced or not, a dash between clauses reads as a comma. */
   s = s.replace(/\s*[\u2014\u2013]\s*/g, ', ').replace(/\s+--\s+/g, ', ')
@@ -97,7 +97,7 @@ export function repair(text) {
 }
 
 /** Repair, then report what still blocks. */
-export function clean(text) {
+function clean(text) {
   const fixed = repair(text)
   return { text: fixed, findings: lint(fixed), blocked: blocking(lint(fixed)) }
 }
@@ -112,7 +112,7 @@ const SENTENCE_END = /([.!?]+["')\]]?)(\s+)|\n+/
 /* The length rule, enforced. The prompt asks for one to three sentences;
  * past MAX_SENTENCES the rest is dropped as 'length'. Answers lead with the
  * fact (the prompt's first rule), so the tail is the padding. */
-export const MAX_SENTENCES = 4
+const MAX_SENTENCES = 4
 const countSentences = (t) => (String(t).match(/[^.!?]+[.!?]*/g) ?? []).filter((x) => x.trim()).length
 
 export function createVoiceFilter({ maxSentences = MAX_SENTENCES } = {}) {

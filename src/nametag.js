@@ -67,7 +67,7 @@ const BG_ALPHA = 63 / 255
 const SEE_THROUGH_ALPHA = 32 / 255
 
 /** getNameTagOffsetY() is bbHeight + 0.5 for everything except a Sniffer. */
-export const NAMETAG_OFFSET = (height) => height + 0.5
+const NAMETAG_OFFSET = (height) => height + 0.5
 
 /*
  * 64 blocks, from `if (!(d0 > 4096.0D))`, camera position to entity feet.

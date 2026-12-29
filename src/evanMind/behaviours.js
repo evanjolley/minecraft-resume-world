@@ -13,14 +13,14 @@ import { nearestStandable } from './nav.js'
  *   relocateNear(pos), setCrouch(bool)
  */
 
-export const WAIT_RADIUS = 9
-export const GIVE_UP_MS = 45_000
-export const COMFORT = { min: 2.5, max: 6 }
+const WAIT_RADIUS = 9
+const GIVE_UP_MS = 45_000
+const COMFORT = { min: 2.5, max: 6 }
 
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2])
 
 /** Path cost that keeps him out of the visitor's column and the cells around it. */
-export const avoidPlayer = (playerPos) => (x, y, z) => {
+const avoidPlayer = (playerPos) => (x, y, z) => {
   const p = playerPos()
   const d = Math.hypot(x + 0.5 - p[0], z + 0.5 - p[2])
   return d < 1.2 ? 6 : d < 2 ? 1.5 : 0

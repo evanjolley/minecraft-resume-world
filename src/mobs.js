@@ -73,7 +73,7 @@ const legs = (u, v, h, x, y, zBack, zFront, inflate = 0) => ({
 
 const HALF_PI = Math.PI / 2
 
-export const MODELS = {
+const MODELS = {
   cow: {
     head: { pivot: [0, 4, -8], cubes: [
       cube(0, 0, -4, -4, -6, 8, 8, 6),
@@ -164,7 +164,7 @@ function buildTemplates(scene, defs, name) {
 
 const WHEAT = () => itemId('wheat')
 
-export const SPECIES = {
+const SPECIES = {
   cow: {
     width: 0.9, height: 1.4, health: 10, speed: 0.2, panic: 2.0, tempt: 1.25,
     temptItems: () => [WHEAT()], weight: 8, skin: 'cow',

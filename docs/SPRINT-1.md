@@ -1,69 +1,36 @@
-# Sprint 1 brief (2026-10-25)
+# Sprint 1 brief (2026-10-25), and the shared agent rules
 
-> **Historical.** Written for the road and plot overworld. The live world is hub
-> and spoke (`docs/GOAL.md` section 4): a spawn hub with signs and `/tp` to each
-> place in `TOUR_PLACES` (`src/evanToolDefs.js`). The old world is archived and
-> still loads with `/world claude-opus-5-1`. Read this for its reasoning, not
-> its layout.
-
-Evan's direction for this sprint, and the shared rules every agent on it follows.
+Evan's direction from Sprint 1 that still holds, and the rules every agent
+follows. `docs/GOAL.md` is the current spec and wins wherever the two differ.
 Each agent works in its own git worktree and branch. The coordinator merges.
 
-## What Evan asked for
+## What still holds from Sprint 1
 
-1. **The world looks like real Minecraft.** The landscape between plots reads as
-   random noise today. It is flat, the trees look bad, and it does not look like
-   vanilla terrain. Make it believable: real vanilla tree shapes, rolling
-   terrain, believable biomes, water, flowers, grass, the works.
-2. **Build the remaining plots.** Chapters 2 through 6. Plots may grow to the
-   size Evan's own plots reached (ch2 is 74 x 76). The world layout and size may
-   change to fit them. Builds will be adjusted later, so a good first pass beats
-   a perfect plan.
-3. **Do not change anything inside Evan's existing plot.** `src/builds/ch1-millard-north.js`
-   and what it stamps are frozen. Its plot may be translated to a new position in a
-   new layout, but its size (66 x 63) and contents stay byte for byte.
-4. **Identity.** Login, guests and nicknames.
-5. **Persistence.** A visitor's world stays changed when they come back.
-6. **Single player only.** No seeing other visitors. Every visitor gets their own
-   world and their own private conversation with AI Evan. Multiplayer presence
-   (FUTURE.md 2b) is cancelled. Video screens with proximity audio (FUTURE.md 1)
-   are cancelled.
-7. **AI Evan.** An agent that walks around the world, gives tours, and tells
-   visitors about Evan. It has real memory, so it remembers what each visitor
-   said across visits. It knows a lot about Evan, loaded through an interview
-   process Evan can sit through ("download my brain").
-8. **Scale.** Design for 1,000 people talking to AI Evan at once, each in their
-   own world. Every backend choice is made with that in mind.
-9. **Efficiency.** Wherever the code can be faster, leaner or more scalable,
-   make it so. Evan expects inefficiencies and authorizes fixing them.
-10. **Minecraft fidelity is authorized.** Any missing block, physics behavior,
-    mob, crafting recipe, command or rule that a build or feature needs may be
-    built. Anything that is wrong versus vanilla (physics, day/night, commands)
-    may be corrected toward vanilla.
+1. **Single player only.** No seeing other visitors. Every visitor gets their
+   own world and their own private conversation with AI Evan. Multiplayer
+   presence and video screens with proximity audio are cancelled.
+2. **Identity and persistence.** Guests, passkey sign in and nicknames, and a
+   visitor's world stays changed when they come back.
+3. **AI Evan.** An agent that moves around the world, gives tours with
+   `/hub` and `/tp`, and tells visitors about Evan. It remembers what each
+   visitor said across visits and knows a lot about Evan, loaded through an
+   interview Evan can sit through.
+4. **Scale.** Design for 1,000 people talking to AI Evan at once, each in
+   their own world. Every backend choice is made with that in mind.
+5. **Efficiency.** Wherever the code can be faster, leaner or more scalable,
+   make it so.
+6. **Minecraft fidelity is authorized.** Any missing block, physics behavior,
+   mob, recipe, command or rule a build or feature needs may be built, and
+   anything wrong versus vanilla may be corrected toward vanilla.
 
-## Plot table contract (for builders and the landscape agent)
-
-| chapter | id | subject | footprint |
-|---|---|---|---|
-| 1 | ch1 | Omaha, Millard North High School | 66 x 63, FROZEN |
-| 2 | ch2 | Harvard, Science Center and school work | 74 x 76 |
-| 3 | ch3 | Bilibili | up to 74 x 76 |
-| 4 | ch4 | New York, No Logo | up to 74 x 76 |
-| 5 | ch5 | San Francisco, Patronus AI | up to 74 x 76 |
-| 6 | ch6 | The climb (parkour going up) | up to 74 x 76, plus the air |
-
-- Builders write in plot-local coordinates through the stamper (`src/builds/stamp.js`,
-  `docs/builds/README.md`). Each build file exports its footprint as
-  `export const SIZE = { w, d }` so the layout can be derived, not hand-copied.
-- Plot positions are owned by the landscape agent (`src/builds/plots.js`
-  `CHAPTERS`, `LAND`). Builders never edit positions.
-- The plot interior is flat at `GROUND_Y`. Terrain may roll around plots but must
-  blend down to plot level at the plot edge.
+The world itself is now hub and spoke. Places are rows in `src/poi.js` and
+builds follow `docs/builds/README.md`. The Sprint 1 road and plot layout is
+archived as `/world claude-opus-5-1`.
 
 ## Shared rules
 
 - **Facts about Evan** come only from the repo (`public/EvanJolley_Resume.pdf`,
-  `docs/ai-evan/03-corpus.md`, comments in `src/builds/plots.js`) or from Evan.
+  `docs/ai-evan/03-corpus.md`, `docs/pois/`) or from Evan.
   Never invent facts about Evan or any other real person. If a build wants a
   detail you do not have, make it generic, and list it as a question in your
   final report.

@@ -17,8 +17,8 @@ import { randomB64url } from '../account/b64.js'
  * Rejected: binding to the IP range too. Phones change networks mid-visit,
  * and the per-range limit already bounds what one network can do.
  */
-export const TICKET_PURPOSE = 'evan-ticket'
-export const TICKET_HEADER = 'x-evan-ticket'
+const TICKET_PURPOSE = 'evan-ticket'
+const TICKET_HEADER = 'x-evan-ticket'
 
 export async function mintTicket(env, visitorId, ttlMs) {
   if (!secretConfigured(env)) return null

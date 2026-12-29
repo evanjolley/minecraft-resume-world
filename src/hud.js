@@ -67,8 +67,8 @@ const SEL_SIZE = 24
  */
 const TEXT_LINE = 9          // Minecraft's font line height, glyph plus descender
 const HELD_NAME_BOTTOM = 50
-export const HIGHLIGHT_TICKS = 40
-export const HIGHLIGHT_FADE_TICKS = 10
+const HIGHLIGHT_TICKS = 40
+const HIGHLIGHT_FADE_TICKS = 10
 const FOOD_HUNGER_FILTER = 'hue-rotate(80deg) saturate(1.2)'
 
 /*
@@ -327,11 +327,11 @@ function heartAnimation(hearts) {
  * recoloured to the same hues instead: poison's green and wither's near
  * black. Gui.HeartType picks POISONED over WITHERED over NORMAL.
  */
-export const HEART_VARIANT = {
+const HEART_VARIANT = {
   poisoned: 'hue-rotate(95deg) saturate(1.4) brightness(0.9)',
   withered: 'grayscale(1) brightness(0.3)',
 }
-export const heartVariantFor = (has) => (has('poison') ? 'poisoned' : has('wither') ? 'withered' : '')
+const heartVariantFor = (has) => (has('poison') ? 'poisoned' : has('wither') ? 'withered' : '')
 
 /*
  * The bubble row. Not built with iconRow/paintRow above, and that is the
@@ -432,7 +432,7 @@ const EFFECT_TOP = 1
  *
  * @param ticks  duration remaining. Above 200 there is no blink at all.
  */
-export function effectAlpha(ticks) {
+function effectAlpha(ticks) {
   if (ticks > 200 || ticks < 0) return 1
   const n = 10 - ticks / 20
   const a = Math.min(0.5, Math.max(0, (ticks / 10 / 5) * 0.5)) +

@@ -280,6 +280,7 @@ test.describe('the ticking effects', () => {
       await page.evaluate(() => { window.game.survival.food = 0 })
       await setHealth(page, 1)
       await give(page, 'regeneration', 60, 0)
+      // A measurement window: the heal/damage count over a fixed span IS the result.
       await page.waitForTimeout(6000)
       const oneUp = (await health(page)) - 1
       await page.evaluate(() => window.game.effects.clearAll())
@@ -287,6 +288,7 @@ test.describe('the ticking effects', () => {
       await page.evaluate(() => { window.game.survival.food = 0 })
       await setHealth(page, 1)
       await give(page, 'regeneration', 60, 1)
+      // A measurement window: the heal/damage count over a fixed span IS the result.
       await page.waitForTimeout(6000)
       const twoUp = (await health(page)) - 1
 
@@ -354,6 +356,7 @@ test.describe('the ticking effects', () => {
       await page.evaluate(() => { window.game.survival.food = 0 })
       await setHealth(page, 20)
       await give(page, 'poison', 60, 0)
+      // A measurement window: the heal/damage count over a fixed span IS the result.
       await page.waitForTimeout(5000)
       const one = 20 - (await health(page))
       await page.evaluate(() => window.game.effects.clearAll())
@@ -361,6 +364,7 @@ test.describe('the ticking effects', () => {
       await page.evaluate(() => { window.game.survival.food = 0 })
       await setHealth(page, 20)
       await give(page, 'poison', 60, 1)
+      // A measurement window: the heal/damage count over a fixed span IS the result.
       await page.waitForTimeout(5000)
       const two = 20 - (await health(page))
 
@@ -697,6 +701,7 @@ test.describe('the swirl', () => {
       const colors = []
       for (let i = 0; i < 20; i++) {
         colors.push(...await page.evaluate(() => window.game.effectSwirl.colors()))
+        // Sampling over time is the measurement here.
         await page.waitForTimeout(250)
       }
       expect(colors.length, 'sample is non-empty').toBeGreaterThan(10)
@@ -717,6 +722,7 @@ test.describe('the swirl', () => {
      */
     await drain(page)
     await give(page, 'poison', 120, 0, true)
+    // A measurement window: "emits nothing" can only be shown over time.
     await page.waitForTimeout(2000)
     expect(await page.evaluate(() => window.game.effectSwirl.live),
       'a hidden effect emits nothing').toBe(0)
@@ -773,7 +779,8 @@ test.describe('/effect', () => {
       await chatCommand(page, '/effect give night_vision infinite')
       const ticks = await page.evaluate(() =>
         window.game.effects.instance(window.noa.playerEntity, 'night_vision').ticks)
-      await page.waitForTimeout(1200)
+      // Ten ticks would take a counting effect from 9600 to 9590.
+      await waitTicks(page, 10)
       const after = await page.evaluate(() =>
         window.game.effects.instance(window.noa.playerEntity, 'night_vision').ticks)
       expect(ticks, 'infinite is stored as the -1 sentinel').toBe(-1)

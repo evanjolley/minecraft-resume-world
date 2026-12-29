@@ -69,9 +69,9 @@ import { everyBody } from './entityBox.js'
  * beneficial icons above harmful ones, milk-like effects care about it, and
  * the day a beacon exists it filters on it.
  */
-export const BENEFICIAL = 'beneficial'
-export const HARMFUL = 'harmful'
-export const NEUTRAL = 'neutral'
+const BENEFICIAL = 'beneficial'
+const HARMFUL = 'harmful'
+const NEUTRAL = 'neutral'
 
 /*
  * THE HUD SPLITS ON BENEFICIAL, NOT ON "NOT HARMFUL", and that is a real trap.
@@ -83,7 +83,7 @@ export const NEUTRAL = 'neutral'
  * or a `category !== HARMFUL` test both look more sensible and both put them
  * in the wrong row.
  */
-export const isBeneficial = (def) => def.category === BENEFICIAL
+const isBeneficial = (def) => def.category === BENEFICIAL
 
 /*
  * COLOUR IS DATA FROM MOJANG, not a palette choice.

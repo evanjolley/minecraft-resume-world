@@ -9,7 +9,7 @@
  * request must fit in all of them.
  */
 
-export const DEFAULT_LIMITS = {
+const DEFAULT_LIMITS = {
   /* One chat ticket (one tab, one Turnstile pass). */
   session: [{ w: 60, n: 12 }, { w: 3600, n: 120 }],
   /* One visitor id, across tabs and tickets. */
@@ -36,7 +36,7 @@ export const DEFAULT_LIMITS = {
   goalIpRange: [{ w: 60, n: 90 }, { w: 86400, n: 15000 }],
 }
 
-export const HARD_CAPS = {
+const HARD_CAPS = {
   /* Raw request body, checked before JSON.parse touches it. */
   maxBodyBytes: 16 * 1024,
   /* One visitor message. Matches worker/agent/route.js ROUTE_CAPS. */

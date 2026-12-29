@@ -92,13 +92,26 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
    * reset: the budget only checks the clock BETWEEN calls, so one heavy
    * call is a dropped frame no budget can prevent. Specs and the
    * efficiency probe read and reset it. */
-  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, boosted: 0, workSteps: 0 }
+  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, boosted: 0, workSteps: 0, deferred: 0 }
 
+  /*
+   * HOW LONG THE NEXT CALL WILL PROBABLY TAKE. The loop below used to start
+   * another call whenever any budget remained, so a frame could end at
+   * budget + one whole call: on a 4x throttled CPU, 16 ms plus a 60 ms mesh.
+   * Now a call starts only if the recent ones say it fits. An average that
+   * rises at once and decays slowly, so one heavy chunk makes the next few
+   * calls wait for a fresh frame rather than piling onto this one. The first
+   * call of a tick always runs, so the world never stops arriving.
+   * Rejected: a fixed cap on calls per tick, which is too few on a fast
+   * machine and still too many on a slow one.
+   */
+  let expect = 0
   const timed = () => {
     const t = performance.now()
     inner()
     const dt = performance.now() - t
     if (dt > stats.worstCall) stats.worstCall = dt
+    expect = dt > expect ? dt : expect * 0.75 + dt * 0.25
   }
 
   /* One slice of registered work, timed like a world.tick call. */
@@ -114,11 +127,13 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     const t0 = performance.now()
     stats.ticks++
     let budget = document.pointerLockElement ? playMs : idleMs
+    /* Behind an opaque fade nobody sees a long frame, so no prediction. */
+    let predict = true
     if (boostUntil) {
       let done = true
       try { done = boostUntil() } catch { /* a broken predicate ends the boost */ }
       if (done) boostUntil = null
-      else { budget = Math.max(budget, boostMs); stats.boosted++ }
+      else { budget = Math.max(budget, boostMs); stats.boosted++; predict = false }
     }
     /* Finish sliced work first; noa's own tick runs at least once a frame
      * unless that work is still going when the budget ends. */
@@ -130,6 +145,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     // from the loaded area, and the clock ends it either way.
     while ((backlog() > 0 || pendingWork()) && performance.now() - t0 < budget) {
       if ((w = pendingWork())) { stepWork(w); continue }
+      if (predict && performance.now() - t0 + expect > budget) { stats.deferred++; break }
       timed()
       stats.extraCalls++
     }

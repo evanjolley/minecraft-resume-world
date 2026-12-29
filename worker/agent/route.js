@@ -39,7 +39,7 @@ export const STATIC_SYSTEM = `${PROMPT.SYSTEM_PROMPT}\n\n---\n\n${TOUR_RULES}\n\
 
 /* Mirrors CAPS in worker/index.js. The turn and token caps live in memory.js
  * now, where they are counted against a record the client cannot edit. */
-export const ROUTE_CAPS = { maxUserChars: 1000, maxToolResults: 8 }
+const ROUTE_CAPS = { maxUserChars: 1000, maxToolResults: 8 }
 
 /* An opaque id the browser mints (or the ACCOUNTS layer issues). It is a
  * capability: whoever holds it can talk to that visitor's memory, so it must

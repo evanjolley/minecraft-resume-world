@@ -210,3 +210,34 @@ Measured on a real GPU (ANGLE Metal), production preview, headless Chromium, six
 | 14. fillChunk | 105 to 114 ms for 546 chunks (getVoxelID loop) | 9 to 10 ms, identical output; main.js wiring is agent B's |
 
 Also fixed here: trips no longer refuse a second trip while one is under way (they queue), the cloud material is kept live so the night colour reaches the GPU, and the Millard North photograph now hangs at the Omaha POI (88-photograph retargeted).
+
+## Results, boot and bundle
+
+Measured with `test/150-boot-network.spec.js` (PERF=1, NO_GL_FLAGS=1), which serves the `npm run build:deploy` output over HTTP/2 with deploy/_headers, brotli and 304s, and throttles with Chrome's own presets. Times are ms from navigation; "textured" is the last terrain atlas page landing.
+
+| Run | card | first frame | textured | interactive | KB to first frame |
+|---|---|---|---|---|---|
+| Fast 3G cold, before | 708 | 4255 | 5826 | 4549 | 486 |
+| Fast 3G cold, after | 700 | 4149 | 5633 | 4424 | 474 |
+| 4G cold, before | 216 | 1132 | 1416 | 1537 | 486 |
+| 4G cold, after | 208 | 1128 | 1375 | 1519 | 474 |
+| Fast 3G warm | about 650 | about 950 | | about 1200 | 12 |
+| 4G warm | about 200 | about 410 | | about 800 | 12 |
+
+What changed:
+
+- All of node_modules in one `vendor` chunk (vite.config.js). Boot JS went from 17 chunks, 406 KB brotli to 12 chunks, 388 KB. The bigger win is after a deploy: the vendor hash does not move when only src/ changes (checked), so a returning visitor re-downloads about 130 KB gzip of app code instead of about 230 KB plus whichever Babylon pieces got re-split.
+- build:deploy re-encodes every shipped PNG at the smallest lossless setting and keeps it only when the decoded RGBA is identical: 2527 KB to 2065 KB, atlas pages about 10% smaller.
+
+Checked and not worth doing:
+
+- Babylon is already deep imported everywhere, in src and in noa. Every heavy Babylon module in the boot bundle (scene input manager and DeviceInput, ray picking via the octree component, free camera inputs, image processing and color curves, the full standard material shader includes) is reached from Babylon's own internals off `Scene`, `StandardMaterial`, `FreeCamera` and the octree. Marking Babylon side effect free changed the output by zero bytes. The only way further is aliasing Babylon internals to stubs, which is fragile across Babylon updates.
+- terser instead of the default minifier: 0.3% smaller brotli, 2.5x slower build.
+- Preloading the atlas pages from index.html: textured went from 5.8 s to 2.9 s on Fast 3G but first frame got 0.7 s later, because they share the bandwidth the JS needs. Not adopted.
+- KTX2/Basis atlases: lossy for RGBA8, and the transcoder outweighs all the atlas pages.
+
+Left for other owners:
+
+- src/potions.js dynamic-imports five modules that are already in the boot graph, which costs five extra requests one round trip after the main chunk runs. Static imports there would drop them, but the comment explains a node resolver reason for keeping them dynamic.
+- Atlas filenames are not content hashed, so /textures/* cannot be `immutable` and a warm visit still revalidates after a day.
+- index.html is must-revalidate on purpose, so every warm visit pays one round trip (about 560 ms on Fast 3G) before anything else.

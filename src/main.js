@@ -82,6 +82,7 @@ import { heldTicketHeaders, warmTicket, warmTicketConfig } from './evanTicket.js
 import { createAccount, apiEnabled } from './account.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
+import { installMobileUi } from './mobileUi.js'
 
 /*
  * THE BOOT GATE -- still a gate, no longer a download.
@@ -1147,7 +1148,9 @@ const aiEvan = installNPC(noa, {
     backend: async (request) => {
       await bootCheck
       const reply = await brain(request)
-      if (reply?.evan === 'left') evanLeaves()
+      /* After his last lines are up, not over them: the reply's own text is
+       * queued just after this returns, so the leave goes in behind it. */
+      if (reply?.evan === 'left') setTimeout(() => aiEvan.afterSaid(evanLeaves), 0)
       /* A take_to_place in the reply: the destination is known now, before
        * the line is said and the trip's fade starts, so its world starts
        * building now (travel.js prewarm; anything not a POI id is ignored). */
@@ -1582,6 +1585,9 @@ window.game = {
   ids,
   blockKey: (id) => BLOCK_TYPES.find(b => ids[b.key] === id)?.key ?? 'air',
 }
+
+// Phones only; a no-op on desktop. See src/mobileUi.js.
+window.game.mobileUi = installMobileUi(window.game)
 
 /*
  * Touch controls (src/touch), lazy-loaded so desktop never fetches them.

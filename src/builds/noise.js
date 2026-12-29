@@ -47,7 +47,7 @@ export function hash(x, z, salt = 0) {
  * hashed lattice points at `scale` blocks apart is the cheapest thing that
  * makes a patch of podzol be a PATCH.
  */
-export function smoothNoise(x, z, scale, salt = 0) {
+function smoothNoise(x, z, scale, salt = 0) {
   const fx = x / scale, fz = z / scale
   const x0 = Math.floor(fx), z0 = Math.floor(fz)
   const tx = fx - x0, tz = fz - z0
@@ -106,7 +106,7 @@ const GX = new Float32Array([1, -1, 1, -1, 1, -1, 0, 0])
 const GZ = new Float32Array([1, 1, -1, -1, 0, 0, 1, -1])
 
 /** 2D gradient noise, roughly in [-1, 1], zero at every lattice point. */
-export function perlin(x, z) {
+function perlin(x, z) {
   const xf = Math.floor(x), zf = Math.floor(z)
   const fx = x - xf, fz = z - zf
   const X = xf & 255, Z = zf & 255

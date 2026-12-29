@@ -93,9 +93,9 @@ export function waypoints(path, maxGap = 8) {
 /* How far behind the visitor may fall before he stops to wait. A little
  * wider than npc.js's LEAVE_RADIUS, because a guide who waits at every
  * fence post is an obstacle, not a guide. */
-export const WAIT_RADIUS = 9
+const WAIT_RADIUS = 9
 /* How long he waits before deciding they are not coming. */
-export const GIVE_UP_MS = 45_000
+const GIVE_UP_MS = 45_000
 
 /**
  * The tour guide. Travels with the visitor to a place, then plans a route

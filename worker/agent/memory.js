@@ -73,7 +73,7 @@ export const LIMITS = {
    * bounds the replayed history instead. */
 }
 
-export const CHAPTER_IDS = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6']
+const CHAPTER_IDS = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6']
 
 const FACT_KINDS = new Set(['about', 'preference', 'thread'])
 

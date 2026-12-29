@@ -32,7 +32,7 @@ import { renderWorldNote } from './worldContext.js'
  * "ok" back was the second half of the ~8s first reply. The result is stored
  * (the transcript must stay valid) and no model runs.
  */
-export const FIRE_AND_FORGET = new Set(['set_player_name'])
+const FIRE_AND_FORGET = new Set(['set_player_name'])
 
 /** The visitor's newest typed line, for retrieval on a tool-results turn. */
 function lastVisitorLine(history) {
@@ -49,7 +49,7 @@ function lastVisitorLine(history) {
  * a round trip, never how much a call may spend. */
 const HISTORY_ALLOWANCE_CHARS = 24_000
 
-export const TURN_CAPS = {
+const TURN_CAPS = {
   /* Model calls inside one request while resolving server tools. */
   maxServerCalls: 4,
 }

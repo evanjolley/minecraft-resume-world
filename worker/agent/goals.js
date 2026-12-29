@@ -54,7 +54,7 @@ export const GOAL_SCHEMA = {
 }
 
 /* Static, so providers that cache prefixes can cache it. */
-export const GOAL_SYSTEM = [
+const GOAL_SYSTEM = [
   'You are the goal planner for AI Evan, a character standing in a Minecraft world built as his resume.',
   'A visitor is exploring. Every few seconds you pick what Evan does next with his body. You never speak.',
   'Act like a thoughtful host with a mind of his own: lead when the visitor seems lost or asks about a place,',
@@ -81,7 +81,7 @@ export function checkSchema(o) {
 }
 
 /** The first JSON object in a model's text (some models wrap it in a code fence). */
-export function parseGoalText(text) {
+function parseGoalText(text) {
   const t = String(text ?? '').trim()
   const start = t.indexOf('{')
   const end = t.lastIndexOf('}')
@@ -94,7 +94,7 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
 })
 
 /** Keep only the fields the planner needs, size-capped. */
-export function cleanSummary(s) {
+function cleanSummary(s) {
   if (!s || typeof s !== 'object') return null
   const str = (v, n) => String(v ?? '').slice(0, n)
   const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 10) / 10 : 0)

@@ -39,7 +39,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir, tmpdir } from 'node:os'
 import sharp from 'sharp'
-import { ITEM_TEXTURES } from '../src/items.js'
+import { ITEMS, ITEM_TEXTURES } from '../src/items.js'
 
 import {
   BLOCK_TYPES, MATERIALS, ATLAS_PAGES, MATERIAL_RECIPES, faceMaterials,
@@ -1292,14 +1292,17 @@ async function writeTextures(raw) {
 
 async function buildHeldAtlases(raw) {
   mkdirSync(join(OUT, 'held'), { recursive: true })
-  // Invisible blocks (the world-edge barrier) have no face textures to strip,
-  // and nothing can hold one anyway.
-  const held = BLOCK_TYPES.filter(def => !def.invisible)
+  // Only blocks an item places as a cube get a strip: those are the only
+  // ones heldItem.js, perspective.js and itemEntity.js ever ask for. Block
+  // states (a lit furnace, an open door, a sign facing east) and `flat`
+  // items (torch, ladder, seeds, drawn as sprites) never reach the cube.
+  const holdable = new Set(ITEMS.filter(i => i.places && !i.flat).map(i => i.places))
+  const held = BLOCK_TYPES.filter(def => holdable.has(def.id) && !def.invisible)
   await pooled(held, 16, async (def) => {
     // One 48x16 strip of [side | top | bottom]; heldItem.js maps the box's
     // six faces onto the right third with Babylon faceUV. Built by copying
-    // scanlines rather than with three sharp composites, because at 355
-    // blocks that was three quarters of the build time.
+    // scanlines rather than with three sharp composites, which was three
+    // quarters of the build time.
     const [side, , top, bottom] = faceMaterials(def)
     const src = [raw.get(side), raw.get(top), raw.get(bottom)]
     const strip = Buffer.alloc(48 * TILE * 4)

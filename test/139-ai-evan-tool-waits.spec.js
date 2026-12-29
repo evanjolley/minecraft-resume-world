@@ -1,0 +1,157 @@
+import { test, expect } from './fixtures.js'
+import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
+import { HUB } from '../src/poi.js'
+
+/*
+ * A TOOL WAITS FOR HIS MOUTH, with the human typing pace ON.
+ *
+ * With pacing, the agent loop reaches a tool call seconds before the line
+ * he said first is "typed". npc.js wraps every agent tool so it starts only
+ * once every line queued before it is on screen (whenQuiet), and gives up
+ * waiting after QUIET_MAX_MS (15 s) so a wedged queue cannot freeze him.
+ * Both halves are measured here in the engine, through the offline brain's
+ * real "come here" chain: get_player_state, then "On my way." + walk_to.
+ */
+
+const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
+/* Inside LEAVE_RADIUS (7) so the talk survives, far enough that the walk
+ * lasts long enough to see it start. */
+const FIVE_AWAY = [HUB.spawnX + 0.5 + 2, SURFACE_Y, HUB.spawnZ + 0.5 + 2]
+
+async function chat(page, text) {
+  await page.keyboard.press('KeyT')
+  await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
+  await page.keyboard.type(text)
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => !window.game.chat.isOpen, null, { timeout: 5000 })
+}
+
+/* Record, in page time: when each Evan line lands, when walk_to was
+ * called, and when he first starts walking. */
+const watch = (page, { onLookup = null } = {}) => page.evaluate((onLookup) => {
+  const t0 = performance.now()
+  const w = { lines: [], toolAt: null, walkAt: null }
+  window.__w = w
+  const seen = new WeakSet()
+  const obs = new MutationObserver(() => {
+    for (const el of document.querySelectorAll('#chat-lines .chat-line')) {
+      if (seen.has(el)) continue
+      seen.add(el)
+      if (/<Evan>/.test(el.textContent)) w.lines.push({ at: performance.now() - t0, text: el.textContent.replace(/^.*<Evan>\s*/, '') })
+    }
+  })
+  for (const el of document.querySelectorAll('#chat-lines .chat-line')) seen.add(el)
+  obs.observe(document.getElementById('chat-lines'), { childList: true, subtree: true })
+  const log = console.log
+  console.log = (...a) => {
+    if (w.toolAt === null && /tool_use/.test(String(a[0])) && a[1] === 'walk_to') w.toolAt = performance.now() - t0
+    /* Optionally put a line in his mouth the moment the lookup returns
+     * (every tool waits for quiet itself, so earlier would be drained
+     * before the next model call), so the reply that follows lands while
+     * he is still typing it. */
+    if (onLookup && /tool_result/.test(String(a[0])) && a[1] === 'get_player_state') {
+      window.game.aiEvan._speak({ type: 'say', text: onLookup })
+      onLookup = null
+    }
+    return log.apply(console, a)
+  }
+  const timer = setInterval(() => {
+    if (w.walkAt === null && window.game.aiEvan.walking) w.walkAt = performance.now() - t0
+  }, 5)
+  window.__unwatch = () => { obs.disconnect(); clearInterval(timer); console.log = log }
+}, onLookup)
+
+async function meetEvan(page) {
+  await page.evaluate(() => {
+    const g = window.game
+    g.aiEvan._setTalking(false)
+    g.aiEvan.relocate(g.EVAN_DROP)
+    g.useBrain('stub')
+    g.roster.setName(g.LOCAL_ID, 'Guest')
+    g.roster.forget()
+  })
+  await page.waitForFunction(() => window.game.aiEvan.grounded, null, { timeout: 10_000 })
+  await teleport(page, ...NEAR_EVAN)
+  await settleOnGround(page)
+  await page.waitForFunction(() => window.game.aiEvan.session
+    && [...document.querySelectorAll('#chat-lines .chat-line')].at(-1)?.textContent.includes('What should I call you'), null, { timeout: 15_000 })
+  await chat(page, 'my name is Tess')
+  await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
+  await teleport(page, ...FIVE_AWAY)
+  await settleOnGround(page)
+}
+
+async function cleanUp(page) {
+  /* Let the turn finish first (stop the walk, free the mouth, unpace), or
+   * its closing line lands in the next spec's chat and is read as a reply
+   * there. */
+  await page.evaluate(() => {
+    window.__unwatch?.()
+    const e = window.game.aiEvan
+    e._speak({ type: 'retract' })
+    e._setPacing(false)
+    e._reset()
+  })
+  await page.waitForFunction(() => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing,
+    null, { timeout: 20_000 }).catch(() => {})
+  await page.evaluate(() => {
+    const e = window.game.aiEvan
+    e._setTalking(false)
+    e._reset()
+    window.game.roster.setName(window.game.LOCAL_ID, 'Guest')
+    window.game.roster.forget()
+  })
+}
+
+test('paced: walk_to starts only once every line queued before it is on screen', async ({ page }) => {
+  test.setTimeout(60_000)
+  try {
+    await meetEvan(page)
+    await page.evaluate(() => window.game.aiEvan._setPacing(true))
+    /* A long line goes into his mouth as the lookup returns, so when the
+     * reply's "On my way." + walk_to arrive he is still typing it: the walk
+     * has to wait for that line AND for "On my way." behind it. */
+    const LONG = 'Give me a second, I was just looking at how the roof on this build came together.'
+    await watch(page, { onLookup: LONG })
+    await chat(page, 'come here')
+    await page.waitForFunction(() => window.__w.walkAt !== null, null, { timeout: 30_000 })
+    const w = await page.evaluate(() => window.__w)
+    const said = (text) => w.lines.find((l) => l.text === text)?.at
+    console.log(`tool waits: long line ${Math.round(said(LONG))} ms, "On my way." ${Math.round(said('On my way.'))} ms, walk_to called ${Math.round(w.toolAt)} ms, walk ${Math.round(w.walkAt)} ms`)
+    expect(said(LONG)).toBeDefined()
+    expect(said('On my way.')).toBeDefined()
+    expect(w.toolAt).not.toBeNull()
+    /* The tool call came before the line it follows was on screen, so the
+     * wait was real, and the walk did not start until that line was up. */
+    expect(w.toolAt).toBeLessThan(said(LONG))
+    expect(w.walkAt).toBeGreaterThanOrEqual(said(LONG))
+    expect(w.walkAt).toBeGreaterThanOrEqual(said('On my way.'))
+    /* ...and not long after it: the gate lets go when the mouth is free. */
+    expect(w.walkAt - said('On my way.')).toBeLessThan(500)
+  } finally {
+    await cleanUp(page)
+  }
+})
+
+test('paced: a wedged line queue releases the tool after the 15 s limit', async ({ page }) => {
+  test.setTimeout(90_000)
+  try {
+    await meetEvan(page)
+    await page.evaluate(() => window.game.aiEvan._setPacing(true))
+    await watch(page)
+    /* A stream that never ends holds his mouth for good. */
+    await page.evaluate(() => window.game.aiEvan._speak({ type: 'delta', text: 'Hmm, let me think about' }))
+    await chat(page, 'come here')
+    await page.waitForFunction(() => window.__w.walkAt !== null, null, { timeout: 60_000 })
+    const w = await page.evaluate(() => window.__w)
+    console.log(`wedged: walk_to called ${Math.round(w.toolAt)} ms, walk ${Math.round(w.walkAt)} ms`)
+    expect(w.toolAt).not.toBeNull()
+    const waited = w.walkAt - w.toolAt
+    expect(waited).toBeGreaterThanOrEqual(15_000 - 50)
+    expect(waited).toBeLessThan(15_000 + 1500)
+    /* Nothing jumped the wedged stream: the line is still behind it. */
+    expect(w.lines.map((l) => l.text)).not.toContain('On my way.')
+  } finally {
+    await cleanUp(page)
+  }
+})

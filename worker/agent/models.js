@@ -24,7 +24,7 @@
  * dependencies and the SDK would be the largest thing in the bundle.
  */
 
-export const API = 'https://api.anthropic.com/v1/messages'
+const API = 'https://api.anthropic.com/v1/messages'
 
 export const MODELS = {
   fast: 'claude-haiku-5-5',
@@ -34,7 +34,7 @@ export const MODELS = {
 /* Models with the server-side refusal fallback (a decline re-run on another
  * model inside the same call). Sending it to any other model is a 400. */
 const FALLBACK_MODELS = new Set(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-fable-5-2'])
-export const hasFallback = (model) => FALLBACK_MODELS.has(model)
+const hasFallback = (model) => FALLBACK_MODELS.has(model)
 
 /* ------------------------------------------------------------------ *
  * Routing
@@ -101,7 +101,7 @@ export function logRoute(route, extra = {}) {
  * transcript is append-only: the per-turn retrieval note is stored with the
  * reply (worker/agent/turn.js), never sent once and dropped.
  */
-export function thinkingFor(model) {
+function thinkingFor(model) {
   if (/^claude-haiku-5/.test(model)) return { type: 'disabled' }
   if (model === 'claude-sonnet-5-5') return { type: 'between_tools' }
   return null
@@ -141,7 +141,7 @@ export function buildBody({ model, system, messages, tools, context = '', maxTok
   }
 }
 
-export function headersFor(env, model, { fallbacks = true } = {}) {
+function headersFor(env, model, { fallbacks = true } = {}) {
   return {
     'content-type': 'application/json',
     'x-api-key': env.ANTHROPIC_API_KEY,
@@ -258,7 +258,7 @@ export async function readStream(res, onText, t0 = Date.now()) {
 }
 
 /** Parse an SSE byte stream into JSON event objects. */
-export async function* sseEvents(body) {
+async function* sseEvents(body) {
   const reader = body.getReader()
   const dec = new TextDecoder()
   let buf = ''
@@ -299,12 +299,12 @@ export async function* sseEvents(body) {
  * itself (usage.include), and Workers AI bills in neurons, so its cost is
  * reported as null and the eval prints tokens instead.
  */
-export const PRICES = {
+const PRICES = {
   'claude-haiku-5-5': { in: 0.10, out: 0.50, cacheRead: 0.01, cacheWrite: 0.125 },
   'claude-sonnet-5-5': { in: 2.00, out: 10.00, cacheRead: 0.10, cacheWrite: 2.50 },
 }
 
-export const providerOf = (model) => (String(model).startsWith('or:') ? 'openrouter'
+const providerOf = (model) => (String(model).startsWith('or:') ? 'openrouter'
   : String(model).startsWith('cf:') ? 'workers-ai' : 'anthropic')
 
 /** Dollar cost of one Anthropic usage object, or null when unknown. */

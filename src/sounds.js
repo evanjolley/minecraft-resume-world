@@ -409,7 +409,7 @@ function ruleFor(key) {
 const RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, ruleFor(b.baseKey ?? b.key)]))
 
 /** Which rule claimed a block key, as { group, why }, or null if none did. */
-export const soundRuleForKey = (key) => RULE_BY_KEY.get(key) ?? null
+const soundRuleForKey = (key) => RULE_BY_KEY.get(key) ?? null
 
 /**
  * Every registered block no rule claims.
@@ -649,7 +649,7 @@ const MIX = {
  * Vanilla sound event -> MIX key, for callers that think in sounds.json
  * names. Only events that exist in this world are listed.
  */
-export const VANILLA_EVENTS = {
+const VANILLA_EVENTS = {
   'entity.player.hurt': 'hurt',
   'entity.player.death': 'death',
   'entity.player.big_fall': 'fallBig',
@@ -689,11 +689,11 @@ for (const [k, m] of Object.entries(MIX)) {
 }
 
 /* The Music & Sounds screen's sliders, vanilla's SoundSource order. */
-export const SOUND_CATEGORIES = ['master', 'music', 'records', 'weather', 'blocks', 'hostile',
+const SOUND_CATEGORIES = ['master', 'music', 'records', 'weather', 'blocks', 'hostile',
   'neutral', 'players', 'ambient', 'voice']
 
 /* Vanilla AmbientMoodSettings.LEGACY_CAVE_SETTINGS. */
-export const CAVE_MOOD = { tickDelay: 6000, blockSearchExtent: 8, soundPositionOffset: 2.0 }
+const CAVE_MOOD = { tickDelay: 6000, blockSearchExtent: 8, soundPositionOffset: 2.0 }
 
 // Minecraft's LivingEntity.getFallDamageSound: more than 4 half-hearts of fall
 // damage is a "big" fall. Not a distance -- the damage number is what's tested,
@@ -753,6 +753,8 @@ const SYNTH_BED_VOLUME = 0.28
 /* Two seconds of white noise. Same trick as rainAudio.js, and deliberately
  * NOT imported from it: that module owns the rain graph, and reaching into it
  * for a buffer helper would make the two dispose together. */
+const GESTURES = ['mousedown', 'touchstart', 'touchend', 'keydown']
+
 function noiseBuffer(ctx, seconds = 2) {
   const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate)
   const d = buf.getChannelData(0)
@@ -962,12 +964,16 @@ export function installSounds(noa, deps = {}) {
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
     decodeAll()
     if (ctx.state === 'running') {
-      for (const ev of ['mousedown', 'touchstart', 'keydown']) {
+      for (const ev of GESTURES) {
         window.removeEventListener(ev, unlock, true)
       }
     }
   }
-  for (const ev of ['mousedown', 'touchstart', 'keydown']) {
+  /* touchend because phones grant audio activation on the END of a tap,
+   * never on touchstart: on iOS Safari and Android Chrome a gate that only
+   * hears touchstart (and a game that cancels the mouse events a tap would
+   * otherwise synthesize) never starts the context. Desktops never fire it. */
+  for (const ev of GESTURES) {
     // Capture phase, because menus and the chat box stop propagation on some
     // of these and the gate would never fire for a player who types first.
     window.addEventListener(ev, unlock, true)

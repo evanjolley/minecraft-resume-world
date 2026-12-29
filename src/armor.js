@@ -1,4 +1,4 @@
-import { ARMOR_SLOTS, armorOf } from './items.js'
+import { armorOf } from './items.js'
 
 /*
  * Armor: what the four slots are worth, and what they do to a hit.
@@ -9,8 +9,6 @@ import { ARMOR_SLOTS, armorOf } from './items.js'
  * see the report for the wiring -- and a reduction function is the smallest
  * thing survival.js can be asked to accept.
  */
-
-export { ARMOR_SLOTS }
 
 /*
  * Damage sources armor does nothing about.

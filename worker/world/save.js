@@ -31,9 +31,9 @@
  * skips it on load.
  */
 
-export const SAVE_VERSION = 1
+const SAVE_VERSION = 1
 export const MAX_SAVE_BYTES = 1_500_000
-export const MAX_EDITS_PER_WORLD = 40_000
+const MAX_EDITS_PER_WORLD = 40_000
 const KEY_SHAPE = /^[a-z0-9_:]{1,48}$/
 /* typeof first: RegExp.test coerces, so a numeric id 7 would pass as "7". */
 const KEY = { test: (s) => typeof s === 'string' && KEY_SHAPE.test(s) }

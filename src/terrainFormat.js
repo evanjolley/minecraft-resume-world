@@ -21,7 +21,7 @@
  *   varint paletteIndex) pairs running UP from yMin.
  */
 
-export const MAGIC = 'VOX1'
+const MAGIC = 'VOX1'
 
 /**
  * @param {Uint8Array} bytes

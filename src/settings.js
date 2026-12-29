@@ -10,6 +10,7 @@
  * which keeps this world's own 8 (vanilla 12) because the chunk budget in
  * main.js was sized for it.
  */
+import { TOUCH_UI } from './touchUi.js'
 
 const KEY = 'mc-options-v1'
 
@@ -90,8 +91,13 @@ export const sensitivityMult = (s) => ((s * 0.6 + 0.2) / 0.5) ** 3
  * one, any when Auto) at which the screen is still 320 x 240 GUI pixels.
  */
 export function effectiveGuiScale(choice, w = window.innerWidth, h = window.innerHeight) {
+  /* A phone measures in CSS pixels at 3x, so vanilla's 320 x 240 floor would
+   * leave a landscape phone (about 390 tall) on scale 1: a hotbar a thumb can
+   * barely hit. Touch screens use Pocket Edition's smaller floor instead, which
+   * puts every phone on 2. Desktop is untouched. */
+  const [minW, minH] = TOUCH_UI ? [280, 160] : [320, 240]
   let i = 1
-  while (i !== choice && i < w && i < h && w / (i + 1) >= 320 && h / (i + 1) >= 240) i++
+  while (i !== choice && i < w && i < h && w / (i + 1) >= minW && h / (i + 1) >= minH) i++
   return i
 }
 

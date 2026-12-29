@@ -1,132 +1,195 @@
-# Building a stage
+# Building a place
 
-> **The live world is hub and spoke** (`docs/GOAL.md` section 4). Each place
-> is its own POI patch reached from the hub's signs or `/tp`, and the place
-> table is `TOUR_PLACES` in `src/evanToolDefs.js`. Neither world below is the
-> one you boot into any more: the 288 x 400 overworld survey and the 128 x 128
-> road world are both archive. The road world still loads with
-> `/world claude-opus-5-1`. The stamper API, block keys, lighting rules and the
-> mirrored-text warning below still apply to POI builds.
+The world is hub and spoke. Every visitor lands on the spawn hub, a round
+stone brick plaza with a ring of travel signs, and each sign (or `/tp <poi>`)
+takes them to one place in Evan's life. Each place is its own small generated
+world, built the first time somebody goes there. This is how you build one.
 
-Eight stages of one life, four to a side of one road, in a 128x128 world. This
-is how you build yours.
+Read this, then `docs/pois/<id>.md` for the place you are building (the
+research and every number it uses), then the build itself in
+`src/builds/poi/<id>.js`.
 
-> **THERE ARE TWO WORLDS NOW, AND MOST OF THIS DOCUMENT IS ABOUT THE OLD ONE.**
->
-> Everything after the overworld section below describes **`claude-opus-5-1`**: a 128x128 patch,
-> eight plots, a straight paved road, spawn at the south end, north through
-> time. It is the archive and it is frozen.
->
-> **What carries over to the overworld unchanged:** the stamper and its whole
-> API, `GROUND_Y`, plot-local coordinates, the block keys, the lighting
-> rules, and (read it twice) the mirrored-text warning. What does NOT carry
-> over is any coordinate: a patch index after the overworld section is an index into the
-> 128 patch.
+## How a place gets into the world
 
-## The overworld (Sprint 1 survey)
+1. **A row in `src/poi.js`** (`POIS`). It gives the place its `id` (what
+   `/tp` takes), the `name` and `label` on its hub sign, the build plot
+   `size` as `{ w, d }`, the `biome` of the land around it, a `load()` that
+   dynamically imports the build module, and the `spawn` point in plot local
+   x, z with a `facing` in degrees (0 looks south, toward the build). Adding
+   a place is adding a row. The hub sign, `/tp` autocomplete, `/pois`, the
+   visited list and AI Evan's travel tool all read this table.
+2. **A dimension per place.** `dimensionOf(id)` is `poi:<id>`, registered in
+   `src/dimensions.js`. Each place is centred at x = slot × 2048 so no two
+   share a world coordinate, because sign text, paintings and block light are
+   keyed by world coordinate and not by world name.
+3. **Terrain, then the build.** `src/builds/poiWorld.js` asks
+   `src/builds/terrain.js` for vanilla looking land in the row's biome,
+   with the plot (plus two blocks) flattened to ground and the spawn point
+   kept clear. Then it hands the build module's `build(s)` a stamper bound to
+   the plot. If the module's `SIZE` is bigger than the row's `size` it throws
+   and tells you to grow the row.
+4. **Travel.** `src/travel.js` swaps `noa.worldName` to the place's dimension
+   and drops the visitor at its spawn. The hub's signs are drawn by
+   `src/builds/hub.js` from `POIS`, in table order, under a block letter in
+   that place's colour (`HUB_MARKS`).
 
-The world you boot into is **288 x 400**, origin **144/16** (world x = patch
-x - 144, world z = patch z - 16), ground at `GROUND_Y` = 136, floor (bedrock)
-at y = 128, ceiling at y = 200. Spawn is world (0, 0), at the north end of
-the walk, and the visitor walks **south** with z counting up through the
-years. The survey is the second half of `src/builds/plots.js` (`LAND_W`,
-`LAND_D`, `CHAPTER_SIZE`, `CHAPTERS`).
+The hub is the same shape. It is a 128 × 128 space (`HUB` in `src/poi.js`)
+built by `src/builds/hub.js` on terrain from the same generator.
 
-### The plot table
+## The three minute version
 
-| # | chapter | build file | side | patch x | patch z | size |
-|---|---------|------------|------|---------|---------|------|
-| 1 | Omaha, Millard North | `ch1-millard-north.js` (frozen) | LEFT | 30..95 | 32..94 | 66 x 63 |
-| 2 | Harvard, Science Center | `ch2-science-center.js` | RIGHT | 192..265 | 64..139 | 74 x 76 |
-| 3 | Bilibili | `ch3-bilibili.js` | LEFT | 26..95 | 122..185 | 70 x 64 |
-| 4 | New York, No Logo | `ch4-new-york.js` | RIGHT | 192..265 | 192..267 | 74 x 76 |
-| 5 | San Francisco, Patronus AI | `ch5-san-francisco.js` | LEFT | 22..95 | 238..313 | 74 x 76 |
-| 6 | The climb | `ch6-the-climb.js` | RIGHT | 192..265 | 304..379 | 74 x 76, and the air |
+```js
+// src/builds/poi/<id>.js
+export const SIZE = { w: 90, d: 80 }
 
-LEFT is the low-x side (+x is west in this engine), so a LEFT plot's
-path-side edge is its x1 and a RIGHT plot's is its x0. Every plot's entrance
-is on that edge at plot-local z = 6, where its spur arrives; rows z 0..3 hold
-the chapter's marker, drawn by `src/builds/chapters.js` before the build.
+export function build(s) {
+  s.rect([0, 0], [89, 79], -1, 'polished_andesite')        // pave the plot
+  s.hollow([10, 0, 4], [20, 5, 14], {                      // a room you can walk into
+    walls: 'stone_bricks', floor: 'planks', ceiling: 'planks', inside: 'air',
+  })
+  s.clear([20, 1, 9], [20, 3, 9])                          // a doorway
+  s.set(15, 4, 9, 'glowstone')                             // light it
+}
+```
 
-**The layout follows the builds.** Each build file exports
-`SIZE = { w, d }`; `CHAPTER_SIZE` in `plots.js` is the table, and
-`chapters.js` checks one against the other at boot. A plot is placed by its
-path-side edge and its north edge, so a build smaller than the 74 x 76 slot
-keeps its entrance where it was and gives the rest back to the landscape.
-A build bigger than its row throws and names the row.
+`s` is a stamper bound to your plot. Every coordinate is plot local. `(0, 0, 0)`
+is the plot's north west corner at ground level, `+z` runs south, `y = 0` is
+the air above the ground and `y = -1` is the ground. Ground is world y = 136
+(`POI_GROUND_Y`). **In this engine `+x` is WEST**, so the east side of a real
+building sits at low x. Write outside your plot and it throws.
 
-**Chapter 1 moved and did not change.** It was at patch 14, 22 in the old
-256-square survey. Its contents are checked byte for byte in plot-local
-coordinates by `test/91-biomes.spec.js` (digest `2c1d00d0`, 27,571 solid
-voxels, the same before and after the move). Its survey posts are hashed from
-the old corner (`FRAME_ORIGIN` in `chapters.js`) so that even they did not
-move.
+## The stamper API
 
-### The land between the plots
+Everything is on `s`, everything is plot local, and everything returns `s` so
+calls chain. The code is `src/builds/stamp.js`.
 
-`src/builds/land.js` generates it, in order:
+| call | what it does |
+|------|--------------|
+| `s.set(x, y, z, key)` | one block |
+| `s.box([x1,y1,z1], [x2,y2,z2], key)` | a solid box, inclusive, corners in any order |
+| `s.clear(a, b)` | the same box, filled with air |
+| `s.hollow(a, b, { walls, floor, ceiling, inside })` | a room. Each part is a block key or omitted. `inside: 'air'` carves the volume out |
+| `s.line([x1,y1,z1], [x2,y2,z2], key)` | an axis aligned run. Throws on a diagonal |
+| `s.pillar(x, z, yFrom, yTo, key)` | a vertical run |
+| `s.rect([x1,z1], [x2,z2], y, key)` | a flat horizontal rectangle at one height |
+| `s.pattern({ at, plane, legend, rows })` | a 2D drawing, see below |
+| `s.at(dx, dy, dz, name)` | the same plot with the origin moved |
+| `s.toWorld(x, y, z)` | world coordinates of a plot local point, what `/tp` takes |
+| `s.placed` | how many blocks you have written |
+| `s.plot` | your bounds |
 
-1. **Biomes** (`biomes.js`): warped Voronoi over anchors, one per chapter
-   plus extras. The arc down the walk is plains, forest and dark forest,
-   birch, bamboo jungle, river, taiga, windswept hills, jagged peaks. The
-   block on top dithers at borders; the SHAPE of the land blends smoothly
-   through soft weights.
-2. **Terrain**: each biome's base height and roughness times rolling and
-   ridged gradient (Perlin) noise (`noise.js`). Plains roll two or three
-   blocks; the peaks rise past +50.
-3. **Water** (`river.js`): a river running diagonally between chapters 3 and
-   4 on both sides of the path, a lake north-east of spawn, and the moat that
-   makes New York an island. All water stands at one level, local y = -2,
-   and no land column is below it, so nothing can flood.
-4. **Pads**: the land eases down to plot level over 14 blocks round every
-   plot, and round spawn. Every plot is flat at `GROUND_Y`.
-5. **The walk** (`path.js`, `spine.js`): a spline through hand-placed points,
-   swinging toward each chapter, with a spur to each entrance. Its height is
-   the land's, averaged along the walk and limited to one block in three;
-   every one-block rise gets a slab, so the whole walk is walkable without
-   jumping (0.5 is under the 0.6 step height). Bridges cross the river and
-   the moat.
-6. **Surface**: grass over three or four dirt over stone, sand at the water,
-   stone on steep slopes, podzol in the taiga and under bamboo, snow on the
-   peaks, ore where a cliff shows stone.
-7. **What grows** (`flora.js`, `trees.js`): vanilla's tree features
-   transcribed from the 1.21 trunk and foliage placers (oak, fancy oak,
-   birch, spruce, pine, dark oak, jungle, jungle bush, huge mushrooms),
-   placed per 16 x 16 chunk at vanilla-like counts per biome; grass, ferns,
-   flowers, tall plants and mushrooms as vanilla random patches; bamboo
-   stands; lily pads; boulders. These use new plant blocks (`blocks.js`,
-   cross-shaped meshes in `blockMeshes.js`, Pixel Perfection CE art).
+`src/builds/kit.js` has the shared helpers (`wallSign`, `tree`) and
+`src/builds/lettering.js` draws block letters and digits (`wordRows`).
 
-The landscape never writes inside a plot: its voxel writer refuses plot
-columns, the same guarantee the stamper's `forbid` list used to give.
+### `pattern`
 
-### Efficiency
+It is how detail gets authored so the source looks like the thing it builds.
 
-The generator has no browser imports, so it runs (and is tested) in node,
-and it writes the whole world into one `Uint16Array` with each column a
-view into it. Measured in headless Chromium (SwiftShader) on the dev server,
-interleaved runs on the same machine at the same time, against current main
-(the 256 x 256 superflat with the old stamped landscape):
+```js
+s.pattern({
+  at: [10, 0, 4],
+  plane: 'zy',
+  legend: { '#': 'white_concrete', 'W': 'glass', 'D': 'dark_oak_planks', 'B': 'bricks' },
+  rows: [
+    '#WW##WW##WW###',
+    '#WW###.D.##WW#',
+    'BBBBBBBDBBBBBB',
+  ],
+})
+```
 
-| | columns | terrain generation | boot to playable | frame rate at spawn |
-|---|---|---|---|---|
-| before (main) | 65,536 | ~206 ms | ~5.3 s | ~25 fps |
-| after (this survey, all six chapters) | 115,200 | ~170 ms | ~6.8 s | ~18 fps |
+- `plane: 'xz'` is a floor plan seen from above. Characters run along `+x`,
+  rows run south (`+z`).
+- `plane: 'xy'` is a wall facing north or south. Characters run along `+x`
+  and rows stack up the page, so the **last** row sits at `at`'s y.
+- `plane: 'zy'` is a wall facing east or west. Characters run south, rows
+  stack as in `xy`.
+- `' '` and `'.'` leave whatever is there alone unless your legend says
+  otherwise. A character in neither throws, with its row and column.
+- Ragged rows are fine. A short row just stops.
 
-Generation got faster on a world 1.76 times the area. Boot-to-playable and
-the frame rate got somewhat worse, and the reason is what is on screen: a
-rolling, forested world has far more geometry than a flat one, and every
-grass and flower instance is drawn every frame. Under SwiftShader that is
-the whole cost (the main thread is idle). Three things were done about it:
+### Text comes out mirrored
 
-- The world's floor is y = 128, a chunk boundary, so the ground still sits
-  in one vertical layer of noa chunks (a floor at 112 made every column two
-  chunks to mesh and light).
-- `blockMeshes.js` changes that help every world: the thin-instance upload
-  workaround now re-uploads only the buffers noa marks dirty (it re-uploaded
-  every object-block buffer in the world on every chunk change, the single
-  largest cost in a boot profile), and a zero-thickness plane is drawn once,
-  not twice, which halves the fill of every plant and bamboo leaf.
-- Ground cover is half of vanilla's grass counts and sparse away from the
-  walk (see `PLANT_REACH` in `flora.js`). That one constant is the knob if a
-  real device needs more frames.
+Babylon is left handed and `+x` is west, so for a reader standing in front of
+a wall the characters of a row can run right to left. Nothing about a pattern
+of bricks shows it. Anything readable does. Harvard once shipped `2024` as
+`4202` on a `zy` wall, and Patronus shipped a year and a growth chart
+backwards on an `xy` wall. Both were found by looking. The fix was to reverse
+each row (`wordRows(text, true)`), and which walls need it depends on which way
+they face, so do not memorise a rule. **Draw it, screenshot it, read it.**
+
+### `at`
+
+```js
+function build(s) {
+  house(s.at(30, 0, 4, 'harvard/house'))
+}
+```
+
+The house is written at its own corner in small numbers and moves by editing
+one line. The child shares the parent's block counter and copy on write
+bookkeeping.
+
+## Lighting
+
+- **Light falls one level per block and stops at a solid block.** A lamp in
+  the next room lights the next room. Every aisle between two shelf runs is
+  its own room as far as light is concerned.
+- **A sign, a chart or a plaque has to be its own light**, or it photographs
+  grey.
+- **A glowstone at `y = 1` or `y = 2` is at eye level.** Stand where the
+  visitor stands before you pick a height.
+
+## House rules
+
+**Fail loudly.** An unknown block key throws. A write outside your plot throws.
+A pattern character that is not in the legend throws. A silently missing wall
+is worse than a blank screen.
+
+**Block keys are `src/blocks.js` keys, not Minecraft ids.** Oak planks are
+`planks`, not `oak_planks`. Stairs and slabs carry their orientation in the key
+(`oak_stairs_east_bottom`, `stone_slab_top`). If you are not sure which way one
+faces, use full blocks.
+
+**Builds are static geometry.** You write palette keys into columns before the
+world is installed. There is no runtime, no entities and no per tick behaviour.
+
+**Give a floor its own block at `y = -1`** so the inside of a building is level
+with the ground outside it.
+
+**Interiors matter**, and every build needs an easter egg under, behind or on
+top of something.
+
+**Screenshot it from the spawn point, at eye level, before you believe it.**
+The spawn in the `POIS` row is where every visitor's first frame is taken, so
+put the legible thing in that view.
+
+**Nothing factual is invented.** A build takes licence in how a fact is drawn,
+never in what the fact is. When research runs out, make a reasonable call and
+add the question to `docs/QUESTIONS-FOR-EVAN.md` under the place.
+
+## The trap nobody would guess
+
+A generated world can hand many columns the same `Uint16Array`. The stamper
+clones a column the first time it writes to it. If you ever touch `world.cols`
+directly, one careless write moves the ground under the whole map.
+`test/70-builds.spec.js` has the tripwire.
+
+## Before you commit
+
+```
+npm run build
+npm run smoke
+npx playwright test -c test/playwright.config.js test/76-hub.spec.js test/99-poi-rows.spec.js
+```
+
+Add `test/70-builds.spec.js` if you touched the stamper, and take the place's
+screenshots with `npm run test:shots`.
+
+## Archive: the road world
+
+The old overworld, eight plots along one road in a 128 × 128 patch, is
+archived as `/world claude-opus-5-1` and loads on demand. Its code is
+`src/builds/01-omaha.js` to `08-parkour-sf.js`, `src/builds/index.js`,
+`road.js`, `plots.js` and `src/flatworld.js`. Nothing in the live world reads
+it, and it is kept until Evan decides to delete it.

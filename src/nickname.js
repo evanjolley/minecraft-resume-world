@@ -63,7 +63,7 @@ const EVAN_EXACT = new Set(['evan', 'evanj', 'aievan', 'realevan', 'theevan',
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g', 2: 'z', 6: 'g' }
 
 /** Lowercase, leetspeak undone, underscores gone. */
-export function normalizeName(name) {
+function normalizeName(name) {
   return String(name).toLowerCase().replace(/[0-9]/g, (d) => LEET[d] ?? d).replace(/_/g, '')
 }
 

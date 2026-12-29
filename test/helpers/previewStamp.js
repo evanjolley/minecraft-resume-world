@@ -25,10 +25,10 @@ import { PREVIEW_AT, PREVIEW_SIZE } from './previewLayout.js'
 export * as island from '../../src/island.js'
 export * as dimensions from '../../src/dimensions.js'
 
-export const BUILDS = { climb, bili }
+const BUILDS = { climb, bili }
 
 /** The plot rectangle for one preview build, in patch coordinates. */
-export function previewPlot(id) {
+function previewPlot(id) {
   const at = PREVIEW_AT[id], b = BUILDS[id]
   /* Chapter builds export SIZE = { w, d }; POI builds export meta.size. */
   const { w, d } = b.SIZE ?? { w: b.meta.size.x, d: b.meta.size.z }
@@ -36,7 +36,7 @@ export function previewPlot(id) {
 }
 
 /** Stamp all three. Returns the block count each one placed. */
-export function stampPreview(world) {
+function stampPreview(world) {
   const placed = {}
   for (const id of Object.keys(BUILDS)) {
     const s = stamper(world, previewPlot(id), { label: `preview/${id}` })
@@ -56,9 +56,7 @@ export function previewPatch({ builds = true } = {}) {
 }
 
 /** A reader over a stamped patch in one build's plot-local coordinates. */
-export function reader(world, id) {
+function reader(world, id) {
   const p = previewPlot(id)
   return (x, y, z) => world.palette[world.cols[(p.z0 + z) * world.width + (p.x0 + x)][GROUND_Y + y - world.yMin]]
 }
-
-export { GROUND_Y }

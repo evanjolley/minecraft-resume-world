@@ -18,8 +18,8 @@
  * widget on the same site key cannot be spent here, and the hostname when
  * TURNSTILE_HOSTNAMES is set.
  */
-export const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
-export const TURNSTILE_ACTION = 'evan'
+const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+const TURNSTILE_ACTION = 'evan'
 
 /**
  * @returns {Promise<{ ok: boolean, codes?: string[] }>}

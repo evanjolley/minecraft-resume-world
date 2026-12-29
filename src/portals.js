@@ -102,17 +102,17 @@ import { itemId } from './items.js'
  * this: a non-solid, non-opaque, full-cube, walk-through block. registerOne()
  * below is what that flag has to produce.
  */
-export const NETHER_PORTAL_ID = 700
+const NETHER_PORTAL_ID = 700
 
 /** The material name. Already in the atlas: terrainAnimation.js's STANDALONE
  *  table put 32 frames of it on the alpha page, and installTerrainAnimation
  *  registers this name against the page's ANIMATED material. Which is the
  *  whole reason the portal costs nothing to animate. */
-export const PORTAL_MATERIAL = 'nether_portal'
+const PORTAL_MATERIAL = 'nether_portal'
 
 /** Every number the wiki gave, in one place, so a spec can assert against the
  *  source rather than against a magic literal buried in a loop. */
-export const PORTAL = {
+const PORTAL = {
   /* 4x5 exterior minimum -> 2x3 interior. */
   MIN_WIDTH: 2,
   MIN_HEIGHT: 3,
@@ -152,7 +152,7 @@ const AXIS_INDEX = { x: 0, z: 2 }
  * @returns {{axis:'x'|'z', origin:number[], width:number, height:number,
  *            cells:number[][]} | null}
  */
-export function detectFrame(read, seed, { obsidian, portal = NETHER_PORTAL_ID }) {
+function detectFrame(read, seed, { obsidian, portal = NETHER_PORTAL_ID }) {
   /* Air, or a portal block that is already there -- relighting a lit portal
    * has to find the same frame, or /kill-ing it and walking back in breaks. */
   const empty = (x, y, z) => {
