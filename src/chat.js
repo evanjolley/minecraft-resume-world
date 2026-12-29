@@ -233,20 +233,7 @@ export function installChat(noa, {
     lines.appendChild(el)
 
     const entry = { el, addedAt: performance.now(), alpha: -1 }
-    /*
-     * A line that GROWS: AI Evan's streamed reply is one chat line whose
-     * text lengthens as the words arrive (npc.js), and a retracted one is
-     * taken back out. Only the message text changes; the rank and name stay.
-     * Growing also restarts the fade clock, so a slow line is not half faded
-     * by the time it is finished.
-     */
-    entry.setText = (t) => {
-      const b = String(t).slice(0, MAX_LENGTH)
-      if (from) el.lastChild.textContent = `<${from.name}> ${b}`
-      else el.textContent = b
-      entry.addedAt = performance.now()
-      paint()
-    }
+    /* A retracted AI Evan line is taken back out (npc.js). */
     entry.remove = () => {
       const i = log.indexOf(entry)
       if (i >= 0) log.splice(i, 1)

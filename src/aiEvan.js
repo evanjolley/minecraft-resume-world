@@ -322,7 +322,8 @@ const toolUse = (name, input) =>
  * Adding a spinner here would contradict that decision from the other side,
  * and it would be the one bit of this conversation that could not exist on a
  * real server. A pause before someone talks is in-fiction; a typing bubble
- * is a chat app.
+ * is a chat app. (The typing pace itself, and the small head nod while he
+ * types, live in npc.js; see docs/ai-evan/06-pacing.md.)
  */
 const LATENCY_MS = { min: 900, max: 2100 }
 
