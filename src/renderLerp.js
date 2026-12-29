@@ -45,7 +45,10 @@ export function installRenderLerp(noa, entity) {
       }
     },
     renderSystem(dt, states) {
-      const t = noa.positionInCurrentTick
+      /* A lerp, never an extrapolation: the shell's frame part runs past 1
+       * whenever ticks fall behind, and t = 10 put the camera ten steps
+       * past the last tick (under the floor on a landing). */
+      const t = Math.min(1, Math.max(0, noa.positionInCurrentTick || 0))
       for (const s of states) {
         if (!s.cur || noa.ents.cameraSmoothed(s.__id)) continue
         const pd = noa.ents.getPositionData(s.__id)

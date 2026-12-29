@@ -39,6 +39,10 @@ const state = { walkDist: 0, walkDistO: 0, bob: 0, oBob: 0 }
  * @param grounded on the ground, alive and not swimming
  */
 export function tickViewBob(moved, secs, grounded) {
+  /* A NaN here would stay in walkDist forever and with it the camera
+   * (renderWatchdog.js): a non-finite step is no step. */
+  if (!Number.isFinite(moved)) moved = 0
+  if (!Number.isFinite(secs) || secs < 0) secs = 0
   const ticks = secs * 20
   state.walkDistO = state.walkDist
   state.oBob = state.bob
@@ -63,3 +67,7 @@ export function bobViewAt(partial) {
   }
 }
 
+
+/** For renderWatchdog.js: the raw state, and a reset to standing still. */
+export const viewBobState = () => state
+export function resetViewBob() { state.walkDist = state.walkDistO = state.bob = state.oBob = 0 }

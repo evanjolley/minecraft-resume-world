@@ -27,6 +27,16 @@ let busy = false
 const listeners = new Set()
 
 const FADE_MS = 180
+/* The fade's hard ceiling. A trip normally lifts it within ~1.2 s; if any
+ * step of the trip (a world build, a dimension switch) never settles, the
+ * fade is lifted here anyway and the stall is logged for /bug, rather than
+ * leaving the visitor in front of a black screen with the game running. */
+const FADE_GUARD_MS = 6000
+/* Steps of a trip awaited with a ceiling, so a promise that never settles
+ * cannot hold the trip (and every later one queued behind it) forever. */
+const STEP_MAX_MS = 5000
+const withCeiling = (p, what) => Promise.race([p, new Promise((_, rej) =>
+  setTimeout(() => rej(new Error(`${what} took over ${STEP_MAX_MS} ms`)), STEP_MAX_MS))])
 /* The longest the fade is held black waiting for the ground to mesh. Past
  * this the visitor would rather see a half built world than a black screen. */
 const HOLD_MAX_MS = 1000
@@ -163,17 +173,22 @@ async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
 async function travel(dimName, facingDeg, poiId, pitchDeg) {
   busy = true
   const el = overlay()
+  const guard = setTimeout(() => {
+    console.warn(`[travel] fade held over ${FADE_GUARD_MS} ms on the way to ${dimName}; lifted`)
+    el.style.opacity = '0'
+  }, FADE_GUARD_MS)
   try {
     whoosh()
     el.style.opacity = '1'
     await wait(FADE_MS)
     const { dimensions, teleport, noa } = ctx
     /* A prewarm already building this world: wait for it, not a second build. */
-    await warming.get(dimName)
+    await withCeiling(warming.get(dimName) ?? null, 'prewarm').catch(e => console.warn(`[travel] ${e.message}`))
     if (dimensions.active === dimName) {
       teleport(...spawnFor(dimName))
     } else {
-      const res = await dimensions.enter(dimName)
+      const res = await withCeiling(dimensions.enter(dimName), `entering ${dimName}`)
+        .catch(e => { console.warn(`[travel] ${e.message}`); return { ok: false, error: e.message } })
       if (!res.ok) return res
     }
     await holdUntilBuilt()
@@ -188,6 +203,7 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
   } finally {
     /* holdUntilBuilt has already waited for the near chunks, so the fade
      * lifts now rather than on a guess. */
+    clearTimeout(guard)
     el.style.opacity = '0'
     busy = false
   }
