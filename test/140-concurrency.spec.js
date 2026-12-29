@@ -494,6 +494,41 @@ test.describe('crash halfway, then retry: every multi-step write converges', () 
     expect(retry.status).toBe(200)
   })
 
+  test('the browser aborts a streamed turn mid-stream: the turn finishes whole, settles once, a message meanwhile is "busy"', async () => {
+    const env = makeEnv()
+    /* A model slow enough to abort under, streaming a piece first. */
+    const calls = []
+    const inner = async (args) => {
+      calls.push(args.model)
+      if (args.onText) args.onText('I worked on the data side. ')
+      await sleep(60)
+      return { model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'I worked on the data side. Happy to go deeper.' }], stop_reason: 'end_turn', usage: { input_tokens: 2000, output_tokens: 100 } }
+    }
+    const ctx = makeCtx()
+    const res = await routeGuard(req('/api/evan', { body: { visitorId: GUEST, message: 'what did you build?', stream: true } }), env, ctx, { inner })
+    expect(res.headers.get('content-type')).toMatch(/event-stream/)
+    /* What fetch's AbortController does to a body being read: cancel it. */
+    const reader = res.body.getReader()
+    await reader.read()
+    await reader.cancel(new DOMException('aborted', 'AbortError'))
+    /* While the server is still finishing it, the visitor's next message is
+     * refused as busy (src/aiEvan.js retries those), not answered twice. */
+    const meanwhile = await guard(env, '/api/evan', { body: { visitorId: GUEST, message: 'and then?' } }, { inner, now: Date.now() + 1000 })
+    expect(meanwhile.status).toBe(429)
+    expect(meanwhile.body.busy).toBe(true)
+    await ctx.flush()
+    expect(calls.length).toBe(1)
+    const l = await ledger(env)
+    expect(l.openReservations).toBe(0)
+    expect(l.daySpentUsd).toBeGreaterThan(0)
+    /* Memory holds the whole exchange, once, and the lease is free. */
+    expect(memRows(env, GUEST, "SELECT * FROM messages WHERE role = 'user'").length).toBe(1)
+    expect(memRows(env, GUEST, "SELECT * FROM messages WHERE role = 'assistant'").length).toBe(1)
+    expect(memRows(env, GUEST, "SELECT v FROM meta WHERE k = 'lease_until'")).toEqual([])
+    const after = await guard(env, '/api/evan', { body: { visitorId: GUEST, message: 'and then?' } }, { inner, now: Date.now() + 2000 })
+    expect(after.status).toBe(200)
+  })
+
   test('the Worker dies after begin() took the lease: the retry is refused until the lease expires, then answers', async () => {
     const env = makeEnv()
     const now = Date.now()
