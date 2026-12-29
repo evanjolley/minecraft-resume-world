@@ -33,11 +33,16 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
  * manager per frame. Nothing loops over all instances per frame.
  */
 
+/*
+ * Module-level rather than on the plugin: MaterialPluginBase's constructor
+ * already asks getCustomCode for its GLSL, before a subclass can set `this`.
+ */
+let opts = null
+
 /** blockLight.js's terrain plugin with the light coming from the instance. */
 class InstanceLightPlugin extends MaterialPluginBase {
-  constructor(material, opts) {
+  constructor(material) {
     super(material, 'NoaInstanceLight', 211, { NOA_INSTANCE_LIGHT: false })
-    this.opts = opts
     // Before _enable, or hardBindForSubMesh never fires. blockLight.js's
     // BlockLightPlugin constructor has the long version of why.
     this.registerForExtraEvents = true
@@ -51,11 +56,11 @@ class InstanceLightPlugin extends MaterialPluginBase {
 
   hardBindForSubMesh(uniformBuffer, scene, engine, subMesh) {
     const effect = subMesh?.effect
-    if (effect) effect.setFloat('uDaylight', this.opts.daylight())
+    if (effect) effect.setFloat('uDaylight', opts.daylight())
   }
 
   getCustomCode(shaderType) {
-    const { shade, floor } = this.opts
+    const { shade, floor } = opts
     if (shaderType === 'vertex') {
       return {
         'CUSTOM_VERTEX_DEFINITIONS': `
@@ -127,6 +132,7 @@ class InstanceLightPlugin extends MaterialPluginBase {
  * @param {number} o.max MAX_LIGHT
  */
 export function installInstanceLight(noa, o) {
+  opts = o
   const mesher = noa._objectMesher
   const CS = noa.world._chunkSize
   const CS2 = CS * CS
@@ -147,7 +153,7 @@ export function installInstanceLight(noa, o) {
       adopted.add(mat)
       const wasFrozen = mat.isFrozen
       if (wasFrozen) mat.unfreeze()
-      mat._noaInstanceLight = new InstanceLightPlugin(mat, o)
+      mat._noaInstanceLight = new InstanceLightPlugin(mat)
       if (wasFrozen) mat.freeze()
     }
   }
