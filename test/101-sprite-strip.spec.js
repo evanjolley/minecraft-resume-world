@@ -156,7 +156,10 @@ test.describe('the row a mote samples', () => {
        * 93-effect-art.spec.js hit twice.
        */
       const motes = []
-      for (let i = 0; i < 10; i++) {
+      // Ten samples, or more if they came up thin: on a loaded WebKit ten
+      // once held only eight motes between them, which is a short sample,
+      // not a broken strip.
+      for (let i = 0; i < 40 && (i < 10 || motes.length <= 10); i++) {
         motes.push(...await page.evaluate(() => window.game.effectSwirl.state()))
         await waitTicks(page, 3)
       }
