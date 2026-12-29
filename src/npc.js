@@ -506,6 +506,8 @@ export function installNPC(noa, {
 
   /** The last position at which he was resting on real ground. See the gate. */
   let lastRest = null
+  /** Where he was on the last tick his chunk was loaded. See the gate. */
+  let lastLoaded = null
 
   /*
    * ARRIVE STANDING, NOT FALLING, when he is put down beside a visitor.
@@ -1108,6 +1110,7 @@ export function installNPC(noa, {
      * rested on in the old one is under him here.
      */
     lastRest = null
+    lastLoaded = null
     noa.ents.setPosition(entity, x, home[1] + SPAWN_DROP, z)
   }
 
@@ -1250,7 +1253,26 @@ export function installNPC(noa, {
     const offset = noa.worldOriginOffset
     const floorUnderHome = noa.physics.testSolid(
       floorX - offset[0], home[1] - 1 - offset[1], floorZ - offset[2])
-    if (!floorUnderHome && (caps().noClip || lastRest === null)) {
+    /*
+     * AND A THIRD SITUATION: his chunk is not loaded at all. "Home is always
+     * resident" above holds only while the player is near; noa drops chunks
+     * past its remove distance, and the solver keeps stepping a body there
+     * through what now reads as air. Die in the void under spawn (the player
+     * 200 blocks below him) and he fell after you, forever -- y = -8000 and
+     * still going, so there was no Evan to come back to. A mined floor is a
+     * loaded chunk with a hole in it and still falls; an unloaded one is no
+     * world, the boot case again, and holds.
+     *
+     * Private noa API, which the boot case above declined to use. The
+     * difference is that `lastRest` cannot answer this one: he HAS had
+     * ground, it simply is not there any more. blockLight.js and travel.js
+     * ask the same storage the same question.
+     */
+    const [ex, ey, ez] = at()
+    const unloaded = !floorUnderHome
+      && !noa.world._getChunkByCoords(Math.floor(ex), Math.floor(ey), Math.floor(ez))
+    if (!unloaded) lastLoaded = [ex, ey, ez]
+    if (!floorUnderHome && (caps().noClip || lastRest === null || unloaded)) {
       body.gravityMultiplier = 0
       body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
       move.running = false
@@ -1271,7 +1293,16 @@ export function installNPC(noa, {
        * there is no such place and nothing is asserted -- that is the boot
        * case, where standing still at the release point is already right.
        */
-      if (lastRest) noa.ents.setPosition(entity, lastRest[0], lastRest[1], lastRest[2])
+      /*
+       * An unload can also catch him before his first landing (the player
+       * left within a second of boot), and then there is no lastRest -- but
+       * the solver has already stepped him once through the missing floor,
+       * up to half a block into the grass, and on release he settled a whole
+       * block low. Where he was on the last tick his chunk was there is the
+       * answer for that case.
+       */
+      const hold = lastRest ?? (unloaded ? lastLoaded : null)
+      if (hold) noa.ents.setPosition(entity, hold[0], hold[1], hold[2])
       return
     }
     /*
@@ -1566,6 +1597,7 @@ export function installNPC(noa, {
        */
       body.resting[0] = body.resting[1] = body.resting[2] = 0
       lastRest = null
+      lastLoaded = null
       /*
        * HIS COLUMN IN THIS WORLD, not `home`. `relocate` moves `home` to
        * wherever he was last put (a spec's mid-air arena, a hop to follow the
