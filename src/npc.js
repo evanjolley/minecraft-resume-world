@@ -1250,7 +1250,20 @@ export function installNPC(noa, {
     const offset = noa.worldOriginOffset
     const floorUnderHome = noa.physics.testSolid(
       floorX - offset[0], home[1] - 1 - offset[1], floorZ - offset[2])
-    if (!floorUnderHome && (caps().noClip || lastRest === null)) {
+    /*
+     * A THIRD SITUATION, and the note above was wrong to call home "always
+     * resident". It is resident while the visitor is near it. Go far enough
+     * -- the void, a long /tp -- and noa evicts his chunks; with ground he
+     * has rested on before, neither clause above held, so he fell through
+     * the absent floor forever (y = -6800 and counting when the visitor came
+     * back). Asked as residency, not as solidity, so a mined floor still
+     * drops him. mobs.js holds an out-of-range mob still for the same reason.
+     */
+    const standing = at()
+    const chunkUnder = noa.world._getChunkByCoords?.(
+      Math.floor(standing[0]), Math.floor(standing[1]) - 1, Math.floor(standing[2]))
+    const unloaded = !chunkUnder || chunkUnder.isDisposed
+    if ((!floorUnderHome && (caps().noClip || lastRest === null)) || unloaded) {
       body.gravityMultiplier = 0
       body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
       move.running = false
