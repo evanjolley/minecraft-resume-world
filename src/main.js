@@ -44,6 +44,9 @@ import { installUnderwater } from './underwater.js'
 import { installTerrainAnimation } from './terrainAnimation.js'
 import { installBlockLight } from './blockLight.js'
 import { installChunkBudget } from './chunkBudget.js'
+import { installFrameStats, frameStats } from './frameStats.js'
+import { installRenderScale } from './renderScale.js'
+import { patchNoaTerrainPlugin, atlasStats, verifyStrip } from './atlasArray.js'
 import { createArmorReduction } from './armor.js'
 import { createEffects } from './effects.js'
 import { installEffectSwirl } from './effectSwirl.js'
@@ -233,6 +236,10 @@ const noa = new Engine({
  */
 noa.setMaxListeners?.(64)
 
+// Atlas pages become texture arrays by a GPU copy instead of a synchronous
+// readback that stalled up to ~90 ms after a POI arrival. See atlasArray.js.
+patchNoaTerrainPlugin(noa.rendering.getScene())
+
 const ids = registerBlocks(noa)
 
 /*
@@ -280,7 +287,11 @@ noa.world.on('worldDataNeeded', (id, data, x, y, z) => {
 })
 
 // noa meshes one chunk per tick whatever its budget says; see chunkBudget.js.
-const chunkBudget = installChunkBudget(noa)
+// frameStats first, so its beforeRender stamp runs before every other
+// listener's. The chunk budget sizes itself to the display's refresh rate.
+installFrameStats(noa)
+const renderScale = installRenderScale(noa)
+const chunkBudget = installChunkBudget(noa, { frameInterval: frameStats.interval })
 
 /*
  * The player is drawn by perspective.js as a real Minecraft model wearing a
@@ -1447,6 +1458,27 @@ noa.on('beforeRender', function dropLoadingCard() {
 
 window.noa = noa
 window.game = {
+  /*
+   * A compact perf snapshot for /bug reports and the perf spec: fps p50/p95,
+   * frame and GPU ms, refresh rate, render scale, draw calls, GPU name.
+   * See src/frameStats.js and src/renderScale.js.
+   */
+  perfSummary: () => ({
+    ...frameStats.summary(),
+    renderScale: renderScale.get(),
+    renderScaleMode: renderScale.mode(),
+    renderScaleChanges: renderScale.changes().length,
+    chunkBacklog: chunkBudget.backlog(),
+  }),
+  renderScale,
+  frameStats,
+  atlasStats,
+  /* For the perf spec: every atlas texture array against its strip, byte
+   * for byte (sync readbacks, slow, never in play). */
+  verifyAtlasArrays: () => noa.rendering.getScene().materials.flatMap((m) => {
+    const p = m.pluginManager?._plugins?.find?.(x => x._atlasTextureArray)
+    return p && m.diffuseTexture ? [{ mat: m.name, ...verifyStrip(m.diffuseTexture, p._atlasTextureArray) }] : []
+  }),
   travel,
   titles,
   // `fluids` is exposed for the same reason `move` is: the test suite asserts

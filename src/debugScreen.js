@@ -3,6 +3,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 
 import { FONT_PX, px } from './hud.js'
+import { settings } from './settings.js'
 
 /*
  * Minecraft's F3 debug screen.
@@ -504,6 +505,10 @@ export function installDebugScreen(noa, deps = {}) {
       source: texSource,
       runtime,
       display: [noa.container.canvas.width, noa.container.canvas.height],
+      // Not vanilla: the render scale (src/renderScale.js), as a percent of
+      // the canvas's CSS size, and whether Auto or a fixed choice set it.
+      renderScale: Math.round(100 / noa.rendering.getScene().getEngine().getHardwareScalingLevel()),
+      renderScaleMode: settings.get('renderScale') ? 'fixed' : 'auto',
       gl,
 
       target: target ? {
@@ -609,6 +614,7 @@ export function installDebugScreen(noa, deps = {}) {
       '',
       s.runtime,
       `Display: ${s.display[0]}x${s.display[1]} (${s.gl.vendor})`,
+      `Render scale: ${s.renderScale}% (${s.renderScaleMode})`,
       s.gl.renderer,
       s.gl.version,
     ]
