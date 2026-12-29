@@ -13,15 +13,25 @@ import { armorOf } from './items.js'
 /*
  * Damage sources armor does nothing about.
  *
- * Vanilla flags these on the damage type itself (`bypasses_armor`), which is
- * the right model and would be over-built here for four causes. Starving in
- * full diamond still starves; the void does not care what you are wearing.
- * `magic` (poison, instant damage) and `wither` are in vanilla's
- * bypasses_armor tag too: a helmet used to take 6% off each poison tick.
+ * Vanilla 1.21 lists these in the damage_type tag `bypasses_armor`
+ * (data/minecraft/tags/damage_type/bypasses_armor.json): on_fire, in_wall,
+ * cramming, drown, fly_into_wall, generic, wither, dragon_breath, starve,
+ * fall, freeze, stalagmite, magic, indirect_magic, out_of_world,
+ * generic_kill, sonic_boom, outside_border. This set is that tag cut down
+ * to the causes this game raises, under the names survival.js uses for
+ * them: `onFire` is on_fire and `void` is out_of_world.
+ *
+ * Fall damage is the one that surprises people: diamond boots do nothing
+ * for a fall, only Feather Falling does. Lava (`lava`) is NOT in the tag
+ * and armor does reduce it; the burning that follows (`onFire`) it does not.
  * `command` is absent on purpose -- survival.js's /kill deliberately skips
  * damage() altogether, so it never reaches this.
+ *
+ * Exported so a test can hold this list against the vanilla tag.
  */
-const BYPASSES_ARMOR = new Set(['starve', 'void', 'magic', 'wither'])
+export const BYPASSES_ARMOR = new Set([
+  'onFire', 'drown', 'generic', 'wither', 'starve', 'fall', 'magic', 'void',
+])
 
 /**
  * Total defense points and toughness for a set of four stacks.
