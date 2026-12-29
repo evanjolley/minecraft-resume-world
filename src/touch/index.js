@@ -333,7 +333,7 @@ export function installTouch(noa, { inputLock, menu, chat, inventory, aiEvan, fl
    */
   function tap(x, y) {
     const dir = touchAim() ? screenRay(x, y) : ownDirection.call(cam)
-    const eye = cam.getTargetPosition()
+    const eye = [...cam.getTargetPosition()]
     const tEvan = evanHit(eye, dir)
     if (tEvan < Infinity) {
       const blk = noa.pick(null, dir, TALK_REACH)
