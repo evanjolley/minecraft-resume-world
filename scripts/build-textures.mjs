@@ -275,6 +275,53 @@ async function emitEffectIcons(jar, tmp) {
 }
 
 /*
+ * textures/mob_effect/ for the CE build, the one the deployed site ships.
+ *
+ * Until this existed the CE build had NO mob_effect/ at all, so production
+ * 404ed hud.js's probe and every status effect drew as a coloured square with
+ * a numeral, while dev (usually vanilla) looked right. test/160-deploy-404
+ * is the spec that would have caught it.
+ *
+ * Pixel Perfection CE has 32 of the 39 icons, at vanilla's native 18x18
+ * (textures-src/ce/mob_effect/, copied unmodified). The other seven arrived
+ * after 1.16 and are colour-shifted from the nearest CE icon, the same
+ * "right family, wrong pack" rule CE_SUBSTITUTES uses for blocks: greyed to
+ * luminance, then multiplied by the effect's own colour from effects.js.
+ * Rejected: drawing new glyphs by hand. They would be art in nobody's style,
+ * and a recoloured CE icon is at least CE's.
+ */
+const CE_EFFECT_SUBSTITUTES = {
+  darkness: ['blindness', [80, 76, 70]],
+  trial_omen: ['bad_omen', [40, 200, 200]],
+  raid_omen: ['bad_omen', [235, 80, 100]],
+  wind_charged: ['slow_falling', [189, 201, 255]],
+  weaving: ['poison', [170, 150, 130]],
+  oozing: ['poison', [153, 255, 163]],
+  infested: ['hunger', [170, 185, 170]],
+}
+async function emitCeEffectIcons() {
+  const src = join(CE_SRC, 'mob_effect')
+  const out = join(OUT, 'mob_effect')
+  mkdirSync(out, { recursive: true })
+  for (const f of readdirSync(src).filter(f => f.endsWith('.png'))) {
+    await sharp(join(src, f)).ensureAlpha().png().toFile(join(out, f))
+  }
+  for (const [name, [from, tint]] of Object.entries(CE_EFFECT_SUBSTITUTES)) {
+    const { data, info } = await sharp(join(src, `${from}.png`)).ensureAlpha().raw()
+      .toBuffer({ resolveWithObject: true })
+    for (let i = 0; i < data.length; i += 4) {
+      // Luminance, brightened so the multiply lands near the target colour.
+      const l = Math.min(255, (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * 1.6)
+      data[i] = data[i + 1] = data[i + 2] = l
+    }
+    multiply(data, tint)
+    await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+      .png().toFile(join(out, `${name}.png`))
+  }
+  return readdirSync(out).length
+}
+
+/*
  * The spell mote's sprite strip, for the effect swirl.
  *
  * WHAT ENTITY_EFFECT ACTUALLY LOOKS LIKE, because this is the detail the
@@ -471,7 +518,9 @@ function looksComplete() {
   // And again for the moon's phases and the mobs' skins.
   if (!existsSync(join(dir, 'moon_phases.png'))) return false
   if (!existsSync(join(dir, 'entity', 'chicken.png'))) return false
-  if (source === 'vanilla' && !existsSync(join(dir, 'mob_effect'))) return false
+  // Both sources now ship effect icons; a CE build from before they did
+  // passes every other test here and leaves production drawing swatches.
+  if (!existsSync(join(dir, 'mob_effect', 'speed.png'))) return false
   return readdirSync(dir).filter(f => f.endsWith('.png')).length >= MATERIALS.length
 }
 
@@ -1468,6 +1517,7 @@ async function fromCE() {
 
   await deriveParticleFromTorch(join(CE_SRC, 'block', 'torch.png'), 'flame')
   await deriveSpellStrip()
+  console.log(`  effect icons: ${await emitCeEffectIcons()} of 39`)
 
   await uiFromAtlases(join(CE_SRC, 'gui'))
 
