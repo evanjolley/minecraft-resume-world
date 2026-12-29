@@ -14,12 +14,18 @@ import { armorOf } from './items.js'
  * Damage sources armor does nothing about.
  *
  * Vanilla flags these on the damage type itself (`bypasses_armor`), which is
- * the right model and would be over-built here for two causes. Starving in
+ * the right model and would be over-built here for four causes. Starving in
  * full diamond still starves; the void does not care what you are wearing.
  * `command` is absent on purpose -- survival.js's /kill deliberately skips
  * damage() altogether, so it never reaches this.
+ *
+ * `magic` and `wither` are in vanilla's tag too, and leaving them out was a
+ * real bug: in an iron helmet each Poison tick did 0.94 instead of 1, so the
+ * fourth tick from 4 health found 1.18 (> 1, allowed) and left you on 0.24,
+ * under the half-heart Poison is never supposed to take you past. Instant
+ * Damage and Wither were softened by armor the same way.
  */
-const BYPASSES_ARMOR = new Set(['starve', 'void'])
+const BYPASSES_ARMOR = new Set(['starve', 'void', 'magic', 'wither'])
 
 /**
  * Total defense points and toughness for a set of four stacks.
