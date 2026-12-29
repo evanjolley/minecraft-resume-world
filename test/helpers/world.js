@@ -607,6 +607,16 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
     game.survival.clearFallTracking()
     game.survival.reset()
 
+    /*
+     * Reach. 90-sign-crispness sets blockTestDistance to 0 so no outline is
+     * drawn in its pictures, and nothing put it back: every spec after it
+     * targeted nothing until a page reload, which is how 97-painting-outline
+     * failed at the same index in every full run. Captured on the first
+     * reset of a page, which runs before any test can have touched it.
+     */
+    window.__bootReach ??= noa.blockTestDistance
+    noa.blockTestDistance = window.__bootReach
+
     const inv = game.inventory
     inv.slots.fill(null)
     inv.carried = null
