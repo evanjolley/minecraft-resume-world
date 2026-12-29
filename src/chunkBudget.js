@@ -71,6 +71,7 @@ export function addWork(w) { works.push(w) }
 const pendingWork = () => works.find(w => w.pending())
 export const STEP_MS = 5
 
+/* `name` labels the work in stats.worstWhat. */
 /** The installed queues, for travel.js's "is the near ring meshed" check. */
 export const chunkQueues = () => installed
 
@@ -92,7 +93,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
    * reset: the budget only checks the clock BETWEEN calls, so one heavy
    * call is a dropped frame no budget can prevent. Specs and the
    * efficiency probe read and reset it. */
-  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, boosted: 0, workSteps: 0, deferred: 0 }
+  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, worstWhat: '', boosted: 0, workSteps: 0, deferred: 0 }
 
   /*
    * HOW LONG THE NEXT CALL WILL PROBABLY TAKE. The loop below used to start
@@ -110,7 +111,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     const t = performance.now()
     inner()
     const dt = performance.now() - t
-    if (dt > stats.worstCall) stats.worstCall = dt
+    if (dt > stats.worstCall) { stats.worstCall = dt; stats.worstWhat = 'noa' }
     expect = dt > expect ? dt : expect * 0.75 + dt * 0.25
   }
 
@@ -119,7 +120,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     const t = performance.now()
     w.step(STEP_MS)
     const dt = performance.now() - t
-    if (dt > stats.worstCall) stats.worstCall = dt
+    if (dt > stats.worstCall) { stats.worstCall = dt; stats.worstWhat = w.name || 'work' }
     stats.workSteps++
   }
 
@@ -151,6 +152,30 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     }
   }
 
-  installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork() }
+  /*
+   * SETTLED: one promise for "every piece of chunk work is done". noa's
+   * queues, the light flood, and the sliced mesh passes that keep a chunk's
+   * old mesh on screen until its new one is lit. Specs used to check noa's
+   * mesh queues alone and raced the other two. Resolves after `frames`
+   * consecutive animation frames with nothing pending, because one quiet
+   * frame can be the gap between a flood ending and the remesh it queues.
+   */
+  const busy = () => backlog() > 0 || !!pendingWork()
+  function settled({ frames = 3, timeout = 30_000 } = {}) {
+    return new Promise((resolve, reject) => {
+      const t0 = performance.now()
+      let quiet = 0
+      const check = () => {
+        quiet = busy() ? 0 : quiet + 1
+        if (quiet >= frames) return resolve(true)
+        if (performance.now() - t0 > timeout) return reject(new Error('world did not settle'))
+        requestAnimationFrame(check)
+      }
+      check()
+    })
+  }
+  world.settled = settled
+
+  installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork(), busy, settled }
   return installed
 }

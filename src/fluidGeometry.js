@@ -293,13 +293,12 @@ export function installFluidGeometry(noa, world) {
   const mesher = noa._terrainMesher
   /*
    * THE MESHCHUNK CONTRACT -- read docs/lighting.md section 9 before changing
-   * anything here. This is the OUTERMOST of the three stacked wraps of
-   * meshChunk, so it sees blockLight.js's vertex alpha and noaSkyLight
-   * already applied and must keep every per-vertex attribute the same length
+   * anything here. This is a mesh pass that runs after blockLight.js's
+   * vertex light, so it sees the vertex alpha and noaSkyLight already
+   * applied and must keep every per-vertex attribute the same length
    * as `position` -- a stale-length attribute makes getVerticesData throw and
    * the chunk simply does not appear.
    */
-  const origMeshChunk = mesher.meshChunk.bind(mesher)
   let meshMs = 0
   let splitFaces = 0
   let flowFaces = 0
@@ -343,12 +342,13 @@ export function installFluidGeometry(noa, world) {
     lava: standaloneLayer('lava_flow'),
   }
 
-  mesher.meshChunk = function (chunk, ignoreMaterials) {
-    origMeshChunk(chunk, ignoreMaterials)
+  /* A pass, not a wrap: blockLight.js runs every pass after vertex light,
+   * one mesh at a time, as sliced chunk work (see its meshChunk contract). */
+  mesher.addMeshPass((mesh, chunk) => {
     const t0 = performance.now()
-    for (const mesh of chunk._terrainMeshes) reshape(mesh, chunk)
+    reshape(mesh, chunk)
     meshMs = performance.now() - t0
-  }
+  })
 
   /**
    * Which voxel does a face belong to?
@@ -587,7 +587,7 @@ export function installFluidGeometry(noa, world) {
   }
 
   return {
-    /** ms spent splitting fluid quads on the last chunk meshed. */
+    /** ms spent splitting fluid quads on the last terrain mesh passed. */
     lastMeshMs: () => meshMs,
     /** merged quads split since install. Proof the pass ran at all. */
     splitFaces: () => splitFaces,

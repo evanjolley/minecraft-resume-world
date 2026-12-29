@@ -395,6 +395,16 @@ export async function look(page, { heading = 0, pitch = 0 } = {}) {
 }
 
 /** Wait for n engine ticks. The unit the game actually runs in. */
+/**
+ * Every piece of chunk work finished: noa's request and mesh queues, block
+ * light's sliced flood, and the sliced mesh passes that keep a chunk's old
+ * mesh on screen until its new one is lit (src/chunkBudget.js `settled`).
+ * Checking noa's mesh queues alone races the other two: a reading taken in
+ * that gap sees the previous mesh, and which one depends on test order.
+ */
+export const worldSettled = (page, timeout = 30_000) =>
+  page.evaluate((t) => window.noa.world.settled({ timeout: t }), timeout)
+
 export function waitTicks(page, n = 1) {
   return page.evaluate((count) => new Promise((resolve) => {
     let left = count

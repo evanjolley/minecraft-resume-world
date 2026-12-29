@@ -202,7 +202,7 @@ Measured on a real GPU (ANGLE Metal), production preview, headless Chromium, six
 |---|---|---|
 | 1. Fade held until the ground is meshed | fade lifted at 321 to 428 ms onto half built terrain | fade lifts at 509 to 965 ms once every chunk at and below the player within one chunk has meshed once (cap 1 s); budget 80 ms a tick while black |
 | 2. Single heavy chunk calls | meshChunk called 1164 to 1850 times per arrival (about four times per chunk), 2.0 to 2.5 s of meshing | 975 to 1013 calls, 1.0 to 1.45 s; block light now marks a chunk whose neighbourhood is still arriving instead of queueing it |
-| 2. What blows a frame | measured: block light seeding in `chunkAdded` up to 85 ms (patronus-sf), single meshChunk up to 37 ms | not split yet; `chunkBudget.stats.worstCall` records it |
+| 2. What blows a frame | measured: block light seeding in `chunkAdded` up to 85 ms (patronus-sf), single meshChunk up to 37 ms | split, see "Low end, part 2" below |
 | 3. POI worlds and heap | used heap after GC 98 MB at boot, 197 to 219 MB after six POIs and staying there | 94 to 145 MB across all twelve visits (only current and previous POI patch kept); light stores dropped on every world change |
 | 3. Materials | 54 to 72 after six POIs | unchanged, not done |
 | 4. Prewarm | none | `prewarm(id)` on travel.js and game.travel; fired when the crosshair rests on a hub travel sign; saves the 79 to 117 ms build |
@@ -241,3 +241,28 @@ Left for other owners:
 - src/potions.js dynamic-imports five modules that are already in the boot graph, which costs five extra requests one round trip after the main chunk runs. Static imports there would drop them, but the comment explains a node resolver reason for keeping them dynamic.
 - Atlas filenames are not content hashed, so /textures/* cannot be `immutable` and a warm visit still revalidates after a day.
 - index.html is must-revalidate on purpose, so every warm visit pays one round trip (about 560 ms on Fast 3G) before anything else.
+
+## Results, low end part 2 (no chunk call over one frame)
+
+`test/99-perf-lowend.spec.js` (PERF=1, NO_GL_FLAGS=1) against a production preview, before and after, same machine, same day. worstCall is the slowest single chunk call during the arrival at that POI; worst is the worst rAF frame in the 3 s after it.
+
+| Profile | worstCall before | worstCall after | worst frame before | worst frame after |
+|---|---|---|---|---|
+| 1x | 13.7 to 22.3 ms | 6.8 to 8.5 ms | 16.8 to 33.3 ms | 16.8 ms |
+| 4x | 53 to 101 ms | 16 to 21 ms | 50 to 100 ms | 33 ms |
+| 6x | 67 to 139 ms | 22 to 32 ms | 67 to 150 ms | 33 to 50 ms |
+| mobile 4x | 38 to 75 ms | 17 to 21 ms | 50 to 67 ms | 33 ms |
+
+What changed:
+
+- The vertex light write left meshChunk. noa's mesher builds the new meshes hidden, the old ones stay drawn, and the light write, the fluid pass and the sky-length guard run as chunkBudget work in 5 ms slices. The swap is one call, so no frame shows unlit or half lit terrain or a hole. One wrap of meshChunk instead of three; fluidGeometry registers a pass. docs/lighting.md section 9 has the contract.
+- Light seeding is sliced too. seedSky's seam pass walks a new roof's shadow down every chunk below it, and that walk was 30 ms in one call at 4x on patronus-sf and nologo-ny. seedChunk, seedSky and the removal walk are generators run inside lightStep in the same order as before.
+- `noa.world.settled()` (chunkBudget.js) resolves when noa's queues, the light flood and pending mesh passes are all empty for three frames. `worldSettled(page)` in test/helpers/world.js wraps it; 58, 65, 66, 69 and 96 use it.
+- travel.js does not lift the fade on a near chunk whose first mesh is still hidden.
+
+Terrain stays byte identical: every enabled terrain mesh's vertex data and indices hashed at the hub, patronus-sf, nologo-ny and the-climb after settling, same hashes as main.
+
+What is left in a chunk call is noa's greedy mesher (up to 16 ms at 4x) plus one chunk fill and the first light slice in worldDataNeeded (up to 11 ms at 4x). Splitting the mesher by section would change its output (quads stop merging across the cut), so it was left alone.
+
+The 58-glowstone-radial order failure was not a settling race. After 18-respawn-render the pad's z < 0 chunks were not loaded, so noa.setBlock dropped half the pad. 58 now stands under the pad and waits for its chunks first.
+

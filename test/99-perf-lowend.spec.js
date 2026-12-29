@@ -38,14 +38,19 @@
  *     where 6 s is the edge of "it loaded". 6x and mobile get 9 s.
  *   - hub p95 under 33.4 ms: never below 30 fps standing still at the hub
  *     (one dropped vsync allowed, two not).
- *   - worst frame in the 3 s after arrival under 150 ms (4x) / 200 ms (6x,
- *     mobile). The target is 100 ms, where a hitch starts to read as a
- *     freeze, and it is NOT met yet: chunkBudget.js now stops a frame before
- *     a call that would overrun it, so the worst frame is the single
- *     heaviest chunk call (worstCall), 80 to 110 ms at 4x on a POI. Half of
- *     that call is blockLight.js writing vertex light into the fresh mesh,
- *     half is noa's greedy mesher. These ceilings catch a regression; lower
- *     them when a chunk's light write is split off its mesh call.
+ *   - worst frame in the 3 s after arrival under 100 ms (4x, mobile) /
+ *     134 ms (6x). 100 ms is where a hitch starts to read as a freeze.
+ *     chunkBudget.js stops a frame before a call that would overrun it, so
+ *     the worst frame is set by the single heaviest chunk call (worstCall).
+ *     That used to be 55 to 100 ms at 4x on a POI, half vertex light and
+ *     half noa's greedy mesher, plus a 30 ms sky seeding scan. Light seeding
+ *     and the vertex light write now run as sliced chunkBudget work
+ *     (blockLight.js), so a call is noa's greedy mesher plus a chunk fill:
+ *     16 to 21 ms at 4x, 25 to 32 ms at 6x, and the worst frame measured
+ *     33 ms (4x) and 50 ms (6x) on 2026-12-28.
+ *   - worstCall under 40 ms (4x, mobile) / 60 ms (6x): the target is about
+ *     25 ms at 4x (6 ms unthrottled). A light write or seed scan creeping
+ *     back into one call shows here before it shows in frames.
  *   - without throttling the 1x row only records; 99-perf-budget.spec.js
  *     already owns the desktop budgets.
  */
@@ -59,9 +64,9 @@ const REAL_GPU = !!process.env.NO_GL_FLAGS
 
 const PROFILES = [
   { name: 'desktop-1x', rate: 1 },
-  { name: 'desktop-4x', rate: 4, boot: 6000, hubP95: 33.4, worst: 150 },
-  { name: 'desktop-6x', rate: 6, boot: 9000, hubP95: 33.4, worst: 200 },
-  { name: 'mobile-4x', rate: 4, mobile: true, boot: 9000, hubP95: 33.4, worst: 200 },
+  { name: 'desktop-4x', rate: 4, boot: 6000, hubP95: 33.4, worst: 100, call: 40 },
+  { name: 'desktop-6x', rate: 6, boot: 9000, hubP95: 33.4, worst: 134, call: 60 },
+  { name: 'mobile-4x', rate: 4, mobile: true, boot: 9000, hubP95: 33.4, worst: 100, call: 40 },
 ]
 
 const pct = (a, p) => a.length ? +a[Math.min(a.length - 1, Math.floor(a.length * p))].toFixed(1) : 0
@@ -122,7 +127,7 @@ for (const prof of PROFILES) {
       worst: pct(hub, 1), scaling: hubInfo.scaling, add: hubInfo.add }]
 
     for (const poi of POIS) {
-      await page.evaluate(() => { window.game.chunkBudget.stats.worstCall = 0 })
+      await page.evaluate(() => { window.game.chunkBudget.stats.worstCall = 0; window.game.chunkBudget.stats.worstWhat = '' })
       const travelMs = await page.evaluate(async (id) => {
         const t = performance.now()
         const r = await window.game.travel.teleportToPoi(id)
@@ -130,8 +135,11 @@ for (const prof of PROFILES) {
         return Math.round(performance.now() - t)
       }, poi.id)
       const after = await frames(page, { ms: 3000 })
-      const worstCall = await page.evaluate(() => +window.game.chunkBudget.stats.worstCall.toFixed(1))
-      rows.push({ place: poi.id, travelMs, p50: pct(after, 0.5), p95: pct(after, 0.95), worst: pct(after, 1), worstCall })
+      const { worstCall, worstWhat } = await page.evaluate(() => {
+        const s = window.game.chunkBudget.stats
+        return { worstCall: +s.worstCall.toFixed(1), worstWhat: s.worstWhat }
+      })
+      rows.push({ place: poi.id, travelMs, p50: pct(after, 0.5), p95: pct(after, 0.95), worst: pct(after, 1), worstCall, worstWhat })
     }
     const heapMB = await page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576))
     rows[0].heapMB = heapMB
@@ -142,6 +150,9 @@ for (const prof of PROFILES) {
     if (!prof.boot || !REAL_GPU) return
     expect(bootMs, `${prof.name} boot`).toBeLessThan(prof.boot)
     expect(rows[0].p95, `${prof.name} hub p95`).toBeLessThan(prof.hubP95)
-    for (const r of rows.slice(1)) expect(r.worst, `${prof.name} ${r.place} worst frame after arrival`).toBeLessThan(prof.worst)
+    for (const r of rows.slice(1)) {
+      expect(r.worst, `${prof.name} ${r.place} worst frame after arrival`).toBeLessThan(prof.worst)
+      expect(r.worstCall, `${prof.name} ${r.place} slowest chunk call (${r.worstWhat})`).toBeLessThan(prof.call)
+    }
   })
 }

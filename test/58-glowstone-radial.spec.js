@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks, teleport, look, waitFrames, useGamemode, doubleTapFly, ID, HEADING, SURFACE_Y } from './helpers/world.js'
+import { waitTicks, teleport, look, waitFrames, useGamemode, doubleTapFly, ID, HEADING, SURFACE_Y, worldSettled } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 /*
@@ -42,8 +42,37 @@ const MIDNIGHT = 18000
 /** Camera height above the pad for the top-down shots. */
 const CAM_UP = 13
 
+/**
+ * Stand under the pad and wait until every chunk it touches exists.
+ *
+ * THE ORDER DEPENDENCE THIS FILE USED TO HAVE. `noa.setBlock` into a chunk
+ * noa has not loaded is dropped without a word. Run after 18-respawn-render,
+ * which leaves the player out at DROP_X, the pad's z < 0 half sat in chunks
+ * that were not loaded yet: the stone never landed there and the first test
+ * counted 196 quads instead of about 590. Waiting on the mesh queues could
+ * not help, since nothing was queued.
+ */
+async function padReady(page) {
+  await teleport(page, CX + 0.5, SURFACE_Y + 2, CZ + 0.5)
+  await page.waitForFunction(([cx, cz, r, y0, y1]) => {
+    const w = window.noa.world
+    const CS = w._chunkSize
+    const c = (v) => Math.floor(v / CS)
+    for (let i = c(cx - r - 1); i <= c(cx + r + 1); i++) {
+      for (let j = c(y0); j <= c(y1); j++) {
+        for (let k = c(cz - r - 1); k <= c(cz + r + 1); k++) {
+          if (!w._storage.getChunkByIndexes(i, j, k)) return false
+        }
+      }
+    }
+    return true
+  }, [CX, CZ, R, PY - 1, PY + 8], { timeout: 30_000 })
+  await worldSettled(page)
+}
+
 /** A flat stone pad with air above it, centred on (CX, CZ) at y = PY. */
 async function flatPad(page) {
+  await padReady(page)
   await page.evaluate(([cx, cz, y, r, stone, air]) => {
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
@@ -61,6 +90,7 @@ async function flatPad(page) {
  * -- which is exactly the condition REPORTED 5a says would make it go round.
  */
 async function chequerPad(page) {
+  await padReady(page)
   await page.evaluate(([cx, cz, y, r, stone, air]) => {
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
@@ -152,13 +182,10 @@ const topQuads = (page) => page.evaluate(([cx, cz, r, py]) => {
  * readings in a row -- a "0 lit quads" and a stale 13-block quad left over
  * from the previous test -- before the queue was waited on properly.
  *
- * `_chunksToMesh` / `_chunksToMeshFirst` are noa's two remesh queues
- * (`world.js`); empty means every dirty chunk has been rebuilt.
+ * `worldSettled` covers noa's two remesh queues and also block light's
+ * sliced flood and mesh passes, which noa's queues alone did not see.
  */
-const drained = (page) => page.waitForFunction(() => {
-  const w = window.noa.world
-  return w._chunksToMesh.count() + w._chunksToMeshFirst.count() === 0
-}, null, { timeout: 15_000 })
+const drained = (page) => worldSettled(page, 15_000)
 
 async function settledQuads(page) {
   await drained(page)
