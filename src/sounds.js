@@ -1409,7 +1409,7 @@ export function installSounds(noa, deps = {}) {
    * ------------------------------------------------------------------ */
   let mood = 0
   let moodClock = 0
-  const lightApi = () => deps.light ?? (typeof window !== 'undefined' ? window.blockLight : null)
+  const lightApi = () => deps.light ?? (typeof window !== 'undefined' ? (window.blockLight?.live ?? window.blockLight) : null)
   function moodTick() {
     const light = lightApi()
     if (!light?.getSkyLight) return

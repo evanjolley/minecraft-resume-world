@@ -438,7 +438,7 @@ export function setEntityLight(value) {
  */
 function skyTerm(probe) {
   if (!probe) return level
-  const light = typeof window !== 'undefined' ? window.blockLight : null
+  const light = typeof window !== 'undefined' ? (window.blockLight?.live ?? window.blockLight) : null
   if (!light || !light.getSkyLight) return level
   const p = probe()
   if (!p) return level
@@ -462,7 +462,7 @@ function skyTerm(probe) {
  */
 function blockTerm(probe) {
   if (!probe) return 0
-  const light = typeof window !== 'undefined' ? window.blockLight : null
+  const light = typeof window !== 'undefined' ? (window.blockLight?.live ?? window.blockLight) : null
   if (!light) return 0
   const p = probe()
   if (!p) return 0

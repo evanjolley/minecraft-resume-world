@@ -1,6 +1,7 @@
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase.js'
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
+import { addWork } from './chunkBudget.js'
 
 /*
  * BLOCK LIGHT.
@@ -719,8 +720,19 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     const give = (level, d) =>
       (isSky && d === DOWN && level === MAX_LIGHT) ? MAX_LIGHT : level - 1
 
-    function propagate() {
+    /*
+     * RESUMABLE. With a deadline it stops between pops once the clock passes
+     * it (checked every 256 pops) and keeps the queue, so the next call
+     * carries on where this one stopped. A raise-only flood reaches the same
+     * fixpoint whatever order and however many calls it runs in; the only
+     * thing that may not run in between is `remove`, which is why every
+     * caller of `remove` settles first (see settle()).
+     */
+    const pending = () => qhead < queue.length
+    function propagate(deadline = Infinity) {
+      let n = 0
       while (qhead < queue.length) {
+        if ((++n & 255) === 0 && performance.now() > deadline) return false
         const x = queue[qhead++], y = queue[qhead++], z = queue[qhead++]
         const level = get(x, y, z)
         // level 1 gives 0 in every direction including down, since the
@@ -740,6 +752,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       }
       queue = []
       qhead = 0
+      return true
     }
 
     /*
@@ -805,7 +818,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       return { counted: offCount.get(k) ?? 0, actual: n }
     }
 
-    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, remove, give, audit }
+    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, pending, remove, give, audit }
   }
 
   /*
@@ -936,8 +949,8 @@ export function installBlockLight(noa, { ids = {} } = {}) {
         }
       }
     }
-    if (!found) return
-    blockCh.propagate()
+    /* Seeds only. The flood runs from chunkAdded, in slices. */
+    return found
   }
 
   /**
@@ -1084,7 +1097,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
         }
       }
     }
-    skyCh.propagate()
+    /* Seeds only, like seedChunk: the flood runs from chunkAdded in slices. */
   }
 
   let seedMs = 0
@@ -1103,16 +1116,77 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     dirty.clear()
   }
 
+  /*
+   * SEEDING IN SLICES. A chunk's flood used to run to the end inside
+   * chunkAdded, and on a POI interior one call reached 85 ms: a dropped frame
+   * the chunk budget cannot prevent, since it only checks the clock between
+   * calls. Now chunkAdded seeds (two scans, a few ms at most), floods for
+   * SLICE_MS, and leaves the rest queued. chunkBudget.js runs the rest in
+   * SLICE_MS steps BEFORE it lets noa do anything else, so the next chunk
+   * normally arrives to settled light.
+   *
+   * WHAT KEEPS THE RESULT IDENTICAL:
+   * - The flood is raise-only, so stopping and resuming reaches the same
+   *   values (see propagate).
+   * - Nothing that is not raise-only runs on unsettled light: a block edit,
+   *   a light read through the API, and the next chunk's seeding all
+   *   settle() first. That last one is the rare case (two chunks landing in
+   *   one noa tick); it costs that call the remainder, never a wrong value.
+   * - No chunk is meshed from unsettled light. A mesh asked for meanwhile is
+   *   skipped (see the outer meshChunk wrap) and queued again once settled,
+   *   so the vertex light written is always the settled light.
+   * - The neighbour flush the old code did at the end of chunkAdded happens
+   *   when the flood finishes, with the same chunk skipped.
+   */
+  const SLICE_MS = 5
+  let settling = null          // the chunk whose flood is still running
+  const meshLater = new Set()  // chunks whose mesh was skipped meanwhile
+  let lightSlices = 0, worstSliceMs = 0
+
+  const lightPending = () => settling !== null
+  function lightStep(ms = SLICE_MS) {
+    if (!settling) return true
+    const t0 = performance.now()
+    const deadline = t0 + ms
+    const done = blockCh.propagate(deadline) && skyCh.propagate(deadline)
+    const dt = performance.now() - t0
+    if (ms !== Infinity) { lightSlices++; if (dt > worstSliceMs) worstSliceMs = dt }
+    if (!done) return false
+    const chunk = settling
+    settling = null
+    // The chunk is about to be meshed by noa anyway; only its neighbours need
+    // asking for.
+    flushDirty(chunk)
+    for (const c of meshLater) {
+      if (c.isDisposed) continue
+      c._terrainDirty = true
+      world._queueChunkForRemesh(c)
+    }
+    meshLater.clear()
+    return true
+  }
+  let forced = 0, worstForcedMs = 0
+  const forcedBy = {}
+  function settle(why = 'api') {
+    if (!settling) return
+    forcedBy[why] = (forcedBy[why] || 0) + 1
+    const t0 = performance.now()
+    while (settling) lightStep(Infinity)
+    forced++
+    worstForcedMs = Math.max(worstForcedMs, performance.now() - t0)
+  }
+  addWork({ pending: lightPending, step: lightStep })
+
   world.on('chunkAdded', (chunk) => {
     forgetChunkMemo()
+    settle('chunkAdded')
     if (noa.worldName !== lightWorld) resetForWorld()
     const t0 = performance.now()
     seedChunk(chunk)
     seedSky(chunk)
+    settling = chunk
+    lightStep(Math.max(0, SLICE_MS - (performance.now() - t0)))
     seedMs = performance.now() - t0
-    // The chunk is about to be meshed by noa anyway; only its neighbours need
-    // asking for.
-    flushDirty(chunk)
   })
 
   world.on('chunkBeingRemoved', (requestID, voxels, userData) => {
@@ -1136,6 +1210,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
 
   let editMs = 0
   function onBlockChanged(x, y, z, prevID, id) {
+    settle('edit')
     const t0 = performance.now()
     const wasEmit = emissionById[prevID]
     const nowEmit = emissionById[id]
@@ -1269,6 +1344,11 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   queueMicrotask(() => {
     const inner = mesher.meshChunk.bind(mesher)
     mesher.meshChunk = function (chunk, ignoreMaterials) {
+      /* Light still flooding (see SEEDING IN SLICES): skip, and mesh this
+       * chunk once it settles. Chunk.updateMeshes counts the call and clears
+       * _terrainDirty after we return, so undo the count here; lightStep sets
+       * the flag again when it queues the chunk. */
+      if (settling) { meshLater.add(chunk); chunk._timesMeshed--; return }
       inner(chunk, ignoreMaterials)
       for (const mesh of chunk._terrainMeshes) {
         const sky = mesh.getVerticesData(SKY_ATTRIB)
@@ -1817,6 +1897,12 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     lastMeshMs: () => meshMs,
     /** ms spent flooding BOTH channels into the last chunk that arrived. */
     lastSeedMs: () => seedMs,
+    /** Seeding in slices: how many, the slowest one, and whether a flood is
+     *  still running. For the efficiency probe. */
+    sliceStats: () => ({ slices: lightSlices, worstSliceMs, pending: lightPending(), forced, worstForcedMs, forcedBy: { ...forcedBy } }),
+    resetSliceStats: () => { lightSlices = 0; worstSliceMs = 0; forced = 0; worstForcedMs = 0 },
+    /** Finish any flood still running, now. */
+    settle,
     /*
      * Number of chunks currently holding light data.
      *
@@ -1844,6 +1930,19 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   }
   // Self-published rather than routed through main.js's `window.game`, because
   // main.js belongs to another agent this session and the specs need a handle.
-  if (typeof window !== 'undefined') window.blockLight = api
+  /* The window handle (specs, F3) settles any flood still running before it
+   * reads, so a reader outside the game loop never sees light mid-flood.
+   * In-game readers (entityLight, sounds) read `.live`, the plain getters,
+   * every tick and must not force a settle, or slicing would buy nothing. */
+  if (typeof window !== 'undefined') {
+    window.blockLight = {
+      ...api,
+      getBlockLight: (x, y, z) => { settle(); return api.getBlockLight(x, y, z) },
+      getSkyLight: (x, y, z) => { settle(); return api.getSkyLight(x, y, z) },
+      skyGateAudit: (x, y, z) => { settle(); return api.skyGateAudit(x, y, z) },
+      /** The plain getters, for readers inside the game loop. */
+      live: api,
+    }
+  }
   return api
 }
