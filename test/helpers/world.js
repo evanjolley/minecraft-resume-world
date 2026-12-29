@@ -619,7 +619,17 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
 
     const inv = game.inventory
     inv.slots.fill(null)
+    /*
+     * And the containers this reset predates. A helmet 35-item-affordances
+     * equips stayed on for the rest of the run and took 6% off every hit,
+     * which is how 79-effects' poison floor read 0.24 instead of 1 only in
+     * full runs. Optional for worlds built before these existed.
+     */
+    inv.armor?.fill(null)
+    inv.offhand?.fill(null)
+    inv.craft?.cells?.fill(null)
     inv.carried = null
+    inv.refreshResult?.()
     inv.selected = 0
     inv.emitChange()
 
