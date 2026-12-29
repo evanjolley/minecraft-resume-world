@@ -857,9 +857,36 @@ export function installBlockLight(noa, { ids = {} } = {}) {
        * any other cause quietly picked the light up on the way past.
        */
       chunk._terrainDirty = true
+      /*
+       * WHILE A NEIGHBOURHOOD IS STILL ARRIVING, mark but do not queue. Every
+       * chunk that lands dirties its 26 neighbours, and queueing them at once
+       * meant a chunk was meshed again for each neighbour that landed after
+       * it became meshable: about four meshChunk calls per chunk on a POI
+       * arrival, two seconds of meshing for 500 chunks. A chunk with a
+       * neighbour still requested or pending will be meshed once that
+       * neighbour lands (noa queues it at 26 neighbours; at the edge of the
+       * load area, the last neighbour's flush here queues it, since by then
+       * nothing around it is pending). Edits (skipChunk null) always queue.
+       */
+      if (skipChunk && chunk._neighborCount < 26 && neighbourPending(ijk[0], ijk[1], ijk[2])) continue
       world._queueChunkForRemesh(chunk)
     }
     dirty.clear()
+  }
+
+  /** Is any of the 26 chunks around (ci, cj, ck) still on its way? */
+  function neighbourPending(ci, cj, ck) {
+    const req = world._chunksToRequest, pend = world._chunksPending
+    if (!req?.includes || !pend?.includes) return false
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        for (let c = -1; c <= 1; c++) {
+          if (!(a || b || c)) continue
+          if (req.includes(ci + a, cj + b, ck + c) || pend.includes(ci + a, cj + b, ck + c)) return true
+        }
+      }
+    }
+    return false
   }
 
   /* -------------------------------------------------------------- *
