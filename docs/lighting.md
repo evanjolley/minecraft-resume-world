@@ -428,35 +428,29 @@ crop moved to his face. Worth knowing before writing the next one.
 
 ## 9. The `meshChunk` contract
 
-**Three wraps of one function now stack, and the order matters.** This was true
-before it was written down, which is how it nearly broke: an earlier version of
-the quad splitter would have silently fed `fluidGeometry` garbage. If you are
-about to touch terrain geometry, this section is the thing to read first.
+**One wrap of noa's mesher, then passes in order.** This used to be three
+stacked wraps whose order was set by install order in `main.js`. Since
+2026-12-28 there is one wrap, in `src/blockLight.js`, and everything that
+rewrites a fresh terrain mesh is a PASS it runs afterwards.
 
-### Who wraps what, innermost first
+### Who does what, in order
 
-noa exposes its mesher as `noa._terrainMesher`, and `meshChunk(chunk,
-ignoreMaterials)` fills `chunk._terrainMeshes`. Each wrap below calls the one
-inside it and then *mutates the meshes it produced*.
+| order | where | what it adds |
+|---|---|---|
+| 1 | noa's own mesher (`rawMeshChunk`) | positions, indices, uvs, `color`, `texAtlasIndices`. The new meshes are built HIDDEN |
+| 2 | `blockLight.js` `writeVertexLight` | block light in vertex **alpha**, sky light in a **`noaSkyLight`** attribute |
+| 3 | passes registered with `mesher.addMeshPass(fn)`: `fluidGeometry.js` | per-cell fluid quads, flow UVs, rewritten `texAtlasIndices` |
+| 4 | `blockLight.js`, end of `meshPipeline` | a guard: drops any `noaSkyLight` whose length disagrees with the position buffer |
 
-| order | file | installed at | what it adds |
-|---|---|---|---|
-| 1 (innermost) | noa's own mesher | — | positions, indices, uvs, `color`, `texAtlasIndices` |
-| 2 | `src/blockLight.js:1117` | `main.js:191` | block light in vertex **alpha**, sky light in a **`noaSkyLight`** attribute |
-| 3 | `src/fluidGeometry.js:338` | `fluids.js:1347` | per-cell fluid quads, flow UVs, rewritten `texAtlasIndices` |
-| 4 (outermost) | `src/blockLight.js:1158` — *deferred* | `main.js:191`, applied later | a guard: drops any `noaSkyLight` whose length disagrees with the position buffer |
+Steps 2 to 4 run as chunkBudget work in slices (`writeVertexLight` is a
+generator that yields every 8 quads). Until the last one finishes, the
+chunk's OLD meshes stay on screen: the wrap takes them out of
+`chunk._terrainMeshes` before noa's `disposeChunk` can reach them, and the
+swap (show new, dispose old) is one synchronous call. `mesher.meshPending(chunk)`
+says whether a chunk is mid-swap; `noa.world.settled()` waits for all of it.
 
-Install order in `main.js` is deliberate and is what produces that nesting:
-`installTerrainAnimation` (183) → `installBlockLight` (191) → fluids, which
-installs `installFluidGeometry` from `fluids.js:1347`. Because each wrap
-captures the *current* `mesher.meshChunk` at install time, **moving an install
-line moves a layer of this stack.**
-
-Layer 4 exists because layer 3 runs after layer 2 and can change the vertex
-count. `fluidGeometry` is expected to keep `noaSkyLight` in step itself
-(`69-fluid-sky` asserts the lengths agree), so the guard should now be a
-no-op — but it has not been proven redundant and is cheap. See
-`docs/HEALTH.md` §9.
+Register a pass with `addMeshPass` rather than wrapping `meshChunk` again: a
+wrap would run on the hidden, unlit mesh before the light pass.
 
 ### The layout invariant every layer depends on
 
