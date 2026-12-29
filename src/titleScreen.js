@@ -31,14 +31,14 @@ import { pickSplash } from './splashes.js'
 import { drawWordmark } from './wordmark.js'
 
 const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
-export const SKIP_TITLE = params.has('play')
+const SKIP_TITLE = params.has('play')
 const FORCE_STATIC = params.get('panorama') === 'static'
 
 const SPIN = (2 * Math.PI) / 90   // radians per second: one turn in 90 s
 const PITCH = (10 * Math.PI) / 180
 
 /** Java's TitleScreen rectangles at GUI size w x h, in GUI pixels. */
-export function titleLayout(w, h) {
+function titleLayout(w, h) {
   /*
    * Under Java's 240 GUI px minimum height (landscape phones) Java would run
    * off the bottom, so: rows 22 apart instead of 24 and an 8 gap instead of

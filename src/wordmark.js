@@ -40,12 +40,12 @@ const G = {
   Z: '#####|....#|...#.|..#..|.#...|#....|#####',
 }
 
-export const CELL = 4    // GUI px per block cell
-export const DEPTH = 4   // GUI px of extrusion below the face
+const CELL = 4    // GUI px per block cell
+const DEPTH = 4   // GUI px of extrusion below the face
 const R = 4              // canvas px per GUI px
 
 /** The set cells of `text` on the block grid, and the grid's size. */
-export function layout(text) {
+function layout(text) {
   const cells = []
   let x = 0
   for (const ch of text.toUpperCase()) {

@@ -10,7 +10,7 @@
  * a real build would then overwrite in a tracked path.
  * Mix: about two Evan lines for every world line.
  */
-export const WORLD_SPLASHES = [
+const WORLD_SPLASHES = [
   'Talk to AI Evan!',
   'Ask AI Evan anything!',
   'Try /help!',
@@ -29,7 +29,7 @@ export const WORLD_SPLASHES = [
 ]
 
 const generated = import.meta.glob('./splashes.generated.js', { eager: true })
-export const EVAN_SPLASHES = Object.values(generated)[0]?.EVAN_SPLASHES ?? []
+const EVAN_SPLASHES = Object.values(generated)[0]?.EVAN_SPLASHES ?? []
 
 /** One splash. `rand` is injectable so a test can pin it. */
 export function pickSplash(rand = Math.random) {
