@@ -49,3 +49,12 @@ multiplied by a biome colour, which is what Minecraft itself does at render
 time.
 
 All of those derivatives are likewise CC-BY-SA-4.0.
+
+`mob_effect/` holds the pack's 32 status-effect icons from
+assets/minecraft/textures/mob_effect at commit 39cd1d5 (18x18, copied
+unmodified), added 2026-12-28 so the deployed build stops 404ing them.
+
+Modification: the seven effects newer than the pack (darkness, trial_omen,
+raid_omen, wind_charged, weaving, oozing, infested) are built as greyed,
+colour-multiplied derivatives of the nearest CE icon; see
+CE_EFFECT_SUBSTITUTES in scripts/build-textures.mjs. Also CC-BY-SA-4.0.

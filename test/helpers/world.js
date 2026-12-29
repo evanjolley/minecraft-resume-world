@@ -227,6 +227,7 @@ export async function waitForWorld(page) {
 
   await enableScriptedCamera(page)
   await installVoxelRecorder(page)
+  await installSprintWatch(page)
   await page.evaluate(() => document.getElementById('game').focus())
   return page
 }
@@ -293,6 +294,31 @@ function installVoxelRecorder(page) {
       if (noa.getBlock(x, y, z) !== prev && !log.has(key)) log.set(key, prev)
       return out
     }
+  })
+}
+
+/*
+ * `window.__sprintMaybe`: false only when the sprint latch in src/physics.js
+ * is PROVABLY off, so resetWorld can skip the tick it used to spend on it.
+ *
+ * physics.js sets `sprinting` in exactly two places, a forward keydown (the
+ * double tap) and a tick that sees sprint+forward held, and clears it on any
+ * tick that sees forward released. So: a forward or sprint keydown sets the
+ * flag, and a tick that sees forward released clears it. Inputs only change
+ * between ticks, so this tick listener and the physics tick read the same
+ * `forward`, and flag false implies latch false. Not exposed by the game
+ * (physics returns isSprinting, main.js does not publish it), hence derived.
+ */
+function installSprintWatch(page) {
+  return page.evaluate(() => {
+    if (window.__sprintWatch) return
+    window.__sprintWatch = true
+    const noa = window.noa
+    window.__sprintMaybe = true
+    const on = () => { window.__sprintMaybe = true }
+    noa.inputs.down.on('forward', on)
+    noa.inputs.down.on('sprint', on)
+    noa.on('tick', () => { if (!noa.inputs.state.forward) window.__sprintMaybe = false })
   })
 }
 
@@ -669,17 +695,29 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
      */
     if (game.debug?.isOpen) game.debug.toggle()
 
-    noa.ents.setPosition(noa.playerEntity, spawn)
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
     /*
-     * Awake, and not resting on whatever it last touched. A body that died
-     * was frozen with zero gravity, and the physics engine sleeps a body
-     * with no gravity until something wakes it; placed exactly on the grass
-     * below, it would never move and never report touching ground. The old
-     * 2-block drop woke it by accident.
+     * Skipped when the body is ALREADY where this would put it: at spawn,
+     * still, and resting on the ground. Resetting it then only clears
+     * `resting`, which costs a physics tick to come back (settleOnGround
+     * below), and before ~1,170 tests that tick was most of the reset.
+     * A body that died is not at rest (see below), so it never skips.
      */
-    body.resting[0] = body.resting[1] = body.resting[2] = 0
+    const body = noa.ents.getPhysics(noa.playerEntity).body
+    const pos = noa.ents.getPosition(noa.playerEntity)
+    const still = pos[0] === spawn[0] && pos[1] === spawn[1] && pos[2] === spawn[2]
+      && body.velocity.every((v) => v === 0) && body.resting[1] < 0
+    if (!still) {
+      noa.ents.setPosition(noa.playerEntity, spawn)
+      body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
+      /*
+       * Awake, and not resting on whatever it last touched. A body that died
+       * was frozen with zero gravity, and the physics engine sleeps a body
+       * with no gravity until something wakes it; placed exactly on the grass
+       * below, it would never move and never report touching ground. The old
+       * 2-block drop woke it by accident.
+       */
+      body.resting[0] = body.resting[1] = body.resting[2] = 0
+    }
     body.applyImpulse([0, 0, 0])
 
     noa.camera.heading = 0
@@ -718,8 +756,27 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
     await waitFrames(page, 2)
   }
 
-  // Sprint latches until a tick sees `forward` released, so give it one.
-  await waitTicks(page, 2)
+  /*
+   * On the ground, and the sprint latch off. Sprint latches until a tick sees
+   * `forward` released; this used to be a flat waitTicks(2) before every
+   * test (about 53 of a 67 ms reset). Now it waits for the tick only when
+   * one is needed: the body was moved above, or __sprintMaybe (see
+   * installSprintWatch) cannot prove the latch is off. Checked right after a
+   * tick, in the page, so there is no polling interval on top. The watch is
+   * installed here too (a no-op after the first) for pages that booted
+   * without waitForWorld.
+   */
+  await installSprintWatch(page)
+  await page.evaluate(() => new Promise((resolve) => {
+    const noa = window.noa
+    const ok = () => noa.ents.getPhysics(noa.playerEntity).body.atRestY() < 0 && window.__sprintMaybe === false
+    if (ok()) return resolve()
+    const end = performance.now() + 10_000
+    const fn = () => {
+      if (ok() || performance.now() > end) { noa.off('tick', fn); resolve() }
+    }
+    noa.on('tick', fn)
+  }))
   await settleOnGround(page)
   /*
    * The eye eases back from a sneak over about 0.3 s (physics.js, rate 14/s).
