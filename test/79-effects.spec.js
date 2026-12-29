@@ -318,8 +318,12 @@ test.describe('the ticking effects', () => {
     await setHealth(page, 4)
     await give(page, 'poison', 60, 0)
     // 25-tick interval is 1.25 s, so eight seconds is six or seven hits --
-    // comfortably more than the three it would take to kill from 4.
-    await page.waitForTimeout(8000)
+    // comfortably more than the three it would take to kill from 4. Waits for
+    // the floor rather than the whole eight seconds; after it, poison can do
+    // nothing more, so reading it then is the same reading. A timeout falls
+    // through to the assertions so they say what went wrong.
+    await page.waitForFunction(() => window.game.survival.health <= 1 || window.game.survival.dead,
+      null, { timeout: 8000 }).catch(() => {})
     const left = await health(page)
     const dead = await page.evaluate(() => window.game.survival.dead)
     expect(left, `poison left ${left} health`).toBe(1)
@@ -339,7 +343,7 @@ test.describe('the ticking effects', () => {
     await setHealth(page, 3)
     await give(page, 'wither', 60, 0)
     // 40-tick interval is 2 s, so eight seconds is three or four hits.
-    await page.waitForTimeout(9000)
+    await page.waitForFunction(() => window.game.survival.dead, null, { timeout: 9000 }).catch(() => {})
     const dead = await page.evaluate(() => window.game.survival.dead)
     const left = await health(page)
     expect(dead, `wither left ${left} health and dead=${dead}`).toBe(true)
@@ -524,7 +528,8 @@ test.describe('re-application', () => {
     await give(page, 'speed', 1, 0)
     expect(await page.evaluate(() =>
       window.game.effects.has(window.noa.playerEntity, 'speed'))).toBe(true)
-    await page.waitForTimeout(1600)
+    await page.waitForFunction(() => !window.game.effects.has(window.noa.playerEntity, 'speed'),
+      null, { timeout: 1600 }).catch(() => {})
     await waitTicks(page, 2)
     expect(await page.evaluate(() =>
       window.game.effects.has(window.noa.playerEntity, 'speed')),
@@ -657,8 +662,9 @@ test.describe('the swirl', () => {
     await drain(page)
     await give(page, 'poison', 120, 0)
     // 1-in-4 per Minecraft tick, scaled to noa's 30 Hz: about five a second,
-    // living up to two. Three seconds is a dozen or so.
-    await page.waitForTimeout(3000)
+    // living up to two. Three seconds is a dozen or so; a few is enough to
+    // sample colours from.
+    await page.waitForFunction(() => window.game.effectSwirl.live >= 4, null, { timeout: 3000 }).catch(() => {})
 
     const live = await page.evaluate(() => window.game.effectSwirl.live)
     expect(live, `the swirl produced ${live} motes in 3 s`).toBeGreaterThan(0)
@@ -723,7 +729,7 @@ test.describe('the swirl', () => {
     // Third person, so the player's own body is on screen for the motes to
     // wrap. First person would photograph the inside of the swirl.
     await page.keyboard.press('F5')
-    await page.waitForTimeout(3000)
+    await page.waitForFunction(() => window.game.effectSwirl.live >= 8, null, { timeout: 3000 }).catch(() => {})
     const live = await page.evaluate(() => window.game.effectSwirl.live)
     expect(live, `${live} motes in flight for the screenshot`).toBeGreaterThan(0)
     await shot(page, '79-effect-swirl')

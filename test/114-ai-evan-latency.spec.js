@@ -29,13 +29,20 @@ test('a name turn that already spoke costs one model call, not two', async () =>
   expect(second.reply).toMatchObject({ content: [], stop_reason: 'end_turn', skipped: 'fire-and-forget' })
 })
 
-test('retrieval rides along as an uncached system note, so a fact is one call', async () => {
+test('retrieval rides along as a stored system note, so a fact is one call', async () => {
   let seen = null
-  const upstream = async (a) => { seen = a; return { content: [{ type: 'text', text: 'Studied at a university.' }], stop_reason: 'end_turn' } }
-  await runTurn({ memory: store(), clientTools: [], upstream, staticSystem: 'S', chunks, gate, delta: { role: 'user', content: 'where did you go to college' }, now: 5_000_000 })
-  expect(seen.context).toMatch(/RETRIEVED FOR THIS MESSAGE[\s\S]*Education/)
-  const body = buildBody({ model: 'claude-haiku-5-5', system: [], messages: [{ role: 'user', content: 'x' }], context: seen.context })
-  expect(body.messages.at(-1)).toMatchObject({ role: 'system' })
+  const mem = store()
+  const upstream = async (a) => { seen = { ...a, messages: [...a.messages] }; return { content: [{ type: "text", text: "Studied at a university." }], stop_reason: "end_turn" } }
+  await runTurn({ memory: mem, clientTools: [], upstream, staticSystem: 'S', chunks, gate, delta: { role: 'user', content: 'where did you go to college' }, now: 5_000_000 })
+  const note = seen.messages.at(-1)
+  expect(note).toEqual({ role: 'system', content: expect.stringMatching(/RETRIEVED FOR THIS MESSAGE[\s\S]*Education/) })
+  expect(seen.messages.at(-2)).toEqual({ role: 'user', content: 'where did you go to college' })
+  expect(seen.context).toBeUndefined()
+  /* Stored between the visitor's message and the reply. */
+  const visit = mem.currentVisit()
+  expect(mem.history(visit.id).map((m) => m.role)).toEqual(['user', 'system', 'assistant'])
+  expect(mem.history(visit.id)[1]).toEqual(note)
+  const body = buildBody({ model: 'claude-haiku-5-5', system: [], messages: seen.messages })
   expect(body.thinking).toEqual({ type: 'disabled' })
 })
 

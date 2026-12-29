@@ -1,7 +1,8 @@
 # 04. Memory, the interview, and the tour
 
 How AI Evan remembers each visitor, what he knows about Evan and where that
-comes from, and how he walks a visitor through the six chapter plots. Written
+comes from, and how he walks a visitor through the six places of the hub and
+spoke world (`TOUR_PLACES`). Written
 2026-10-25 for Sprint 1 (`docs/SPRINT-1.md`, item 7).
 
 Three pieces, each in its own place in the code.
@@ -231,8 +232,7 @@ Everything is under `corpus/`, which is gitignored.
 `take_to_place({ place, feature? })` is a client tool. The world is hub and
 spoke, so a stop is a trip and then a walk: the browser takes the visitor to
 the place the way `/tp` does, puts Evan beside them, and walks them to one of
-the place's features (a build's `meta.places`, or the sides of its plot; the
-nearest one when the model does not name one). The place table, with the
+the place's features (its `meta.places`; the nearest one when the model does not name one). The place table, with the
 chapter each place stands for, is `TOUR_PLACES` in `src/evanToolDefs.js`,
 shared by the browser and the Worker. The walk plans a route with
 A* over the voxels (`src/tour.js`), as `FUTURE.md` settled ("Navigation is a
@@ -244,9 +244,9 @@ checkpoint whenever the visitor is more than nine blocks behind, giving up
 after 45 seconds. The result tells the model whether they arrived, whether
 the visitor is with him, and which other features it can name next.
 
-The stops are derived from `CHAPTERS` in `src/builds/plots.js`, three blocks
-inside each plot on the path side, level with the spur. If the layout moves,
-the tour moves with it. They exist only in the overworld.
+Each stop is a place in that table, so a new POI joins the tour by getting a
+row there. The old road and plot overworld, whose stops were derived from
+`src/builds/plots.js`, is archived and still loads with `/world claude-opus-5-1`.
 
 While a turn is running, `npc.js` no longer ends the conversation when the gap
 grows, since the gap is his doing.

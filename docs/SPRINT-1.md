@@ -1,5 +1,11 @@
 # Sprint 1 brief (2026-10-25)
 
+> **Historical.** Written for the road and plot overworld. The live world is hub
+> and spoke (`docs/GOAL.md` section 4): a spawn hub with signs and `/tp` to each
+> place in `TOUR_PLACES` (`src/evanToolDefs.js`). The old world is archived and
+> still loads with `/world claude-opus-5-1`. Read this for its reasoning, not
+> its layout.
+
 Evan's direction for this sprint, and the shared rules every agent on it follows.
 Each agent works in its own git worktree and branch. The coordinator merges.
 

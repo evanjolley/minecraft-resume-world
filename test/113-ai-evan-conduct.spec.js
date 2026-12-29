@@ -51,7 +51,7 @@ function fakeModel({ onFlag = () => [flagCall()] } = {}) {
     calls: 0,
     async upstream({ messages }) {
       m.calls++
-      const last = messages[messages.length - 1]
+      const last = messages.findLast((m) => m.role !== 'system') // past the turn note
       if (typeof last.content === 'string' && /OFFENSE/.test(last.content)) return reply(onFlag())
       return reply([text('Ha, fair enough. Ask me anything.')])
     },

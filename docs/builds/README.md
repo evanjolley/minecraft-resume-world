@@ -1,5 +1,13 @@
 # Building a stage
 
+> **The live world is hub and spoke** (`docs/GOAL.md` section 4). Each place
+> is its own POI patch reached from the hub's signs or `/tp`, and the place
+> table is `TOUR_PLACES` in `src/evanToolDefs.js`. Neither world below is the
+> one you boot into any more: the 288 x 400 overworld survey and the 128 x 128
+> road world are both archive. The road world still loads with
+> `/world claude-opus-5-1`. The stamper API, block keys, lighting rules and the
+> mirrored-text warning below still apply to POI builds.
+
 Eight stages of one life, four to a side of one road, in a 128x128 world. This
 is how you build yours.
 
