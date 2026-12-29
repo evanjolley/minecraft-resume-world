@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   waitTicks, waitFrames, teleport, look, useGamemode, doubleTapFly, setBlock,
-  getBlock, ID, HEADING,
+  getBlock, ID, HEADING, waitForChunksIdle,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -98,10 +98,7 @@ async function torchRoom(page, r = 5) {
   await waitTicks(page, 4)
 }
 
-const drained = (page) => page.waitForFunction(() => {
-  const w = window.noa.world
-  return w._chunksToMesh.count() + w._chunksToMeshFirst.count() === 0
-}, null, { timeout: 15_000 })
+const drained = (page) => waitForChunksIdle(page, 15_000)
 
 /* ------------------------------------------------------------------ *
  * 3. The tilt, off the vertex buffer

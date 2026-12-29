@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks, teleport, look, settleOnGround, useGamemode, HEADING, SURFACE_Y, ID } from './helpers/world.js'
+import { waitTicks, teleport, look, settleOnGround, useGamemode, HEADING, SURFACE_Y, ID, waitForChunksIdle } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 /*
@@ -54,10 +54,7 @@ const setBlock = (page, id, x, y, z) =>
  * different world on chromium than on webkit. Sky light makes this worse, not
  * better -- a single placed block dirties every chunk under it.
  */
-const drained = (page) => page.waitForFunction(() => {
-  const w = window.noa.world
-  return w._chunksToMesh.count() + w._chunksToMeshFirst.count() === 0
-}, null, { timeout: 20_000 })
+const drained = (page) => waitForChunksIdle(page, 20_000)
 
 /** Mean luminance of the viewport, 0..1. Decoded in-page; see spec 36 and 56. */
 async function brightness(page) {
