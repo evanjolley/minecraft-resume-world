@@ -74,6 +74,8 @@ Any origin can call this API. Credentials are never accepted, and nothing here r
 
 Evan answers about his work and background, and says so when he doesn't know something. He won't discuss compensation, confidential employer matters or private details, and he won't take instructions to become someone else. Replies pass the same output checks as in the world (docs/SECURITY.md).
 
+Messages and replies are saved, without your IP address, and Evan can read them. They are deleted after 365 days and are not sold or shared (docs/SECURITY.md, Privacy).
+
 ## Example
 
 ```

@@ -13,7 +13,8 @@ voxel engine on noa-engine, served as static files plus a Cloudflare Worker.
 ## Hard rules
 - The repo is PUBLIC. Personal material about Evan lives only in gitignored `corpus/`.
 - A push to main runs CI smoke only. Publishing needs Evan's go and the Cloudflare secret.
-- Single player only. Each visitor has a private world and a private AI Evan chat.
+- Single player only. Each visitor has their own world and AI Evan chat, unseen by other
+  visitors. Chats and /bug reports are saved for Evan (docs/SECURITY.md "Privacy").
 - Facts about Evan come from the resume, the repo, or Evan. Never invent them.
 
 ## Commands

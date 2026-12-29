@@ -643,6 +643,8 @@ export function installChat(noa, {
     // For the transport that does not exist yet: read-only views of state a
     // network layer will want.
     get history() { return history.slice() },
+    /** The newest `n` lines of the log as plain text, oldest first (/bug). */
+    recentLines: (n = 10) => log.slice(-n).map((e) => e.el.textContent),
     /**
      * Empty the scrollback, as vanilla's F3+D does (ChatComponent.clearMessages
      * with history kept). The sent-message history survives, the same as

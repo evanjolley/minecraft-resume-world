@@ -1,3 +1,5 @@
+// First, so /bug can report console errors from every module after it.
+import './consoleTap.js'
 import { Engine } from 'noa-engine'
 
 import { registerBlocks, BLOCK_TYPES, BLOCK_SUPPORT, SUPPORT_RULES, usePart3Block, useHoe, chestCells, setChestLid, isChestId, setPart6Sounds } from './blocks.js'
@@ -67,7 +69,8 @@ import { entitiesInBox } from './entityBox.js'
 import { installGamemode } from './gamemode.js'
 import { installCommands } from './commands.js'
 import { installTravel, useTravelSign } from './travel.js'
-import { HUB } from './poi.js'
+import { HUB, poiOfDimension } from './poi.js'
+import { installBugReport } from './bugReport.js'
 import { installTitles, installTitleCommand } from './titles.js'
 import { installDimensions, prepare as prepareDimension } from './dimensions.js'
 import { createRoster, GUEST_NAME } from './identity.js'
@@ -960,6 +963,40 @@ installTitleCommand(chat, titles, {
   playerName: () => roster.displayNameOf(LOCAL_ID), isOperator: () => authority.isOperator(),
 })
 
+/*
+ * The fallback perf snapshot for /bug, when window.game.perfSummary is not
+ * there: Babylon's fps sampled once a second over the last ~5 s, the canvas
+ * size and the hardware scaling level. A one-second interval, so it costs
+ * nothing per frame.
+ */
+const fpsRing = []
+setInterval(() => {
+  const fps = noa.rendering.getScene()?.getEngine?.()?.getFps?.()
+  if (Number.isFinite(fps)) { fpsRing.push(Math.round(fps)); if (fpsRing.length > 5) fpsRing.shift() }
+}, 1000)
+const quickPerf = () => {
+  const engine = noa.rendering.getScene()?.getEngine?.()
+  const canvas = engine?.getRenderingCanvas?.()
+  return {
+    source: 'quick', fps: fpsRing.slice(),
+    fpsAvg: fpsRing.length ? Math.round(fpsRing.reduce((a, b) => a + b, 0) / fpsRing.length) : null,
+    canvasW: canvas?.width ?? null, canvasH: canvas?.height ?? null,
+    dpr: devicePixelRatio, hardwareScaling: engine?.getHardwareScalingLevel?.() ?? null,
+  }
+}
+
+/* /bug and /privacy (src/bugReport.js). `where` is read when /bug runs. The
+ * visitor id getter is hoisted from the AI Evan section below. */
+const placeNow = () => poiOfDimension(noa.worldName)?.id ?? (noa.worldName === 'overworld' ? 'hub' : null)
+installBugReport(chat, {
+  visitorId: () => visitorId(),
+  where: () => ({
+    position: [...noa.entities.getPosition(noa.playerEntity)],
+    dimension: noa.worldName, poi: placeNow(), gamemode: authority.gamemode,
+  }),
+  perf: () => window.game?.perfSummary?.() ?? quickPerf(),
+})
+
 /* ------------------------------------------------------------------ *
  * AI Evan
  * ------------------------------------------------------------------ */
@@ -1065,7 +1102,7 @@ const visitorId = () => account.state.visitor ?? localVisitorId()
  * check lands afterwards. Specs rely on that (112, 113 route /api/evan and
  * then useBrain('evan')).
  */
-const BRAINS = { stub: () => stubBackend, evan: () => evanBackend({ visitorId }) }
+const BRAINS = { stub: () => stubBackend, evan: () => evanBackend({ visitorId, place: placeNow }) }
 const brainName = (name) => (BRAINS[name] ? name : 'stub')
 const askedBrain = new URLSearchParams(location.search).get('brain')
 const BOOT_BRAIN = BRAINS[askedBrain] ? askedBrain : apiEnabled() ? 'evan' : 'stub'

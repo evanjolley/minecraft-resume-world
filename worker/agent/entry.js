@@ -62,7 +62,7 @@ function deltaOf(messages = []) {
  */
 export async function runTurnCore({
   env = {}, channel = 'world', delta, messages, worldContext = null, memory, clientTools = [], now = Date.now(), account = false,
-  upstream: inject = null, gate: g = gate, system = STATIC_SYSTEM, chunks = PROMPT.CHUNKS ?? [], onText = null,
+  upstream: inject = null, gate: g = gate, system = STATIC_SYSTEM, chunks = PROMPT.CHUNKS ?? [], onText = null, trace = null,
 }) {
   const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cost: 0, models: [] }
   const mock = !env.ANTHROPIC_API_KEY && env.AGENT_MOCK_MODEL === '1'
@@ -88,7 +88,7 @@ export async function runTurnCore({
 
   const { status, reply } = await runTurn({
     memory, delta: delta ?? deltaOf(messages), clientTools, upstream, staticSystem: system, chunks, gate: g,
-    now, account, env, channel, worldContext, onText,
+    now, account, env, channel, worldContext, onText, trace,
   })
   return { status, reply, usage }
 }

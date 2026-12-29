@@ -24,6 +24,8 @@ import { routeGuard } from './guard/router.js'
 // ticket, its own limits and a nested goal budget (worker/guard/goal.js).
 // Sessions, passkeys, nicknames and saved worlds (worker/account, worker/world).
 import { routeAccount } from './account/routes.js'
+// The messages database's retention (worker/store/messages.js).
+import { prune } from './store/messages.js'
 
 export { VisitorMemory } from './agent/visitorMemory.js'
 export { Visitor } from './world/visitor.js'
@@ -38,5 +40,9 @@ export default {
     const account = await routeAccount(request, env)
     if (account) return account
     return legacy.fetch(request, env, ctx)
+  },
+  /* The daily cron in wrangler.toml: rows past 365 days are deleted. */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(prune(env).then((r) => console.log(JSON.stringify({ evt: 'messages_prune', ...r }))))
   },
 }

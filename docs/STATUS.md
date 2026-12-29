@@ -19,6 +19,8 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 
 Filled in from the final green-suite pass; see the bottom of this section.
 
+- **Messages database and bug reports** (2026-12-29, `worker/store/messages.js`, D1 `world-messages`). Every AI Evan exchange (world chat and `/api/v1`) and every `/bug` report is stored, visitor ids HMAC-hashed, no IPs, 365-day retention by daily cron. Evan reads them with `npm run messages` (`--q`, `--since 2d`, `--conversation`, `--conversations`, `--bugs`). `/privacy` and the pause menu's Privacy screen say what is saved. `docs/SECURITY.md` "Privacy" has the details; specs 165 and 166
+
 ### Open
 
 - Turnstile is not set, so chat tickets are off. The other limits apply. Needs an invisible widget for both hostnames, then `TURNSTILE_SECRET` as a secret and `TURNSTILE_SITE_KEY` in `wrangler.toml`

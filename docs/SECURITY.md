@@ -133,11 +133,45 @@ The live run plays each attack through the guarded route against the real model,
 
 To run the deterministic layers against the real never-say list from another checkout, set `REDTEAM_PROMPT=/path/to/worker/prompt.generated.js`.
 
+## Privacy
+
+What the site saves, in the words visitors see: `/privacy` in chat, or Privacy in the pause menu. Both show `src/privacy.js`, which must stay true to this section.
+
+- **AI Evan chats are saved and Evan can read them.** Every exchange on world chat and `/api/v1` is a row in the `messages` table of the D1 database `world-messages` (`worker/store/messages.js`). Nothing in the game, the API or these docs should say a chat is private from Evan. Chats are private from other visitors.
+- **No IP address and no raw visitor id.** The visitor column is HMAC-SHA256 of the visitor id keyed by `SESSION_SECRET`, so one visitor's rows can be followed but not traced back to their browser. The guard's limits still use IP ranges in memory; those never reach the database.
+- **Bug reports** (`/bug <text>`) store the text, position, dimension, place, game mode, device (user agent, viewport, touch, pixel ratio, GPU renderer), build, a perf snapshot, the last 20 console errors and warnings and the last 10 chat lines, in `bug_reports` in the same database.
+- **365 days.** A daily cron (`17 4 * * *`, `scheduled` in `worker/main.js`) deletes older rows from both tables.
+- **Nothing is sold or shared.**
+- "Forget me" wipes AI Evan's memory and the account. It does not delete rows from the message log; those age out at 365 days.
+
+Each row: time, visitor hash, who (`account`, `guest`, `api-key:<id>`, `api-anon`), conversation (`w_<visitor>_<visit>` for world chat, the `conversation_id` for the API), channel, the visitor's message, the reply as delivered (after the voice filter and the output filter, so a blocked turn stores the gate line), model, routing reasons, injection tags, the filter layer that blocked, the cap that answered, status, cost and tokens, and the place the visitor was at.
+
+Writes happen after the reply, in `ctx.waitUntil`, and every error is swallowed and counted, so a slow or broken database never touches a turn. A row's id is the turn's idempotency key (visitor, visit and position in the transcript), and the write is an upsert, so a turn written twice is one row. Turns that memory refused before any model call (the lease, the turn gap) are not exchanges and are not written. `test/165-messages-worker.spec.js` covers all of this.
+
+Reading it:
+
+```
+npm run messages                               # newest 50 exchanges
+npm run messages -- --q harvard --since 2d     # text search, last two days
+npm run messages -- --conversation <id>
+npm run messages -- --visitor <hash>
+npm run messages -- --conversations            # one line per conversation
+npm run messages -- --bugs                     # bug reports
+npm run messages -- --bugs --json              # raw rows
+npx wrangler@4 d1 execute world-messages --remote --command "SELECT at, message, reply FROM messages ORDER BY at DESC LIMIT 20"
+```
+
+The CLI reads the admin token from the macOS Keychain (`security find-generic-password -s world-admin-token -w`). The routes behind it are `GET /api/admin/messages?visitor=&conversation=&q=&since=&limit=`, `GET /api/admin/conversations` and `GET /api/admin/bugs`, all behind `ADMIN_TOKEN` like the rest of `/api/admin/*`. `since` takes milliseconds or a span (`30m`, `6h`, `2d`, `1w`).
+
+`POST /api/bug` (`worker/guard/bug.js`) has the 16 KB body cap, a 1,000 character text cap, and its own limits: 5 per visitor per 10 minutes and 20 a day (`bugVisitor`), 30 per IP range an hour and 100 a day (`bugIpRange`). It needs no chat ticket, because a report matters most when something is broken, and nothing on it can reach a model.
+
+Schema changes go in `worker/migrations/` and are applied with `npx wrangler@4 d1 migrations apply world-messages --remote` before the deploy that needs them.
+
 ## Abuse log
 
 Each event goes to Workers Logs as one JSON line tagged `guard_event` (observability is on), and to the `AbuseLog` Durable Object, which keeps the last 5,000 events and daily counts by type. Writes go through `ctx.waitUntil` and never slow a reply.
 
-Event types are `limit`, `budget`, `kill`, `ticket_fail`, `turnstile_fail`, `output_blocked`, `attack_input`, `api_auth_fail` and `guard_error`. Visitor words and model output are never logged. An event holds the type, layer, a truncated key, the IP range (never the address) and tags.
+Visitor words do go to the messages database (see Privacy), deliberately and in one place; the abuse log stays free of them. Event types are `limit`, `budget`, `kill`, `ticket_fail`, `turnstile_fail`, `output_blocked`, `attack_input`, `api_auth_fail` and `guard_error`. Visitor words and model output are never logged. An event holds the type, layer, a truncated key, the IP range (never the address) and tags.
 
 ```
 curl -H "Authorization: Bearer $ADMIN_TOKEN" https://world.evanjolley.com/api/admin/abuse?limit=50
@@ -155,9 +189,9 @@ Secrets (`npx wrangler@4 secret put NAME`):
 | Name | Needed for |
 |---|---|
 | `ANTHROPIC_API_KEY` | the brain. **Rotate it**: the current one was pasted into a chat. |
-| `SESSION_SECRET` | sessions and chat tickets (32+ random characters) |
+| `SESSION_SECRET` | sessions, chat tickets and the message log's visitor hash (32+ random characters; rotating it starts new visitor hashes) |
 | `TURNSTILE_SECRET` | bot protection. Setting it turns tickets on. |
-| `ADMIN_TOKEN` | `/api/admin/*` (32+ random characters) |
+| `ADMIN_TOKEN` | `/api/admin/*` (32+ random characters). Keep a copy in the Keychain as `world-admin-token` for `npm run messages` |
 | `API_KEYS` | keyed access to the public API (`npm run mint-api-key -- <id>`) |
 | `NEVER_SAY_TERMS` | optional extra never-say aliases, JSON array |
 | `PROMPT_CANARY` | optional; derived from `SESSION_SECRET` otherwise |

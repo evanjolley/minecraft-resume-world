@@ -10,6 +10,7 @@
  */
 
 import { settings, label, effectiveGuiScale, DEFAULTS } from './settings.js'
+import { PRIVACY_LINES } from './privacy.js'
 
 /*
  * Vanilla 1.21's singleplayer pause grid is Back to Game, then three paired
@@ -256,6 +257,17 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
         [fixed('Telemetry Data...'), fixed('Credits & Attribution...')],
       ],
     }),
+    /* What the site saves (src/privacy.js), the same lines /privacy prints. */
+    privacy: () => ({
+      title: 'Privacy',
+      layout: 'list',
+      rows: PRIVACY_LINES.map((line) => {
+        const p = document.createElement('p')
+        p.className = 'opt-text'
+        p.textContent = line
+        return [p]
+      }),
+    }),
     /* VideoSettingsScreen's list, 2 x 150 with 10 between. */
     video: () => ({
       title: 'Video Settings',
@@ -444,6 +456,11 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
     buttonRows.appendChild(row)
   }
 
+  const privacyRow = document.createElement('div')
+  privacyRow.className = 'button-row'
+  privacyRow.appendChild(mkButton('Privacy', () => push('privacy'), { wide: true }))
+  buttonRows.appendChild(privacyRow)
+
   const quitRow = document.createElement('div')
   quitRow.className = 'button-row'
   quitRow.appendChild(mkButton('Save and Quit to Title', () => {
@@ -493,6 +510,7 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
   return {
     open: () => setOpen(true), close: () => setOpen(false),
     get isOpen() { return !screen.classList.contains('hidden') },
+    openPrivacy: () => { setOpen(true); stack.length = 0; push('privacy') },
     openOptions: (name = 'options') => { setOpen(true); stack.length = 0; push('options'); if (name !== 'options') push(name) },
     get screen() { return stack[stack.length - 1] ?? (screen.classList.contains('hidden') ? null : 'pause') },
     back,
