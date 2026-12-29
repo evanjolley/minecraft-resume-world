@@ -49,7 +49,7 @@ function widestGap(intervals) {
 }
 
 /** { blocks, tall } for a list of collision boxes [x0,y0,z0,x1,y1,z1]. */
-export function classifyBoxes(boxes, key = '') {
+function classifyBoxes(boxes, key = '') {
   if (!boxes?.length) return { blocks: false, tall: false }
   const high = boxes.filter((b) => b[4] > STEP)
   const tall = boxes.some((b) => b[4] > 1.001)

@@ -235,7 +235,7 @@ const titleCase = (s) => (s === s.toLowerCase() ? s[0].toUpperCase() + s.slice(1
 /** A single bare word, with whatever punctuation they put after it. */
 const BARE = /^([A-Za-z0-9_]{1,16})[.!?]*$/
 
-export function parseName(text) {
+function parseName(text) {
   // FILLER is /g, so `replace` runs it from 0 and leaves lastIndex reset --
   // the trap that makes a shared global regex return alternate answers.
   const said = String(text ?? '').trim().replace(FILLER, '').trim()
@@ -328,7 +328,7 @@ const toolUse = (name, input) =>
 const LATENCY_MS = { min: 900, max: 2100 }
 
 /** One sample of the wait. Exported so a spec can assert on the range. */
-export const stubLatency = (random = Math.random) =>
+const stubLatency = (random = Math.random) =>
   LATENCY_MS.min + random() * (LATENCY_MS.max - LATENCY_MS.min)
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -355,7 +355,7 @@ export async function stubBackend(request) {
  * a half per line -- and so the latency can be tested as its own thing,
  * rather than every assertion in the file becoming a timing assertion.
  */
-export function replyTo(request) {
+function replyTo(request) {
   const { messages } = request
   const last = messages[messages.length - 1]
 
@@ -543,7 +543,7 @@ const SESSION_ID = (() => {
  * @param {string} [opts.url]       where the Worker is. Same origin by default.
  * @param {function} [opts.fetch]   injected in tests.
  */
-export function workerBackend({ url = '/api/agent', fetch: f = globalThis.fetch } = {}) {
+function workerBackend({ url = '/api/agent', fetch: f = globalThis.fetch } = {}) {
   return async ({ messages, tools, signal }) => {
     let res
     try {
@@ -709,7 +709,7 @@ function oneRequest(visitorId, url, f) {
  * @param {Response} res
  * @param {{ text: (t: string) => void, retract: () => void }} cb
  */
-export async function readEvanStream(res, cb) {
+async function readEvanStream(res, cb) {
   const reader = res.body.getReader()
   const dec = new TextDecoder()
   let buf = ''

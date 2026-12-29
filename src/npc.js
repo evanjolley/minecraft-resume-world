@@ -86,7 +86,7 @@ const LEAVE_RADIUS = 7
  * several lines, so this splits on paragraphs, then whole sentences, and
  * only breaks a sentence (at a word) when it is longer than a line.
  */
-export const CHAT_LINE_MAX = 256
+const CHAT_LINE_MAX = 256
 /*
  * HOW FAST A PERSON TYPES IN MINECRAFT CHAT. docs/ai-evan/06-pacing.md has
  * the reasoning behind every number. In short: he reads your line, then
@@ -155,7 +155,7 @@ const TYPING_OFF = typeof location !== 'undefined'
  * GREEDY ON PURPOSE: adding text to the end only ever changes the LAST part,
  * so while a reply streams every part but the last is final and can be sent.
  */
-export function chatParts(text, max = CHAT_LINE_MAX, soft = max) {
+function chatParts(text, max = CHAT_LINE_MAX, soft = max) {
   const out = []
   const push = (line) => { if (line.trim()) out.push(line.trim()) }
   for (const para of String(text ?? '').split(/\n+/).map((p) => p.trim()).filter(Boolean)) {
@@ -179,10 +179,10 @@ export function chatParts(text, max = CHAT_LINE_MAX, soft = max) {
   return out
 }
 
-export const NPC_HEIGHT_SCALE = 74 / 72
+const NPC_HEIGHT_SCALE = 74 / 72
 
 /** ...and what that is in blocks. 1.85. */
-export const NPC_HEIGHT = MC.PLAYER_HEIGHT * NPC_HEIGHT_SCALE
+const NPC_HEIGHT = MC.PLAYER_HEIGHT * NPC_HEIGHT_SCALE
 
 /** Minecraft lets the head lead the body by ~50 degrees. Same rule as perspective.js. */
 const MAX_HEAD_TURN = (50 * Math.PI) / 180
