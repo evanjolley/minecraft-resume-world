@@ -94,6 +94,7 @@ function nearRingReady() {
   const w = noa.world
   const size = w._chunkSize
   if (!size || !w._storage) return true
+  const meshPending = (ch) => noa._terrainMesher.meshPending?.(ch) ?? false
   const p = noa.ents.getPosition(noa.playerEntity)
   const ci = Math.floor(p[0] / size), cj = Math.floor(p[1] / size), ck = Math.floor(p[2] / size)
   let ready = true
@@ -104,8 +105,14 @@ function nearRingReady() {
         if (b > 0) continue
         const ch = w._storage.getChunkByIndexes(i, j, k)
         if (!ch || w._chunksInvalidated?.includes(i, j, k)) return false
-        /* Meshed once is enough to lift the fade; a later remesh is not seen. */
-        if (ch.isEmpty || ch._timesMeshed > 0) continue
+        /* Meshed once is enough to lift the fade; a later remesh is not seen.
+         * A first mesh still waiting on its light pass is hidden (blockLight.js
+         * meshChunk contract), so it is not ready yet, but it needs no queueing. */
+        if (ch.isEmpty) continue
+        if (ch._timesMeshed > 0) {
+          if (meshPending(ch)) ready = false
+          continue
+        }
         /*
          * Arrived but never meshed. blockLight.js holds a chunk back until its
          * whole neighbourhood has landed, so it is meshed once rather than

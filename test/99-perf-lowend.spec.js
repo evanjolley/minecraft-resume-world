@@ -122,7 +122,7 @@ for (const prof of PROFILES) {
       worst: pct(hub, 1), scaling: hubInfo.scaling, add: hubInfo.add }]
 
     for (const poi of POIS) {
-      await page.evaluate(() => { window.game.chunkBudget.stats.worstCall = 0 })
+      await page.evaluate(() => { window.game.chunkBudget.stats.worstCall = 0; window.game.chunkBudget.stats.worstWhat = '' })
       const travelMs = await page.evaluate(async (id) => {
         const t = performance.now()
         const r = await window.game.travel.teleportToPoi(id)
@@ -130,8 +130,11 @@ for (const prof of PROFILES) {
         return Math.round(performance.now() - t)
       }, poi.id)
       const after = await frames(page, { ms: 3000 })
-      const worstCall = await page.evaluate(() => +window.game.chunkBudget.stats.worstCall.toFixed(1))
-      rows.push({ place: poi.id, travelMs, p50: pct(after, 0.5), p95: pct(after, 0.95), worst: pct(after, 1), worstCall })
+      const { worstCall, worstWhat } = await page.evaluate(() => {
+        const s = window.game.chunkBudget.stats
+        return { worstCall: +s.worstCall.toFixed(1), worstWhat: s.worstWhat }
+      })
+      rows.push({ place: poi.id, travelMs, p50: pct(after, 0.5), p95: pct(after, 0.95), worst: pct(after, 1), worstCall, worstWhat })
     }
     const heapMB = await page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576))
     rows[0].heapMB = heapMB

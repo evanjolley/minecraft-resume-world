@@ -827,12 +827,14 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      * block on open ground and this walk follows its own shadow all the way
      * to the bedrock, with no column loop anywhere in the file.
      */
-    function remove(x, y, z, wasLevel) {
+    function* removeGen(x, y, z, wasLevel) {
       const rq = [x, y, z, wasLevel]
       let head = 0
       set(x, y, z, 0)
       const reseed = []
+      let n = 0
       while (head < rq.length) {
+        if ((++n & 255) === 0) yield
         const cx = rq[head++], cy = rq[head++], cz = rq[head++], lv = rq[head++]
         for (let d = 0; d < 6; d++) {
           const nx = cx + NEIGHBOURS[d][0]
@@ -852,6 +854,12 @@ export function installBlockLight(noa, { ids = {} } = {}) {
         }
       }
       for (let i = 0; i < reseed.length; i += 3) push(reseed[i], reseed[i + 1], reseed[i + 2])
+    }
+    /* The same walk run to the end, for block edits. The generator is what
+     * chunk seeding uses, so a long shadow walk can be sliced (seedSky). */
+    function remove(x, y, z, wasLevel) {
+      const g = removeGen(x, y, z, wasLevel)
+      while (!g.next().done) { /* run to the end */ }
     }
 
     /**
@@ -873,7 +881,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       return { counted: offCount.get(k) ?? 0, actual: n }
     }
 
-    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, pending, remove, give, audit, forget }
+    return { DEFAULT, store, offCount, bufFor, chunkIsOff, get, set, push, propagate, pending, remove, removeGen, give, audit, forget }
   }
 
   /*
@@ -986,13 +994,14 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * Seed a freshly arrived chunk: its own emitters, plus whatever its already
    * lit neighbours are shining across the seam.
    */
-  function seedChunk(chunk) {
+  function* seedChunk(chunk) {
     const size = chunk.size
     const data = chunk.voxels.data
     const ox = chunk.x, oy = chunk.y, oz = chunk.z
     // Fast reject. A chunk of one block id can only matter if that id glows.
     let found = false
     for (let i = 0; i < size; i++) {
+      yield
       for (let j = 0; j < size; j++) {
         const base = (i * size + j) * size
         for (let k = 0; k < size; k++) {
@@ -1015,6 +1024,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       const fx = dx > 0 ? ox + size : ox - 1
       const fy = dy > 0 ? oy + size : oy - 1
       const fz = dz > 0 ? oz + size : oz - 1
+      yield
       for (let a = 0; a < size; a++) {
         for (let b = 0; b < size; b++) {
           let x, y, z
@@ -1051,7 +1061,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * ground that is none of them. Pushing every lit voxel would be correct and
    * would cost six `isOpaque` calls each for 32,768 voxels a chunk.
    */
-  function seedSky(chunk) {
+  function* seedSky(chunk) {
     const size = chunk.size
     const data = chunk.voxels.data
     const ox = chunk.x, oy = chunk.y, oz = chunk.z
@@ -1100,6 +1110,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      */
     let off = 0
     for (let i = 0; i < size; i++) {
+      yield
       for (let k = 0; k < size; k++) {
         let cur = MAX_LIGHT
         if (aboveLoaded) cur = skyCh.get(ox + i, oy + size, oz + k) === MAX_LIGHT ? MAX_LIGHT : 0
@@ -1158,6 +1169,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       const fy = dy > 0 ? oy + size : oy - 1
       const fz = dz > 0 ? oz + size : oz - 1
       for (let a = 0; a < size; a++) {
+        yield
         for (let b = 0; b < size; b++) {
           let x, y, z
           if (dx !== 0) { x = fx; y = oy + a; z = oz + b }
@@ -1169,7 +1181,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
           // d ^ 1 is the opposite direction: the pairs are (0,1), (2,3), (4,5).
           if (!blocksSky(inx, iny, inz) && skyCh.give(vout, d ^ 1) > vin) skyCh.push(x, y, z)
           if (!blocksSky(x, y, z) && skyCh.give(vin, d) > vout) skyCh.push(inx, iny, inz)
-          if (d === DOWN && vout > 0 && vout > skyCh.give(vin, DOWN)) skyCh.remove(x, y, z, vout)
+          if (d === DOWN && vout > 0 && vout > skyCh.give(vin, DOWN)) yield* skyCh.removeGen(x, y, z, vout)
         }
       }
     }
@@ -1196,8 +1208,10 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * SEEDING IN SLICES. A chunk's flood used to run to the end inside
    * chunkAdded, and on a POI interior one call reached 85 ms: a dropped frame
    * the chunk budget cannot prevent, since it only checks the clock between
-   * calls. Now chunkAdded seeds (two scans, a few ms at most), floods for
-   * SLICE_MS, and leaves the rest queued. chunkBudget.js runs the rest in
+   * calls. Now chunkAdded starts the seed scans and the flood for SLICE_MS
+   * and leaves the rest queued. The scans are sliced too: seedSky's seam
+   * pass walks a new roof's shadow down every chunk below it, which measured
+   * 30 ms in one call at 4x CPU throttle on a POI. chunkBudget.js runs the rest in
    * SLICE_MS steps BEFORE it lets noa do anything else, so the next chunk
    * normally arrives to settled light.
    *
@@ -1216,6 +1230,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    */
   const SLICE_MS = 5
   let settling = null          // the chunk whose flood is still running
+  let seeding = null           // its seed scans, while they are still running
   const meshLater = new Set()  // chunks whose mesh was skipped meanwhile
   let lightSlices = 0, worstSliceMs = 0
 
@@ -1224,6 +1239,19 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     if (!settling) return true
     const t0 = performance.now()
     const deadline = t0 + ms
+    /* The seeding scans run first, in the same order they always did; they
+     * are generators only so a long one (a roof landing over a chunk that
+     * was lit as open sky, whose shadow walk runs to the world floor) can
+     * stop between steps. Nothing else touches light meanwhile. */
+    if (seeding) {
+      for (;;) {
+        if (seeding.next().done) { seeding = null; break }
+        if (performance.now() >= deadline) {
+          if (ms !== Infinity) { lightSlices++; worstSliceMs = Math.max(worstSliceMs, performance.now() - t0) }
+          return false
+        }
+      }
+    }
     const done = blockCh.propagate(deadline) && skyCh.propagate(deadline)
     const dt = performance.now() - t0
     if (ms !== Infinity) { lightSlices++; if (dt > worstSliceMs) worstSliceMs = dt }
@@ -1254,17 +1282,17 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     forced++
     worstForcedMs = Math.max(worstForcedMs, performance.now() - t0)
   }
-  addWork({ pending: lightPending, step: lightStep })
+  addWork({ name: 'light', pending: lightPending, step: lightStep })
 
   world.on('chunkAdded', (chunk) => {
     forgetChunkMemo()
     settle('chunkAdded')
     if (noa.worldName !== lightWorld) resetForWorld()
     const t0 = performance.now()
-    seedChunk(chunk)
-    seedSky(chunk)
+    const scans = [seedChunk(chunk), seedSky(chunk)]
+    seeding = (function* () { for (const g of scans) yield* g })()
     settling = chunk
-    lightStep(Math.max(0, SLICE_MS - (performance.now() - t0)))
+    lightStep(SLICE_MS)
     seedMs = performance.now() - t0
   })
 
@@ -1415,6 +1443,8 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   const passes = []
   /** Register a pass `(mesh, chunk) => void` run after vertex light. */
   mesher.addMeshPass = (fn) => { passes.push(fn) }
+  /** True while this chunk's newest mesh is built but not yet on screen. */
+  mesher.meshPending = (chunk) => jobs.has(chunk)
 
   const jobs = new Map()   // chunk -> { chunk, old, meshes, gen, ms }
   /* The first slice runs inside the mesh call itself. Most chunks have no
@@ -1521,7 +1551,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       runJob(job, Infinity)
     }
   }
-  addWork({ pending: meshPending, step: meshStep })
+  addWork({ name: 'mesh', pending: meshPending, step: meshStep })
 
   /**
    * Light at one terrain vertex, 0..15.

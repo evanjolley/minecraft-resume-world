@@ -71,6 +71,7 @@ export function addWork(w) { works.push(w) }
 const pendingWork = () => works.find(w => w.pending())
 export const STEP_MS = 5
 
+/* `name` labels the work in stats.worstWhat. */
 /** The installed queues, for travel.js's "is the near ring meshed" check. */
 export const chunkQueues = () => installed
 
@@ -92,7 +93,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
    * reset: the budget only checks the clock BETWEEN calls, so one heavy
    * call is a dropped frame no budget can prevent. Specs and the
    * efficiency probe read and reset it. */
-  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, boosted: 0, workSteps: 0, deferred: 0 }
+  const stats = { ticks: 0, extraCalls: 0, worstCall: 0, worstWhat: '', boosted: 0, workSteps: 0, deferred: 0 }
 
   /*
    * HOW LONG THE NEXT CALL WILL PROBABLY TAKE. The loop below used to start
@@ -110,7 +111,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     const t = performance.now()
     inner()
     const dt = performance.now() - t
-    if (dt > stats.worstCall) stats.worstCall = dt
+    if (dt > stats.worstCall) { stats.worstCall = dt; stats.worstWhat = 'noa' }
     expect = dt > expect ? dt : expect * 0.75 + dt * 0.25
   }
 
@@ -119,7 +120,7 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     const t = performance.now()
     w.step(STEP_MS)
     const dt = performance.now() - t
-    if (dt > stats.worstCall) stats.worstCall = dt
+    if (dt > stats.worstCall) { stats.worstCall = dt; stats.worstWhat = w.name || 'work' }
     stats.workSteps++
   }
 

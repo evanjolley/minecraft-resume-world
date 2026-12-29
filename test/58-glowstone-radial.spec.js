@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks, teleport, look, waitFrames, useGamemode, doubleTapFly, ID, HEADING, SURFACE_Y } from './helpers/world.js'
+import { waitTicks, teleport, look, waitFrames, useGamemode, doubleTapFly, ID, HEADING, SURFACE_Y, worldSettled } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 /*
@@ -155,10 +155,7 @@ const topQuads = (page) => page.evaluate(([cx, cz, r, py]) => {
  * `_chunksToMesh` / `_chunksToMeshFirst` are noa's two remesh queues
  * (`world.js`); empty means every dirty chunk has been rebuilt.
  */
-const drained = (page) => page.waitForFunction(() => {
-  const w = window.noa.world
-  return w._chunksToMesh.count() + w._chunksToMeshFirst.count() === 0
-}, null, { timeout: 15_000 })
+const drained = (page) => worldSettled(page, 15_000)
 
 async function settledQuads(page) {
   await drained(page)
