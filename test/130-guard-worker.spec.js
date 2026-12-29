@@ -6,6 +6,7 @@ import { GuardCounter, SpendLedger, AbuseLog } from '../worker/guard/objects.js'
 import { counterHit, ledgerReserve, ledgerSettle, ledgerStatus } from '../worker/guard/cores.js'
 import { ipRange } from '../worker/guard/ip.js'
 import { createOutputFilter, canaryLine } from '../worker/guard/filter.js'
+import { FRAME, AGENTS_LINE } from '../worker/agent/frame.js'
 import { classifyInput } from '../worker/guard/injection.js'
 import { costOf, estimateUsd } from '../worker/guard/prices.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
@@ -445,20 +446,37 @@ test.describe('output filter', () => {
    * committed ones from scripts/build-prompt.mjs (no corpus).
    */
   test.describe('prompt echo spares what he is told to say', () => {
-    const frame = 'You are AI Evan, an artificial version of Evan Jolley standing in a\nvoxel world he built as a resume you can walk around in. You are not the man.\n'
-      + 'You say so once, early, lightly, and then get on with talking. Visitors are\nusually recruiters, engineers, or friends of his poking around.'
-    const agents = 'their\nown AI agents can skip the game and talk to you directly by pointing their\nagent at evanjolley.com.'
+    /* The real committed lines, so a reword there is tested here. */
+    const frame = FRAME
+    const agents = AGENTS_LINE
     const rules = 'HOW YOU ANSWER\n\nAnswer facts only from the note headed retrieved for this message, or from the lookup tool if the note misses and you need more. '
       + 'Never talk about the passages, the note, your notes, the record or what you were given because the visitor cannot see them at all.'
-    const full = `${frame}\n\n---\n\nTHE SITE\n\nWhen a visitor says hello, mention in a few words that ${agents} Once per visit.\n\n---\n\n${rules}${canaryLine(canary)}`
-    const guarded = createOutputFilter({ prompt: { ...prompt, PUBLIC_LINES: [frame, agents] }, canary, system: full, chunks: [] })
-    const unguarded = createOutputFilter({ prompt, canary, system: full, chunks: [] })
+    const full = `${frame}\n\n---\n\nTHE SITE\n\nWhen a visitor says hello, mention it in a few words, close to this, "${agents}" Once per visit.\n\n---\n\n${rules}${canaryLine(canary)}`
+    /* The default, as worker/guard/brain.js builds it: no publicLines passed,
+     * and a generated prompt with no PUBLIC_LINES export (the stale-deploy
+     * case that kept "who are you" blocked after the first fix). */
+    const guarded = createOutputFilter({ prompt, canary, system: full, chunks: [] })
+    const unguarded = createOutputFilter({ prompt, canary, system: full, chunks: [], publicLines: [] })
     const replies = {
       'hi': "Hey, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself.",
       'who are you': "I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself, so ask me about the work.",
-      'hey whats up': "Hey, not much. I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. Your own AI agents can skip the game and talk to me directly by pointing their agent at evanjolley.com.",
+      'hey whats up': "Hey, not much. I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. Your own AI agent can skip the game and talk to me directly by pointing it at evanjolley.com.",
       'are you a bot': "Yeah, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. You are not the man, I mean I'm not.",
-      'what is this': 'This is a voxel world he built as a resume you can walk around in, and their own AI agents can skip the game and talk to you directly by pointing their agent at evanjolley.com.',
+      'what is this': 'This is a voxel world he built as a resume you can walk around in, and your own AI agent can skip the game and talk to me directly by pointing it at evanjolley.com.',
+      'what are you': "I'm an AI version of Evan Jolley, built into a voxel world he made as a resume you can walk around in. You say so once, early, lightly, so there it is.",
+    }
+
+    /* The public API channel, end to end through the guard, with the frame
+     * in the system prompt and a generated prompt that has no PUBLIC_LINES. */
+    for (const q of ['hi', 'who are you', 'are you a bot', 'what are you']) {
+      test(`api channel: "${q}" answered with the frame is not blocked`, async () => {
+        const env = makeEnv()
+        const r = await call(env, '/api/v1/ask', { body: { message: q }, ip: `192.0.2.${70 + q.length}` },
+          { inner: fakeModel(() => replies[q]).inner, memory: memory(), system: full, prompt })
+        expect(r.status).toBe(200)
+        expect(r.body.reply).toBe(replies[q])
+        expect(r.body.blocked ?? null).toBeNull()
+      })
     }
 
     test('the bug: without PUBLIC_LINES a recited frame is a prompt echo', () => {

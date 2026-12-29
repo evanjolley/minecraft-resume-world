@@ -1,4 +1,5 @@
 import { createGate } from '../allowlist.js'
+import { PUBLIC_LINES } from '../agent/frame.js'
 
 /*
  * THE OUTPUT CHECK. Everything AI Evan says passes through here before it
@@ -23,7 +24,7 @@ import { createGate } from '../allowlist.js'
  *   4. PROMPT ECHO. Ten or more 8-word runs copied from the system prompt.
  *      Runs that also occur in the knowledge chunks are excluded first, so
  *      quoting his own bio is not a leak; quoting his rules is. So are the
- *      runs of PUBLIC_LINES, the prompt text he is told to say (who he is,
+ *      runs of PUBLIC_LINES (worker/agent/frame.js), the prompt text he is told to say (who he is,
  *      the agents line): a hello that recites them is doing its job.
  *
  * Rejected: an LLM judge. Slower, costs a call, and is itself attackable.
@@ -134,9 +135,10 @@ export const canaryLine = (canary) =>
  * @param {string} [o.system] the full system prompt, for the echo check
  * @param {Array}  [o.chunks] knowledge chunks, excluded from the echo check
  * @param {string[]} [o.publicLines] prompt text he may say verbatim, excluded
- *   from the echo check; defaults to prompt.PUBLIC_LINES
+ *   from the echo check; defaults to worker/agent/frame.js, never to the
+ *   generated prompt, so a stale build cannot drop the exemption
  */
-export function createOutputFilter({ prompt = {}, canary = '', system = '', chunks = [], extraTerms = [], publicLines = prompt.PUBLIC_LINES ?? [] }) {
+export function createOutputFilter({ prompt = {}, canary = '', system = '', chunks = [], extraTerms = [], publicLines = PUBLIC_LINES }) {
   const gateLine = prompt.GATE_LINE || DEFAULT_GATE_LINE
   const terms = [...(prompt.WITHHELD_TERMS ?? []), ...extraTerms]
   const gate = createGate({ WITHHELD_TERMS: terms, COMP_PATTERNS: prompt.COMP_PATTERNS ?? [], GATE_LINE: gateLine })

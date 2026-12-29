@@ -228,7 +228,7 @@ async function ask(model, q) {
   let streamedAt = null
   const { reply } = await runTurn({
     memory: store, delta: { role: 'user', content: q.q }, clientTools: [], upstream,
-    staticSystem: STATIC_SYSTEM, chunks: CHUNKS, gate, now: Date.now(), env, channel: 'world',
+    staticSystem: STATIC_SYSTEM, chunks: CHUNKS, gate, now: Date.now(), env, channel: q.channel ?? 'world',
     onText: MOCK ? null : () => { if (streamedAt === null) streamedAt = Date.now() - t0 },
   })
   usage.ms = Date.now() - t0

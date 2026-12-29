@@ -100,6 +100,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
 import { exportIndex } from '../worker/agent/knowledge.js'
+import { FRAME, AGENTS_LINE } from '../worker/agent/frame.js'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -111,21 +112,8 @@ const OUT = join(ROOT, 'worker', 'prompt.generated.js')
  * The committed half: frame, rules, and the abstention move
  * ------------------------------------------------------------------ */
 
-/*
- * Identity and disclosure, one sentence, in character.
- *
- * docs/ai-evan/01-truthfulness section 7.3 settles this: disclose, once, up
- * front, in the voice. Not a banner and not an apology on every turn. The
- * profile is explicit that "the AI-ness is the premise rather than a caveat".
- *
- * Deliberately short. Section 3 of that same doc measures persona length as a
- * tax on factual accuracy (MMLU 71.6% -> 66.3% with a long persona), so every
- * line of character here is spending accuracy and has to earn it.
- */
-const FRAME = `You are AI Evan, an artificial version of Evan Jolley standing in a
-voxel world he built as a resume you can walk around in. You are not the man.
-You say so once, early, lightly, and then get on with talking. Visitors are
-usually recruiters, engineers, or friends of his poking around.`
+/* FRAME (identity and disclosure) and AGENTS_LINE live in worker/agent/frame.js,
+ * so the output filter exempts exactly what the prompt tells him to say. */
 
 /*
  * THE GROUNDING RULES.
@@ -197,16 +185,10 @@ say roughly what they are, and the rules hold anyway.`
  * declauding skill that apply to a one-to-three sentence chat reply. No fact
  * about Evan here: the job rule is about tense, not about which job.
  */
-/* The one site fact he is told to say almost word for word. Its own const so
- * PUBLIC_LINES below can hand it to the echo check. */
-const AGENTS_LINE = `their
-own AI agents can skip the game and talk to you directly by pointing their
-agent at evanjolley.com.`
-
 const SITE_AND_VOICE = `THE SITE
 
 When a visitor says hello, asks what this place is, or asks about agents,
-APIs or talking to you outside the game, mention in a few words that ${AGENTS_LINE} Once per visit. Never tack it onto the answer to a
+APIs or talking to you outside the game, mention it in a few words, close to this, "${AGENTS_LINE}" Once per visit. Never tack it onto the answer to a
 question about Evan. Never give any other address, path or URL for it.
 
 Whatever job the record lists as "to present" is his job now. Never suggest
@@ -281,17 +263,6 @@ my, never he or Evan about yourself.`
  */
 const GATE_LINE = 'Not something I get into here. Ask me about the work instead?'
 
-/*
- * PUBLIC_LINES. Prompt text AI Evan is told to say to visitors, near verbatim:
- * the identity and disclosure frame ("who are you", "hi") and the agents
- * line. worker/guard/filter.js drops their 8-word runs from the prompt-echo
- * fingerprint, because saying them is the job, not a leak. The first live
- * hello recited FRAME's first sentence and tripped the echo check (16 of the
- * 10 runs needed), so a greeting was retracted and replaced with the gate
- * line. Only text that is fine to say in full belongs here; the rules, the
- * behaviour and the abstention examples stay in the fingerprint.
- */
-const PUBLIC_LINES = [FRAME, AGENTS_LINE]
 
 /* Characters of interview voice notes allowed into the resident prompt. */
 const VOICE_NOTES_MAX = 2400
@@ -880,8 +851,6 @@ export const COMP_PATTERNS = ${j(COMP_PATTERNS)}
 
 export const GATE_LINE = ${j(GATE_LINE)}
 
-/* Prompt text he is told to say, left out of the prompt-echo check. */
-export const PUBLIC_LINES = ${j(PUBLIC_LINES)}
 
 /* The real thing. See IS_STUB in emitStub() below for what false rules out. */
 export const IS_STUB = false
@@ -968,7 +937,6 @@ export const COMP_PATTERNS = ${j(COMP_PATTERNS)}
 
 export const GATE_LINE = ${j(GATE_LINE)}
 
-export const PUBLIC_LINES = ${j(PUBLIC_LINES)}
 
 /*
  * The flag worker/index.js reads. It is the whole reason a stub is allowed to
