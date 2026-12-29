@@ -27,9 +27,9 @@
     "terrain:mountains": "SEED=434533485056755 PATCH_X=-112 PATCH_Z=0 PATCH_SIZE=256 PATCH_NAME=mountains SPAWN_AT=-32,116 node scripts/build-terrain.mjs",
     "terrain:mountains:verify": "node scripts/terrain/verify.mjs mountains",
     "postinstall": "node scripts/build-textures.mjs --ensure && node scripts/build-sounds.mjs --ensure",
-    "prompt": "node scripts/build-prompt.mjs",
+    "prompt": "node scripts/build-prompt.mjs && node scripts/build-splashes.mjs",
     "prompt:check": "node scripts/build-prompt.mjs --check",
-    "prompt:ci": "node scripts/build-prompt.mjs --allow-stub",
+    "prompt:ci": "node scripts/build-prompt.mjs --allow-stub && node scripts/build-splashes.mjs --allow-stub",
     "test": "playwright test -c test/playwright.config.js",
     "test:shots": "SHOTS=1 playwright test -c test/playwright.config.js shots photograph",
     "smoke": "playwright test -c test/playwright.config.js test/01-world.spec.js test/43-browsers.spec.js --project=chromium",
@@ -43,7 +43,8 @@
     "redteam:live": "node scripts/eval/redteam/run.mjs --live",
     "mint-api-key": "node scripts/mint-api-key.mjs",
     "messages": "node scripts/messages.mjs",
-    "knip": "npx --yes knip@5 --no-progress"
+    "knip": "npx --yes knip@5 --no-progress",
+    "splashes": "node scripts/build-splashes.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^6.49.0",

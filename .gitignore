@@ -62,3 +62,7 @@ worker/prompt.generated.js
 # lives in the artifact database behind the quiz; this is a local backup and
 # must never be committed. See corpus/README.md.
 corpus/
+
+# Title-screen splashes about Evan, generated from corpus/splashes.json by
+# scripts/build-splashes.mjs. Personal facts: never committed.
+src/splashes.generated.js
