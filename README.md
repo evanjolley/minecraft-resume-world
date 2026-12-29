@@ -2,7 +2,8 @@
 
 Walkable voxel world for world.evanjolley.com. Evan's resume as places in a
 Minecraft world, with AI Evan there to show visitors around. Single player:
-every visitor has a private world and a private chat.
+every visitor has their own world and their own chat, which other visitors
+never see. Chats with AI Evan are saved for Evan to read (`/privacy` in game).
 
 The world is hub and spoke. Everyone lands on the spawn hub (`src/builds/hub.js`),
 a stone brick plaza ringed with travel signs, one per place in `src/poi.js`.

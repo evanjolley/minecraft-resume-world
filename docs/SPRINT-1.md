@@ -7,7 +7,8 @@ Each agent works in its own git worktree and branch. The coordinator merges.
 ## What still holds from Sprint 1
 
 1. **Single player only.** No seeing other visitors. Every visitor gets their
-   own world and their own private conversation with AI Evan. Multiplayer
+   own world and their own conversation with AI Evan, which no other visitor
+   sees (Evan can read it: docs/SECURITY.md "Privacy"). Multiplayer
    presence and video screens with proximity audio are cancelled.
 2. **Identity and persistence.** Guests, passkey sign in and nicknames, and a
    visitor's world stays changed when they come back.
