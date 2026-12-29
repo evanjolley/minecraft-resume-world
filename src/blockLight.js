@@ -1373,71 +1373,155 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   const mesher = noa._terrainMesher
   /*
    * THE MESHCHUNK CONTRACT -- read docs/lighting.md section 9 before changing
-   * anything here. Three wraps of this one function stack (noa's own, this
-   * one, fluidGeometry.js's, plus the deferred guard below), the order is set
-   * by the install order in main.js, and all of them decode noa's
-   * 4-vertices/6-indices-per-quad layout with the same two lines. Vertex
-   * sharing was given up on purpose to keep that true.
+   * anything here. ONE wrap of noa's meshChunk, here. Everything that rewrites
+   * a fresh terrain mesh is a PASS run after noa's mesher, in order: this
+   * file's vertex light, then whatever registered through
+   * `mesher.addMeshPass` (src/fluidGeometry.js), then the sky-length guard.
+   * All of them decode noa's 4-vertices/6-indices-per-quad layout with the
+   * same two lines. Vertex sharing was given up on purpose to keep that true.
+   *
+   * THE PASSES RUN IN SLICES, OFF THE MESH CALL. On a POI interior one
+   * meshChunk used to cost 80 to 110 ms on a 4x throttled CPU, about half of
+   * it writeVertexLight, all in one call the chunk budget cannot split. Now
+   * noa's mesher builds the new meshes HIDDEN, the old ones stay on screen,
+   * and the passes run as chunkBudget work in STEP_MS slices (writeVertexLight
+   * is a generator that yields every few quads). When the last pass finishes,
+   * the new meshes show and the old ones go, in one synchronous call, so no
+   * frame ever draws unlit or half-lit terrain, or a hole.
+   *
+   * How the old meshes survive: noa's meshChunk starts with
+   * `this.disposeChunk(chunk)`, which disposes `chunk._terrainMeshes`. The
+   * wrap takes them OUT of that array first, so noa disposes nothing, and
+   * keeps them on the job. A second remesh while a job is pending leaves the
+   * job's old meshes alone and lets noa dispose the hidden half-done ones.
+   * `disposeChunk` is wrapped for the real removal (chunk unloaded), which
+   * must also drop the job's old meshes.
+   *
+   * WHAT KEEPS THE RESULT IDENTICAL: the passes read light when they run, not
+   * when the mesh was built. chunkBudget runs pending work BEFORE noa's tick,
+   * so no chunk lands and no flood starts while a job is mid-pass; a block
+   * edit that changes light marks every touched chunk dirty and remeshes it,
+   * which restarts its job from fresh geometry. Measured byte-identical with
+   * the old inline path (every terrain mesh's vertex data, hub and three
+   * POIs, after settling).
+   *
+   * Rejected: building the new mesh in a hidden copy of the chunk and
+   * swapping chunk objects, which noa's chunk bookkeeping does not allow;
+   * and splitting by vertical section, which changes the greedy mesher's
+   * output (quads stop merging across the section line).
    */
-  const origMeshChunk = mesher.meshChunk.bind(mesher)
+  const rawMeshChunk = mesher.meshChunk.bind(mesher)
+  const rawDisposeChunk = mesher.disposeChunk.bind(mesher)
+  const passes = []
+  /** Register a pass `(mesh, chunk) => void` run after vertex light. */
+  mesher.addMeshPass = (fn) => { passes.push(fn) }
+
+  const jobs = new Map()   // chunk -> { chunk, old, meshes, gen, ms }
+  /* The first slice runs inside the mesh call itself. Most chunks have no
+   * light near them and finish here at once, so an ordinary remesh still
+   * lands in the call that asked for it. */
+  const INLINE_MS = 1
   let meshMs = 0
-  mesher.meshChunk = function (chunk, ignoreMaterials) {
-    origMeshChunk(chunk, ignoreMaterials)
-    const t0 = performance.now()
-    for (const mesh of chunk._terrainMeshes) {
+  let meshJobs = 0, meshSlices = 0, worstMeshSliceMs = 0
+
+  function* meshPipeline(job) {
+    const { chunk, meshes } = job
+    for (const mesh of meshes) {
       ensurePlugin(mesh.material)
-      writeVertexLight(mesh, chunk)
+      yield* writeVertexLight(mesh, chunk)
     }
-    meshMs = performance.now() - t0
+    for (const pass of passes) {
+      for (const mesh of meshes) { pass(mesh, chunk); yield }
+    }
+    /* A stale-length sky attribute reads off the end of its buffer: drop it
+     * rather than draw garbage (fluidGeometry keeps it in step today; this is
+     * the net under that). */
+    for (const mesh of meshes) {
+      const sky = mesh.getVerticesData(SKY_ATTRIB)
+      if (!sky) continue
+      const pos = mesh.getVerticesData(VertexBuffer.PositionKind)
+      if (pos && sky.length === pos.length / 3) continue
+      mesh.removeVerticesData(SKY_ATTRIB)
+    }
   }
 
-  /*
-   * A SECOND WRAP, DEFERRED ONE MICROTASK, AND IT IS A SAFETY NET RATHER THAN
-   * A FEATURE.
-   *
-   * `src/fluidGeometry.js` wraps `meshChunk` OUTSIDE this file's wrap and, on
-   * any mesh containing a fluid face, rebuilds position/normal/colour/UV and
-   * `texAtlasIndices` at a LARGER vertex count -- it splits merged fluid quads
-   * into unit cells. It does not know about `noaSkyLight`, so that attribute
-   * is left behind at the old, shorter length, and a vertex buffer shorter
-   * than the draw call reads off the end of it.
-   *
-   * The block-light lane survives this untouched because it rides in vertex
-   * ALPHA, which fluidGeometry interpolates along with the rest of the colour.
-   * The sky lane cannot, for the reason in the header: two interpolated
-   * numbers need two attributes.
-   *
-   * So this drops a stale sky attribute rather than letting it be read out of
-   * range. The cost is that water and lava surfaces render at full sky -- too
-   * bright in a cave, and wrong -- and the fix is one line in fluidGeometry's
-   * own readback, beside the `texAtlasIndices` it already carries. Reported
-   * rather than done here: that file belongs to another agent.
-   *
-   * The microtask is what puts this OUTSIDE fluidGeometry's wrap. Every
-   * install in main.js is synchronous, so a microtask queued during install
-   * runs after all of them and before the first animation frame -- which is
-   * the earliest a chunk can be meshed, since chunks need a worldDataNeeded
-   * round trip first. Rejected: wrapping again immediately, which would land
-   * INSIDE fluidGeometry and fix nothing.
-   */
-  queueMicrotask(() => {
-    const inner = mesher.meshChunk.bind(mesher)
-    mesher.meshChunk = function (chunk, ignoreMaterials) {
-      /* Light still flooding (see SEEDING IN SLICES): skip, and mesh this
-       * chunk once it settles. Chunk.updateMeshes counts the call and clears
-       * _terrainDirty after we return, so undo the count here; lightStep sets
-       * the flag again when it queues the chunk. */
-      if (settling) { meshLater.add(chunk); chunk._timesMeshed--; return }
-      inner(chunk, ignoreMaterials)
-      for (const mesh of chunk._terrainMeshes) {
-        const sky = mesh.getVerticesData(SKY_ATTRIB)
-        if (!sky) continue
-        const pos = mesh.getVerticesData(VertexBuffer.PositionKind)
-        if (pos && sky.length === pos.length / 3) continue
-        mesh.removeVerticesData(SKY_ATTRIB)
-      }
+  function disposeOld(job) {
+    for (const mesh of job.old) {
+      noa.emit('removingTerrainMesh', mesh)
+      mesh.dispose()
     }
-  })
+    job.old.length = 0
+  }
+
+  /** Run a job until done or `deadline`; true when it finished and swapped. */
+  function runJob(job, deadline) {
+    const t0 = performance.now()
+    let done = false
+    for (;;) {
+      if (job.gen.next().done) { done = true; break }
+      if (performance.now() >= deadline) break
+    }
+    job.ms += performance.now() - t0
+    if (!done) return false
+    jobs.delete(job.chunk)
+    for (const mesh of job.meshes) mesh.setEnabled(true)
+    disposeOld(job)
+    meshMs = job.ms
+    meshJobs++
+    return true
+  }
+
+  let inMesh = false
+  mesher.disposeChunk = function (chunk) {
+    if (!inMesh) {
+      const job = jobs.get(chunk)
+      if (job) { disposeOld(job); jobs.delete(chunk) }
+    }
+    rawDisposeChunk(chunk)
+  }
+
+  mesher.meshChunk = function (chunk, ignoreMaterials) {
+    /* Light still flooding (see SEEDING IN SLICES): skip, and mesh this
+     * chunk once it settles. Chunk.updateMeshes counts the call and clears
+     * _terrainDirty after we return, so undo the count here; lightStep sets
+     * the flag again when it queues the chunk. */
+    if (settling) { meshLater.add(chunk); chunk._timesMeshed--; return }
+    const t0 = performance.now()
+    let job = jobs.get(chunk)
+    if (!job) {
+      // The meshes on screen now: out of noa's reach until the swap.
+      job = { chunk, old: chunk._terrainMeshes.splice(0), meshes: null, gen: null, ms: 0 }
+    }
+    inMesh = true
+    try { rawMeshChunk(chunk, ignoreMaterials) } finally { inMesh = false }
+    job.meshes = chunk._terrainMeshes.slice()
+    for (const mesh of job.meshes) mesh.setEnabled(false)
+    job.gen = meshPipeline(job)
+    job.ms = 0
+    if (!runJob(job, t0 + INLINE_MS + (performance.now() - t0))) jobs.set(chunk, job)
+  }
+
+  const meshPending = () => jobs.size > 0
+  function meshStep(ms) {
+    const deadline = performance.now() + ms
+    for (const job of jobs.values()) {
+      const t = performance.now()
+      if (job.chunk.isDisposed) { disposeOld(job); jobs.delete(job.chunk); continue }
+      runJob(job, deadline)
+      meshSlices++
+      worstMeshSliceMs = Math.max(worstMeshSliceMs, performance.now() - t)
+      if (performance.now() >= deadline) break
+    }
+    return jobs.size === 0
+  }
+  /** Finish every pending mesh job now (edits and readers that need it). */
+  function settleMeshes() {
+    for (const job of [...jobs.values()]) {
+      if (job.chunk.isDisposed) { disposeOld(job); jobs.delete(job.chunk); continue }
+      runJob(job, Infinity)
+    }
+  }
+  addWork({ pending: meshPending, step: meshStep })
 
   /**
    * Light at one terrain vertex, 0..15.
@@ -1621,7 +1705,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * it reintroduces exactly the T-junction this rule dodges, because the
    * clipped edge would fall somewhere the light is NOT zero.
    */
-  function writeVertexLight(mesh, chunk) {
+  function* writeVertexLight(mesh, chunk) {
     const pos = mesh.getVerticesData(VertexBuffer.PositionKind)
     const norm = mesh.getVerticesData(VertexBuffer.NormalKind)
     const col = mesh.getVerticesData(VertexBuffer.ColorKind)
@@ -1666,6 +1750,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     const grids = new Array(nq).fill(null)
     let anySplit = false
     for (let f = 0; f < nq; f++) {
+      if ((f & 7) === 7) yield
       const p = f * 12
       const x0 = pos[p], y0 = pos[p + 1], z0 = pos[p + 2]
       // u = v1 - v0, v = v3 - v0. Both are axis-aligned with exactly one
@@ -1846,6 +1931,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     let vcount = 0
 
     for (let f = 0; f < nq; f++) {
+      if ((f & 7) === 7) yield
       const q = grids[f]
       const p = f * 12
       /*
@@ -1972,7 +2058,8 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     emissionOf: (id) => emissionById[id] || 0,
     /** ms spent in the last block edit's propagation. For the perf spec. */
     lastEditMs: () => editMs,
-    /** ms spent rewriting vertex light on the last chunk meshed. */
+    /** ms spent in the passes (vertex light, fluids) of the last chunk
+     *  whose new mesh went on screen, summed over its slices. */
     lastMeshMs: () => meshMs,
     /** ms spent flooding BOTH channels into the last chunk that arrived. */
     lastSeedMs: () => seedMs,
@@ -1982,6 +2069,11 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     resetSliceStats: () => { lightSlices = 0; worstSliceMs = 0; forced = 0; worstForcedMs = 0 },
     /** Finish any flood still running, now. */
     settle,
+    /** Finish every sliced terrain mesh pass still pending, now. */
+    settleMeshes,
+    /** Sliced mesh passes: jobs finished, slices run, the slowest slice,
+     *  and how many chunks still show their old mesh. */
+    meshStats: () => ({ jobs: meshJobs, slices: meshSlices, worstSliceMs: worstMeshSliceMs, pending: jobs.size }),
     /*
      * Number of chunks currently holding light data.
      *

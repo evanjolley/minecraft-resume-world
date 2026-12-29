@@ -151,6 +151,30 @@ export function installChunkBudget(noa, { playMs = PLAY_MS, idleMs = IDLE_MS } =
     }
   }
 
-  installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork() }
+  /*
+   * SETTLED: one promise for "every piece of chunk work is done". noa's
+   * queues, the light flood, and the sliced mesh passes that keep a chunk's
+   * old mesh on screen until its new one is lit. Specs used to check noa's
+   * mesh queues alone and raced the other two. Resolves after `frames`
+   * consecutive animation frames with nothing pending, because one quiet
+   * frame can be the gap between a flood ending and the remesh it queues.
+   */
+  const busy = () => backlog() > 0 || !!pendingWork()
+  function settled({ frames = 3, timeout = 30_000 } = {}) {
+    return new Promise((resolve, reject) => {
+      const t0 = performance.now()
+      let quiet = 0
+      const check = () => {
+        quiet = busy() ? 0 : quiet + 1
+        if (quiet >= frames) return resolve(true)
+        if (performance.now() - t0 > timeout) return reject(new Error('world did not settle'))
+        requestAnimationFrame(check)
+      }
+      check()
+    })
+  }
+  world.settled = settled
+
+  installed = { stats, backlog, boost, world, pendingWork: () => !!pendingWork(), busy, settled }
   return installed
 }
