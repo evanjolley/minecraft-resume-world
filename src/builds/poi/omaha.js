@@ -32,6 +32,7 @@
  * docs/QUESTIONS-FOR-EVAN.md).
  */
 import { wallSign, tree } from '../kit.js'
+import { hangPainting } from '../../paintingArt.js'
 
 /* Ground: y = -1 is the top solid block (grass), feet stand at y = 0. */
 export const meta = {
@@ -82,6 +83,38 @@ export function build(s) {
   stadium(s)
   landscape(s)
   wallSign(s, FRONT - 4, 2, PAV[0] + 3, 'east', ['', 'Millard North', 'High School', ''])
+  photograph(s)
+}
+
+/*
+ * THE PHOTOGRAPH OF THE REAL SCHOOL, for comparison. Evan asked for a
+ * painting of millardnorth2.webp hung beside the build "so that people can
+ * compare what AI built to the real thing". It hung on the old chapter 1
+ * plaza; this is its home now.
+ *
+ * WHERE: a freestanding wall on the lawn north of the drop-off loop, facing
+ * the street (east), so from the arrival point the picture sits about 33
+ * degrees right of the entry and both are in the first view. Clear of the
+ * head-on view of the pavilion (z 109..132) and of the loop (x 12..33).
+ *
+ * The wall: charcoal footing, brick body, andesite cap with a sea lantern at
+ * each end so the picture is not floating in nothing at night. 3 x 2 picture
+ * on its east face, a sign in the footing under it. test/88-photograph.spec.js
+ * asserts all of it.
+ */
+export const PHOTO = { wallX: 37, z0: 99, z1: 105, pic: [36, 1, 103], sign: [36, 0, 102] }
+
+function photograph(s) {
+  const { wallX: x, z0, z1 } = PHOTO
+  for (let z = z0; z <= z1; z++) {
+    s.set(x, -1, z, P.dark)
+    s.set(x, 0, z, P.dark)
+    s.set(x, 1, z, P.brick)
+    s.set(x, 2, z, P.brick)
+    s.set(x, 3, z, z === z0 || z === z1 ? P.lamp : 'polished_andesite')
+  }
+  hangPainting(s, PHOTO.pic, 'east', 'millard_north')
+  wallSign(s, ...PHOTO.sign, 'east', ['', 'The real', 'Millard North', ''])
 }
 
 /* ---------------------------------------------------------------------- */
