@@ -30,7 +30,7 @@ async function chat(page, text) {
  * called, and when he first starts walking. */
 const watch = (page, { onLookup = null } = {}) => page.evaluate((onLookup) => {
   const t0 = performance.now()
-  const w = { lines: [], toolAt: null, walkAt: null }
+  const w = { lines: [], toolAt: null, walkAt: null, lookupAt: null, lookedAt: null }
   window.__w = w
   const seen = new WeakSet()
   const obs = new MutationObserver(() => {
@@ -45,6 +45,8 @@ const watch = (page, { onLookup = null } = {}) => page.evaluate((onLookup) => {
   const log = console.log
   console.log = (...a) => {
     if (w.toolAt === null && /tool_use/.test(String(a[0])) && a[1] === 'walk_to') w.toolAt = performance.now() - t0
+    if (w.lookupAt === null && /tool_use/.test(String(a[0])) && a[1] === 'get_player_state') w.lookupAt = performance.now() - t0
+    if (w.lookedAt === null && /tool_result/.test(String(a[0])) && a[1] === 'get_player_state') w.lookedAt = performance.now() - t0
     /* Optionally put a line in his mouth the moment the lookup returns
      * (every tool waits for quiet itself, so earlier would be drained
      * before the next model call), so the reply that follows lands while
@@ -151,7 +153,129 @@ test('paced: a wedged line queue releases the tool after the 15 s limit', async 
     expect(waited).toBeLessThan(15_000 + 1500)
     /* Nothing jumped the wedged stream: the line is still behind it. */
     expect(w.lines.map((l) => l.text)).not.toContain('On my way.')
+    /* The lookup is read-only, so it did not wait behind the wedged line:
+     * the whole 15 s went on walk_to alone. */
+    console.log(`wedged: get_player_state ran in ${Math.round(w.lookedAt - w.lookupAt)} ms`)
+    expect(w.lookedAt).not.toBeNull()
+    expect(w.lookedAt - w.lookupAt).toBeLessThan(500)
+    expect(w.toolAt - w.lookedAt).toBeLessThan(5000)
   } finally {
     await cleanUp(page)
   }
+})
+
+test('paced: walking out of the talk mid-turn stops it: nothing more said, no walk', async ({ page }) => {
+  test.setTimeout(60_000)
+  try {
+    await meetEvan(page)
+    await page.evaluate(() => window.game.aiEvan._setPacing(true))
+    await watch(page)
+    /* A long line in his mouth, so "On my way." and walk_to queue behind it. */
+    const LONG = 'Give me a second, I was just looking at how the roof on this build came together.'
+    await page.evaluate((t) => {
+      window.game.aiEvan._markHeard('come here')
+      window.game.aiEvan._speak({ type: 'say', text: t })
+    }, LONG)
+    await chat(page, 'come here')
+    /* The model's reply is in (walk_to asked for) but nothing of it is up. */
+    await page.waitForFunction(() => window.__w.toolAt !== null, null, { timeout: 15_000 })
+    const before = await page.evaluate(() => window.__w.lines.map((l) => l.text))
+    expect(before).not.toContain('On my way.')
+    await page.evaluate(() => window.game.aiEvan._setTalking(false))
+    expect(await page.evaluate(() => window.game.aiEvan.session.busy)).toBe(false)
+    await page.waitForTimeout(6000)
+    const w = await page.evaluate(() => window.__w)
+    const said = w.lines.map((l) => l.text)
+    console.log(`reset mid-turn: said ${JSON.stringify(said)}`)
+    expect(said).not.toContain('On my way.')
+    expect(said).not.toContain(LONG)
+    expect(w.walkAt).toBeNull()
+    expect(await page.evaluate(() => window.game.aiEvan.composing)).toBe(false)
+    /* And he can be talked to again straight away. */
+    await page.evaluate(() => window.game.aiEvan._setPacing(false))
+    await chat(page, 'hello')
+    await page.waitForFunction(() => window.__w.lines.length > 0, null, { timeout: 15_000 })
+  } finally {
+    await cleanUp(page)
+  }
+})
+
+/* ---- no page: the abort and the busy retry, at the seam ---- */
+
+test('agent.js: reset aborts the backend call, and the late reply is neither said nor recorded', async () => {
+  const { createAgentSession, createToolRegistry } = await import('../src/agent.js')
+  let seen = null
+  let release
+  const backend = ({ signal }) => {
+    seen = signal
+    return new Promise((r) => { release = () => r({ content: [{ type: 'text', text: 'late line' }], stop_reason: 'end_turn' }) })
+  }
+  const session = createAgentSession({ backend, tools: createToolRegistry() })
+  const events = []
+  const turn = session.send('hi', (e) => events.push(e))
+  await new Promise((r) => setTimeout(r, 0))
+  expect(seen?.aborted).toBe(false)
+  session.reset()
+  expect(seen.aborted).toBe(true)
+  expect(session.busy).toBe(false)
+  release()
+  expect(await turn).toEqual({ aborted: true })
+  expect(events).toEqual([])
+  expect(session.transcript).toEqual([])
+  /* A new turn after the reset runs normally and is not disturbed by the old one. */
+  const fresh = createAgentSession({ backend: async () => ({ content: [{ type: 'text', text: 'hello' }], stop_reason: 'end_turn' }), tools: createToolRegistry() })
+  const ev2 = []
+  await fresh.send('hi', (e) => ev2.push(e))
+  expect(ev2).toEqual([{ type: 'say', text: 'hello' }])
+})
+
+test('agent.js: a tool already waiting when the turn is reset never runs', async () => {
+  const { createAgentSession, createToolRegistry } = await import('../src/agent.js')
+  const tools = createToolRegistry()
+  let ran = false
+  let go
+  const gate = new Promise((r) => { go = r })
+  tools.register({ name: 'walk_to', description: '', input_schema: { type: 'object' } }, async (input, ctx) => {
+    await gate
+    if (ctx.signal.aborted) throw new Error('the conversation ended')
+    ran = true
+    return 'ok'
+  })
+  let calls = 0
+  const backend = async () => (++calls === 1
+    ? { content: [{ type: 'tool_use', id: 't1', name: 'walk_to', input: {} }], stop_reason: 'tool_use' }
+    : { content: [{ type: 'text', text: 'there' }], stop_reason: 'end_turn' })
+  const session = createAgentSession({ backend, tools })
+  const turn = session.send('come here')
+  await new Promise((r) => setTimeout(r, 0))
+  session.reset()
+  go()
+  expect(await turn).toEqual({ aborted: true })
+  expect(ran).toBe(false)
+  expect(calls).toBe(1)
+})
+
+test('evanBackend: passes the abort signal to fetch, and retries a "busy" refusal before saying it', async () => {
+  const { evanBackend } = await import('../src/aiEvan.js')
+  const signals = []
+  let n = 0
+  const fetch = async (url, init) => {
+    signals.push(init.signal)
+    n++
+    const body = n < 3
+      ? { content: [{ type: 'text', text: 'Hang on, still answering your last one.' }], stop_reason: 'end_turn', busy: true }
+      : { content: [{ type: 'text', text: 'Hi again.' }], stop_reason: 'end_turn' }
+    return new Response(JSON.stringify(body), { status: n < 3 ? 429 : 200, headers: { 'content-type': 'application/json' } })
+  }
+  const ctl = new AbortController()
+  const backend = evanBackend({ visitorId: () => 'v'.repeat(22), fetch, busyRetryMs: [10, 10, 10] })
+  const reply = await backend({ messages: [{ role: 'user', content: 'hi' }], tools: [], signal: ctl.signal })
+  expect(reply.content[0].text).toBe('Hi again.')
+  expect(n).toBe(3)
+  expect(signals.every((s) => s === ctl.signal)).toBe(true)
+  /* Still busy after every retry: the refusal is said, not hung on. */
+  n = -100
+  const stuck = await evanBackend({ visitorId: () => 'v'.repeat(22), fetch, busyRetryMs: [5, 5] })({ messages: [{ role: 'user', content: 'hi' }], tools: [] })
+  expect(stuck.busy).toBe(true)
+  expect(n).toBe(-97)
 })

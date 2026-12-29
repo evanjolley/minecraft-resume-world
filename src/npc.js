@@ -551,11 +551,24 @@ export function installNPC(noa, {
    * gap, so a wedged queue can never freeze him).
    */
   const QUIET_MAX_MS = 15000
-  const afterQuiet = (run) => async (input) => {
-    await Promise.race([whenQuiet(), new Promise((r) => setTimeout(r, QUIET_MAX_MS))])
+  /*
+   * LOOKING DOES NOT WAIT. A read-only tool changes nothing anyone can see,
+   * so there is nothing for it to wait behind, and waiting cost up to the
+   * full 15 s per lookup when the queue was wedged. Anything that moves him
+   * or the world still waits.
+   */
+  const NO_WAIT = new Set(['get_player_state'])
+  const afterQuiet = (name, run) => async (input, ctx) => {
+    if (!NO_WAIT.has(name)) {
+      let timer
+      await Promise.race([whenQuiet(), new Promise((r) => { timer = setTimeout(r, QUIET_MAX_MS) })])
+      clearTimeout(timer)
+    }
+    /* The conversation was reset while this waited: the turn is gone. */
+    if (ctx?.signal?.aborted) throw new Error('the conversation ended')
     return run(input)
   }
-  if (agent) for (const [def, run] of agent.tools) tools.register(def, afterQuiet(run))
+  if (agent) for (const [def, run] of agent.tools) tools.register(def, afterQuiet(def.name, run))
   const session = agent
     ? createAgentSession({ backend: agent.backend, tools, system: agent.system, announce: agent.announce })
     : null
@@ -582,6 +595,7 @@ export function installNPC(noa, {
    */
   let composing = false
   const TYPING_NOD = 0.3 // radians, about 17 degrees
+  const HEAD_PITCH_MAX = Math.PI / 2
   let typingNod = 0
 
   /*
@@ -629,13 +643,15 @@ export function installNPC(noa, {
 
   const say = (text) => {
     for (const part of splitLines(text)) {
+      let timer = null
       enqueue({
         start(done) {
           const wait = dueAt(part) - performance.now()
           if (wait <= 0) { post(part); done(); return }
           composing = true
-          setTimeout(() => { post(part); done() }, wait)
+          timer = setTimeout(() => { post(part); done() }, wait)
         },
+        cancel() { clearTimeout(timer) },
       })
     }
   }
@@ -687,6 +703,7 @@ export function installNPC(noa, {
           if (l.retracted) { done(); return }
           pump(l)
         },
+        cancel() { l.retracted = true; clearTimeout(l.timer); l.timer = null },
       })
     }
     /* Sentences from the server can arrive without the space between them. */
@@ -714,6 +731,25 @@ export function installNPC(noa, {
     l.done = true
     live = null
     if (!l.timer) pump(l)
+  }
+  /*
+   * HUSH: the conversation ended (session reset), so every line he has not
+   * sent yet is dropped. What is already on screen stays, the way sent chat
+   * does. Without this the aborted turn's last lines kept arriving after you
+   * had walked away. Waiters are released, and a tool that was waiting
+   * checks its turn's abort signal before it runs (afterQuiet).
+   */
+  const hush = () => {
+    const jobs = running ? [running, ...queue] : [...queue]
+    queue.length = 0
+    running = null
+    live = null
+    for (const job of jobs) job.cancel?.()
+    runNext()
+  }
+  const endConversation = () => {
+    session?.reset()
+    hush()
   }
   const handle = (ev) => {
     if (ev.type === 'say') say(ev.text)
@@ -1264,7 +1300,7 @@ export function installNPC(noa, {
        * conversation would reset the very exchange that sent him. This only
        * ends it once the turn is over and you have actually walked off. */
       talking = false
-      session?.reset()
+      endConversation()
     }
 
     /*
@@ -1334,7 +1370,11 @@ export function installNPC(noa, {
       limbSwing: stride.swing, limbSwingAmount: stride.amount, crouching: pose.crouching,
       attack: pose.attack, swimAmount: pose.swimAmount, visuallySwimming: pose.swimming,
       // Model pitch shares a sign with camera pitch: positive is DOWN.
-      headPitch: -Math.atan2(rise, Math.max(flat, 0.001)) + typingNod,
+      // The typing nod rides on top of the look, inside vanilla's head range
+      // (Entity.setXRot clamps to +-90 degrees), so looking down at a visitor
+      // below him and typing never tips his head past straight down.
+      headPitch: Math.max(-HEAD_PITCH_MAX, Math.min(HEAD_PITCH_MAX,
+        -Math.atan2(rise, Math.max(flat, 0.001)) + typingNod)),
       headYaw: angleDelta(bodyYaw, toLook),
     })
     model.root.rotation.y = bodyYaw
@@ -1397,7 +1437,7 @@ export function installNPC(noa, {
       gone = true
       endWalk(new Error('he left the game'))
       talking = false
-      session?.reset()
+      endConversation()
       body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
       body.gravityMultiplier = 0
       model.root.setEnabled(false)
@@ -1464,7 +1504,7 @@ export function installNPC(noa, {
     /** The tools he actually has, in Anthropic's format. For the console. */
     get toolSchemas() { return tools.schemas },
     /** Force a conversation from a test or the console, without walking. */
-    _setTalking(v) { talking = !!v; remote = false; if (!v) session?.reset() },
+    _setTalking(v) { talking = !!v; remote = false; if (!v) endConversation() },
     /** Feed one agent event (say, delta, retract, stream_end) straight to
      *  his mouth, for the spec that checks the line queue keeps order. */
     _speak(ev) { handle(ev) },
@@ -1482,7 +1522,7 @@ export function installNPC(noa, {
     afterSaid(fn) {
       let fired = false
       const go = () => { if (!fired) { fired = true; fn() } }
-      enqueue({ start(done) { try { go() } finally { done() } } })
+      enqueue({ start(done) { try { go() } finally { done() } }, cancel: go })
       setTimeout(go, QUIET_MAX_MS)
     },
     /** True while he is composing a line that is not on screen yet. */

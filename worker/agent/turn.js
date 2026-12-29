@@ -81,7 +81,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   }
   if (!begun.ok) {
     await upstream.discard?.()
-    return { status: begun.status, reply: begun.left ? gone() : say(begun.refuse) }
+    return { status: begun.status, reply: begun.left ? gone() : { ...say(begun.refuse), ...(begun.busy ? { busy: true } : {}) } }
   }
 
   /* The name shortcut, before any model call (FIRE_AND_FORGET above). */

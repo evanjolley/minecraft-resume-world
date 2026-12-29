@@ -103,11 +103,11 @@ export function createToolRegistry() {
      * says so in its error. Revisit when there are enough tools that the
      * checks start being copy-paste.
      */
-    async run(name, input) {
+    async run(name, input, ctx = {}) {
       const tool = tools.get(name)
       if (!tool) return { content: `No such tool: ${name}`, is_error: true }
       try {
-        const out = await tool.run(input ?? {})
+        const out = await tool.run(input ?? {}, ctx)
         // Tool results are TEXT to the model. An object is JSON, so a tool
         // that reports structured world state does not have to prose it.
         return {
@@ -142,6 +142,14 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
   let busy = false
   const queued = []
   let queuedEvent = null
+  /*
+   * THE TURN IN FLIGHT, so reset() can stop it. Walking away used to clear
+   * the history and leave the running turn going, and its lines turned up
+   * after the conversation had ended. reset() aborts this controller: the
+   * backend's fetch is cancelled, nothing the turn produces afterwards is
+   * emitted or recorded, and no tool it asked for starts.
+   */
+  let inflight = null
 
   /**
    * @param {string} text  what the player said
@@ -165,6 +173,11 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
       return { queued: true }
     }
     busy = true
+    const ctl = new AbortController()
+    const { signal } = ctl
+    inflight = ctl
+    /* Every event of this turn goes through here, so an aborted turn is mute. */
+    const emit = (ev) => { if (!signal.aborted) onEvent(ev) }
     try {
       messages.push({ role: 'user', content: text })
 
@@ -182,33 +195,37 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
          */
         let streamed = ''
         const stream = {
-          text: (t) => { if (!t) return; streamed += t; onEvent({ type: 'delta', text: t }) },
-          retract: () => { if (streamed) onEvent({ type: 'retract' }); streamed = '' },
+          text: (t) => { if (!t) return; streamed += t; emit({ type: 'delta', text: t }) },
+          retract: () => { if (streamed) emit({ type: 'retract' }); streamed = '' },
         }
         let reply
         try {
-          reply = await backend({ system, messages, tools: tools.schemas, stream })
+          reply = await backend({ system, messages, tools: tools.schemas, stream, signal })
         } catch (err) {
+          if (signal.aborted) return { aborted: true }
           /* A half-streamed line from a reply that never arrived is taken
            * back, so the body's line queue (npc.js) is not left waiting on
            * the rest of it forever. */
           stream.retract()
           throw err
         }
+        /* Reset while the reply was on its way: the history it belongs to is
+         * gone, so it is not recorded and not said. */
+        if (signal.aborted) return { aborted: true }
         const content = reply.content ?? []
         messages.push({ role: 'assistant', content })
 
         const finalText = content.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n')
         if (streamed) {
           if (sameWords(finalText).startsWith(sameWords(streamed))) {
-            onEvent({ type: 'stream_end', text: finalText })
+            emit({ type: 'stream_end', text: finalText })
           } else {
-            onEvent({ type: 'retract' })
-            if (finalText) onEvent({ type: 'say', text: finalText })
+            emit({ type: 'retract' })
+            if (finalText) emit({ type: 'say', text: finalText })
           }
         } else {
           for (const block of content) {
-            if (block.type === 'text' && block.text) onEvent({ type: 'say', text: block.text })
+            if (block.type === 'text' && block.text) emit({ type: 'say', text: block.text })
           }
         }
 
@@ -221,7 +238,7 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
          */
         if (!content.some((b) => b.type === 'text' && b.text)) {
           const line = calls.map((c) => announce[c.name]).find(Boolean)
-          if (line) onEvent({ type: 'say', text: line })
+          if (line) emit({ type: 'say', text: line })
         }
         if (reply.stop_reason !== 'tool_use' || calls.length === 0) {
           return { turns: turn + 1 }
@@ -236,14 +253,16 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
          */
         const results = []
         for (const call of calls) {
-          onEvent({ type: 'tool_use', name: call.name, input: call.input })
-          const result = await tools.run(call.name, call.input)
-          onEvent({ type: 'tool_result', name: call.name, ...result })
+          if (signal.aborted) return { aborted: true }
+          emit({ type: 'tool_use', name: call.name, input: call.input })
+          const result = await tools.run(call.name, call.input, { signal })
+          emit({ type: 'tool_result', name: call.name, ...result })
           results.push({
             type: 'tool_result', tool_use_id: call.id,
             content: result.content, is_error: result.is_error,
           })
         }
+        if (signal.aborted) return { aborted: true }
         messages.push({ role: 'user', content: results })
       }
 
@@ -252,11 +271,15 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
        * a bug in the prompt or the tools, and the player should get a sentence
        * instead of silence while we find out which.
        */
-      onEvent({ type: 'error', text: 'gave up after too many tool calls' })
+      emit({ type: 'error', text: 'gave up after too many tool calls' })
       return { turns: maxTurns, exhausted: true }
     } finally {
-      busy = false
-      if (queued.length) {
+      /* A reset already handed the session on; a newer turn may be running. */
+      if (inflight === ctl) {
+        inflight = null
+        busy = false
+      }
+      if (!signal.aborted && queued.length) {
         const next = queued.splice(0).join('\n')
         const ev = queuedEvent
         queuedEvent = null
@@ -270,6 +293,12 @@ export function createAgentSession({ backend, tools, system = '', maxTurns = 8, 
     get busy() { return busy },
     /** Read-only, for the console and for tests that assert on the loop. */
     get transcript() { return messages.map((m) => ({ ...m })) },
-    reset() { messages.length = 0; queued.length = 0 },
+    /** Forget the conversation and stop the turn in flight, if any. */
+    reset() {
+      messages.length = 0
+      queued.length = 0
+      queuedEvent = null
+      if (inflight) { inflight.abort(); inflight = null; busy = false }
+    },
   }
 }

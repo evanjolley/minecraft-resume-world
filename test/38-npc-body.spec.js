@@ -629,6 +629,46 @@ test('the tool refuses a destination it cannot take a number from',
  * person walking. Frames across a walk, so the legs are caught at different
  * points in the cycle rather than at whichever phase a single shot lands on.
  */
+test('the typing nod never tips his head past straight down', async ({ page }) => {
+  /* Looking at a spot just under his feet (about 90 degrees down), with a
+   * stalled line holding him in the composing pose. */
+  const r = await page.evaluate(async () => {
+    const e = window.game.aiEvan
+    const p = [...e.position]
+    const pitch = () => e.model.parts.head.pivot.rotation.x
+    const ticks = (n) => new Promise((res) => {
+      let k = 0
+      const off = () => window.noa.off('tick', f)
+      const f = () => { if (++k >= n) { off(); res() } }
+      window.noa.on('tick', f)
+    })
+    e.lookAt([p[0] + 0.001, p[1] - 4, p[2]])
+    e._setPacing(true)
+    e._markHeard('')
+    e._speak({ type: 'delta', text: 'Let me think about' })
+    await ticks(20)
+    const out = { composing: e.composing, down: pitch() }
+    e._speak({ type: 'retract' })
+    e._setPacing(false)
+    e.lookAt(null)
+    /* Level: the nod still shows when there is room for it. */
+    e.lookAt([p[0] + 5, p[1] + 1.5, p[2]])
+    e._setPacing(true)
+    e._speak({ type: 'delta', text: 'Let me think about' })
+    await ticks(20)
+    out.level = pitch()
+    e._speak({ type: 'retract' })
+    e._setPacing(false)
+    e.lookAt(null)
+    return out
+  })
+  expect(r.composing).toBe(true)
+  expect(r.down).toBeLessThanOrEqual(Math.PI / 2 + 1e-6)
+  expect(r.down).toBeGreaterThan(Math.PI / 2 - 0.05)
+  expect(r.level).toBeGreaterThan(0.2)
+  expect(r.level).toBeLessThan(0.5)
+})
+
 test('screenshots: Evan falls into a pit mined under him', async ({ page }) => {
   /*
    * The evidence for the test above, which can only say he is lower.

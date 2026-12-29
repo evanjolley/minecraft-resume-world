@@ -343,7 +343,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
  * it knows, it knows from the transcript, exactly like the thing replacing it.
  */
 export async function stubBackend(request) {
-  await sleep(stubLatency())
+  /* Cut short by a reset (agent.js aborts the turn); the reply is discarded. */
+  await sleepUnless(stubLatency(), request.signal)
   return replyTo(request)
 }
 
@@ -543,13 +544,14 @@ const SESSION_ID = (() => {
  * @param {function} [opts.fetch]   injected in tests.
  */
 export function workerBackend({ url = '/api/agent', fetch: f = globalThis.fetch } = {}) {
-  return async ({ messages, tools }) => {
+  return async ({ messages, tools, signal }) => {
     let res
     try {
       res = await f(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sessionId: SESSION_ID, messages, tools }),
+        signal,
       })
     } catch {
       /*
@@ -622,8 +624,38 @@ export function localVisitorId(storage = globalThis.localStorage) {
  * @param {string} [opts.url]
  * @param {function} [opts.fetch]
  */
-export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/evan', fetch: f = globalThis.fetch } = {}) {
-  return async ({ messages, tools, stream }) => {
+export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/evan', fetch: f = globalThis.fetch, busyRetryMs = BUSY_RETRY_MS } = {}) {
+  const once = oneRequest(visitorId, url, f)
+  /*
+   * STILL ANSWERING THE LAST ONE. A turn the visitor walked away from is
+   * aborted here (agent.js reset), but the server finishes it anyway, so
+   * spend and memory land whole (docs/CONCURRENCY.md), and holds the
+   * visitor's turn lease until it does. A message sent in that window gets
+   * the lease's refusal, marked `busy`, instead of an answer. That is a
+   * wait, not an answer: try again a few times, backing off, and only say
+   * the refusal if the lease is still held after that.
+   *
+   * Rejected: polling every second for as long as it takes. Every try is a
+   * request against the per-ticket limit (12 a minute, worker/guard/config.js),
+   * so four spaced tries (about 14 s) is the most this should spend.
+   */
+  return async (req) => {
+    for (let i = 0; ; i++) {
+      const reply = await once(req)
+      if (!reply?.busy || req.signal?.aborted || i >= busyRetryMs.length) return reply
+      await sleepUnless(busyRetryMs[i], req.signal)
+    }
+  }
+}
+
+const BUSY_RETRY_MS = [1500, 2500, 4000, 6000]
+const sleepUnless = (ms, signal) => new Promise((r) => {
+  const t = setTimeout(r, ms)
+  signal?.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true })
+})
+
+function oneRequest(visitorId, url, f) {
+  return async ({ messages, tools, stream, signal }) => {
     const last = messages[messages.length - 1]
     const body = { visitorId: visitorId(), tools: (tools ?? []).map((t) => t.name) }
     /* STREAMING when the caller can show text as it comes (agent.js passes
@@ -640,6 +672,7 @@ export function evanBackend({ visitorId = () => localVisitorId(), url = '/api/ev
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(await ticketHeaders(body.visitorId, f)) },
         body: JSON.stringify(body),
+        signal,
       })
       res = await send()
       if (res.status === 401) { dropTicket(); res = await send() }

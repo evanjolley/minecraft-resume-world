@@ -211,7 +211,10 @@ export class MemoryStore {
     }
     const leaseUntil = Number(this.get('lease_until') ?? 0)
     if (leaseUntil > now) {
-      return { ok: false, status: 429, refuse: 'Hang on, still answering your last one.' }
+      /* `busy`: a wait, not an answer. The browser retries it (src/aiEvan.js
+       * evanBackend), which matters after it aborted a turn this lease is
+       * still finishing. */
+      return { ok: false, status: 429, busy: true, refuse: 'Hang on, still answering your last one.' }
     }
     /* Only for things the visitor TYPED. Tool results come back as fast as
      * the browser can run the tool, and throttling them would strand a turn
