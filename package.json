@@ -10,6 +10,7 @@
     "textures": "node scripts/build-textures.mjs",
     "paintings": "node scripts/build-paintings.mjs",
     "textures:ce": "node scripts/build-textures.mjs --source=ce",
+    "textures:refi": "node scripts/build-textures.mjs --source=refi",
     "textures:vanilla": "node scripts/build-textures.mjs --source=vanilla",
     "textures:no-cape": "node scripts/build-textures.mjs --no-cape",
     "sounds": "node scripts/build-sounds.mjs",

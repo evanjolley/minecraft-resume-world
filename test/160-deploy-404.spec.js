@@ -3,7 +3,7 @@
  *
  * Every other spec runs against `vite dev` over public/, which on a developer's
  * machine is usually the vanilla texture and sound set. The deployed site is
- * the free set (textures=ce, sounds=free) moved under content-hashed /h/<hash>/
+ * the free set (textures=refi, sounds=free) moved under content-hashed /h/<hash>/
  * directories, and a file the ce build never produced is invisible to the
  * whole rest of the suite: dev serves the vanilla copy, production serves a
  * 404 and the HUD quietly falls back to something worse. That is how the

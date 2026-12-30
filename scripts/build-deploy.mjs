@@ -9,7 +9,7 @@
  * he deployed. Now:
  *
  *   1. copy public/ into a temp staging dir, minus what is rebuilt or banned
- *   2. build the free textures (ce, no cape) and free sounds INTO the staging
+ *   2. build the free textures (refi over ce, no cape) and free sounds INTO the staging
  *      dir (WORLD_PUBLIC_DIR, read by both asset scripts)
  *   3. vite build with publicDir = the staging dir
  *   4. strip terrain and vanilla paintings, re-encode every PNG in dist/ at
@@ -273,7 +273,7 @@ try {
 
   /* 2. Free assets into the staging dir. */
   const env = { WORLD_PUBLIC_DIR: stage }
-  run('node', ['scripts/build-textures.mjs', '--source=ce', '--no-cape'], env)
+  run('node', ['scripts/build-textures.mjs', '--source=refi', '--no-cape'], env)
   run('node', ['scripts/build-sounds.mjs', '--source=free'], env)
 
   /* 3. The bundle. */

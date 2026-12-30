@@ -21,12 +21,17 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
+// DEPLOY_CHECK_DIST points the check at another directory; test/180 uses it
+// to prove the gate on fixtures without building a whole deploy.
+const DIST = process.env.DEPLOY_CHECK_DIST || join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 
-// [directory, the one source that may be served, what the other one is]
+// [directory, the sources that may be served, what anything else is]
+// textures: `refi` (REFI over Pixel Perfection CE, what build:deploy builds
+// since 2026-12-30) and `ce` (CE alone, the set before it) are both openly
+// licensed. An allow-list, not a deny-list: an unknown marker is refused too.
 const REQUIRED = [
-  ['textures', 'ce', 'Mojang textures from a local Minecraft install'],
-  ['sounds', 'free', 'Mojang audio from a local Minecraft install'],
+  ['textures', ['refi', 'ce'], 'Mojang textures from a local Minecraft install'],
+  ['sounds', ['free'], 'Mojang audio from a local Minecraft install'],
 ]
 
 /*
@@ -151,9 +156,9 @@ for (const [dir, allowed, otherwise] of REQUIRED) {
     continue
   }
   const found = readFileSync(marker, 'utf8').trim()
-  if (found !== allowed) {
+  if (!allowed.includes(found)) {
     problems.push(
-      `dist/${dir}/ was built from "${found}", not "${allowed}" -- that is ${otherwise}`)
+      `dist/${dir}/ was built from "${found}", not ${allowed.map(a => `"${a}"`).join(' or ')} -- that is ${otherwise}`)
   }
 }
 
@@ -164,5 +169,6 @@ if (problems.length) {
   process.exit(1)
 }
 
-console.log('deploy assets: textures=ce, sounds=free, no terrain, no vanilla painting art,'
+console.log(`deploy assets: textures=${readFileSync(join(DIST, 'textures', '.source'), 'utf8').trim()}, sounds=free,`
+  + ' no terrain, no vanilla painting art,'
   + ' no cape -- redistributable')

@@ -3,7 +3,9 @@
  * Builds public/textures/ from a chosen source.
  *
  *   npm run textures            -> rebuild whatever is already installed
- *   npm run textures:ce         -> Pixel Perfection CE (committed, CC-BY-SA-4.0)
+ *   npm run textures:refi       -> REFI blocks/items + Pixel Perfection CE for
+ *                                  the rest (committed, CC-BY-SA-4.0; the deploy set)
+ *   npm run textures:ce         -> Pixel Perfection CE only (committed, CC-BY-SA-4.0)
  *   npm run textures:vanilla    -> your own Minecraft install
  *
  * The plain `textures` script deliberately names no source, so it means
@@ -52,6 +54,18 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
  * own public/ (which may hold local vanilla assets). See scripts/build-deploy.mjs. */
 const PUBLIC = process.env.WORLD_PUBLIC_DIR || join(ROOT, 'public')
 const CE_SRC = join(ROOT, 'textures-src', 'ce')
+/*
+ * REFI Textures (MysticTempest, CC BY-SA 4.0), the public build's block and
+ * item source since 2026-12-30. Its palette is far closer to vanilla than
+ * CE's browns, and it draws the 1.17+ blocks CE predates, so most of the
+ * CE_SUBSTITUTES recolours below stop being needed under `--source=refi`.
+ * The files keep their upstream Luanti names; mapping.json says which vanilla
+ * name each one draws. Anything unmapped falls through to CE exactly as before,
+ * so `refi` is "CE with REFI on top", never a world with holes in it.
+ * Road not taken: renaming the files to vanilla names on import. The upstream
+ * names make every file traceable to its source path without a lookup.
+ */
+const REFI_SRC = join(ROOT, 'textures-src', 'refi')
 
 /*
  * Output is built into a staging directory and swapped in at the end.
@@ -875,7 +889,8 @@ async function decode(file) {
  * can produce a moving texture at all.
  *
  * If the source is too short -- which is every substituted CE texture, since
- * CE ships no animated fluids -- frame 0 is repeated. The layout stays
+ * CE ships no animated fluids -- its frames are looped (a single frame is
+ * simply repeated). The layout stays
  * identical either way, which is what lets src/terrainAnimation.js compute
  * layer indices without asking the build what it managed to find.
  */
@@ -884,7 +899,10 @@ async function decodeFrames(file, count) {
   const available = Math.floor(height / width)
   const out = []
   for (let i = 0; i < count; i++) {
-    const top = Math.min(i, available - 1) * width
+    // Looped rather than clamped: REFI's water is 16 frames where the world
+    // plays 32, and holding the last frame for half the cycle reads as a
+    // stutter. A one-frame source (every CE substitute) is unchanged.
+    const top = (i % available) * width
     out.push(await sharp(file)
       .extract({ left: 0, top, width, height: width })
       .resize(TILE, TILE, { kernel: 'nearest' })
@@ -966,6 +984,19 @@ const GREY_ENOUGH_TO_TINT = 0.22
  * so the biome tint lands at the brightness it was chosen for. In place.
  */
 const REGREY_MEAN = 165
+/*
+ * REFI's leaves, retuned. Upstream draws them pre-coloured, dark and very
+ * saturated (oak averages luminance 39 against vanilla's tinted ~79), and the
+ * desaturated set it also ships (mcla_desat_leaves_*, what mapping.json uses)
+ * is right in hue once tinted but sits at a mean of 78-117 where vanilla's
+ * greyscale leaves sit near REGREY_MEAN. regreyed() levels each to that mean
+ * and the recipe's biome tint does the rest -- a colour adjustment only, the
+ * same one CE's orange birch already gets. Cherry and pale oak are not
+ * biome-tinted in Minecraft and keep REFI's own colours.
+ */
+const CUTOUT_NAMES = new Set(ATLAS_PAGES.filter(p => p.hasAlpha && !p.blend).flatMap(p => p.names))
+const REFI_REGREY = new Set(['oak_leaves', 'spruce_leaves', 'birch_leaves', 'jungle_leaves',
+  'acacia_leaves', 'dark_oak_leaves', 'mangrove_leaves'])
 function regreyed(buf) {
   let sum = 0, n = 0
   for (let i = 0; i < buf.length; i += 4) {
@@ -1095,8 +1126,9 @@ function orient(src, code) {
  * Resolve every material name to a file path, per source.
  * Returns { path(name) -> file, substituted: Set<string> }.
  */
-function resolver(dir, allowSubstitutes) {
-  const file = (n) => join(dir, `${n}.png`)
+function resolver(dir, allowSubstitutes, alt = null) {
+  // `alt` (name -> path) is a second pack layered over `dir`: REFI over CE.
+  const file = (n) => alt?.get(n) ?? join(dir, `${n}.png`)
   const substituted = new Map()
   const need = new Set(MATERIALS)
   for (const r of Object.values(MATERIAL_RECIPES)) if (r.overlay) need.add(r.overlay)
@@ -1122,8 +1154,8 @@ function resolver(dir, allowSubstitutes) {
  * Decode every material into a Map of name -> 16x16 RGBA buffer, applying
  * substitution, biome tint and overlay compositing along the way.
  */
-async function decodeAll(dir, allowSubstitutes) {
-  const { file, substituted } = resolver(dir, allowSubstitutes)
+async function decodeAll(dir, allowSubstitutes, alt = null) {
+  const { file, substituted } = resolver(dir, allowSubstitutes, alt)
   const raw = new Map()
   const need = new Set(MATERIALS)
   for (const r of Object.values(MATERIAL_RECIPES)) if (r.overlay) need.add(r.overlay)
@@ -1134,6 +1166,16 @@ async function decodeAll(dir, allowSubstitutes) {
     const s = substituted.get(name)
     const buf = await decode(file(s ? s.from : name))
     if (s) multiply(buf, s.mul)
+    // REFI leaves: luminance, levelled to vanilla's mean, then the recipe's
+    // biome tint below. See REFI_REGREY.
+    if (!s && alt?.has(name) && REFI_REGREY.has(name)) regreyed(buf)
+    /* REFI anti-aliases some cutout edges with partial alpha. On a cutout
+     * page that alpha is thresholded by the shader anyway; snapping it here
+     * at the same 50% makes the result explicit and keeps assertAlphaClasses
+     * quiet about a pack that is otherwise correct. */
+    if (!s && alt?.has(name) && CUTOUT_NAMES.has(name)) {
+      for (let i = 3; i < buf.length; i += 4) buf[i] = buf[i] >= 128 ? 255 : 0
+    }
     raw.set(name, buf)
   })
 
@@ -1261,6 +1303,17 @@ async function decodeAll(dir, allowSubstitutes) {
 
   const frameCount = [...frames.values()].reduce((n, f) => n + f.length, 0)
   console.log(`  decoded ${raw.size} textures (${substituted.size} substituted, ${tinted} biome-tinted)`)
+  if (alt) {
+    const fromAlt = [...need].filter(n => alt.has(n))
+    const fromBase = [...need].filter(n => !alt.has(n) && !substituted.has(n))
+    console.log(`  coverage: ${fromAlt.length} REFI, ${fromBase.length} CE, ${substituted.size} CE recolours `
+      + `(of ${need.size} block textures)`)
+    if (process.env.TEXTURE_COVERAGE) {
+      writeFileSync(process.env.TEXTURE_COVERAGE, JSON.stringify({
+        refi: fromAlt.sort(), ce: fromBase.sort(), recolour: [...substituted.keys()].sort(),
+      }, null, 1))
+    }
+  }
   console.log(`  ${frameCount} animation frames across ${frames.size} textures `
     + `(${verified} verified against .mcmeta)`)
   return raw
@@ -1484,8 +1537,24 @@ async function uiFromVanilla(jar, tmp) {
   console.log(`  extracted ${Object.keys(SPRITES).length + 1} UI sprites`)
 }
 
-async function fromCE() {
-  const raw = await decodeAll(join(CE_SRC, 'block'), true)
+/** REFI's mapping.json as two name -> absolute path Maps. */
+function refiMaps() {
+  const m = JSON.parse(readFileSync(join(REFI_SRC, 'mapping.json'), 'utf8'))
+  const toMap = (o) => new Map(Object.entries(o).map(([k, f]) => [k, join(REFI_SRC, 'textures', `${f}.png`)]))
+  const blocks = toMap(m.blocks), items = toMap(m.items)
+  const absent = [...blocks.values(), ...items.values()].filter(f => !existsSync(f))
+  if (absent.length) throw new Error(`mapping.json names ${absent.length} missing REFI file(s):\n  ${absent.join('\n  ')}`)
+  return { blocks, items }
+}
+
+/*
+ * `refi` = false: Pixel Perfection CE alone, the pre-2026-12-30 public set.
+ * `refi` = true:  REFI's blocks and items layered over CE (see REFI_SRC). GUI,
+ * effect icons, crack, sun/moon, mob skins and Steve stay CE either way.
+ */
+async function fromCE(refi = false) {
+  const R = refi ? refiMaps() : null
+  const raw = await decodeAll(join(CE_SRC, 'block'), true, R?.blocks)
   await writeTextures(raw)
   await buildHeldAtlases(raw)
 
@@ -1500,7 +1569,10 @@ async function fromCE() {
    * tree is not. build-sounds.mjs already does this for audio; textures did
    * not, so /textures/NOTICE.txt 404'd for anyone who followed the credit.
    */
-  copyFileSync(join(CE_SRC, 'NOTICE.txt'), join(OUT, 'NOTICE.txt'))
+  if (R) {
+    writeFileSync(join(OUT, 'NOTICE.txt'), readFileSync(join(REFI_SRC, 'NOTICE.txt'), 'utf8')
+      + '\n' + '-'.repeat(72) + '\n\n' + readFileSync(join(CE_SRC, 'NOTICE.txt'), 'utf8'))
+  } else copyFileSync(join(CE_SRC, 'NOTICE.txt'), join(OUT, 'NOTICE.txt'))
   // Overwrites the verbatim copy the loop above made: the sheet ships on
   // black, and the sky wants it cut out.
   await emitMoonPhases(join(CE_SRC, 'moon_phases.png'))
@@ -1527,7 +1599,16 @@ async function fromCE() {
    * items resolve from `block/` since vanilla's own item model for torches
    * and ladders is a flat block texture.
    */
+  // Under REFI a plank-derived sprite reads the BUILT plank (REFI's), not CE's.
+  const plankSrc = (mat) => {
+    const ce = join(CE_SRC, 'block', `${mat}.png`)
+    return !R && existsSync(ce) ? ce : join(OUT, `${mat}.png`)
+  }
   const missingItems = await emitItems(async (name, from) => {
+    if (R) {
+      const hit = from === 'block' ? R.blocks.get(name) : R.items.get(name)
+      if (hit) return hit
+    }
     if (from === 'block') {
       // A substituted block (blocks part 4: doors, saplings, soul torch,
       // lever) has no CE file, but its derived 16x16 is already built.
@@ -1546,8 +1627,7 @@ async function fromCE() {
       const mat = !hanging ? `${w}_planks`
         : w === 'crimson' || w === 'warped' ? `stripped_${w}_stem`
           : w === 'bamboo' ? 'stripped_bamboo_block' : `stripped_${w}_log`
-      const ce = join(CE_SRC, 'block', `${mat}.png`)
-      const src = existsSync(ce) ? ce : join(OUT, `${mat}.png`)
+      const src = plankSrc(mat)
       if (!existsSync(src)) return null
       mkdirSync(join(OUT, 'item'), { recursive: true })
       return deriveSignFromPlanks(src, join(OUT, 'item', `.tmp-${name}.png`),
@@ -1558,8 +1638,7 @@ async function fromCE() {
     const door = /^(\w+)_door$/.exec(name)
     if (door) {
       const mat = door[1] === 'iron' ? 'iron_block' : `${door[1]}_planks`
-      const ce = join(CE_SRC, 'block', `${mat}.png`)
-      const src = existsSync(ce) ? ce : join(OUT, `${mat}.png`)
+      const src = plankSrc(mat)
       if (!existsSync(src)) return null
       mkdirSync(join(OUT, 'item'), { recursive: true })
       return deriveSignFromPlanks(src, join(OUT, 'item', `.tmp-${name}.png`), DOOR_SPRITE_MASK)
@@ -1598,7 +1677,7 @@ async function fromCE() {
   // Normalised to RGBA: skins ship as palette PNGs, and the model's material
   // needs a predictable alpha channel for the hat/jacket overlay layers.
   await sharp(join(CE_SRC, 'entity', 'steve.png')).ensureAlpha().png().toFile(join(SKINS, 'default.png'))
-  console.log('built from Pixel Perfection CE')
+  console.log(R ? 'built from REFI Textures over Pixel Perfection CE' : 'built from Pixel Perfection CE')
 }
 
 async function fromVanilla() {
@@ -1856,7 +1935,9 @@ const started = Date.now()
 rmSync(STAGE, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 if (source === 'vanilla') await fromVanilla()
-else await fromCE()
+else if (source === 'refi') await fromCE(true)
+else if (source === 'ce') await fromCE()
+else throw new Error(`unknown texture source "${source}" (vanilla, refi or ce)`)
 
 writeFileSync(join(OUT, '.source'), source)
 

@@ -86,7 +86,7 @@ test.describe('vanilla assets only for the dev cookie', () => {
     const page = await context.newPage()
     await page.goto(`https://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => !!(window.noa && window.game), null, { timeout: 120_000, polling: 200 })
-    expect(await textureSource(page)).toBe('ce')
+    expect(await textureSource(page)).toBe('refi')
     expect(await soundSource(page)).toBe('free')
     expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(false)
     const probe = await page.evaluate(async () => {
@@ -126,7 +126,7 @@ test.describe('vanilla assets only for the dev cookie', () => {
     await page.reload()
     await page.waitForFunction(() => !!(window.noa && window.game), null, { timeout: 120_000, polling: 200 })
     expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(false)
-    expect(await textureSource(page)).toBe('ce')
+    expect(await textureSource(page)).toBe('refi')
     await context.close()
   })
 })

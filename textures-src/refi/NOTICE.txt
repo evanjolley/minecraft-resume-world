@@ -1,0 +1,39 @@
+Block and item textures in this directory are from REFI Textures.
+
+  Author:  MysticTempest
+  License: Creative Commons Attribution-ShareAlike 4.0 International
+           https://creativecommons.org/licenses/by-sa/4.0/
+           (full legal code in License.txt, copied from the upstream repo)
+  Source:  https://github.com/MysticTempest/REFI_Textures
+           commit ab86c832875212f3aff151687a8ccf5d63e67166 (2026-11-21)
+
+`textures/` holds only the files the world uses, copied unmodified from the
+upstream `textures/` folder and keeping their upstream (Luanti/Mineclonia)
+names. `mapping.json` maps each vanilla texture name the world asks for to
+the REFI file that draws it, and records the upstream path of every file.
+Nothing from the pack's minetest_game_mods/, mcimport_mods/ or skyfactory/
+folders is used.
+
+Modifications, all made by scripts/build-textures.mjs at build time (the
+committed files are unmodified):
+  - Every texture is renamed to its vanilla name, cropped to its first
+    16x16 frame where the build needs a still, and packed into the atlas.
+  - Leaves (oak, spruce, birch, jungle, acacia, dark oak, mangrove): the
+    upstream art is darker and more saturated than vanilla's. The build
+    reduces each to its luminance, scales that to a fixed mean (REGREY_MEAN)
+    and then multiplies it by the world's biome colour. This is a colour
+    adjustment only; no pixel is moved or redrawn. See REFI_REGREY.
+  - Grass, short grass, ferns and other greyscale art are multiplied by the
+    biome colour, as Minecraft itself does at render time.
+  - Partial alpha on cutout textures (plants, doors, rails) is snapped to
+    fully opaque or fully clear at 50%, which is what the cutout shader
+    does to it anyway.
+  - The lava strips are looped to the world's frame count.
+  - Door and sign item sprites are cut from REFI planks in a door or sign
+    outline (deriveSignFromPlanks).
+
+Anything the world needs that REFI does not draw (GUI, effect icons, crack
+overlay, mob and player skins, sun and moon, and the blocks listed as
+missing in the build log) still comes from Pixel Perfection CE; see
+../ce/NOTICE.txt. The combined texture atlas is therefore a derivative of
+both packs and is offered under CC BY-SA 4.0.

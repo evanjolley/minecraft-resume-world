@@ -227,6 +227,30 @@ Two more substitutions worth knowing, both flagged in the build script: sand's
 click and the item-pickup blip are Kenney UI clicks, because Minetest has no
 interface audio at all to borrow.
 
+## The public texture set: REFI over Pixel Perfection CE (2026-12-30)
+
+`npm run build:deploy` builds textures with `--source=refi`: block and item art
+from REFI Textures by MysticTempest (CC BY-SA 4.0,
+https://github.com/MysticTempest/REFI_Textures, vendored under
+`textures-src/refi/` with `mapping.json` from vanilla names to REFI files),
+layered over Pixel Perfection CE, which still supplies the GUI, effect icons,
+crack overlay, sun and moon, mob and player skins and any block REFI does not
+draw. Of the 563 block textures the world asks for, 502 come from REFI, 33 from
+CE and 28 are CE recolours (199 were recolours under CE alone). The build
+prints that line as `coverage:`; `TEXTURE_COVERAGE=<file>` writes the lists.
+
+Picked over CE on look alone: REFI's stone, cobble, planks, sand and gravel use
+vanilla's palette where CE's are brown. Some REFI files were mapped and then
+dropped back to CE because they read as a different block: bricks (drawn
+yellow-brown), water (purple next to vanilla's blue), stained
+terracotta (drawn as bright as concrete), end stone (green), glowstone,
+basalt, bone block, nether gold and quartz ores (drawn as overlays on black),
+crimson and warped stem tops, and lanterns. REFI leaves are levelled to
+vanilla's brightness before the biome tint (`REFI_REGREY`). Modifications are
+listed in `textures-src/refi/NOTICE.txt`; the combined atlas is CC BY-SA 4.0.
+`scripts/check-deploy-assets.mjs` accepts `refi` or `ce` and refuses anything
+else, vanilla included. `npm run textures:ce` still builds CE alone.
+
 ## Which asset source is installed, and the two ways it gets changed for you
 
 Both asset builds can emit from a committed, openly licensed source or from a
@@ -256,7 +280,7 @@ not built because nothing has ever been deployed. Worth doing before deploying
 becomes routine.
 
 `scripts/check-deploy-assets.mjs` runs last in `build:deploy` and asserts
-`dist/textures/.source` is `ce` and `dist/sounds/.source` is `free`, failing the
+`dist/textures/.source` is `refi` (or `ce`) and `dist/sounds/.source` is `free`, failing the
 build otherwise. The pinned flags are a convention; this is the thing that
 notices when an edit breaks it. It reads `dist/` rather than `public/` on
 purpose -- `public/` is a working directory and is allowed to be vanilla,
