@@ -308,3 +308,47 @@ Not done, and worth knowing:
 - Full Retina resolution (`adaptToDeviceRatio`) would make the world sharper at 4x the pixels. It is a visual change, so it was not made. With Auto scale in place it would be safe to offer as a 200% option.
 - Frame cost while AI Evan's reply streams was not measured. His lines are paced by timers and appended as chat DOM rows, so the per frame cost should be small, but nothing here proves that.
 - WASD response (median 48 ms) is bounded by the 30 Hz tick. Item 12 above covers it, and it touches movement fidelity.
+
+## Results, boot canvas pass (2026-12-29, late)
+
+Measured on the `build:deploy` output served by test/helpers/deployServer.js, headless Chromium on the real GPU (ANGLE Metal, M4 Pro), 1280x720, load average 2.5 to 3.9 from other agents. Scratch probes, not committed: CPU profiles symbolicated through a `vite build --sourcemap` copy with the same chunk hashes.
+
+What was measured and found already fine:
+
+| What | Number | Verdict |
+|---|---|---|
+| Heap over 3 rounds of /tp to all six POIs and back (36 trips), after forced GC | 64 MB at the hub, 64 MB after every round | no leak |
+| Scene objects over the same 36 trips | meshes 152 to 185, materials 48 to 72, textures 47 to 72 after the first round, then flat | bounded (one set per POI dimension), not a leak |
+| Frames after the fade lifts, 2.5 s per arrival, rAF timestamps | 0 missed frames on omaha, harvard and patronus-sf, with and without (faked) pointer lock; one 33 ms frame on 2 of 3 hub returns | clean |
+| The long frame of a trip | 130 to 240 ms, starts about 180 ms in, overlay opacity 1 | behind the black fade, by design (80 ms boost) |
+| Hub idle, nothing touched | render 0.6 to 0.8 ms CPU p50, 110 draw calls | small; not worth skipping frames (water, clouds and NPCs move) |
+| Mobile 4x (154-mobile-perf, before this pass) | worst frame after arrival 16.8 ms on 10 of 12 POI rows, 33.3 ms on the other 2 | already fine |
+
+An earlier version of the trip probe read `getComputedStyle(overlay).opacity` every frame and reported 10 to 20 frames over 20 ms after each arrival. That was the probe forcing a style recalc each frame; with rAF timestamps they are gone. Measure frame gaps from rAF timestamps.
+
+What a warm boot spends its main thread on (deploy build, 3 profiled boots): blockLight seeding and the light `get` (70 to 97 ms), noa's first chunk meshing, shader include processing (15 to 40 ms), and **noa's `doCanvasBugfix`, 50 to 78 ms**. That last one is a beforeRender listener in node_modules/noa-engine/src/lib/container.js that sets `canvas.width` to w + 1 and back on each of the first 12 frames, for an old Chrome on Mac bug. Each write reallocates the WebGL drawing buffer (MSAA x4).
+
+What changed:
+
+| Change | File | Before | After |
+|---|---|---|---|
+| noa's canvas toggle runs on the first frame only (swapped for a once wrapper right after `new Engine`) | src/main.js | 25 canvas width writes during boot; 50 to 78 ms in container.js | 3 writes; 0 to 47 ms (one toggle, sometimes the first frame's GPU sync lands on it) |
+| Warm boot, navigation to playable, 5 runs each | | 518 to 572 ms, median 551 | 492 to 535 ms, median 520 |
+| Long tasks during boot | | the second one (52 to 75 ms) in 4 of 5 boots | in 2 of 5 |
+
+The hub screenshot after boot is the same before and after (only the NPC's head pose differs). Guard: 99-perf-budget counts width writes on `#noa-canvas` during boot and fails over 4.
+
+Rejected or not done:
+
+- Deleting the canvas workaround entirely. Nothing here proves the old bug is gone in every Chrome a visitor runs, and one toggle is a few ms once.
+- A play budget for touch (phones never hold pointer lock, so chunkBudget gives them the 16 ms idle budget). 154-mobile-perf at 4x already shows 16.8 ms worst frames after arrival on almost every row, so there was no measured win to land.
+- Freeing per POI materials. They stop growing after one visit each (72), so it is memory, not a leak or a frame cost.
+- Rendering only when something changes. Hub render is under 1 ms CPU, and water, clouds, NPCs and particles change most frames.
+
+Ideas for a second pass:
+
+- Boot light seeding (blockLight.js `get` and the seed walk) is the biggest JS block left in boot, 70 to 97 ms. A chunk-local fast path for `get` (the caller already knows its chunk) could halve it, but it must stay byte identical.
+- Shader include processing at boot (15 to 40 ms): Babylon builds the same StandardMaterial effect variants each boot. Fewer distinct defines across the terrain and entity materials would compile fewer programs.
+- Measure frame cost while AI Evan's reply streams, still unmeasured.
+
+Specs after the change, chromium: 99-perf-budget, 99-perf-realworld, 154-mobile-perf and 172-prod-never-black with `PERF=1 NO_GL_FLAGS=1` (15 passed), then 21-ai-evan, 18-respawn-render and 99-perf-budget on swiftshader (19 passed). 3 width writes on both paths.
