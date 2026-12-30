@@ -1277,7 +1277,7 @@ so that nobody re-derives it and nobody mistakes a decision for an oversight.
 
 ## Also worth building
 
-- **Pig sounds.** Pigs are silent in the free sound set. The TenPlus1
+- **Pig sounds.** DONE 2026-12-30: Erdie's and dobroide's recordings (CC BY 4.0) fill `mob/pig/say` and `death`; see sounds-src/free/NOTICE.txt. Original note: pigs were silent in the free sound set. The TenPlus1
   samples (MIT, from mobs_animal) were pulled on 2026-10-25 because their
   copyright line had no year. Find a CC0 or fully credited pig recording, map
   it to `mob/pig/say1..3` and `mob/pig/death` in `scripts/build-sounds.mjs`,

@@ -358,7 +358,7 @@ Depends on nothing. Can be done in parallel with 1 and 2 by a different person.
   rather than snapping. Read that file's header before writing this; it has
   already solved the same problem.
 * **The free set.** `npm run build:deploy` runs `sounds:free`, and
-  `sounds-src/free/` has no water sample at all. Today a deploy would be silent
+  `sounds-src/free/` had no water sample at all (since 2026-12-30 it has splashes, swims and Yuval's CC0 water ambience, but still no underwater loop). Today a deploy would be silent
   under water, which is no worse than now but is a regression against the
   vanilla build. Two honest options: find CC0/CC-BY water samples and add them
   to `FREE` with a `NOTICE.txt` entry, or synthesise the underwater loop the way

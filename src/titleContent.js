@@ -17,6 +17,8 @@
  * (src/privacy.js).
  */
 
+import { creditLines } from './credits.js'
+
 export const TITLE = {
   /* The wordmark, drawn in stone blocks. Letters A-Z and spaces only. */
   wordmark: 'EVAN JOLLEY',
@@ -62,8 +64,10 @@ export const SCREENS = {
     button: 'Credits',
     icon: 'info',
     title: 'Credits',
+    /* Textures and sounds come from src/credits.js, which reads the credits
+     * data the asset builds ship with. Edit those files, not these lines. */
     body: [
-      'TODO: credits and thanks.',
+      ...creditLines(),
       '',
       'Font: Monocraft by Idrees Hassan, SIL OFL 1.1.',
       'Not an official game product. Not approved by or associated with Mojang or Microsoft.',

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "REFI Textures",
+    "author": "MysticTempest",
+    "url": "https://github.com/MysticTempest/REFI_Textures",
+    "licence": "CC BY-SA 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "modified": "renamed, leaves recoloured, packed into an atlas",
+    "covers": "blocks and items",
+    "notice": "textures-src/refi/NOTICE.txt"
+  },
+  {
+    "name": "Refined Textures",
+    "author": "awuuwa, a fork of REFI Textures by MysticTempest",
+    "url": "https://content.luanti.org/packages/awuuwa/refined_textures/",
+    "licence": "CC BY-SA 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "modified": "renamed, packed into an atlas",
+    "covers": "end stone and bone block",
+    "notice": "textures-src/refined/NOTICE.txt"
+  },
+  {
+    "name": "Pixel Perfection",
+    "author": "XSSheep and the Pixel Perfection CE contributors",
+    "url": "https://github.com/Athemis/PixelPerfectionCE",
+    "licence": "CC BY-SA 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "modified": "some textures recoloured, packed into an atlas",
+    "covers": "interface, effect icons, mobs and the blocks REFI lacks",
+    "notice": "textures-src/ce/NOTICE.txt"
+  }
+]

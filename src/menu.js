@@ -11,6 +11,7 @@
 
 import { settings, label, effectiveGuiScale, DEFAULTS } from './settings.js'
 import { PRIVACY_LINES } from './privacy.js'
+import { creditLines } from './credits.js'
 
 /*
  * Vanilla 1.21's singleplayer pause grid is Back to Game, then three paired
@@ -255,7 +256,7 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
         [mkButton('Video Settings...', () => push('video'), { width: 150 }), mkButton('Controls...', () => push('controls'), { width: 150 })],
         [fixed('Language...'), fixed('Chat Settings...')],
         [fixed('Resource Packs...'), fixed('Accessibility Settings...')],
-        [fixed('Telemetry Data...'), fixed('Credits & Attribution...')],
+        [fixed('Telemetry Data...'), mkButton('Credits & Attribution...', () => push('credits'), { width: 150 })],
       ],
     }),
     /* What the site saves (src/privacy.js), the same lines /privacy prints. */
@@ -266,6 +267,24 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
         const p = document.createElement('p')
         p.className = 'opt-text'
         p.textContent = line
+        return [p]
+      }),
+    }),
+    /* Java's Credits & Attribution, here the free assets' credits
+     * (src/credits.js), the same lines /credits prints and the title's
+     * Credits panel shows. */
+    credits: () => ({
+      title: 'Credits & Attribution',
+      layout: 'list',
+      rows: creditLines().map((line) => {
+        const p = document.createElement('p')
+        p.className = 'opt-text'
+        if (line && typeof line === 'object') {
+          const a = Object.assign(document.createElement('a'), {
+            href: line.href, target: '_blank', rel: 'noopener noreferrer', textContent: line.text,
+          })
+          p.appendChild(a)
+        } else p.textContent = line || '\u00a0'
         return [p]
       }),
     }),

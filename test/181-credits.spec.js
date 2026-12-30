@@ -1,0 +1,69 @@
+import { test, expect } from './fixtures.js'
+import { readFileSync } from 'node:fs'
+import { chatCommand } from './helpers/world.js'
+
+/*
+ * CREDITS, reachable three ways and generated from the shipped data.
+ *
+ * Spec: the free textures (REFI Textures by MysticTempest, Pixel Perfection by
+ * XSSheep and the CE contributors, both CC BY-SA 4.0, both modified) and
+ * every sound whose licence asks for attribution must be credited on a screen
+ * a visitor can reach, with a link to each source, and the texture atlas is
+ * said to be CC BY-SA 4.0. The lines come from textures-src/credits.json and
+ * sounds-src/free/credits.json through src/credits.js, so these assertions
+ * read the same files: add a sound without a credit line and this fails.
+ *
+ *   - title screen: the Credits button opens a panel with the lines
+ *   - Options > Credits & Attribution: the same lines in the options list
+ *   - /credits in chat prints them as text, URL after each linked line
+ */
+const TEXTURES = JSON.parse(readFileSync(new URL('../textures-src/credits.json', import.meta.url), 'utf8'))
+const SOUNDS = JSON.parse(readFileSync(new URL('../sounds-src/free/credits.json', import.meta.url), 'utf8'))
+const ATTRIBUTED = SOUNDS.filter((s) => !/^CC0/i.test(s.licence))
+
+function expectCredits(text, hrefs) {
+  expect(text).toContain('REFI Textures by MysticTempest, CC BY-SA 4.0, modified')
+  expect(text).toContain('Pixel Perfection by XSSheep and the Pixel Perfection CE contributors, CC BY-SA 4.0, modified')
+  expect(text).toContain('Refined Textures by awuuwa, a fork of REFI Textures by MysticTempest, CC BY-SA 4.0, modified')
+  expect(text).toContain('The texture atlas is offered under CC BY-SA 4.0')
+  for (const t of TEXTURES) expect(hrefs).toContain(t.url)
+  for (const s of ATTRIBUTED) {
+    // Grouped per author and licence: "<titles> by <author>, <licence>".
+    const line = text.split('\n').find((l) => l.includes(` by ${s.author}, ${s.licence}`))
+    expect(line, `${s.author} (${s.licence})`).toBeTruthy()
+    expect(line, s.title).toContain(s.title)
+    if (s.url) {
+      const page = /^https:\/\/freesound\.org\/people\/[^/]+\//.exec(s.url)?.[0]
+      expect(hrefs.some((h) => h === s.url || h === page), s.url).toBe(true)
+    }
+  }
+  expect(hrefs.some((h) => h.endsWith('/sounds/credits.json'))).toBe(true)
+}
+
+test('every attributed asset has a credit entry with a URL and a licence', () => {
+  expect(TEXTURES.length).toBeGreaterThanOrEqual(2)
+  for (const s of SOUNDS) {
+    expect(s.author, JSON.stringify(s)).toBeTruthy()
+    expect(s.licence, JSON.stringify(s)).toMatch(/^CC(0| BY)/)
+    if (!/^CC0/.test(s.licence)) expect(s.url, s.title).toMatch(/^https:\/\//)
+  }
+})
+
+test('Options > Credits & Attribution lists the free assets with links', async ({ page }) => {
+  await page.evaluate(() => window.game.menu.open())
+  await page.getByRole('button', { name: 'Options...' }).click()
+  await page.getByRole('button', { name: 'Credits & Attribution...' }).click()
+  await expect(page.locator('#options')).toHaveAttribute('data-screen', 'credits')
+  const text = await page.locator('#options').innerText()
+  const hrefs = await page.locator('#options .opt-text a').evaluateAll((as) => as.map((a) => a.href))
+  expectCredits(text, hrefs)
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => window.game.menu.close?.())
+})
+
+test('/credits prints the same lines', async ({ page }) => {
+  const lines = (await chatCommand(page, '/credits')).map((l) => l.text)
+  const text = lines.join('\n')
+  const hrefs = [...text.matchAll(/https:\/\/\S+|\/\S*\/sounds\/credits\.json/g)].map((m) => m[0])
+  expectCredits(text, hrefs)
+})

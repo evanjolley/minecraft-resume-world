@@ -189,3 +189,21 @@ test.describe('title screen, phones', () => {
     expect(await page.evaluate(() => window.game.inputLock.anyScreenOpen())).toBe(false)
   })
 })
+
+/* The Credits panel's lines come from src/credits.js; test/181 checks every
+ * line against the data files. Here: the panel carries them, with links. */
+test('the Credits panel credits the free textures and sounds', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 854, height: 480 } })
+  await bootTitle(page)
+  await page.click('#title [data-title="credits"]')
+  await expect(page.locator('#title-panel')).toBeVisible()
+  const body = await page.locator('#title-panel .tp-body').innerText()
+  expect(body).toContain('REFI Textures by MysticTempest, CC BY-SA 4.0, modified')
+  expect(body).toContain('Pixel Perfection by XSSheep')
+  expect(body).toContain('The texture atlas is offered under CC BY-SA 4.0')
+  expect(body).not.toContain('TODO')
+  const hrefs = await page.locator('#title-panel .tp-body a').evaluateAll((as) => as.map((a) => a.href))
+  expect(hrefs).toContain('https://github.com/MysticTempest/REFI_Textures')
+  expect(hrefs).toContain('https://github.com/Athemis/PixelPerfectionCE')
+  await page.close()
+})

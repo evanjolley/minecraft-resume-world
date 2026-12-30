@@ -1,5 +1,6 @@
 import { recentConsole } from './consoleTap.js'
 import { PRIVACY_LINES } from './privacy.js'
+import { creditText } from './credits.js'
 
 /*
  * /bug <text> and /privacy.
@@ -75,5 +76,9 @@ export function installBugReport(chat, { visitorId, where = () => ({}), perf = (
 
   chat.command('privacy', 'Shows what this site saves', () => {
     for (const line of PRIVACY_LINES) say(line)
+  })
+
+  chat.command('credits', 'Shows who made the textures and sounds', () => {
+    for (const line of creditText()) say(line)
   })
 }
