@@ -1,15 +1,106 @@
 Sounds in this directory are redistributable, and this file is the proof.
 
 `npm run sounds` copies them into public/sounds/ under vanilla Minecraft's own
-asset names, and copies this file in alongside them. Everything here is CC0,
-CC BY or CC BY-SA; nothing here is Mojang's. If you add a sample, it does not
-go in until it has a line below with a named author, a licence and a URL --
-"found on the internet, probably fine" is how a public repo ends up
-redistributing something it may not.
+asset names, and copies this file and credits.json in alongside them. Everything
+here is CC0, CC BY or CC BY-SA; nothing here is Mojang's. If you add a sample,
+it does not go in until it has a line below with a named author, a licence and
+a URL, and an entry in credits.json (the machine-readable list the in-game
+credits screen is built from; scripts/build-sounds.mjs refuses to build if a
+shipped file has no entry). "Found on the internet, probably fine" is how a
+public repo ends up redistributing something it may not.
 
-Every licence below was checked against the source page rather than taken from
-the upstream project's own summary, on 2026-09-11. Where the two disagree,
-both are recorded.
+Licences on the original block below were checked against the source page on
+2026-09-11. Everything in freesound/ and the VoxeLibre door, cave and ambience
+files were checked on 2026-12-30. Where the source page and an upstream summary
+disagree, both are recorded.
+
+
+freesound/ -- the recordings Mojang credits, taken from their authors
+---------------------------------------------------------------------
+
+Mojang lists the third-party recordings vanilla's sounds were built from at
+https://www.minecraft.net/en-us/attribution/sound. These are those recordings,
+from Freesound, under each author's own licence -- not Mojang's files and not
+derived from them. The licence column is what the Freesound page says today;
+Mojang's page lists the older CC BY 3.0 for most, which carries the same single
+condition (attribution).
+
+MODIFIED, every file: the Freesound HQ preview (same licence as the original)
+was trimmed to a one-shot, faded, loudness-matched to the rest of this set and
+re-encoded to mono Ogg Vorbis (44.1 kHz). Nothing else.
+
+  Snoman -- CC BY 4.0 (Mojang's page: CC BY 3.0)
+    https://freesound.org/people/Snoman/sounds/9904/ ... /9920/
+    grass1-5.wav   -> snoman_grass1-5.ogg   (9904, 9905, 9906, 9907, 9912)
+    gravel1-4.wav  -> snoman_gravel1-4.ogg  (9908-9911)
+    snow1-4.wav    -> snoman_snow1-4.ogg    (9913-9916)
+    wood1-4.wav    -> snoman_wood1-4.ogg    (9917-9920)
+    Mojang credits only the grass files; gravel, snow and wood are the same
+    uploader's matching set.
+
+  carrigsound -- CC0
+    https://freesound.org/people/carrigsound/sounds/32639/ (Step 2), 32640
+    (Step 3), 32643 (Step 6), 32636 (Step 10), 32637 (Step 11)
+    carrigsound_step1-5.ogg
+
+  thecheeseman -- CC BY 4.0 (Mojang's page: CC BY 3.0, hurt2 only)
+    https://freesound.org/people/thecheeseman/sounds/44428/ 44429/ 44430/
+    hurt1-3.wav -> thecheeseman_hurt1-3.ogg
+
+  Erdie -- CC BY 4.0
+    https://freesound.org/people/Erdie/sounds/44273/   pig04.ogg -> erdie_pig04.ogg
+    https://freesound.org/people/Erdie/sounds/65734/   bow02.wav -> erdie_bow02.ogg
+
+  dobroide -- CC BY 4.0
+    https://freesound.org/people/dobroide/sounds/27926/
+    20061230.pig.00.flac -> dobroide_pig1.ogg, dobroide_pig2.ogg,
+    dobroide_pig_death.ogg (three grunts cut from a 3-minute recording)
+
+  Benboncan -- CC BY 4.0
+    https://freesound.org/people/Benboncan/sounds/58277/   Cow.wav -> benboncan_cow.ogg
+
+  reinsamba -- CC BY 4.0
+    https://freesound.org/people/reinsamba/sounds/57791/
+    1192_cow_close.wav -> reinsamba_cow_close.ogg
+
+  cmusounddesign -- CC BY 4.0
+    https://freesound.org/people/cmusounddesign/sounds/71947/
+    bm_Glass_Break.wav -> cmusounddesign_glass_break.ogg
+
+  datasoundsample -- CC BY 4.0
+    https://freesound.org/people/datasoundsample/sounds/41348/
+    glass shatter.wav -> datasoundsample_glass_shatter.ogg
+
+  fresco -- CC BY 4.0
+    https://freesound.org/people/fresco/sounds/35617/
+    open and close wooden door.wav -> fresco_door_open.ogg, fresco_door_close.ogg
+
+  petenice -- CC0
+    https://freesound.org/people/petenice/sounds/9508/   SPLASH.wav -> petenice_splash.ogg
+
+  nicStage -- CC BY 4.0
+    https://freesound.org/people/nicStage/sounds/60909/
+    rockSplash7.wav -> nicstage_rocksplash7.ogg
+
+  LukeIRL -- CC BY 4.0
+    https://freesound.org/people/LukeIRL/sounds/62026/
+    Splash rock.wav -> lukeirl_splash_rock.ogg
+
+  AGFX -- CC BY 4.0
+    https://freesound.org/people/AGFX/sounds/20438/ (Water slosh spashing-8.wav)
+      -> agfx_slosh1-4.ogg
+    https://freesound.org/people/AGFX/sounds/20439/ (Water slosh spashing-9.wav)
+      -> agfx_slosh5-7.ogg
+
+
+derived/ -- sand breaking
+-------------------------
+
+  worthahep88 -- CC0, same recording as default_sand_footstep below
+    https://freesound.org/people/worthahep88/sounds/319224/
+    worthahep88_sand_dig1-3.ogg: VoxeLibre's default_sand_footstep.1-3.ogg
+    slowed 15%, low-passed at 5 kHz, loudness-matched. Neither upstream has a
+    sand breaking sound; this replaced borrowing gravel's.
 
 
 voxelibre/ -- VoxeLibre's mcl_sounds
@@ -23,30 +114,23 @@ voxelibre/ -- VoxeLibre's mcl_sounds
 VoxeLibre's code is GPL-3.0 and its media is not. LEGAL.md says so explicitly:
 "In the mods you might find in the read-me or license text files a different
 license. This counts as dual-licensing." The per-file licences below are the
-ones that apply, and they are why this project was chosen over Minetest Game,
-which ships nearly the same audio and credits it as "one of these twelve
-people, CC BY-SA 3.0" with no mapping from file to author.
+ones that apply.
+
+The footsteps that used to come from here (Mito551's grass, gravel and wood,
+Erdie's stone) and sonictechtonic's hurt sample were replaced by the
+freesound/ originals above on 2026-12-30 and deleted.
 
   Mito551 -- CC BY-SA 3.0
-    default_grass_footstep.1-3.ogg
-    default_gravel_footstep.1-4.ogg
-    default_wood_footstep.1-2.ogg
     default_dug_node.1-2.ogg
     default_dig_crumbly.ogg
     No source URL exists upstream. Mito551 is credited by name as a media
     author under the same licence in Minetest Game's own
     mods/default/license.txt, which is as far as this one can be traced.
 
-  Erdie -- CC BY ("steps-on-stone01.ogg")
-    https://freesound.org/people/Erdie/sounds/41579/
-    default_hard_footstep.1-3.ogg
-    VoxeLibre's README says CC BY 3.0; the Freesound page reads CC BY 4.0
-    today. Attribution is the only condition under either, and it is given.
-
   Benboncan -- CC BY ("Pickaxe Striking Rock.wav")
     https://freesound.org/people/Benboncan/sounds/71823/
     default_dig_cracky.1-3.ogg
-    Same 3.0-vs-4.0 discrepancy, same answer.
+    VoxeLibre's README says CC BY 3.0; the Freesound page reads CC BY 4.0.
 
   Sheyvan -- CC0 ("Steps: Sneakers on Stone")
     https://freesound.org/people/Sheyvan/sounds/476113/
@@ -55,22 +139,47 @@ people, CC BY-SA 3.0" with no mapping from file to author.
   lolamadeus -- CC0 ("Gravel Impacts and Falls.wav")
     https://freesound.org/people/lolamadeus/sounds/179341/
     default_gravel_dug.1-3.ogg
-    default_gravel_dig.1-2.ogg
 
   worthahep88 -- CC0 ("Running in place Dirt Tennis Shoes.wav")
     https://freesound.org/people/worthahep88/sounds/319224/
     default_sand_footstep.1-3.ogg
 
-  sonictechtonic -- CC BY 3.0 ("Kung Fu Cabbage - 10 Raw Punches.wav")
-    https://freesound.org/people/sonictechtonic/sounds/241872/
-    player_damage.ogg
-
   Adam_N -- CC0 ("Body fall_04.wav")
     https://freesound.org/people/Adam_N/sounds/346692/
     player_falling_damage.ogg
     The uploader's account now shows as deleted; the page still reads CC0,
-    and a CC0 waiver cannot be withdrawn. Credited under the name VoxeLibre
-    recorded, which is the only one there is.
+    and a CC0 waiver cannot be withdrawn.
+
+
+voxelibre/ again -- doors, caves and the water and lava beds (2026-12-30)
+-------------------------------------------------------------------------
+
+MODIFIED: re-encoded to mono Ogg Vorbis and loudness-matched; the door close
+was shortened to 0.9 s. Upstream credits kept as UPSTREAM-mcl_doors-README.txt,
+UPSTREAM-vl_cavesounds-README.md and UPSTREAM-vl_env_sounds-README.txt.
+
+  CGEffex -- CC BY 3.0, "modified by BlockMen" upstream
+    doors_door_open.ogg   (mods/ITEMS/mcl_doors; plays as the trapdoor opening)
+  bennstir -- CC BY 3.0
+    doors_door_close.ogg  (plays as the trapdoor closing)
+    Neither has a source URL upstream; both are named with their licence in
+    mcl_doors/README.txt, the same standard Mito551's line above meets.
+
+  Paolo D'Emilio -- CC BY 3.0, "spliced" upstream
+    https://opengameart.org/content/scary-monster
+    cave1.ogg, cave2.ogg  (mods/PLAYER/vl_cavesounds)
+
+  rubberduck -- CC0, based on gong_01.ogg
+    https://opengameart.org/content/100-cc0-sfx
+    cave4.ogg (ships as ambient/cave/cave3)
+
+  Yuval -- CC0 ("small stream forest")
+    https://freesound.org/people/Yuval/sounds/197023/
+    env_sounds_water.1.ogg  (mods/CORE/vl_env_sounds)
+
+  Halion -- CC0 ("Earth-01.wav")
+    https://freesound.org/people/Halion/sounds/17785/
+    env_sounds_lava.1.ogg
 
 
 voxelibre/ again -- the passive mobs, from VoxeLibre's mobs_mc
@@ -81,10 +190,8 @@ voxelibre/ again -- the passive mobs, from VoxeLibre's mobs_mc
   Credits: mods/ENTITIES/mobs_mc/LICENSE-media.md, kept here as
            voxelibre/UPSTREAM-mobs_mc-LICENSE-media.md.
 
-Unlike the block sounds above, these licences are as VoxeLibre records them
-and were NOT re-checked against each source page; the source URLs are listed
-so that check can be made. They play as Minecraft's mob/cow,
-mob/sheep and mob/chicken sounds. Pigs are silent in the free set (scripts/build-sounds.mjs, FREE).
+These licences are as VoxeLibre records them and were NOT re-checked against
+each source page; the source URLs are listed so that check can be made.
 
   Zozzy -- CC0
     https://www.freesound.org/people/Zozzy/sounds/59245/
@@ -106,46 +213,37 @@ mob/sheep and mob/chicken sounds. Pigs are silent in the free set (scripts/build
     mobs_sheep.ogg
 
   Not taken: mobs_mc_sheep_damage.ogg and mobs_mc_sheep_random.*.ogg, which
-  LICENSE-media.md does not name. A sheep says and hurts with mobs_sheep.ogg.
+  LICENSE-media.md does not name.
 
 
-opengameart/ -- the four sounds mcl_sounds has no answer for
-------------------------------------------------------------
+opengameart/
+------------
 
-A UI click, a pickup blip, a soft landing thump, and snow footsteps. The first
-two do not exist in mcl_sounds at all -- Minetest has no interface audio -- the
-third has no body-impact sample, and the fourth is the interesting one: it DOES
-exist upstream and is credited to "Unknown authors", which is the one
-provenance this repo refuses whatever licence sits next to it.
-
-MODIFIED. Unlike the VoxeLibre files, these four were peak-normalised to
--1 dBFS and re-encoded to Ogg Vorbis (44.1 kHz, stereo) from WAV and FLAC
-originals. All four licences permit that; the snow pack's own info.txt asks
-for the normalisation, since it was recorded quietly on purpose.
+MODIFIED: peak-normalised and re-encoded to Ogg Vorbis from WAV originals
+(the two switches on 2026-12-30 also loudness-matched and made mono).
 
   Kenney Vleugels ("Kenney") -- CC0
     https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
-    kenney_ui_click.ogg     from click2.wav
-    kenney_ui_pickup.ogg    from click3.wav
+    kenney_ui_click.ogg       from click2.wav
+    kenney_ui_pickup.ogg      from click3.wav
+    kenney_ui_switch2.ogg     from switch2.wav       (lever, random/click)
+    kenney_ui_mouseclick1.ogg from mouseclick1.wav   (buttons, random/wood_click)
     Page notice: 'Credit "Kenney.nl" or "www.kenney.nl", this is not
-    mandatory.' Credited anyway, because "not mandatory" is not a reason.
-    Kept as opengameart/UPSTREAM-kenney-readme.txt.
+    mandatory.' Credited anyway. Kept as opengameart/UPSTREAM-kenney-readme.txt.
 
   Dan Knoflicek (OpenGameArt user "Macro") -- CC0
     https://opengameart.org/content/jump-landing
     macro_jump_landing.ogg  from "Jump 1.wav"
 
-  Iwan "qubodup" Gabovitch -- CC0
-    https://opengameart.org/content/4-dry-snow-steps
-    qubodup_snow_step_dry1-4.ogg  from snow_step_dry-01..04.flac
-    Recording notes kept as opengameart/UPSTREAM-qubodup-snow-info.txt.
+  qubodup's CC0 dry snow steps, used until 2026-12-30, were replaced by
+  Snoman's snow set and deleted.
 
 
 What ShareAlike costs here
 --------------------------
 
-Mito551's footsteps and dug sounds are CC BY-SA 3.0, so those files -- and any
-adaptation of them -- stay CC BY-SA 3.0. Nothing here adapts them; they are
+Mito551's dug sounds are CC BY-SA 3.0, so those files -- and any adaptation
+of them -- stay CC BY-SA 3.0. Nothing here adapts them; they are
 byte-for-byte copies. That is the same obligation textures-src/ce already
 carries for Pixel Perfection, so it costs this project nothing new. The MIT
 licence on the source code is unaffected: see LICENSE, which separates the two.
@@ -162,8 +260,23 @@ Rejected sources, and why
   sounds as standalone files -- which is exactly what a public repo of .ogg
   files and a web server handing them to browsers is.
 
-  Curating Freesound directly. Licences there are per-sample and include
-  CC BY-NC. Hours of work to rebuild the mapping VoxeLibre already wrote.
+  Freesound uploads in general. Licences there are per-sample and include
+  CC BY-NC. Only the recordings Mojang's attribution page names were taken,
+  each checked on its own page; NC and Sampling Plus ones were skipped.
 
   VoxeLibre's own pedology_snow_soft_footstep.1-4.ogg: "Unknown authors".
   A licence without an author is a licence nobody granted.
+
+  Sampling Plus 1.0 recordings on Mojang's list ("open door.wav" by
+  alvarezperezmartinez, "quarry-step.aif" by splashzooka). A retired licence
+  with conditions a public repo should not take on.
+
+  VoxeLibre's chest (mcl_chests) and eating/drinking (mcl_hunger) sounds:
+  their READMEs list the files with no author and no licence. Chest, eat,
+  burp, drink, fence gate and lava pop stay silent in the free build.
+
+  VoxeLibre's cave3.ogg (no credit line) and cave5.ogg (Gobusto, CC BY-SA 3.0,
+  passed over to keep new additions to CC0/CC BY).
+
+  "door squeak.wav" (deleted_user_877451, CC BY 3.0): the author is a deleted
+  account with no name to credit; fresco's door covers the event.

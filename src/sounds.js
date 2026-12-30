@@ -478,11 +478,9 @@ const MIX = {
    * looks like a set that was forgotten and is not -- this is the note that
    * stops the next reader "fixing" it.
    *
-   * The real gap is the other way: the free sound set ships ONE hurt sample
-   * where vanilla has three, so the `vary` below is carrying repetition on its
-   * own. Known, and left. The CC0 grunts that would have filled it were
-   * audibly a different person from damage/hit1, and three voices taking turns
-   * is worse than one voice at three pitches.
+   * The free set has three hurt samples like vanilla: thecheeseman's hurt1-3
+   * from Freesound, one voice, the same recordings Mojang credits for its own
+   * hurt sound (sounds-src/free/credits.json).
    *
    * `vary` is Minecraft's getVoicePitch: (rand - rand) * 0.2 + 1.0. Two rolls
    * subtracted, not one scaled, which gives a triangular spread clustered near
@@ -889,9 +887,9 @@ export function installSounds(noa, deps = {}) {
    * rather than snapped.
    *
    * WHAT A FREE OR CE BUILD SOUNDS LIKE. `npm run build:deploy` runs
-   * `sounds:free`, and sounds-src/free/ has no water sample of any kind --
-   * there is no CC0 recording of Minecraft's underwater ambience and there is
-   * not going to be one. So the bed is SYNTHESISED when the manifest has no
+   * `sounds:free`, and sounds-src/free/ has no underwater bed -- there is no
+   * attributed recording of Minecraft's underwater ambience and there is not
+   * going to be one. So the bed is SYNTHESISED when the manifest has no
    * `underwaterLoop`: white noise through a 260 Hz lowpass, which is what a
    * few feet of water does to every sound above it. It is a dull, wide,
    * pressureless rumble with no detail in it -- noticeably emptier than
@@ -903,7 +901,8 @@ export function installSounds(noa, deps = {}) {
    * deploy silent under water, which is what happens today and is a
    * regression against the vanilla build rather than a neutral gap.
    *
-   * On a deploy the one-shots -- splash, swim, the enter/exit gulps -- are
+   * On a deploy the splash and swim one-shots come from Freesound
+   * originals (petenice, nicStage, LukeIRL, AGFX); the enter/exit gulps are
    * simply absent, because FREE has no mapping for them. That is the existing
    * behaviour for any set the free build does not carry, and it stays visible
    * rather than being papered over with a `fallback` to something that is not
@@ -1334,13 +1333,9 @@ export function installSounds(noa, deps = {}) {
        * With 32 samples that is 0.326. Same sound, same frequency, one
        * twentieth of the reads.
        *
-       * SILENT IN THE FREE BUILD, and that is worth stating rather than
-       * discovering. `npm run sounds:free` has no liquid sample of any kind --
-       * sounds-src/free carries footsteps, digging, damage and two UI clicks
-       * and nothing else -- so the deploy has no splash, no swim and now no
-       * trickle. play() on a missing set is already a no-op, so this is quiet
-       * rather than broken, which is the same bargain every other water sound
-       * in this block already made.
+       * THE FREE BUILD has a water bed too: liquid/water there is Yuval's
+       * CC0 stream recording (via VoxeLibre vl_env_sounds), so the deploy
+       * trickles as well, with one sample where vanilla has one.
        */
       if (flowMeta) {
         for (let n = 0; n < FLOW_SOUND_SAMPLES; n++) {

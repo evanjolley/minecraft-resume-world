@@ -1,0 +1,689 @@
+[
+  {
+    "files": [
+      "step/grass1.ogg"
+    ],
+    "author": "Snoman",
+    "title": "grass1.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9904/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/grass2.ogg"
+    ],
+    "author": "Snoman",
+    "title": "grass2.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9905/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/grass3.ogg"
+    ],
+    "author": "Snoman",
+    "title": "grass3.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9906/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/grass4.ogg"
+    ],
+    "author": "Snoman",
+    "title": "grass4.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9907/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/grass5.ogg"
+    ],
+    "author": "Snoman",
+    "title": "grass5.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9912/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/gravel1.ogg"
+    ],
+    "author": "Snoman",
+    "title": "gravel1.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9908/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/gravel2.ogg"
+    ],
+    "author": "Snoman",
+    "title": "gravel2.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9909/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/gravel3.ogg"
+    ],
+    "author": "Snoman",
+    "title": "gravel3.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9910/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/gravel4.ogg"
+    ],
+    "author": "Snoman",
+    "title": "gravel4.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9911/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/snow1.ogg",
+      "dig/snow1.ogg"
+    ],
+    "author": "Snoman",
+    "title": "snow1.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9913/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/snow2.ogg",
+      "dig/snow2.ogg"
+    ],
+    "author": "Snoman",
+    "title": "snow2.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9914/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/snow3.ogg",
+      "dig/snow3.ogg"
+    ],
+    "author": "Snoman",
+    "title": "snow3.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9915/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/snow4.ogg",
+      "dig/snow4.ogg"
+    ],
+    "author": "Snoman",
+    "title": "snow4.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9916/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/wood1.ogg"
+    ],
+    "author": "Snoman",
+    "title": "wood1.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9917/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/wood2.ogg"
+    ],
+    "author": "Snoman",
+    "title": "wood2.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9918/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/wood3.ogg"
+    ],
+    "author": "Snoman",
+    "title": "wood3.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9919/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/wood4.ogg"
+    ],
+    "author": "Snoman",
+    "title": "wood4.wav",
+    "url": "https://freesound.org/people/Snoman/sounds/9920/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/stone1.ogg"
+    ],
+    "author": "carrigsound",
+    "title": "Step 2.wav",
+    "url": "https://freesound.org/people/carrigsound/sounds/32639/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/stone2.ogg"
+    ],
+    "author": "carrigsound",
+    "title": "Step 3.wav",
+    "url": "https://freesound.org/people/carrigsound/sounds/32640/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/stone3.ogg"
+    ],
+    "author": "carrigsound",
+    "title": "Step 6.wav",
+    "url": "https://freesound.org/people/carrigsound/sounds/32643/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/stone4.ogg"
+    ],
+    "author": "carrigsound",
+    "title": "Step 10.wav",
+    "url": "https://freesound.org/people/carrigsound/sounds/32636/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "step/stone5.ogg"
+    ],
+    "author": "carrigsound",
+    "title": "Step 11.wav",
+    "url": "https://freesound.org/people/carrigsound/sounds/32637/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "damage/hit1.ogg"
+    ],
+    "author": "thecheeseman",
+    "title": "hurt1.wav",
+    "url": "https://freesound.org/people/thecheeseman/sounds/44428/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "damage/hit2.ogg"
+    ],
+    "author": "thecheeseman",
+    "title": "hurt2.wav",
+    "url": "https://freesound.org/people/thecheeseman/sounds/44429/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "damage/hit3.ogg"
+    ],
+    "author": "thecheeseman",
+    "title": "hurt3.wav",
+    "url": "https://freesound.org/people/thecheeseman/sounds/44430/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "mob/pig/say1.ogg"
+    ],
+    "author": "Erdie",
+    "title": "pig04.ogg",
+    "url": "https://freesound.org/people/Erdie/sounds/44273/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "mob/pig/say2.ogg",
+      "mob/pig/say3.ogg",
+      "mob/pig/death.ogg"
+    ],
+    "author": "dobroide",
+    "title": "20061230.pig.00.flac",
+    "url": "https://freesound.org/people/dobroide/sounds/27926/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "three grunts cut from the recording, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "mob/cow/say2.ogg"
+    ],
+    "author": "Benboncan",
+    "title": "Cow.wav",
+    "url": "https://freesound.org/people/Benboncan/sounds/58277/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "mob/cow/say3.ogg"
+    ],
+    "author": "reinsamba",
+    "title": "1192_cow_close.wav",
+    "url": "https://freesound.org/people/reinsamba/sounds/57791/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "random/glass1.ogg"
+    ],
+    "author": "cmusounddesign",
+    "title": "bm_Glass_Break.wav",
+    "url": "https://freesound.org/people/cmusounddesign/sounds/71947/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "random/glass2.ogg"
+    ],
+    "author": "datasoundsample",
+    "title": "glass shatter.wav",
+    "url": "https://freesound.org/people/datasoundsample/sounds/41348/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "block/wooden_door/open1.ogg",
+      "block/wooden_door/close1.ogg"
+    ],
+    "author": "fresco",
+    "title": "open and close wooden door.wav",
+    "url": "https://freesound.org/people/fresco/sounds/35617/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "split into open and close, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "liquid/splash.ogg"
+    ],
+    "author": "petenice",
+    "title": "SPLASH.wav",
+    "url": "https://freesound.org/people/petenice/sounds/9508/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "liquid/splash2.ogg"
+    ],
+    "author": "nicStage",
+    "title": "rockSplash7.wav",
+    "url": "https://freesound.org/people/nicStage/sounds/60909/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "liquid/heavy_splash.ogg"
+    ],
+    "author": "LukeIRL",
+    "title": "Splash rock.wav",
+    "url": "https://freesound.org/people/LukeIRL/sounds/62026/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "liquid/swim1.ogg",
+      "liquid/swim2.ogg",
+      "liquid/swim3.ogg",
+      "liquid/swim4.ogg"
+    ],
+    "author": "AGFX",
+    "title": "Water slosh spashing-8.wav",
+    "url": "https://freesound.org/people/AGFX/sounds/20438/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "cut into four swim strokes, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "liquid/swim5.ogg",
+      "liquid/swim6.ogg",
+      "liquid/swim7.ogg"
+    ],
+    "author": "AGFX",
+    "title": "Water slosh spashing-9.wav",
+    "url": "https://freesound.org/people/AGFX/sounds/20439/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "cut into three swim strokes, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "random/bow.ogg"
+    ],
+    "author": "Erdie",
+    "title": "bow02.wav",
+    "url": "https://freesound.org/people/Erdie/sounds/65734/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "trimmed, loudness-matched, converted to mono ogg"
+  },
+  {
+    "files": [
+      "dig/grass1.ogg",
+      "dig/grass2.ogg",
+      "dig/grass3.ogg"
+    ],
+    "author": "Mito551",
+    "title": "default_dug_node, default_dig_crumbly",
+    "url": "https://github.com/VoxeLibre/VoxeLibre/tree/master/mods/CORE/mcl_sounds",
+    "licence": "CC BY-SA 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "modified": null,
+    "via": "VoxeLibre mcl_sounds"
+  },
+  {
+    "files": [
+      "dig/stone1.ogg",
+      "dig/stone2.ogg",
+      "dig/stone3.ogg"
+    ],
+    "author": "Benboncan",
+    "title": "Pickaxe Striking Rock.wav",
+    "url": "https://freesound.org/people/Benboncan/sounds/71823/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": null,
+    "via": "VoxeLibre mcl_sounds"
+  },
+  {
+    "files": [
+      "dig/wood1.ogg",
+      "dig/wood2.ogg",
+      "dig/wood3.ogg"
+    ],
+    "author": "Sheyvan",
+    "title": "Steps: Sneakers on Stone",
+    "url": "https://freesound.org/people/Sheyvan/sounds/476113/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": null,
+    "via": "VoxeLibre mcl_sounds"
+  },
+  {
+    "files": [
+      "dig/gravel1.ogg",
+      "dig/gravel2.ogg",
+      "dig/gravel3.ogg"
+    ],
+    "author": "lolamadeus",
+    "title": "Gravel Impacts and Falls.wav",
+    "url": "https://freesound.org/people/lolamadeus/sounds/179341/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": null,
+    "via": "VoxeLibre mcl_sounds"
+  },
+  {
+    "files": [
+      "step/sand1.ogg",
+      "step/sand2.ogg",
+      "step/sand3.ogg"
+    ],
+    "author": "worthahep88",
+    "title": "Running in place Dirt Tennis Shoes.wav",
+    "url": "https://freesound.org/people/worthahep88/sounds/319224/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": null,
+    "via": "VoxeLibre mcl_sounds"
+  },
+  {
+    "files": [
+      "dig/sand1.ogg",
+      "dig/sand2.ogg",
+      "dig/sand3.ogg"
+    ],
+    "author": "worthahep88",
+    "title": "Running in place Dirt Tennis Shoes.wav (as sand dig)",
+    "url": "https://freesound.org/people/worthahep88/sounds/319224/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "slowed 15%, low-passed at 5 kHz, loudness-matched",
+    "via": "VoxeLibre mcl_sounds"
+  },
+  {
+    "files": [
+      "damage/fallbig.ogg"
+    ],
+    "author": "Adam_N",
+    "title": "Body fall_04.wav",
+    "url": "https://freesound.org/people/Adam_N/sounds/346692/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": null,
+    "via": "VoxeLibre mcl_sounds"
+  },
+  {
+    "files": [
+      "mob/cow/say1.ogg"
+    ],
+    "author": "Zozzy",
+    "title": "z-moo01.wav",
+    "url": "https://freesound.org/people/Zozzy/sounds/59245/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": null,
+    "via": "VoxeLibre mobs_mc"
+  },
+  {
+    "files": [
+      "mob/cow/hurt1.ogg"
+    ],
+    "author": "Bird_man",
+    "title": "cow sounds pack",
+    "url": "https://freesound.org/people/Bird_man/packs/16972/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "heavily modified upstream",
+    "via": "VoxeLibre mobs_mc"
+  },
+  {
+    "files": [
+      "mob/chicken/say1.ogg",
+      "mob/chicken/say2.ogg",
+      "mob/chicken/say3.ogg",
+      "mob/chicken/hurt1.ogg"
+    ],
+    "author": "evsecrets",
+    "title": "chicken",
+    "url": "https://freesound.org/people/evsecrets/sounds/346961/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": null,
+    "via": "VoxeLibre mobs_mc"
+  },
+  {
+    "files": [
+      "mob/chicken/plop.ogg"
+    ],
+    "author": "PilzAdam and Wuzzy",
+    "title": "mobs_mc_chicken_lay_egg.ogg",
+    "url": "https://github.com/VoxeLibre/VoxeLibre/blob/master/mods/ENTITIES/mobs_mc/LICENSE-media.md",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": null,
+    "via": "VoxeLibre mobs_mc"
+  },
+  {
+    "files": [
+      "mob/sheep/say1.ogg"
+    ],
+    "author": "Blender Foundation",
+    "title": "mobs_sheep.ogg",
+    "url": "https://github.com/VoxeLibre/VoxeLibre/blob/master/mods/ENTITIES/mobs_mc/LICENSE-media.md",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "modified": null,
+    "via": "VoxeLibre mobs_mc"
+  },
+  {
+    "files": [
+      "block/wooden_trapdoor/open1.ogg"
+    ],
+    "author": "CGEffex (modified by BlockMen)",
+    "title": "doors_door_open.ogg",
+    "url": "https://github.com/VoxeLibre/VoxeLibre/blob/master/mods/ITEMS/mcl_doors/README.txt",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "modified": "converted to mono ogg, loudness-matched",
+    "via": "VoxeLibre mcl_doors"
+  },
+  {
+    "files": [
+      "block/wooden_trapdoor/close1.ogg"
+    ],
+    "author": "bennstir",
+    "title": "doors_door_close.ogg",
+    "url": "https://github.com/VoxeLibre/VoxeLibre/blob/master/mods/ITEMS/mcl_doors/README.txt",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "modified": "shortened, converted to mono ogg, loudness-matched",
+    "via": "VoxeLibre mcl_doors"
+  },
+  {
+    "files": [
+      "ambient/cave/cave1.ogg",
+      "ambient/cave/cave2.ogg"
+    ],
+    "author": "Paolo D'Emilio",
+    "title": "Scary Monster",
+    "url": "https://opengameart.org/content/scary-monster",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "modified": "spliced upstream; converted to mono ogg, loudness-matched",
+    "via": "VoxeLibre vl_cavesounds"
+  },
+  {
+    "files": [
+      "ambient/cave/cave3.ogg"
+    ],
+    "author": "rubberduck",
+    "title": "100 CC0 SFX (gong_01.ogg)",
+    "url": "https://opengameart.org/content/100-cc0-sfx",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "modified upstream; converted to mono ogg, loudness-matched",
+    "via": "VoxeLibre vl_cavesounds"
+  },
+  {
+    "files": [
+      "liquid/water.ogg"
+    ],
+    "author": "Yuval",
+    "title": "small stream forest",
+    "url": "https://freesound.org/people/Yuval/sounds/197023/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "cut upstream; converted to mono ogg, loudness-matched",
+    "via": "VoxeLibre vl_env_sounds"
+  },
+  {
+    "files": [
+      "liquid/lava.ogg"
+    ],
+    "author": "Halion",
+    "title": "Earth-01.wav",
+    "url": "https://freesound.org/people/Halion/sounds/17785/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "cut upstream; converted to mono ogg, loudness-matched",
+    "via": "VoxeLibre vl_env_sounds"
+  },
+  {
+    "files": [
+      "random/click_stereo.ogg",
+      "random/pop.ogg",
+      "random/click.ogg",
+      "random/wood_click.ogg"
+    ],
+    "author": "Kenney",
+    "title": "UI Sound Effects (51 buttons, switches and clicks)",
+    "url": "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "normalised, converted to ogg"
+  },
+  {
+    "files": [
+      "damage/fallsmall.ogg"
+    ],
+    "author": "Dan Knoflicek (Macro)",
+    "title": "Jump Landing",
+    "url": "https://opengameart.org/content/jump-landing",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "normalised, converted to ogg"
+  }
+]

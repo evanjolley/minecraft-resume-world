@@ -352,9 +352,9 @@ test.describe('flowing water pushes what is standing in it', () => {
  * NO NEW SAMPLE AND NO CHANGE TO build-sounds.mjs. `liquid/water.ogg` was
  * already extracted and sounds.js already declares it as `waterAmbient` for
  * the submerged ambience -- checked before planning to add one. The FREE
- * build is another matter and is stated at the call site: sounds-src/free
- * carries no liquid sample of any kind, so a deploy has no splash, no swim
- * and no trickle. Quiet, not broken.
+ * build has its own liquid/water too (Yuval's CC0 stream, via VoxeLibre),
+ * so a deploy trickles with a different recording; see
+ * sounds-src/free/credits.json.
  *
  * IT DISCRIMINATES, AND BOTH MUTATIONS WERE RUN.
  *   FLOW_SOUND_CHANCE -> 0 in src/sounds.js:

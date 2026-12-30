@@ -294,48 +294,49 @@ const SETS = {
  * The free set.
  *
  * Every file under sounds-src/free/ is redistributable and attributed by name
- * in sounds-src/free/NOTICE.txt. Read that file before adding to these tables:
- * a sample with no traceable author is the one thing that cannot go in here,
- * whatever it sounds like.
+ * in sounds-src/free/credits.json (machine-readable, and the source of the
+ * in-game credits screen) and sounds-src/free/NOTICE.txt (the same facts for
+ * a person). Read NOTICE.txt before adding to these tables: a sample with no
+ * traceable author is the one thing that cannot go in here, whatever it
+ * sounds like. fromFree() refuses to build if a shipped file has no
+ * credits.json entry, or has two.
  *
- * The bulk is VoxeLibre's mcl_sounds, chosen over Minetest Game's `default`
- * for paperwork rather than for sound -- the two share most of their audio,
- * and only VoxeLibre maps every individual file to an author, a licence and a
- * source URL. A NOTICE that said "one of these seven people made one of these
- * files" is not attribution.
+ * WHERE MOST OF IT COMES FROM NOW. Mojang publishes the third-party
+ * recordings vanilla's sounds were cut from
+ * (https://www.minecraft.net/en-us/attribution/sound), and many of those are
+ * CC BY or CC0 on Freesound in their own right. `freesound/` holds those
+ * originals, re-licensed from their authors rather than from Mojang:
+ * Snoman's grass, gravel, snow and wood steps, carrigsound's stone steps,
+ * thecheeseman's three hurt grunts, Erdie's and dobroide's pigs, Benboncan's
+ * and reinsamba's cows, the glass, the door, the splashes and the bow. They
+ * are the raw takes, so each was trimmed to a one-shot and loudness-matched
+ * to the rest of this set (the HQ Freesound preview, re-encoded to mono Ogg
+ * Vorbis). Mojang's own cut points and EQ are unknown and were not imitated.
+ *
+ * What stays VoxeLibre: digging and breaking (no free original exists; those
+ * were made in-house), sand steps, the passive mobs' other voices, the
+ * trapdoor, cave ambience and the water and lava beds.
  *
  * The mapping is hand-written rather than derived from filenames because the
- * two projects cut their audio along different lines. Minetest separates
- * `dig` (the loop while you swing) from `dug` (the block breaking); this world
- * has no dig loop, so `dig/*` is fed from the `dug` and `place` samples, which
+ * projects cut their audio along different lines. Minetest separates `dig`
+ * (the loop while you swing) from `dug` (the block breaking); this world has
+ * no dig loop, so `dig/*` is fed from the `dug` and `place` samples, which
  * are the ones that fire at the same moment ours do.
  * ------------------------------------------------------------------ */
 const FREE = {
   step: {
-    grass: ['voxelibre/default_grass_footstep.1', 'voxelibre/default_grass_footstep.2',
-      'voxelibre/default_grass_footstep.3'],
-    stone: ['voxelibre/default_hard_footstep.1', 'voxelibre/default_hard_footstep.2',
-      'voxelibre/default_hard_footstep.3'],
-    wood: ['voxelibre/default_wood_footstep.1', 'voxelibre/default_wood_footstep.2'],
-    gravel: ['voxelibre/default_gravel_footstep.1', 'voxelibre/default_gravel_footstep.2',
-      'voxelibre/default_gravel_footstep.3', 'voxelibre/default_gravel_footstep.4'],
+    grass: ['freesound/snoman_grass1', 'freesound/snoman_grass2', 'freesound/snoman_grass3',
+      'freesound/snoman_grass4', 'freesound/snoman_grass5'],
+    stone: ['freesound/carrigsound_step1', 'freesound/carrigsound_step2',
+      'freesound/carrigsound_step3', 'freesound/carrigsound_step4', 'freesound/carrigsound_step5'],
+    wood: ['freesound/snoman_wood1', 'freesound/snoman_wood2', 'freesound/snoman_wood3',
+      'freesound/snoman_wood4'],
+    gravel: ['freesound/snoman_gravel1', 'freesound/snoman_gravel2', 'freesound/snoman_gravel3',
+      'freesound/snoman_gravel4'],
     sand: ['voxelibre/default_sand_footstep.1', 'voxelibre/default_sand_footstep.2',
       'voxelibre/default_sand_footstep.3'],
-    /*
-     * SNOW COMES FROM ELSEWHERE. VoxeLibre does have snow footsteps, and its
-     * README credits them to "Unknown authors" -- which is the one provenance
-     * this repo refuses, whatever the licence next to it says. qubodup's dry
-     * snow steps are CC0 by a named person, and there are exactly four of
-     * them, which is the count vanilla's snow group has.
-     *
-     * Rejected: VoxeLibre's cloth samples, which are attributed and would have
-     * passed. They are a muffled rustle rather than a crunch, and substituting
-     * a different material when a correctly-licensed recording of the RIGHT
-     * material exists is a worse trade than the texture build's colour-shifted
-     * blocks, where no alternative existed at all.
-     */
-    snow: ['opengameart/qubodup_snow_step_dry1', 'opengameart/qubodup_snow_step_dry2',
-      'opengameart/qubodup_snow_step_dry3', 'opengameart/qubodup_snow_step_dry4'],
+    snow: ['freesound/snoman_snow1', 'freesound/snoman_snow2', 'freesound/snoman_snow3',
+      'freesound/snoman_snow4'],
   },
   dig: {
     grass: ['voxelibre/default_dug_node.1', 'voxelibre/default_dug_node.2',
@@ -346,71 +347,82 @@ const FREE = {
       'voxelibre/default_dig_choppy.3'],
     gravel: ['voxelibre/default_gravel_dug.1', 'voxelibre/default_gravel_dug.2',
       'voxelibre/default_gravel_dug.3'],
-    // Sand has no dug sample in either upstream. Gravel's digging sound is the
-    // nearest crunch, and MIX drops break/place 20% in pitch, so it does not
-    // read as gravel played twice.
-    sand: ['voxelibre/default_gravel_dig.1', 'voxelibre/default_gravel_dig.2'],
+    /*
+     * Sand has no dug sample in any upstream. It used to borrow gravel's dig,
+     * which read as gravel. Now it is worthahep88's own CC0 sand steps slowed
+     * 15% and low-passed at 5 kHz (derived/), so breaking sand sounds like
+     * the sand you walk on, heavier. Processed, so the decoded PCM differs
+     * from the step files and adds no fingerprint collision.
+     */
+    sand: ['derived/worthahep88_sand_dig1', 'derived/worthahep88_sand_dig2',
+      'derived/worthahep88_sand_dig3'],
     /*
      * SNOW'S dig IS ITS step, byte for byte, and that is not a shortcut -- it
      * is what vanilla does. Minecraft ships one snow recording under two
      * names, which is why test/12-sounds.spec.js asserts exactly four
-     * step/dig fingerprint collisions and no others. Emitting the same four
-     * files twice reproduces that property instead of breaking it.
+     * step/dig fingerprint collisions for snow. Emitting the same four files
+     * twice reproduces that property instead of breaking it.
      */
-    snow: ['opengameart/qubodup_snow_step_dry1', 'opengameart/qubodup_snow_step_dry2',
-      'opengameart/qubodup_snow_step_dry3', 'opengameart/qubodup_snow_step_dry4'],
+    snow: ['freesound/snoman_snow1', 'freesound/snoman_snow2', 'freesound/snoman_snow3',
+      'freesound/snoman_snow4'],
   },
   /*
-   * The player's own sounds, plus the two interface ones. Keyed by the vanilla
-   * path so the manifest reads identically whichever source built it.
+   * Everything with no block behind it, keyed by the vanilla path so the
+   * manifest reads identically whichever source built it. A path with no row
+   * here is a variant the free build does not have; a set with no rows at all
+   * is silent in the free build (play() on a set the manifest does not carry
+   * is a no-op).
    *
-   * ONE GAP, stated rather than papered over: hurt has ONE sample where
-   * vanilla has three. sounds.js's `vary` gives it a triangular pitch spread
-   * per play, which is what stops repeated damage reading as a metronome, so
-   * one sample is survivable where one FLAT sample would not be.
+   * STILL SILENT, because no named-author CC0/CC BY source was found:
+   * drink, eat, burp, chest, fence gate, lava pop, the underwater bed and
+   * the breath bubble. Those vanilla sounds were made in-house, so there is
+   * no credited original to take. VoxeLibre's chest and eating sounds were
+   * rejected: their READMEs name no author.
    *
-   * Rejected: qubodup's CC0 pain grunts, which would have made three. They
-   * are a different person's voice from VoxeLibre's hurt sample, and three
-   * samples that are obviously two different people getting hurt is worse
-   * than one sample repeated. Replacing all three would mean throwing away
-   * the one hurt sound a Minecraft clone has already judged fit for the job.
-   */
-  /*
-   * THE POTION SOUNDS HAVE NO FREE EQUIVALENT, and this is the note rather
-   * than a substitution.
-   *
-   * sounds-src/free is 31 files: VoxeLibre's footsteps and digging, one hurt,
-   * one fall, and three Kenney/qubodup interface and snow samples. There is
-   * no gulp in it, no glass, and no bowstring. So `npm run build:deploy`
-   * ships a game where drinking a potion and shattering one on a wall are
-   * SILENT, and the local vanilla build is the only one that has them.
-   *
-   * That is stated here rather than papered over, because the three ways to
-   * paper over it are all worse. Re-pitching the UI click into a "gulp" is a
-   * fabricated sound with no author to put in NOTICE.txt. Playing the gravel
-   * dig as breaking glass is a different material, which is the substitution
-   * this table's snow note already refuses when a correct recording exists.
-   * And adding a `fallback` in sounds.js's MIX would make the gap invisible
-   * -- the deployed site would make SOME noise and nobody would ever look.
-   *
-   * play() on a set the manifest does not carry is already a silent no-op, so
-   * nothing breaks; it is just quiet. Filling it properly means finding three
-   * CC0 recordings with named authors and adding them to NOTICE.txt, which is
-   * sourcing work rather than code and is not this change.
+   * No set may play the same bytes under two paths (other than snow above):
+   * test/12-sounds.spec.js pins the fingerprint collisions.
    */
   sets: {
-    'damage/hit1': 'voxelibre/player_damage',
+    'damage/hit1': 'freesound/thecheeseman_hurt1',
+    'damage/hit2': 'freesound/thecheeseman_hurt2',
+    'damage/hit3': 'freesound/thecheeseman_hurt3',
     'damage/fallbig': 'voxelibre/player_falling_damage',
-    // Deliberately NOT a second copy of fallbig: two sets playing identical
-    // bytes read as one sound fired twice, and would add a fifth fingerprint
-    // collision to a suite that asserts there are exactly four.
     'damage/fallsmall': 'opengameart/macro_jump_landing',
     'random/click_stereo': 'opengameart/kenney_ui_click',
     'random/pop': 'opengameart/kenney_ui_pickup',
-    // The passive mobs. One free recording per vanilla set where vanilla has
-    // several; see NOTICE.txt for whose they are.
+    'random/click': 'opengameart/kenney_ui_switch2',
+    'random/wood_click': 'opengameart/kenney_ui_mouseclick1',
+    'random/bow': 'freesound/erdie_bow02',
+    'random/glass1': 'freesound/cmusounddesign_glass_break',
+    'random/glass2': 'freesound/datasoundsample_glass_shatter',
+    'liquid/splash': 'freesound/petenice_splash',
+    'liquid/splash2': 'freesound/nicstage_rocksplash7',
+    'liquid/heavy_splash': 'freesound/lukeirl_splash_rock',
+    'liquid/swim1': 'freesound/agfx_slosh1',
+    'liquid/swim2': 'freesound/agfx_slosh2',
+    'liquid/swim3': 'freesound/agfx_slosh3',
+    'liquid/swim4': 'freesound/agfx_slosh4',
+    'liquid/swim5': 'freesound/agfx_slosh5',
+    'liquid/swim6': 'freesound/agfx_slosh6',
+    'liquid/swim7': 'freesound/agfx_slosh7',
+    'liquid/water': 'voxelibre/env_sounds_water.1',
+    'liquid/lava': 'voxelibre/env_sounds_lava.1',
+    'ambient/cave/cave1': 'voxelibre/cave1',
+    'ambient/cave/cave2': 'voxelibre/cave2',
+    'ambient/cave/cave3': 'voxelibre/cave4',
+    'block/wooden_door/open1': 'freesound/fresco_door_open',
+    'block/wooden_door/close1': 'freesound/fresco_door_close',
+    'block/wooden_trapdoor/open1': 'voxelibre/doors_door_open',
+    'block/wooden_trapdoor/close1': 'voxelibre/doors_door_close',
+    // The passive mobs.
     'mob/cow/say1': 'voxelibre/mobs_mc_cow',
+    'mob/cow/say2': 'freesound/benboncan_cow',
+    'mob/cow/say3': 'freesound/reinsamba_cow_close',
     'mob/cow/hurt1': 'voxelibre/mobs_mc_cow_hurt',
+    'mob/pig/say1': 'freesound/erdie_pig04',
+    'mob/pig/say2': 'freesound/dobroide_pig1',
+    'mob/pig/say3': 'freesound/dobroide_pig2',
+    'mob/pig/death': 'freesound/dobroide_pig_death',
     'mob/sheep/say1': 'voxelibre/mobs_sheep',
     'mob/chicken/say1': 'voxelibre/mobs_mc_chicken_buck.1',
     'mob/chicken/say2': 'voxelibre/mobs_mc_chicken_buck.2',
@@ -427,7 +439,9 @@ const missing = []
 let files = 0, bytes = 0
 
 /** Copy one source file to a logical name under OUT, and count it. */
+const shipped = []
 function emit(logical, src) {
+  shipped.push(`${logical}.ogg`)
   mkdirSync(join(OUT, dirname(logical)), { recursive: true })
   copyFileSync(src, join(OUT, `${logical}.ogg`))
   files++
@@ -465,6 +479,25 @@ function looksComplete() {
 if (ensureOnly && looksComplete()) {
   console.log(`sounds already built from "${source}" -- leaving them alone`)
   process.exit(0)
+}
+
+/** Every shipped path credited exactly once; every credited path shipped. */
+function checkFreeCredits(credits, shippedPaths) {
+  const problems = []
+  const seen = new Map()
+  for (const c of credits) {
+    for (const k of ['author', 'title', 'url', 'licence', 'licenceUrl']) {
+      if (!c[k]) problems.push(`entry "${c.title ?? '?'}" has no ${k}`)
+    }
+    for (const f of c.files ?? []) {
+      if (seen.has(f)) problems.push(`${f} is credited twice ("${seen.get(f)}" and "${c.title}")`)
+      seen.set(f, c.title)
+    }
+  }
+  const ship = new Set(shippedPaths)
+  for (const f of ship) if (!seen.has(f)) problems.push(`${f} ships with no credit`)
+  for (const f of seen.keys()) if (!ship.has(f)) problems.push(`${f} is credited but not shipped`)
+  return problems
 }
 
 function fromFree() {
@@ -508,6 +541,16 @@ function fromFree() {
 
   manifest.source = 'free set (sounds-src/free -- see NOTICE.txt)'
   copyFileSync(join(FREE_SRC, 'NOTICE.txt'), join(OUT, 'NOTICE.txt'))
+  /*
+   * credits.json ships beside the sounds and feeds the in-game credits
+   * screen, so it is checked here against what was actually emitted: every
+   * shipped file in exactly one entry, and no entry naming a file that did
+   * not ship. A credit that drifted from the table is a CC BY violation that
+   * nobody would hear, so it fails the build rather than warning.
+   */
+  const problems = checkFreeCredits(JSON.parse(readFileSync(join(FREE_SRC, 'credits.json'), 'utf8')), shipped)
+  if (problems.length) throw new Error(`sounds-src/free/credits.json is out of step:\n  ${problems.join('\n  ')}`)
+  copyFileSync(join(FREE_SRC, 'credits.json'), join(OUT, 'credits.json'))
   console.log('built from the committed free set')
 }
 
