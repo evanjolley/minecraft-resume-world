@@ -17,14 +17,14 @@ import { typeCommand, arrivedAt, evanFooting, readInvariants, installPlayWatch }
  * Here the order is the test: world change, then the eviction, then the
  * chunk's return, and his footing read before and after.
  *
- * KNOWN LIMIT: with dc9e99d's lastRest line reverted these still pass. The
- * sink needs his sleeping body woken in the one physics step between his
- * chunk's removal and his freeze, and noa skips physics entirely while the
- * visitor's own chunk is missing, which a jump to the void always causes.
- * The suite run that found it hit that window by luck. What these do catch
- * is the same class of bug for the visitor: the first run of this file found
- * the player respawning inside the hub floor after a void death, fixed in
- * src/respawn.js (holdUntilFloor).
+ * The sink needs his sleeping body woken in the one physics step between his
+ * chunk's removal and his freeze, with the visitor standing in another,
+ * loaded chunk so noa runs physics at all; a jump to the void never gives
+ * that (the visitor's own chunk goes too), so the play-like tests below
+ * pass with dc9e99d's lastRest line reverted. The last test builds the
+ * window on purpose and fails without it. The first run of this file also
+ * found the visitor respawning inside the hub floor after a void death, now
+ * src/floorHold.js (test/178).
  */
 
 /* Wait for him to stand still on resident ground after a world change. */
@@ -143,6 +143,57 @@ test.describe('AI Evan after a world change and an evicted chunk', () => {
     await page.waitForFunction(() => window.game.survival.dead, null, { timeout: 15_000 })
     await resetWorld(page)
     await waitForChunksIdle(page, 30_000).catch(() => {})
+
+    const after = await evanSettled(page)
+    expectSane(after, 'after his chunk came back')
+    expect(after.at[1], `he moved from ${settled.at} to ${after.at}`).toBeCloseTo(settled.at[1], 2)
+  })
+
+  /*
+   * THE WINDOW ITSELF, built on purpose. After the round trip he stands on
+   * the floor settleDown put him on, asleep, and lastRest is only what that
+   * line wrote. The visitor stands one chunk west, so noa keeps running
+   * physics; his floor chunk is queued for removal, and in the tick it is
+   * removed his body is woken (as a nudge or a steer would), so one physics
+   * step runs with no floor under him before his tick handler freezes him.
+   * Without lastRest he is left 0.035 inside his floor block and falls
+   * through it when the chunk comes back.
+   */
+  test('his chunk is evicted while the visitor stays in a loaded chunk: he is put back on his floor', async ({ page }) => {
+    test.setTimeout(60_000)
+    await typeCommand(page, '/tp omaha')
+    await arrivedAt(page, 'omaha')
+    await typeCommand(page, '/hub')
+    await arrivedAt(page, 'hub')
+    const settled = await evanSettled(page)
+    expectSane(settled, 'after the round trip')
+
+    const trace = await page.evaluate(async () => {
+      const { noa, game } = window
+      const w = noa.world, s = w._chunkSize
+      const p = game.EVAN_POS
+      const [i, j, k] = w._coordsToChunkIndexes(Math.floor(p[0]), Math.floor(p[1]) - 1, Math.floor(p[2]))
+      /* The visitor on the ground one chunk west of his chunk. */
+      const vx = i * s - 12.5, vz = p[2]
+      let vy = p[1] + 20
+      while (vy > p[1] - 10 && noa.getBlock(Math.floor(vx), vy - 1, Math.floor(vz)) === 0) vy--
+      noa.ents.setPosition(noa.playerEntity, vx, vy, vz)
+      await new Promise(r => setTimeout(r, 300))
+      const visitor = w._coordsToChunkIndexes(...noa.ents.getPosition(noa.playerEntity))
+      if (visitor.join() === [i, j, k].join()) throw new Error('the visitor is in his chunk')
+      const body = noa.ents.getPhysics(game.aiEvan.entity).body
+      let removed = false
+      const wake = (id) => { if (id.startsWith(`${i}|${j}|${k}|`)) { removed = true; body.applyImpulse([0, 0, 0]) } }
+      w.on('chunkBeingRemoved', wake)
+      w._chunksToRemove.add(i, j, k)
+      const t0 = performance.now()
+      while (!removed && performance.now() - t0 < 5000) await new Promise(r => setTimeout(r, 16))
+      w.off('chunkBeingRemoved', wake)
+      return { removed, visitor, evan: [i, j, k] }
+    })
+    expect(trace.removed, JSON.stringify(trace)).toBe(true)
+    await waitForChunksIdle(page, 30_000).catch(() => {})
+    await page.waitForTimeout(1000)
 
     const after = await evanSettled(page)
     expectSane(after, 'after his chunk came back')
