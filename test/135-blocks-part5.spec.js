@@ -52,22 +52,22 @@ async function pad(page) {
 const put = (page, id, x, y, z) =>
   page.evaluate(([i, a, b, c]) => { window.noa.targetedBlock = null; window.noa.setBlock(i, a, b, c) }, [id, x, y, z])
 const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await import('/src/blocks.js')
+  const { BLOCK_BY_ID } = await window.__src('blocks.js')
   return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
 }, [x, y, z])
 const use = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { usePart3Block } = await import('/src/blocks.js')
+  const { usePart3Block } = await window.__src('blocks.js')
   return usePart3Block(window.noa, window.noa.getBlock(a, b, c), [a, b, c])
 }, [x, y, z])
 const hoe = (page, x, y, z, held = 'wooden_hoe') => page.evaluate(async ([a, b, c, h]) => {
-  const { useHoe } = await import('/src/blocks.js')
+  const { useHoe } = await window.__src('blocks.js')
   return useHoe(window.noa, window.noa.getBlock(a, b, c), [a, b, c], h, [0, 1, 0])
 }, [x, y, z, held])
 const boxes = (page, id) => page.evaluate((i) => window.game.shapes.shapeBoxesFor(i) ?? null, id)
 /** The drawn model's boxes (x0..z1 only), for shapes that do not collide. */
 const model = (page, id) => page.evaluate(async (i) => {
-  const { BLOCK_BY_ID } = await import('/src/blocks.js')
-  const { SHAPE_BOXES } = await import('/src/blockMeshes.js')
+  const { BLOCK_BY_ID } = await window.__src('blocks.js')
+  const { SHAPE_BOXES } = await window.__src('blockMeshes.js')
   return SHAPE_BOXES[BLOCK_BY_ID.get(i).shape].map(b => b.slice(0, 6))
 }, id)
 
@@ -123,7 +123,7 @@ test('door hinge follows DoorBlock.getHinge: solid sides, neighbouring doors, th
   expect(await keyAt(page, CX - 3, y, CZ)).toBe('oak_door_south_left_lower')
   // A tie with a click on the right-hand half of the block below: right.
   const hinge = await page.evaluate(async ([x, yy, z]) => {
-    const { doorHinge, DOOR_OF } = await import('/src/blocks.js')
+    const { doorHinge, DOOR_OF } = await window.__src('blocks.js')
     const d = DOOR_OF.get(4352)
     const s = { ...d, facing: 'south' }
     // This world's +x is west, the player's right when looking south.
@@ -190,8 +190,8 @@ test('fences join a gate square to them; a gate between walls drops 3 px (in_wal
 
 test('door items are item sprites, and the cube face audit fixes hold', async ({ page }) => {
   const info = await page.evaluate(async () => {
-    const items = await import('/src/items.js')
-    const { BLOCK_TYPES, faceMaterials } = await import('/src/blocks.js')
+    const items = await window.__src('items.js')
+    const { BLOCK_TYPES, faceMaterials } = await window.__src('blocks.js')
     const def = (k) => BLOCK_TYPES.find(b => b.key === k)
     const door = items.ITEM_BY_KEY.get('oak_door')
     return {

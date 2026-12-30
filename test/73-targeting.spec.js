@@ -113,7 +113,7 @@ async function buildRig(page) {
 
   await page.evaluate(async ([cx, py, cz, backstop]) => {
     const noa = window.noa
-    const { BLOCK_TYPES } = await import('/src/blocks.js')
+    const { BLOCK_TYPES } = await window.__src('blocks.js')
     const id = k => BLOCK_TYPES.find(d => d.key === k).id
     /*
      * A wall of backstops behind the specimens, and NO FLOOR.
@@ -160,7 +160,7 @@ test.describe('the crosshair hits the shape, not the cell', () => {
     // generated per wood and per half, so a literal here would be a number
     // nobody could check against blocks.js by eye.
     const shapes = await page.evaluate(async (cells) => {
-      const { BLOCK_BY_ID } = await import('/src/blocks.js')
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
       return cells.map(c => BLOCK_BY_ID.get(window.noa.getBlock(...c))?.shape ?? null)
     }, [SLAB_AT, STAIR_AT])
     expect(shapes).toEqual(['slab_bottom', 'stairs_north_bottom'])
@@ -330,7 +330,7 @@ test.describe('the crosshair hits the shape, not the cell', () => {
 
       const place = async (key) => {
         await page.evaluate(async (k) => {
-          const { BLOCK_TYPES } = await import('/src/blocks.js')
+          const { BLOCK_TYPES } = await window.__src('blocks.js')
           const inv = window.game.inventory
           const id = BLOCK_TYPES.find(d => d.key === k).id
           inv.add(id, 8)
@@ -344,7 +344,7 @@ test.describe('the crosshair hits the shape, not the cell', () => {
         await waitTicks(page, 3)
         const id = await getBlock(page, x, y, z - 1)
         const shape = await page.evaluate(async (i) => {
-          const { BLOCK_BY_ID } = await import('/src/blocks.js')
+          const { BLOCK_BY_ID } = await window.__src('blocks.js')
           return BLOCK_BY_ID.get(i)?.shape ?? null
         }, id)
         await setBlock(page, ID.air, x, y, z - 1)

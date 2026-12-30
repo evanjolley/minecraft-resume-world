@@ -10,7 +10,7 @@ import { POIS } from '../src/poi.js'
 for (const poi of POIS) {
   test(`${poi.id}: row matches its build`, async ({ page }) => {
     const mod = await page.evaluate(async (id) => {
-      const m = await import(`/src/builds/poi/${id}.js`)
+      const m = await window.__src(`builds/poi/${id}.js`)
       return { build: typeof m.build, meta: m.meta, SIZE: m.SIZE ?? null }
     }, poi.id)
     expect(mod.build, 'exports build(s)').toBe('function')

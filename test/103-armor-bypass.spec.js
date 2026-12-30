@@ -45,13 +45,13 @@ test.afterEach(async ({ page }) => {
 
 test('the bypass set is exactly the vanilla tag, for the causes this game has', async ({ page }) => {
   const set = await page.evaluate(async () =>
-    [...(await import('/src/armor.js')).BYPASSES_ARMOR].sort())
+    [...(await window.__src('armor.js')).BYPASSES_ARMOR].sort())
   expect(set).toEqual([...BYPASSING].sort())
 })
 
 test('full diamond does nothing for a bypassing cause and cuts lava to 3', async ({ page }) => {
   const result = await page.evaluate(async ([pieces, bypassing, armored]) => {
-    const { createArmorReduction } = await import('/src/armor.js')
+    const { createArmorReduction } = await window.__src('armor.js')
     const inv = { armor: pieces.map(k => ({ id: window.game.itemId(k), count: 1 })) }
     const reduce = createArmorReduction(inv)
     const out = {}

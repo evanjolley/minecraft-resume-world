@@ -8,7 +8,7 @@ import { shot } from './helpers/shots.js'
  */
 
 const celestial = (page, fn, ...args) => page.evaluate(async ([f, a]) => {
-  const m = await import('/src/celestial.js')
+  const m = await window.__src('celestial.js')
   return m[f](...a)
 }, [fn, args])
 
@@ -104,7 +104,7 @@ test.describe('the dome', () => {
   })
 
   test('vanilla\'s star field: seed 10842, out at night, gone at noon', async ({ page }) => {
-    const n = await page.evaluate(async () => (await import('/src/skyDome.js')).vanillaStars().length)
+    const n = await page.evaluate(async () => (await window.__src('skyDome.js')).vanillaStars().length)
     // 1500 draws, keeping the ones inside the unit ball and outside r=0.1:
     // pi/6 of them, give or take.
     expect(n).toBeGreaterThan(700)

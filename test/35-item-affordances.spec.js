@@ -197,8 +197,8 @@ test.describe('the icon draws the block\'s real shape', () => {
      * seventeenth is covered the day it is declared.
      */
     const wrong = await page.evaluate(async () => {
-      const { BLOCK_TYPES } = await import('/src/blocks.js')
-      const { createItemIcon } = await import('/src/blockIcon.js')
+      const { BLOCK_TYPES } = await window.__src('blocks.js')
+      const { createItemIcon } = await window.__src('blockIcon.js')
       const out = []
       // Item blocks only: the facing variants (furnace_east...) carry the
       // same `front` but have no item and no icon of their own.
@@ -273,7 +273,7 @@ test('picking stairs from the list places them oriented, four ways',
     await closeScreen(page)
 
     const held = await page.evaluate(async () => {
-      const { BLOCK_TYPES } = await import('/src/blocks.js')
+      const { BLOCK_TYPES } = await window.__src('blocks.js')
       const stack = window.game.inventory.slots[0]
       return BLOCK_TYPES.find(b => b.id === stack.id)?.key
     })
@@ -283,7 +283,7 @@ test('picking stairs from the list places them oriented, four ways',
 
     const placed = await page.evaluate(async ({ x, y, z }) => {
       const noa = window.noa
-      const { BLOCK_BY_ID } = await import('/src/blocks.js')
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
       const id = window.game.inventory.slots[0].id
       const out = []
       // Clicking the top face of the block below, from four directions --

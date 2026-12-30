@@ -104,7 +104,7 @@ test('Evan stands under a plain nameplate and talks with an [Admin] tag',
     await page.waitForFunction(() => window.game.aiEvan.grounded, null, { timeout: 10_000 })
       .catch(() => {})
     const evan = await page.evaluate(async () => {
-      const { BLOCK_BY_ID } = await import('/src/blocks.js')
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
       const { roster, aiEvan, EVAN_ID, EVAN_POS } = window.game
       return {
         display: roster.displayNameOf(EVAN_ID),
@@ -126,7 +126,7 @@ test('Evan stands under a plain nameplate and talks with an [Admin] tag',
         atFeet: BLOCK_BY_ID.get(window.game.voxelAt(
           Math.floor(EVAN_POS[0]), EVAN_POS[1], Math.floor(EVAN_POS[2])))?.key ?? 'air',
         worldName: window.noa.worldName,
-        dimension: (await import('/src/island.js')).currentDimension(),
+        dimension: (await window.__src('island.js')).currentDimension(),
         at: [...EVAN_POS].map((v) => +v.toFixed(3)),
         grounded: aiEvan.grounded,
       }

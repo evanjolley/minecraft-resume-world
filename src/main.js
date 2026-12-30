@@ -1704,6 +1704,27 @@ window.game = {
   blockKey: (id) => BLOCK_TYPES.find(b => ids[b.key] === id)?.key ?? 'air',
 }
 
+/*
+ * Dev only: the LIVE instance of any src module, for specs that read or
+ * mutate module state from page.evaluate (`await window.__src('blocks.js')`).
+ *
+ * A bare `import('/src/blocks.js')` from the page is not that. Once a dev
+ * server has seen a file change, vite serves the game's copy as
+ * `/src/blocks.js?t=<edit time>`, and the bare URL is a SECOND module with its
+ * own state; a spec that mutates it tests nothing. The glob's loaders are
+ * rewritten in the same pass as this file's static imports, so they carry
+ * the same `?t=` the game's do. test/00-live-modules.spec.js keeps bare
+ * imports out of the suite. The DEV branch is dropped from production builds.
+ */
+if (import.meta.env.DEV) {
+  const srcModules = import.meta.glob(['./**/*.js', '!./**/*.generated.js'])
+  window.__src = (path) => {
+    const load = srcModules[`./${path}`]
+    if (!load) throw new Error(`window.__src: no module src/${path}`)
+    return load()
+  }
+}
+
 // Phones only; a no-op on desktop. See src/mobileUi.js.
 window.game.mobileUi = installMobileUi(window.game)
 

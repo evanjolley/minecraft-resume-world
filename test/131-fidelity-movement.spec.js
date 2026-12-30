@@ -63,8 +63,8 @@ test('a long fall follows vanilla gravity AND its 0.98 vertical drag', async ({ 
  */
 test('every climbable, sticky or bouncy block has its movement model', async ({ page }) => {
   const missing = await page.evaluate(async () => {
-    const { BLOCK_BY_ID } = await import('/src/blocks.js')
-    const { MODELLED_KEYS } = await import('/src/blockMovement.js')
+    const { BLOCK_BY_ID } = await window.__src('blocks.js')
+    const { MODELLED_KEYS } = await window.__src('blockMovement.js')
     const keys = [...BLOCK_BY_ID.values()].map((b) => b.key)
     return ['ladder', 'vine', 'cobweb', 'scaffolding', 'honey_block', 'slime_block', 'twisting_vines',
       'weeping_vines', 'cave_vines', 'sweet_berry_bush', 'hay_block']

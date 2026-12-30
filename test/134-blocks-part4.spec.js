@@ -49,11 +49,11 @@ async function pad(page) {
 const put = (page, id, x, y, z) =>
   page.evaluate(([i, a, b, c]) => { window.noa.targetedBlock = null; window.noa.setBlock(i, a, b, c) }, [id, x, y, z])
 const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await import('/src/blocks.js')
+  const { BLOCK_BY_ID } = await window.__src('blocks.js')
   return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
 }, [x, y, z])
 const use = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { usePart3Block } = await import('/src/blocks.js')
+  const { usePart3Block } = await window.__src('blocks.js')
   return usePart3Block(window.noa, window.noa.getBlock(a, b, c), [a, b, c])
 }, [x, y, z])
 const boxes = (page, id) => page.evaluate((i) => window.game.shapes.shapeBoxesFor(i) ?? null, id)
@@ -96,7 +96,7 @@ test('doors: two tall, facing from the player, open from either half, iron stays
 
   // The item: one Oak Door, which places the canonical id.
   const item = await page.evaluate(async () => {
-    const items = await import('/src/items.js')
+    const items = await window.__src('items.js')
     return { places: items.itemPlaces(items.ITEM_BY_KEY.get('oak_door').id),
       upper: items.ITEM_BY_KEY.has('oak_door_south_left_upper') }
   })
@@ -158,7 +158,7 @@ test('new trapdoor woods, lanterns, soul torches and levers place their states',
 test('seeds place crops, sugar cane places cane, and the drops follow vanilla loot tables', async ({ page }) => {
   await pad(page)
   const info = await page.evaluate(async () => {
-    const items = await import('/src/items.js')
+    const items = await window.__src('items.js')
     const p = (k) => items.itemPlaces(items.ITEM_BY_KEY.get(k).id)
     const rule = (k) => items.dropRuleForKey(k)?.why ?? null
     return {

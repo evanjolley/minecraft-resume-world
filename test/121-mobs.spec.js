@@ -69,7 +69,7 @@ test.describe('the four passive mobs', () => {
 
   test('a sheep\'s natural color follows vanilla\'s odds', async ({ page }) => {
     const counts = await page.evaluate(async () => {
-      const { randomWool } = await import('/src/mobs.js')
+      const { randomWool } = await window.__src('mobs.js')
       const c = {}
       for (let i = 0; i < 20000; i++) { const w = randomWool(); c[w] = (c[w] || 0) + 1 }
       return c
@@ -97,7 +97,7 @@ test.describe('wandering', () => {
     const b = (await mob(page, id)).pos
     const secs = (Date.now() - t0) / 1000
     const speed = Math.hypot(b[0] - a[0], b[2] - a[2]) / secs
-    const expected = await page.evaluate(async () => (await import('/src/mobs.js')).groundSpeed(0.2))
+    const expected = await page.evaluate(async () => (await window.__src('mobs.js')).groundSpeed(0.2))
     expect(expected).toBeCloseTo(1.727, 2)
     expect(speed).toBeGreaterThan(expected * 0.7)
     expect(speed).toBeLessThan(expected * 1.3)
@@ -143,8 +143,8 @@ test.describe('hitting one', () => {
 
   test('weapons hit like vanilla\'s, and a swing before the cooldown is weak', async ({ page }) => {
     const w = await page.evaluate(async () => {
-      const { weaponOf } = await import('/src/mobs.js')
-      const { itemId } = await import('/src/items.js')
+      const { weaponOf } = await window.__src('mobs.js')
+      const { itemId } = await window.__src('items.js')
       return [weaponOf(itemId('iron_sword')), weaponOf(itemId('diamond_axe')), weaponOf(0)]
     })
     expect(w).toEqual([{ damage: 6, speed: 1.6 }, { damage: 9, speed: 1 }, { damage: 1, speed: 4 }])
@@ -155,7 +155,7 @@ test.describe('hitting one', () => {
     await centreMouse(page)
     await look(page, { heading: 0, pitch: 0.3 })
     const hp = await page.evaluate(async (i) => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const g = window.game
       g.inventory.slots[g.inventory.selected] = { id: itemId('iron_sword'), count: 1 }
       const m = g.mobs.list.find(q => q.id === i)
@@ -306,7 +306,7 @@ test.describe('commands', () => {
 test.describe('the food they drop', () => {
   test('eating a steak is 8 food and 12.8 saturation, capped at 20', async ({ page }) => {
     const r = await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const g = window.game
       g.inventory.slots[g.inventory.selected] = { id: itemId('cooked_beef'), count: 2 }
       g.survival.food = 10
@@ -322,8 +322,8 @@ test.describe('the food they drop', () => {
 
   test('a smoker cooks meat and a blast furnace will not', async ({ page }) => {
     const r = await page.evaluate(async () => {
-      const { smeltingResult } = await import('/src/crafting.js')
-      const { itemId, itemName } = await import('/src/items.js')
+      const { smeltingResult } = await window.__src('crafting.js')
+      const { itemId, itemName } = await window.__src('items.js')
       const beef = itemId('beef')
       const name = (id) => (id ? itemName(id) : null)
       return {

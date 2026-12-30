@@ -317,7 +317,7 @@ test.describe('an entity is shaded by two fixed lights, not one', () => {
     await page.evaluate(async ([cx, cz, y]) => {
       // Ids come from blocks.js rather than from helpers/world.js's short
       // table, which only carries the full cubes. 17-non-cube does the same.
-      const { BLOCK_TYPES } = await import('/src/blocks.js')
+      const { BLOCK_TYPES } = await window.__src('blocks.js')
       const id = (k) => BLOCK_TYPES.find((d) => d.key === k)?.id
       const slab = id('stone_slab') ?? id('oak_slab') ?? id('cobblestone_slab')
       const torch = id('torch')

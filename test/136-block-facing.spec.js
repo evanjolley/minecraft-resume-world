@@ -36,17 +36,17 @@ async function pad(page) {
 }
 
 const idOf = (page, key) => page.evaluate(async (k) => {
-  const { BLOCK_TYPES } = await import('/src/blocks.js')
+  const { BLOCK_TYPES } = await window.__src('blocks.js')
   return BLOCK_TYPES.find(b => b.key === k).id
 }, key)
 const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await import('/src/blocks.js')
+  const { BLOCK_BY_ID } = await window.__src('blocks.js')
   return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
 }, [x, y, z])
 /** Place `key`'s item the way a click does: through the orientation hook,
  *  with the clicked face's normal (noa: +x is west) when given. */
 const place = (page, key, x, y, z, normal = null) => page.evaluate(async ([k, a, b, c, n]) => {
-  const { BLOCK_TYPES } = await import('/src/blocks.js')
+  const { BLOCK_TYPES } = await window.__src('blocks.js')
   const id = BLOCK_TYPES.find(d => d.key === k).id
   const noa = window.noa
   noa.targetedBlock = n ? { normal: n, position: [a, b, c] } : null
@@ -96,9 +96,9 @@ test('facing cubes face the player, six-way cubes use pitch, pillars take the cl
   // Every state drops the base item, sounds and mines like it, and only the
   // base is an item.
   const info = await page.evaluate(async () => {
-    const { BLOCK_TYPES } = await import('/src/blocks.js')
-    const { dropFor, ITEMS, itemId } = await import('/src/items.js')
-    const { FURNACE_BLOCKS } = await import('/src/furnace.js')
+    const { BLOCK_TYPES } = await window.__src('blocks.js')
+    const { dropFor, ITEMS, itemId } = await window.__src('items.js')
+    const { FURNACE_BLOCKS } = await window.__src('furnace.js')
     const id = (k) => BLOCK_TYPES.find(b => b.key === k).id
     return {
       drop: dropFor(id('oak_log_z'), itemId('wooden_axe'))[0][0].id === id('oak_log'),
@@ -112,7 +112,7 @@ test('facing cubes face the player, six-way cubes use pitch, pillars take the cl
 test('every state draws vanilla model faces turned by vanilla blockstate x/y', async ({ page }) => {
   await pad(page)
   const faces = await page.evaluate(async () => {
-    const { BLOCK_TYPES, faceMaterials } = await import('/src/blocks.js')
+    const { BLOCK_TYPES, faceMaterials } = await window.__src('blocks.js')
     const out = {}
     for (const k of ['furnace', 'furnace_east', 'furnace_south', 'furnace_west', 'crafting_table',
       'cartography_table', 'fletching_table', 'smithing_table', 'oak_log', 'oak_log_x', 'oak_log_z',
@@ -170,7 +170,7 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
   await pad(page)
   const y = PY + 2
   await page.evaluate(async ([x, yy, z]) => {
-    const { BLOCK_TYPES } = await import('/src/blocks.js')
+    const { BLOCK_TYPES } = await window.__src('blocks.js')
     window.noa.targetedBlock = null
     window.noa.setBlock(BLOCK_TYPES.find(b => b.key === 'furnace_east').id, x, yy, z)
   }, [CX, y, CZ])
@@ -180,7 +180,7 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
    * name its atlas index belongs to, and for the top, where v = 0 lies.
    */
   const read = await page.evaluate(async ([x, yy, z]) => {
-    const { ATLAS_PAGES } = await import('/src/blocks.js')
+    const { ATLAS_PAGES } = await window.__src('blocks.js')
     const noa = window.noa
     const reg = noa.registry
     const out = {}
@@ -227,7 +227,7 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
   // Screenshot record: four furnaces in a ring, each facing outward, seen
   // from the south-east, plus an observer showing its arrow on top.
   await page.evaluate(async ([x, yy, z]) => {
-    const { BLOCK_TYPES } = await import('/src/blocks.js')
+    const { BLOCK_TYPES } = await window.__src('blocks.js')
     const id = (k) => BLOCK_TYPES.find(b => b.key === k).id
     const noa = window.noa
     noa.targetedBlock = null
@@ -251,8 +251,8 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
 test('unoriented cubes draw a turned-back top that keeps tint and animation', async ({ page }) => {
   await page.waitForFunction(() => !!window.noa, null, { timeout: 30_000 })
   const info = await page.evaluate(async () => {
-    const { BLOCK_TYPES, faceMaterials, ATLAS_PAGES } = await import('/src/blocks.js')
-    const { atlasLayout } = await import('/src/terrainAnimation.js')
+    const { BLOCK_TYPES, faceMaterials, ATLAS_PAGES } = await window.__src('blocks.js')
+    const { atlasLayout } = await window.__src('terrainAnimation.js')
     const up = (k) => faceMaterials(BLOCK_TYPES.find(b => b.key === k))[2]
     // Every full cube (no shape, not a fluid, not invisible) draws its top
     // through a turned copy: none left drawing vanilla's frame turned 180.
@@ -300,7 +300,7 @@ test('/fill and /setblock place the default state, not the placement hook\'s', a
   // ran) would turn the log to axis=x and the stairs to face east.
   await look(page, { heading: HEADING.east, pitch: 0 })
   const out = await page.evaluate(async ([x, yy, z]) => {
-    const { BLOCK_TYPES } = await import('/src/blocks.js')
+    const { BLOCK_TYPES } = await window.__src('blocks.js')
     const id = (k) => BLOCK_TYPES.find(b => b.key === k).id
     const noa = window.noa
     noa.targetedBlock = { normal: [1, 0, 0], position: [x, yy, z] }

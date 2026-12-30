@@ -44,9 +44,9 @@ test.describe('hub and spoke', () => {
 
   test('each travel sign wears a block letter in its colour, readable from the fountain', async ({ page }) => {
     const out = await page.evaluate(async () => {
-      const { BLOCK_BY_ID } = await import('/src/blocks.js')
-      const { HUB_MARKS } = await import('/src/builds/hub.js')
-      const { GLYPHS } = await import('/src/builds/font.js')
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
+      const { HUB_MARKS } = await window.__src('builds/hub.js')
+      const { GLYPHS } = await window.__src('builds/font.js')
       const res = []
       for (const s of window.game.travel.signs()) {
         const [x, y, z] = s.at
