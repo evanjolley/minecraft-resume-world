@@ -15,8 +15,8 @@
  * machine, where there is nothing to credit) and needs the network; a JSON
  * import is bundled, and the deploy build is the one that has to be right.
  */
-import TEXTURES from '../textures-src/credits.json'
-import SOUNDS from '../sounds-src/free/credits.json'
+import TEXTURES from '../textures-src/credits.json' with { type: 'json' }
+import SOUNDS from '../sounds-src/free/credits.json' with { type: 'json' }
 
 const needsCredit = (s) => !/^CC0/i.test(s.licence)
 
