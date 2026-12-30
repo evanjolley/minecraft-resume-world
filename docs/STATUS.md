@@ -50,7 +50,7 @@ The other specs test one feature from a reset world in a fixed order. These play
 
 Fixes from them (2026-12-30, not deployed yet):
 
-- **Floor hold for every far move** (`src/floorHold.js`, spec 178). Respawn, /tp to a place or coordinates, /hub, signs, portals, world changes and the boot position all go through `movePlayer`, which now holds gravity while a chunk at the feet or three below is missing, invalidated, queued for removal (noa never un-queues one when you come back) or still the previous world's. Flight is never held, 3 s ceiling, open air over live chunks falls at once. Replaces respawn.js's own air-voxel rule
+- **Floor hold for every far move** (`src/floorHold.js`, spec 178). Respawn, /tp to a place or coordinates, /hub, signs, portals, world changes and the boot position all go through `movePlayer`, which now holds gravity while a chunk at the feet or three below is missing, invalidated, queued for removal (noa never un-queues one when you come back) or still the previous world's. Flight is never held, 3 s ceiling, open air over live chunks falls at once. Replaces respawn.js's own air-voxel rule. A trip's fade now also waits (inside its 1 s ceiling) for the hold to end and the player to land, so the spawn's short drop stays behind the fade
 - **AI Evan's sink now has a failing spec** (174's last test): it evicts his floor chunk with the visitor one chunk away and wakes his body in that tick. Fails with dc9e99d's `lastRest` line reverted
 - **Sign text follows its chunk** (`src/signText.js`, spec 179): an evicted chunk or a world change disposes its signs' text meshes, and the chunk's return draws them before it meshes. 176 now counts sign meshes too
 
