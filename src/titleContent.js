@@ -54,7 +54,7 @@ export const SCREENS = {
     icon: 'mail',
     title: 'Contact',
     body: [
-      'TODO: how to reach Evan.',
+      'Email contact@evanjolley.com.',
     ],
   },
   /* The small square button right of Privacy (Java's Accessibility). */

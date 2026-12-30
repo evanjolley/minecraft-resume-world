@@ -145,7 +145,7 @@ export const LINES = {
   rejected: (why) => `Hm -- ${why}`,
   booking:
     'Booking time with the real me isn\'t wired up yet -- that\'s the next thing '
-    + 'I get a tool for. For now, evanjjolley@gmail.com reaches him.',
+    + 'I get a tool for. For now, contact@evanjolley.com reaches him.',
   work:
     'I build things that talk to models for a living, and I built this place '
     + 'so the resume would be somewhere you could stand.',

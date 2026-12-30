@@ -8,4 +8,5 @@ export const PRIVACY_LINES = [
   'Bug reports from /bug are saved with your device details and recent errors.',
   'Evan can read both. They are deleted after 365 days.',
   'Nothing is sold or shared.',
+  'Questions, or want yours deleted? Email contact@evanjolley.com.',
 ]

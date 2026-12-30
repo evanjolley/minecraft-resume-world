@@ -299,7 +299,7 @@ export async function handleAgent(request, env, deps = {}) {
   if (turns > CAPS.maxTurns) {
     return refuse(
       'That is about as long as I go in one sitting. Refresh and I will start fresh, '
-      + 'or email the real Evan at evanjjolley@gmail.com.', 429)
+      + 'or email the real Evan at contact@evanjolley.com.', 429)
   }
 
   const last = messages[messages.length - 1]
@@ -322,7 +322,7 @@ export async function handleAgent(request, env, deps = {}) {
 
   if (!env?.ANTHROPIC_API_KEY && !deps.upstream) {
     return refuse(
-      'No brain wired up on this deploy yet. Ask the real Evan at evanjjolley@gmail.com.',
+      'No brain wired up on this deploy yet. Ask the real Evan at contact@evanjolley.com.',
       503)
   }
 
@@ -343,7 +343,7 @@ export async function handleAgent(request, env, deps = {}) {
   if (PROMPT_IS_STUB && !deps.upstream) {
     return refuse(
       'This build went out without my corpus, so I genuinely know nothing. '
-      + 'Email the real Evan at evanjjolley@gmail.com.', 503)
+      + 'Email the real Evan at contact@evanjolley.com.', 503)
   }
 
   /* Client tools arrive from the browser, which is correct: it owns them and

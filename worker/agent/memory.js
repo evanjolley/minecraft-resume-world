@@ -227,7 +227,7 @@ export class MemoryStore {
     if (used >= L.dailyTokenBudget) {
       return {
         ok: false, status: 429,
-        refuse: 'I have talked myself out for today. Come back tomorrow, or email the real Evan at evanjjolley@gmail.com.',
+        refuse: 'I have talked myself out for today. Come back tomorrow, or email the real Evan at contact@evanjolley.com.',
       }
     }
 
