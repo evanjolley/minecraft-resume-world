@@ -58,3 +58,12 @@ Modification: the seven effects newer than the pack (darkness, trial_omen,
 raid_omen, wind_charged, weaving, oozing, infested) are built as greyed,
 colour-multiplied derivatives of the nearest CE icon; see
 CE_EFFECT_SUBSTITUTES in scripts/build-textures.mjs. Also CC-BY-SA-4.0.
+
+Removed 2026-12-30: 22 files from `block/` that are CE's own 1.14+ additions
+and appear to be edited copies of Mojang's textures (same-name luminance
+correlation with vanilla 1.21.8 of 0.82 to 0.99 and matching pixel structure):
+green, light_blue, red, purple, yellow, lime and pink glazed terracotta;
+loom side, bottom, top and front; smithing table front, side and bottom; bee
+nest front, side, top and bottom; beehive front, side and end; tnt_bottom.
+The deploy build draws those blocks from REFI Textures (../refi/); a CE-only
+build draws them as recolours of other CE textures (CE_SUBSTITUTES).

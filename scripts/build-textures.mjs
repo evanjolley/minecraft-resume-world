@@ -856,6 +856,30 @@ CE_SUBSTITUTES.dropper_front_vertical = sub('dropper_front')
 CE_SUBSTITUTES.observer_back = sub('observer_side', [200, 170, 170])
 CE_SUBSTITUTES.cartography_table_side2 = sub('cartography_table_side1')
 
+/*
+ * CE files REMOVED on 2026-12-30 because they are edited Mojang art: a
+ * luminance correlation against vanilla 1.21.8 of 0.82 to 0.99 on the same
+ * name, with matching pixel structure by eye (research sweep 2; noise art
+ * drawn independently scores 0.15 to 0.35). They are CE's own 1.14+
+ * additions, not XSSheep's originals. The deploy build draws all of them from
+ * REFI; a `--source=ce` build gets these clean recolours of clean CE art.
+ */
+for (const c of ['green', 'light_blue', 'red', 'purple', 'yellow', 'lime', 'pink']) {
+  CE_SUBSTITUTES[`${c}_glazed_terracotta`] = sub(`${c}_terracotta`, [255, 255, 255])
+}
+for (const f of ['side', 'bottom', 'top', 'front']) CE_SUBSTITUTES[`loom_${f}`] = sub('oak_planks', [235, 225, 205])
+CE_SUBSTITUTES.smithing_table_front = sub('dark_oak_planks')
+CE_SUBSTITUTES.smithing_table_side = sub('dark_oak_planks')
+CE_SUBSTITUTES.smithing_table_bottom = sub('dark_oak_planks')
+CE_SUBSTITUTES.bee_nest_front = sub('hay_block_side', [255, 225, 150])
+CE_SUBSTITUTES.bee_nest_side = sub('hay_block_side', [255, 225, 150])
+CE_SUBSTITUTES.bee_nest_top = sub('hay_block_top', [255, 225, 150])
+CE_SUBSTITUTES.bee_nest_bottom = sub('hay_block_top', [255, 225, 150])
+CE_SUBSTITUTES.beehive_front = sub('oak_planks', [255, 235, 180])
+CE_SUBSTITUTES.beehive_side = sub('oak_planks', [255, 235, 180])
+CE_SUBSTITUTES.beehive_end = sub('oak_planks', [255, 235, 180])
+CE_SUBSTITUTES.tnt_bottom = sub('tnt_top')
+
 /* ------------------------------------------------------------------ *
  * Pixel plumbing
  * ------------------------------------------------------------------ */
@@ -996,7 +1020,11 @@ const REGREY_MEAN = 165
  */
 const CUTOUT_NAMES = new Set(ATLAS_PAGES.filter(p => p.hasAlpha && !p.blend).flatMap(p => p.names))
 const REFI_REGREY = new Set(['oak_leaves', 'spruce_leaves', 'birch_leaves', 'jungle_leaves',
-  'acacia_leaves', 'dark_oak_leaves', 'mangrove_leaves'])
+  'acacia_leaves', 'dark_oak_leaves', 'mangrove_leaves',
+  /* Water too: REFI draws it pre-coloured purple-blue, vanilla greyscale and
+   * tinted per biome. Levelled and tinted the same way, it keeps REFI's
+   * 16-frame animation (looped to the world's 32) in vanilla's blue. */
+  'water_still', 'water_flow'])
 function regreyed(buf) {
   let sum = 0, n = 0
   for (let i = 0; i < buf.length; i += 4) {
@@ -1233,6 +1261,7 @@ async function decodeAll(dir, allowSubstitutes, alt = null) {
     if (!raw.has(name)) continue
     const s = substituted.get(name)
     const bufs = await decodeFrames(file(s ? s.from : name), anim.frames)
+    if (!s && alt?.has(name) && REFI_REGREY.has(name)) bufs.forEach(regreyed)
     if (!s && verifyMcmeta(dir, name, anim)) verified++
     const recipe = MATERIAL_RECIPES[name] || {}
     // The greyscale test has to run on the UNTOUCHED frame: `raw` was tinted
@@ -1278,6 +1307,7 @@ async function decodeAll(dir, allowSubstitutes, alt = null) {
     const recipe = (anim.pairedWith && MATERIAL_RECIPES[anim.pairedWith]) || {}
     if (existsSync(file(name))) {
       const bufs = await decodeFrames(file(name), anim.frames)
+      if (alt?.has(name) && REFI_REGREY.has(name)) bufs.forEach(regreyed)
       verifyMcmeta(dir, name, anim)
       // Same order and same greyscale test as the ANIMATIONS loop above, and
       // for the same reason: the test has to see the untouched frame.
@@ -1540,7 +1570,12 @@ async function uiFromVanilla(jar, tmp) {
 /** REFI's mapping.json as two name -> absolute path Maps. */
 function refiMaps() {
   const m = JSON.parse(readFileSync(join(REFI_SRC, 'mapping.json'), 'utf8'))
-  const toMap = (o) => new Map(Object.entries(o).map(([k, f]) => [k, join(REFI_SRC, 'textures', `${f}.png`)]))
+  // `refined:<file>` is one of the few Refined Textures files (awuuwa's REFI
+  // fork, textures-src/refined/) that replace REFI's own; see its NOTICE.
+  const path = (f) => (f.startsWith('refined:')
+    ? join(ROOT, 'textures-src', 'refined', 'textures', `${f.slice(8)}.png`)
+    : join(REFI_SRC, 'textures', `${f}.png`))
+  const toMap = (o) => new Map(Object.entries(o).map(([k, f]) => [k, path(f)]))
   const blocks = toMap(m.blocks), items = toMap(m.items)
   const absent = [...blocks.values(), ...items.values()].filter(f => !existsSync(f))
   if (absent.length) throw new Error(`mapping.json names ${absent.length} missing REFI file(s):\n  ${absent.join('\n  ')}`)

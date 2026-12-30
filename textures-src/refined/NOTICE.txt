@@ -1,0 +1,23 @@
+Three block textures in this directory are from Refined Textures.
+
+  Author:  awuuwa, a fork of REFI Textures by MysticTempest
+  License: Creative Commons Attribution-ShareAlike 4.0 International
+           https://creativecommons.org/licenses/by-sa/4.0/
+           (full legal code in License.txt, copied from the pack)
+  Source:  https://content.luanti.org/packages/awuuwa/refined_textures/
+           (texture_pack.conf: "a fork of REFI_Textures to remove all the
+           weird emphasis on cyan colors")
+
+textures/ holds, copied unmodified and under their upstream names:
+  mcl_end_end_stone.png          -> end_stone
+  mcl_core_bone_block_side.png   -> bone_block_side
+  mcl_core_bone_block_top.png    -> bone_block_top
+
+They replace REFI's own end stone and bone block, which are drawn green and
+cyan. mapping.json in ../refi/ names them with a `refined:` prefix. The build
+renames and atlases them like every REFI texture (see ../refi/NOTICE.txt).
+
+Considered and not used: the gold block from Bauniclonia (Mirtilo, CC BY-SA
+4.0). Its luminance correlates 0.80 with vanilla's gold_block, and the same
+pack's bamboo bottom is a recolour of vanilla's (0.95), so its independence
+could not be shown. REFI's gold block (0.45) is used instead.

@@ -235,18 +235,24 @@ https://github.com/MysticTempest/REFI_Textures, vendored under
 `textures-src/refi/` with `mapping.json` from vanilla names to REFI files),
 layered over Pixel Perfection CE, which still supplies the GUI, effect icons,
 crack overlay, sun and moon, mob and player skins and any block REFI does not
-draw. Of the 563 block textures the world asks for, 502 come from REFI, 33 from
-CE and 28 are CE recolours (199 were recolours under CE alone). The build
+draw. Of the 563 block textures the world asks for, 504 come from REFI, 3 from
+Refined Textures (awuuwa's REFI fork: end stone, bone block), 29 from CE and 27
+are CE recolours (199 were recolours under CE alone). The build
 prints that line as `coverage:`; `TEXTURE_COVERAGE=<file>` writes the lists.
 
 Picked over CE on look alone: REFI's stone, cobble, planks, sand and gravel use
 vanilla's palette where CE's are brown. Some REFI files were mapped and then
 dropped back to CE because they read as a different block: bricks (drawn
-yellow-brown), water (purple next to vanilla's blue), stained
-terracotta (drawn as bright as concrete), end stone (green), glowstone,
-basalt, bone block, nether gold and quartz ores (drawn as overlays on black),
-crimson and warped stem tops, and lanterns. REFI leaves are levelled to
-vanilla's brightness before the biome tint (`REFI_REGREY`). Modifications are
+yellow-brown), stained terracotta (drawn as bright as concrete), glowstone,
+basalt, nether gold and quartz ores (drawn as overlays on black),
+crimson and warped stem tops, and lanterns. REFI leaves and water are levelled to
+vanilla's brightness before the biome or water tint (`REFI_REGREY`).
+
+22 Pixel Perfection CE block files were deleted on 2026-12-30 as edited
+Mojang art (glazed terracottas, loom, smithing table, bee nest, beehive,
+TNT bottom; list in textures-src/ce/NOTICE.txt). The deploy build draws those
+blocks from REFI. Bauniclonia's gold block was considered and rejected: it
+correlates 0.80 with vanilla's and the same pack recoloured vanilla's bamboo. Modifications are
 listed in `textures-src/refi/NOTICE.txt`; the combined atlas is CC BY-SA 4.0.
 `scripts/check-deploy-assets.mjs` accepts `refi` or `ce` and refuses anything
 else, vanilla included. `npm run textures:ce` still builds CE alone.
@@ -392,6 +398,15 @@ that file is a CSS comment about Monocraft, which no visitor sees. The NOTICE
 files ship and nothing points at them, so the credits surface in
 `docs/FUTURE.md` is a genuine prerequisite for going live rather than a
 nicety.
+
+**Credits screen (2026-12-30).** That prerequisite is met. The title screen's
+Credits button, Options > Credits & Attribution and the `/credits` command all
+show the same lines, built by `src/credits.js` from
+`textures-src/credits.json` and `sounds-src/free/credits.json`: REFI and Pixel
+Perfection (CC BY-SA 4.0, modified, with links), the note that the texture
+atlas is CC BY-SA 4.0, one line per attributed sound author with a link, the
+CC0 authors, and a link to the shipped `/sounds/credits.json`. test/181 reads
+the same data files, so a sound added without a credit line fails it.
 
 ## Going live
 

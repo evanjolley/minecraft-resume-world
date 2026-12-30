@@ -28,12 +28,18 @@ committed files are unmodified):
   - Partial alpha on cutout textures (plants, doors, rails) is snapped to
     fully opaque or fully clear at 50%, which is what the cutout shader
     does to it anyway.
-  - The lava strips are looped to the world's frame count.
+  - Water (still and flowing) gets the same treatment as the leaves:
+    luminance, levelled to REGREY_MEAN, then the world's water tint, so it
+    keeps REFI's animation in vanilla's blue. Water and lava strips are
+    looped to the world's frame count.
   - Door and sign item sprites are cut from REFI planks in a door or sign
     outline (deriveSignFromPlanks).
 
+End stone and bone block come from Refined Textures, awuuwa's fork of this
+pack; see ../refined/NOTICE.txt.
+
 Anything the world needs that REFI does not draw (GUI, effect icons, crack
-overlay, mob and player skins, sun and moon, and the blocks listed as
-missing in the build log) still comes from Pixel Perfection CE; see
+overlay, mob and player skins, sun and moon, and the few blocks REFI
+lacks or draws as a different block) still comes from Pixel Perfection CE; see
 ../ce/NOTICE.txt. The combined texture atlas is therefore a derivative of
 both packs and is offered under CC BY-SA 4.0.
