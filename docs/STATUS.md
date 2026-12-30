@@ -45,6 +45,8 @@ The other specs test one feature from a reset world in a fixed order. These play
 - **176** the same session twice; the second pass must add no window, document or id'd element listeners, intervals, noa or scene observers, entities or meshes, and the fade, gravity, mode, camera and lock must end as they started. Sign text meshes are left out (they linger after a visit, varying, not growing)
 - **177** the reported moments under other timings: the first jump on a fresh page against the next two, frame by frame; hub signs while sprinting, jumping, flying or double-clicked; landings after flights of 2, 8, 30 and 70 blocks with the camera never under the floor; a tab hidden during a trip, a resize during the fade, and (Chromium) a real `Page.setWebLifecycleState` freeze mid-fade
 
+The four files take about 4 min in Chromium and 2.5 min in WebKit. Full Chromium run with them on c2abbc6: 1349 passed, 26 skipped, 0 failed (45.7 m).
+
 ### Open
 
 - Turnstile is not set, so chat tickets are off. The other limits apply. Needs an invisible widget for both hostnames, then `TURNSTILE_SECRET` as a secret and `TURNSTILE_SITE_KEY` in `wrangler.toml`
