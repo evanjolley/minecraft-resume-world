@@ -352,3 +352,43 @@ Ideas for a second pass:
 - Measure frame cost while AI Evan's reply streams, still unmeasured.
 
 Specs after the change, chromium: 99-perf-budget, 99-perf-realworld, 154-mobile-perf and 172-prod-never-black with `PERF=1 NO_GL_FLAGS=1` (15 passed), then 21-ai-evan, 18-respawn-render and 99-perf-budget on swiftshader (19 passed). 3 width writes on both paths.
+
+## Results, light seeding pass (2026-12-30)
+
+Measured headless Chromium on the real GPU (ANGLE Metal, M4 Pro), 1280x720, load average 1.7 to 3.0 from other agents. Light time is a new counter, `blockLight.sliceStats().totalMs`: every ms spent in `lightStep`, sliced or forced, which covers all seeding scans and floods. Boot here means navigation until no chunk is requested, pending or waiting to mesh and no flood is running (later than the "playable" gate pass 1 timed). Median of 5 boots each. CPU profiles from scratch probes, not committed.
+
+Where light time went, before (dev build, one profiled boot): `get` 58 ms self, `seedSky` 60 ms, the seeding generator wrapper 50 ms, `seedChunk` 21 ms, `blockAt` 13 ms, `blocksSky` 12 ms, `ckey` 8 ms. Most of `get`, `blockAt` and `ckey` came from seedSky's seam pass, which read one voxel in the new chunk and one in its neighbour per step, so the one chunk memos in `get` and `blockAt` missed on every read and each read built a key string. After POI arrivals the flood (`propagate`) led instead: `get`, `blockAt`, `bufFor` and the key string in every `set`.
+
+What changed, all in src/blockLight.js:
+
+| Change | Why it is identical |
+|---|---|
+| seedSky's seam pass reads the new chunk's light and voxels by index and looks up the neighbour's light buffer once per row (again after every removal walk, which can allocate it) | the same reads from the same buffers |
+| The column descent and the emitter scan run as plain functions per x slab (`skySlab`, `emitSlab`) instead of inside the generators | same loops, same order |
+| The emitter scan skips a y layer that noa's `_wholeLayerVoxel` says is one non glowing id | a layer of one non glowing id has no emitter |
+| `uniformSky`: a chunk of one id throughout is filled in one go: 0 if the id blocks sky, else the shared top value when every column starts the same (no chunk above, or its bottom plane all 15 or all 0) | no two neighbours differ, so the slabs would push nothing |
+| The flood's interior path: a popped voxel one or more voxels inside its chunk has all six neighbours there, so key, light buffer and voxel array are looked up once per chunk, and `set` is inlined with the same snapshot, gate count and dirty marks | same reads, writes and order; voxels on the shell use the general loop |
+
+Before and after, real GPU:
+
+| What | Before | After |
+|---|---|---|
+| Boot light time, deploy build | 227 to 235 ms, median 232 | 57 to 61 ms, median 58 |
+| Boot to settled, deploy build | 1090 to 1154 ms, median 1127 | 682 to 785 ms, median 685 |
+| Boot light time, dev build | median 245 ms | 62 ms (hub row of the POI probe) |
+| Light time per first arrival, dev build: omaha, harvard, bilibili, nologo-ny, patronus-sf, the-climb | 345, 337, 284, 403, 452, 411 ms | 130, 130, 100, 189, 228, 184 ms |
+| Light time, boot plus all six POIs | 2480 ms | 1023 ms |
+
+Light and terrain are byte identical: `blockLight.digest()` (new test seam, an FNV-1a hash per channel over every chunk buffer and gate count) and a hash of every terrain mesh's vertex data match the code before this pass at the hub and all six POIs, on the dev and deploy builds. With the three fast paths switched off (`window.__lightSlowPath = true` before boot) the digests also match. The seam rewrite is not behind the switch; it was checked against the old file directly.
+
+Guard: a new test in 99-perf-budget boots the same world with and without the fast paths and asserts equal digests at the hub and patronus-sf, and that the paths are taken at the hub (uniform sky fills over 50 chunks, skipped emitter layers over 1000, interior flood pops over half). Counts, so it holds on swiftshader. At the hub today: 173 of 255 chunks take the uniform fill, 7907 layers are skipped, 74% of 32,044 flood pops take the interior path (71% over the boot and all six POIs).
+
+Rejected or not done:
+
+- Yielding less often in the seed scans (the generator wrapper showed 50 ms self before). After the plain function split it no longer shows, so the slice granularity stayed as it was.
+- noa's `fixCanvas` still shows 48 to 52 ms in a boot profile. Pass 1 cut it to one toggle; what is left is the first frame's GPU sync landing on it.
+- Shader include processing (15 to 17 ms in these profiles) and frame cost while AI Evan's reply streams were not worked on in this pass. They stay as the next leads.
+
+test/176-state-leaks had two timing assumptions that the faster hub settle exposed; neither is a leak. It snapshotted 1.5 s after the last command, while menu.js's pointer lock retry (15 tries 150 ms apart, then it clears itself) could still be running, so the interval count was 1 or 0 depending on how fast the hub settled. It now waits 2.5 s. And under webkit, after 138, the start snapshot caught the FOV mid ease; it now waits for the FOV to hold still, as it already did for zoom.
+
+Specs after the change. Chromium with `PERF=1 NO_GL_FLAGS=1`: 99-perf-budget, 99-perf-realworld, 154-mobile-perf, 172-prod-never-black (16 passed). Chromium on swiftshader: 01-world, 21-ai-evan, 174 to 177, the light specs (25-entity-lighting, 56, 58, 65, 67, 96, 138) and 99-perf-budget, plus whatever else the name filters caught (107 run; all passed once 176 was fixed). Webkit: 99-perf-budget, 25-entity-lighting, 56, 58, 65, 96, 138 and 176 (all passed; 176 after the FOV wait).

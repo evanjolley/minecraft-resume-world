@@ -142,8 +142,13 @@ async function session(page) {
   }
   await tripDone(page)
   await waitForChunksIdle(page, 30_000).catch(() => {})
-  /* Particles, the fade's transition and the whoosh all end within a second. */
-  await page.waitForTimeout(1500)
+  /* Particles, the fade's transition and the whoosh all end within a second.
+   * menu.js's pointer lock retry (requestLockPersistently, started when chat
+   * closes on the last command) is the longest: 15 tries 150 ms apart, then
+   * it clears itself, since headless never takes the lock. With a short
+   * trip it was still alive at 1.5 s, so whether the snapshot counted it
+   * came down to how fast the hub settled. */
+  await page.waitForTimeout(2500)
 }
 
 test.describe('a session leaves no state behind', () => {
@@ -168,6 +173,13 @@ test.describe('a session leaves no state behind', () => {
      * have just pressed F5 back to first person. Start from rest. */
     await page.waitForFunction(() => Math.abs(window.noa.camera.currentZoom - window.noa.camera.zoomDistance) < 0.001,
       null, { timeout: 5000 })
+    /* The FOV eases too (sprint, flight). A spec before this one can leave it
+     * mid ease, which webkit showed as a start FOV of 1.2984 against 1.2217. */
+    await expect.poll(async () => {
+      const a = await page.evaluate(() => window.noa.rendering.camera.fov)
+      await page.waitForTimeout(250)
+      return Math.abs(a - await page.evaluate(() => window.noa.rendering.camera.fov))
+    }, { timeout: 10_000 }).toBeLessThan(1e-4)
     const start = await snapshot(page)
 
     await session(page)

@@ -100,3 +100,47 @@ test('boot to the hub, then frame cost at the hub and every POI', async ({ page 
   const hub = rows[0].meshes
   for (const r of rows) expect(r.meshes, `${r.place} mesh count vs hub`).toBeLessThan(hub * 4 + 200)
 })
+
+/*
+ * LIGHT SEEDING FAST PATHS (EFFICIENCY.md, light seeding pass). blockLight.js
+ * seeds a uniform chunk's sky light in one fill, skips emitter scans of
+ * uniform layers, and floods interior voxels with their chunk in hand. Two
+ * things must hold: the paths are taken (counts, so this holds on
+ * swiftshader), and the light is byte identical to the general code, which
+ * `window.__lightSlowPath` switches back on for a second boot of the same
+ * world. Compared at the hub and at patronus-sf (roofs, glass, lamps).
+ */
+test('light seeding fast paths are taken and the light is byte identical', async ({ browser }) => {
+  test.setTimeout(300_000)
+  const settled = (page) => page.waitForFunction(() => {
+    const w = window.noa.world
+    return w._chunksToRequest.count() === 0 && w._chunksPending.count() === 0 && !window.blockLight.sliceStats().pending
+  }, null, { timeout: 90_000, polling: 100 })
+  const run = async (slow) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+    const page = await ctx.newPage()
+    if (slow) await page.addInitScript(() => { window.__lightSlowPath = true })
+    await page.goto(BOOT_URL, { waitUntil: 'domcontentloaded' })
+    await waitForWorld(page)
+    await settled(page)
+    const hub = await page.evaluate(() => window.blockLight.digest())
+    const hubStats = await page.evaluate(() => window.blockLight.fastStats())
+    await page.evaluate(() => window.game.travel.teleportToPoi('patronus-sf'))
+    await expect.poll(() => page.evaluate(() => window.game.travel.currentPlace()), { timeout: 30_000 }).toBe('patronus-sf')
+    await settled(page)
+    const poi = await page.evaluate(() => window.blockLight.digest())
+    await ctx.close()
+    return { hub, hubStats, poi }
+  }
+  const fast = await run(false)
+  const slow = await run(true)
+  console.log('light digests', JSON.stringify({ fast: [fast.hub, fast.poi], slow: [slow.hub, slow.poi] }), 'hub fast path counts', fast.hubStats)
+  expect(fast.hub, 'hub light, fast paths vs general code').toEqual(slow.hub)
+  expect(fast.poi, 'patronus-sf light, fast paths vs general code').toEqual(slow.poi)
+  expect(slow.hubStats.fastPops, 'slow path switch works').toBe(0)
+  const s = fast.hubStats
+  expect(s.fast).toBe(true)
+  expect(s.uniformSky, 'hub chunks seeded by the uniform sky fill').toBeGreaterThan(50)
+  expect(s.skippedLayers, 'uniform layers skipped by the emitter scan').toBeGreaterThan(1000)
+  expect(s.fastPops / s.pops, 'share of flood pops on the interior path').toBeGreaterThan(0.5)
+})

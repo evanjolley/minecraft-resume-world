@@ -624,6 +624,16 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     }
     return bmData[bmOff + (x & MASK) * bmS0 + (y & MASK) * bmS1 + (z & MASK) * bmS2]
   }
+  /*
+   * The seeding and flood fast paths (uniformSky, emitSlab's layer skip,
+   * propagate's interior path) can be switched off for a page by setting
+   * `window.__lightSlowPath = true` before it boots, so a spec can boot the
+   * same world both ways and assert the light is byte identical.
+   */
+  const FAST = !(typeof window !== 'undefined' && window.__lightSlowPath)
+  /** Counts for the perf budget: flood pops, how many took the interior
+   *  path, and chunks whose sky seeding took the uniform path. */
+  const fastStats = { pops: 0, fastPops: 0, uniformSky: 0, skippedLayers: 0 }
   const isOpaque = (x, y, z) => opaqueById[blockAt(x, y, z)] === 1
   const blocksSky = (x, y, z) => skyOpaqueById[blockAt(x, y, z)] === 1
 
@@ -822,11 +832,63 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      * caller of `remove` settles first (see settle()).
      */
     const pending = () => qhead < queue.length
+    /*
+     * THE INTERIOR FAST PATH. A popped voxel at least one voxel inside its
+     * chunk has all six neighbours in that same chunk, so the chunk's key,
+     * light buffer and voxel array are looked up once per chunk instead of
+     * through get/set/blocked per neighbour (each of which built a key string
+     * or missed a memo). It does exactly what the general loop below does, in
+     * the same order: the same reads, the same writes, the same snapshot,
+     * gate count and dirty marks, so the light is byte identical. The chunk
+     * memo lives for one call only, since chunks load and unload between
+     * slices. Voxels on a chunk's outer shell take the general loop.
+     */
+    const opaqueTable = isSky ? skyOpaqueById : opaqueById
+    const NOFF = [CS2, -CS2, CS, -CS, 1, -1]
     function propagate(deadline = Infinity) {
       let n = 0
+      let fI = NaN, fJ = NaN, fK = NaN, fKey = '', fChunk = null, fBuf = null
       while (qhead < queue.length) {
         if ((++n & 255) === 0 && performance.now() > deadline) return false
         const x = queue[qhead++], y = queue[qhead++], z = queue[qhead++]
+        fastStats.pops++
+        if (pow2 && FAST) {
+          const ci = x >> SHIFT, cj = y >> SHIFT, ck = z >> SHIFT
+          const lx = x & MASK, ly = y & MASK, lz = z & MASK
+          if (lx > 0 && lx < MASK && ly > 0 && ly < MASK && lz > 0 && lz < MASK) {
+            if (ci !== fI || cj !== fJ || ck !== fK) {
+              fI = ci; fJ = cj; fK = ck
+              fKey = ckey(ci, cj, ck)
+              fChunk = storage.getChunkByIndexes(ci, cj, ck) || null
+              fBuf = store.get(fKey) || null
+            } else if (!fBuf) fBuf = store.get(fKey) || null
+            if (fChunk) {
+              fastStats.fastPops++
+              const at = lx * CS2 + ly * CS + lz
+              const level = fBuf ? fBuf[at] : DEFAULT
+              if (level <= 1) continue
+              const vx = fChunk.voxels, vd = vx.data, s0 = vx.stride[0], s1 = vx.stride[1], s2 = vx.stride[2]
+              const vat = vx.offset + lx * s0 + ly * s1 + lz * s2
+              for (let d = 0; d < 6; d++) {
+                const nb = NEIGHBOURS[d]
+                if (opaqueTable[vd[vat + nb[0] * s0 + nb[1] * s1 + nb[2] * s2]] === 1) continue
+                const next = give(level, d)
+                const nat = at + NOFF[d]
+                const was = fBuf ? fBuf[nat] : DEFAULT
+                if (was >= next) continue
+                // set(), inlined for a chunk already in hand.
+                const buf = bufFor(fKey, ci, cj, ck)
+                fBuf = buf
+                buf[nat] = next
+                if (was === DEFAULT) offCount.set(fKey, (offCount.get(fKey) || 0) + 1)
+                else if (next === DEFAULT) offCount.set(fKey, (offCount.get(fKey) || 1) - 1)
+                markDirtyKey(fKey, ci, cj, ck, lx + nb[0], ly + nb[1], lz + nb[2])
+                push(x + nb[0], y + nb[1], z + nb[2])
+              }
+              continue
+            }
+          }
+        }
         const level = get(x, y, z)
         // level 1 gives 0 in every direction including down, since the
         // no-decay case needs 15.
@@ -930,8 +992,11 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * hard brightness line.
    */
   function markDirty(ci, cj, ck, x, y, z) {
-    dirty.add(ckey(ci, cj, ck))
-    const lx = cmod(x), ly = cmod(y), lz = cmod(z)
+    markDirtyKey(ckey(ci, cj, ck), ci, cj, ck, cmod(x), cmod(y), cmod(z))
+  }
+  /** markDirty for a caller that already has the chunk key and local coords. */
+  function markDirtyKey(key, ci, cj, ck, lx, ly, lz) {
+    dirty.add(key)
     if (lx === 0) dirty.add(ckey(ci - 1, cj, ck))
     if (lx === CS - 1) dirty.add(ckey(ci + 1, cj, ck))
     if (ly === 0) dirty.add(ckey(ci, cj - 1, ck))
@@ -1032,24 +1097,48 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * Seed a freshly arrived chunk: its own emitters, plus whatever its already
    * lit neighbours are shining across the seam.
    */
+  /** One x slab of seedChunk's emitter scan, as a plain function (see
+   *  skySlab). Seeds every glowing voxel; returns whether it found one. */
+  function emitSlab(data, i, size, ox, oy, oz, skip) {
+    let found = false
+    for (let j = 0; j < size; j++) {
+      if (skip && skip[j]) continue
+      const base = (i * size + j) * size
+      for (let k = 0; k < size; k++) {
+        const lvl = emissionById[data[base + k]]
+        if (!lvl) continue
+        found = true
+        blockCh.set(ox + i, oy + j, oz + k, lvl)
+        blockCh.push(ox + i, oy + j, oz + k)
+      }
+    }
+    return found
+  }
+
   function* seedChunk(chunk) {
     const size = chunk.size
     const data = chunk.voxels.data
     const ox = chunk.x, oy = chunk.y, oz = chunk.z
-    // Fast reject. A chunk of one block id can only matter if that id glows.
+    /*
+     * Fast reject, per y layer. noa keeps `_wholeLayerVoxel[j]`, the one id a
+     * layer holds or -1 (chunk.js scanVoxelData, kept current by setBlock),
+     * and a layer of one id that does not glow has no emitter in it. Most of
+     * a chunk is whole layers of air or stone, so most of the scan goes.
+     * Without the array every layer is scanned, as before.
+     */
+    const layers = chunk._wholeLayerVoxel
+    let skip = null
+    if (FAST && Array.isArray(layers) && layers.length === size) {
+      skip = new Uint8Array(size)
+      for (let j = 0; j < size; j++) {
+        const id = layers[j]
+        if (id >= 0 && !emissionById[id]) { skip[j] = 1; fastStats.skippedLayers++ }
+      }
+    }
     let found = false
     for (let i = 0; i < size; i++) {
       yield
-      for (let j = 0; j < size; j++) {
-        const base = (i * size + j) * size
-        for (let k = 0; k < size; k++) {
-          const lvl = emissionById[data[base + k]]
-          if (!lvl) continue
-          found = true
-          blockCh.set(ox + i, oy + j, oz + k, lvl)
-          blockCh.push(ox + i, oy + j, oz + k)
-        }
-      }
+      if (emitSlab(data, i, size, ox, oy, oz, skip)) found = true
     }
     /*
      * Light arriving from neighbours that were computed first. Only the six
@@ -1099,6 +1188,72 @@ export function installBlockLight(noa, { ids = {} } = {}) {
    * ground that is none of them. Pushing every lit voxel would be correct and
    * would cost six `isOpaque` calls each for 32,768 voxels a chunk.
    */
+  /*
+   * One x slab of seedSky's column descent, as a plain function. A generator
+   * body is optimised less well than a plain one, and this loop runs once per
+   * voxel of every chunk that arrives. `above` is the light buffer of the
+   * chunk overhead (null reads as DEFAULT, 15), looked up once per slab rather
+   * than once per column through skyCh.get. Returns the slab's off count.
+   */
+  function skySlab(buf, data, i, size, ox, oy, oz, aboveLoaded, above) {
+    let off = 0
+    for (let k = 0; k < size; k++) {
+      let cur = MAX_LIGHT
+      if (aboveLoaded) {
+        const v = above ? above[(i * size) * size + k] : MAX_LIGHT
+        cur = v === MAX_LIGHT ? MAX_LIGHT : 0
+      }
+      for (let j = size - 1; j >= 0; j--) {
+        const at = (i * size + j) * size + k
+        if (skyOpaqueById[data[at]] === 1) cur = 0
+        buf[at] = cur
+        if (cur !== MAX_LIGHT) off++
+        if (i > 0) {
+          const n = buf[at - size * size]
+          if (n > cur + 1) skyCh.push(ox + i - 1, oy + j, oz + k)
+          else if (cur > n + 1) skyCh.push(ox + i, oy + j, oz + k)
+        }
+        if (k > 0) {
+          const n = buf[at - 1]
+          if (n > cur + 1) skyCh.push(ox + i, oy + j, oz + k - 1)
+          else if (cur > n + 1) skyCh.push(ox + i, oy + j, oz + k)
+        }
+      }
+    }
+    return off
+  }
+
+  /*
+   * The column descent's answer for a chunk that is one block id throughout
+   * (noa's `_wholeLayerVoxel` holds the same id on every layer), or -1 when
+   * the slabs have to run. Solid: every voxel 0. Open: every column carries
+   * its top value down unchanged, so when every column starts at the same
+   * value (no chunk overhead, or the bottom plane of its light all 15 or all
+   * 0) the whole chunk is that value. Either way no two neighbours differ, so
+   * skySlab would push nothing: the result is byte identical. Most chunks of
+   * a world are all air or all stone.
+   */
+  function uniformSky(chunk, size, aboveLoaded, ci, cj, ck) {
+    const layers = chunk._wholeLayerVoxel
+    if (!FAST || !Array.isArray(layers) || layers.length !== size) return -1
+    const id = layers[0]
+    if (!(id >= 0)) return -1
+    for (let j = 1; j < size; j++) if (layers[j] !== id) return -1
+    if (skyOpaqueById[id] === 1) return 0
+    if (!aboveLoaded) return MAX_LIGHT
+    const above = skyCh.store.get(ckey(ci, cj + 1, ck))
+    if (!above) return MAX_LIGHT
+    // The bottom plane of the chunk above: local y = 0 for every (x, z).
+    const first = above[0] === MAX_LIGHT ? MAX_LIGHT : 0
+    for (let i = 0; i < size; i++) {
+      const row = i * size * size
+      for (let k = 0; k < size; k++) {
+        if ((above[row + k] === MAX_LIGHT ? MAX_LIGHT : 0) !== first) return -1
+      }
+    }
+    return first
+  }
+
   function* seedSky(chunk) {
     const size = chunk.size
     const data = chunk.voxels.data
@@ -1147,28 +1302,16 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      * and occasionally slower beats fast and occasionally roofless.
      */
     let off = 0
-    for (let i = 0; i < size; i++) {
-      yield
-      for (let k = 0; k < size; k++) {
-        let cur = MAX_LIGHT
-        if (aboveLoaded) cur = skyCh.get(ox + i, oy + size, oz + k) === MAX_LIGHT ? MAX_LIGHT : 0
-        for (let j = size - 1; j >= 0; j--) {
-          const at = (i * size + j) * size + k
-          const solid = skyOpaqueById[data[at]] === 1
-          if (solid) cur = 0
-          buf[at] = cur
-          if (cur !== MAX_LIGHT) off++
-          if (i > 0) {
-            const n = buf[((i - 1) * size + j) * size + k]
-            if (n > cur + 1) skyCh.push(ox + i - 1, oy + j, oz + k)
-            else if (cur > n + 1) skyCh.push(ox + i, oy + j, oz + k)
-          }
-          if (k > 0) {
-            const n = buf[(i * size + j) * size + k - 1]
-            if (n > cur + 1) skyCh.push(ox + i, oy + j, oz + k - 1)
-            else if (cur > n + 1) skyCh.push(ox + i, oy + j, oz + k)
-          }
-        }
+    const uniform = uniformSky(chunk, size, aboveLoaded, ci, cj, ck)
+    if (uniform >= 0) {
+      fastStats.uniformSky++
+      buf.fill(uniform)
+      off = uniform === MAX_LIGHT ? 0 : size * size * size
+    } else {
+      for (let i = 0; i < size; i++) {
+        yield
+        const above = aboveLoaded ? skyCh.store.get(ckey(ci, cj + 1, ck)) ?? null : null
+        off += skySlab(buf, chunk.voxels.data, i, size, ox, oy, oz, aboveLoaded, above)
       }
     }
     skyCh.offCount.set(k0, off)
@@ -1200,26 +1343,49 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      * arrived yet -- reading it would flood this chunk with light through
      * terrain that is about to appear.
      */
+    /*
+     * CHUNK-LOCAL READS. Each seam voxel pair is one voxel here and one in
+     * the neighbour, and reading both through skyCh.get / blocksSky made
+     * every read miss their one-chunk memos (they alternate chunks), so each
+     * paid a key string and a Map lookup: the biggest JS cost of boot. Both
+     * chunks are known for the whole face, so their buffers are looked up
+     * once instead. The neighbour's light buffer is looked up again after
+     * every yield and every removal walk, because a walk can allocate it
+     * (absent means DEFAULT) and nothing else may run in between. The
+     * neighbour's voxels still go through blocksSky, whose memo now holds.
+     */
+    const SKY_DEF = skyCh.DEFAULT
     for (let d = 0; d < 6; d++) {
       const [dx, dy, dz] = NEIGHBOURS[d]
-      if (!world._storage.getChunkByIndexes(ci + dx, cj + dy, ck + dz)) continue
+      const ni = ci + dx, nj = cj + dy, nk = ck + dz
+      if (!world._storage.getChunkByIndexes(ni, nj, nk)) continue
+      const nkey = ckey(ni, nj, nk)
       const fx = dx > 0 ? ox + size : ox - 1
       const fy = dy > 0 ? oy + size : oy - 1
       const fz = dz > 0 ? oz + size : oz - 1
+      // Local coordinate of the inside plane and of the outside plane.
+      const fin = dx + dy + dz > 0 ? size - 1 : 0
+      const fout = size - 1 - fin
+      let nbuf = null, vox = data
       for (let a = 0; a < size; a++) {
         yield
+        nbuf = skyCh.store.get(nkey) ?? null
+        vox = chunk.voxels.data
         for (let b = 0; b < size; b++) {
-          let x, y, z
-          if (dx !== 0) { x = fx; y = oy + a; z = oz + b }
-          else if (dy !== 0) { x = ox + a; y = fy; z = oz + b }
-          else { x = ox + a; y = oy + b; z = fz }
+          let x, y, z, at, nat
+          if (dx !== 0) { x = fx; y = oy + a; z = oz + b; at = (fin * size + a) * size + b; nat = (fout * size + a) * size + b }
+          else if (dy !== 0) { x = ox + a; y = fy; z = oz + b; at = (a * size + fin) * size + b; nat = (a * size + fout) * size + b }
+          else { x = ox + a; y = oy + b; z = fz; at = (a * size + b) * size + fin; nat = (a * size + b) * size + fout }
           const inx = x - dx, iny = y - dy, inz = z - dz
-          const vin = skyCh.get(inx, iny, inz)
-          const vout = skyCh.get(x, y, z)
+          const vin = buf[at]
+          const vout = nbuf ? nbuf[nat] : SKY_DEF
           // d ^ 1 is the opposite direction: the pairs are (0,1), (2,3), (4,5).
-          if (!blocksSky(inx, iny, inz) && skyCh.give(vout, d ^ 1) > vin) skyCh.push(x, y, z)
+          if (skyOpaqueById[vox[at]] !== 1 && skyCh.give(vout, d ^ 1) > vin) skyCh.push(x, y, z)
           if (!blocksSky(x, y, z) && skyCh.give(vin, d) > vout) skyCh.push(inx, iny, inz)
-          if (d === DOWN && vout > 0 && vout > skyCh.give(vin, DOWN)) yield* skyCh.removeGen(x, y, z, vout)
+          if (d === DOWN && vout > 0 && vout > skyCh.give(vin, DOWN)) {
+            yield* skyCh.removeGen(x, y, z, vout)
+            nbuf = skyCh.store.get(nkey) ?? null
+          }
         }
       }
     }
@@ -1270,7 +1436,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
   let settling = null          // the chunk whose flood is still running
   let seeding = null           // its seed scans, while they are still running
   const meshLater = new Set()  // chunks whose mesh was skipped meanwhile
-  let lightSlices = 0, worstSliceMs = 0
+  let lightSlices = 0, worstSliceMs = 0, lightTotalMs = 0
 
   const lightPending = () => settling !== null
   function lightStep(ms = SLICE_MS) {
@@ -1285,6 +1451,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
       for (;;) {
         if (seeding.next().done) { seeding = null; break }
         if (performance.now() >= deadline) {
+          lightTotalMs += performance.now() - t0
           if (ms !== Infinity) { lightSlices++; worstSliceMs = Math.max(worstSliceMs, performance.now() - t0) }
           return false
         }
@@ -1292,6 +1459,7 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     }
     const done = blockCh.propagate(deadline) && skyCh.propagate(deadline)
     const dt = performance.now() - t0
+    lightTotalMs += dt
     if (ms !== Infinity) { lightSlices++; if (dt > worstSliceMs) worstSliceMs = dt }
     if (!done) return false
     const chunk = settling
@@ -2171,7 +2339,9 @@ export function installBlockLight(noa, { ids = {} } = {}) {
     lastSeedMs: () => seedMs,
     /** Seeding in slices: how many, the slowest one, and whether a flood is
      *  still running. For the efficiency probe. */
-    sliceStats: () => ({ slices: lightSlices, worstSliceMs, pending: lightPending(), forced, worstForcedMs, forcedBy: { ...forcedBy } }),
+    sliceStats: () => ({ slices: lightSlices, worstSliceMs, totalMs: lightTotalMs, pending: lightPending(), forced, worstForcedMs, forcedBy: { ...forcedBy } }),
+    /** Seeding and flood fast path counts (see FAST). */
+    fastStats: () => ({ ...fastStats, fast: FAST }),
     resetSliceStats: () => { lightSlices = 0; worstSliceMs = 0; forced = 0; worstForcedMs = 0 },
     /** Finish any flood still running, now. */
     settle,
@@ -2191,6 +2361,25 @@ export function installBlockLight(noa, { ids = {} } = {}) {
      * a buffer for it and the old single number meant exactly that.
      */
     chunkCount: () => new Set([...blockCh.store.keys(), ...skyCh.store.keys()]).size,
+    /** Test seam: one FNV-1a hash per channel over every chunk buffer and
+     *  gate count, in key order. Equal digests mean byte identical light, which
+     *  is what an optimisation of seeding or the flood must keep. */
+    digest: () => {
+      const out = {}
+      for (const [name, ch] of [['block', blockCh], ['sky', skyCh]]) {
+        let h = 0x811c9dc5
+        const mix = (b) => { h = Math.imul(h ^ b, 0x01000193) }
+        for (const k of [...ch.store.keys()].sort()) {
+          for (let i = 0; i < k.length; i++) mix(k.charCodeAt(i))
+          const buf = ch.store.get(k)
+          for (let i = 0; i < buf.length; i++) mix(buf[i])
+          const n = ch.offCount.get(k) ?? -1
+          mix(n & 255); mix((n >> 8) & 255); mix((n >> 16) & 255)
+        }
+        out[name] = { chunks: ch.store.size, hash: (h >>> 0).toString(16) }
+      }
+      return out
+    },
     /** Test seam: `{counted, actual}` for the sky channel's per-chunk gate
      *  counter at the chunk containing this voxel. They must be equal; see
      *  `audit` and `test/96-sky-gate.spec.js`. */
