@@ -64,6 +64,6 @@ test('Options > Credits & Attribution lists the free assets with links', async (
 test('/credits prints the same lines', async ({ page }) => {
   const lines = (await chatCommand(page, '/credits')).map((l) => l.text)
   const text = lines.join('\n')
-  const hrefs = [...text.matchAll(/https:\/\/\S+|\/\S*\/sounds\/credits\.json/g)].map((m) => m[0])
+  const hrefs = [...text.matchAll(/https:\/\/\S+|\S*\/sounds\/credits\.json/g)].map((m) => m[0])
   expectCredits(text, hrefs)
 })
