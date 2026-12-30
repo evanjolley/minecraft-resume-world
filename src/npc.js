@@ -1158,6 +1158,17 @@ export function installNPC(noa, {
       if (live(yy + 1) || live(yy + 2)) return
       body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
       noa.ents.setPosition(entity, x, yy + 1, z)
+      /*
+       * AND SAY HE HAS LANDED, because the solver never will. Set down with
+       * no velocity onto a floor, the body is asleep from its first step, so
+       * `resting` is never written and the `atRestY() < 0` line in the tick
+       * never records lastRest. With it null, the freeze for an evicted chunk
+       * (the visitor in the void, a long /tp) had nothing to put him back on:
+       * the one late tick sank him 0.03 into his floor block, and when the
+       * chunk came back he fell through it and stood a block down, inside the
+       * stone. This spot is verified ground, live and in the patch.
+       */
+      lastRest = [x, yy + 1, z]
       return
     }
   }
