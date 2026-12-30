@@ -191,7 +191,6 @@ const REGION = 32
  * NO drop shadow; every other text layer in this HUD has one.
  */
 const BG = 'rgba(80, 80, 80, 0.565)'
-const FG = '#e0e0e0'
 
 /** Minecraft's font line height. Rows touch: the pitch IS the height. */
 const LINE = 9
@@ -363,7 +362,7 @@ function readRuntime() {
 }
 
 export function installDebugScreen(noa, deps = {}) {
-  const { particles, drops, inputLock, interaction } = deps
+  const { particles, drops, inputLock } = deps
 
   const root = document.createElement('div')
   root.id = 'debug'

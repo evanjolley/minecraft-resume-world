@@ -83,7 +83,6 @@ const NEUTRAL = 'neutral'
  * or a `category !== HARMFUL` test both look more sensible and both put them
  * in the wrong row.
  */
-const isBeneficial = (def) => def.category === BENEFICIAL
 
 /*
  * COLOUR IS DATA FROM MOJANG, not a palette choice.

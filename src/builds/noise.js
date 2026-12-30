@@ -39,31 +39,11 @@ export function hash(x, z, salt = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
-/**
- * Smooth value noise in [0, 1), so that a palette comes out in CLUMPS rather
- * than as static. The brief asked for "clumps, not noise" in as many words,
- * and a per-column hash gives you exactly the salt-and-pepper it was warning
- * against -- every block a different block. Bilinear interpolation between
- * hashed lattice points at `scale` blocks apart is the cheapest thing that
- * makes a patch of podzol be a PATCH.
- */
-function smoothNoise(x, z, scale, salt = 0) {
-  const fx = x / scale, fz = z / scale
-  const x0 = Math.floor(fx), z0 = Math.floor(fz)
-  const tx = fx - x0, tz = fz - z0
-  // Smoothstep, so the lattice does not show as a grid of diamonds.
-  const sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz)
-  const a = hash(x0, z0, salt), b = hash(x0 + 1, z0, salt)
-  const c = hash(x0, z0 + 1, salt), d = hash(x0 + 1, z0 + 1, salt)
-  return (a + (b - a) * sx) * (1 - sz) + (c + (d - c) * sx) * sz
-}
-
 /* ====================================================================== *
  * GRADIENT NOISE, for the shape of the land.
  *
- * `smoothNoise` above is VALUE noise: random heights at lattice points,
- * blended. It is right for palettes and wrong for hills, because every
- * lattice point is a local peak or pit and the eye reads the lattice -- a
+ * VALUE noise (random heights at lattice points, blended) is right for
+ * palettes and wrong for hills, because every lattice point is a local peak or pit and the eye reads the lattice -- a
  * field of evenly spaced bumps. Minecraft's terrain is built from Perlin
  * (gradient) noise, summed over octaves (`ImprovedNoise` inside
  * `PerlinNoise`, which is exactly this), and that is what gives a hillside

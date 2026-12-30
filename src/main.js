@@ -290,7 +290,7 @@ const terrainAnim = installTerrainAnimation(noa)
  * fluidGeometry's (installed later, from fluids.js). Moving it moves a layer
  * of that stack. docs/lighting.md section 9 is the contract.
  */
-const blockLight = installBlockLight(noa, { ids })
+installBlockLight(noa, { ids })
 
 /*
  * The saved block diff. Installed before the first chunk is requested so the

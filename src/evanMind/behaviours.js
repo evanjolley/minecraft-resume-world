@@ -37,8 +37,6 @@ export function spotNear(ctx, center, r, angle, { minFromPlayer = 2 } = {}) {
   })
 }
 
-const centre = (s) => [s[0] + 0.5, s[1], s[2] + 0.5]
-
 /** Start a motor job and remember how it ended. */
 function goTo(ctx, st, spot, opts = {}) {
   st.result = null

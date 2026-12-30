@@ -190,7 +190,7 @@ export const SPAWN_PATCH_Z = 120
  *
  * REJECTED -- one id namespace. The ids below are prefixed `ch` and the
  * archive's are not, so `plot('omaha')` still means the archive's Omaha and
- * `landPlot('ch1')` means this world's.
+ * LAND_ALL.ch1 means this world's.
  * ====================================================================== */
 
 /*
@@ -250,12 +250,11 @@ const LAND = {
  * Chapter 1 is 66 x 63 and FROZEN: Millard North is standing on it and the
  * sprint brief forbids changing a block of it. It may move; it may not grow.
  *
- * SLOT is the largest a chapter may be without re-cutting the walk. Each row
+ * 74 x 76 is the largest a chapter may be without re-cutting the walk. Each row
  * below is placed by its PATH-SIDE edge and its north edge, so a smaller
  * plot keeps its entrance where the spur arrives and gives the difference
  * back to the landscape on its far side.
  */
-const SLOT = { w: 74, d: 76 }
 const CHAPTER_SIZE = {
   ch1: { w: 66, d: 63 },
   ch2: { w: 74, d: 76 },
@@ -328,16 +327,6 @@ export const CHAPTERS = ROWS.map((r) => {
  *  surveys are two coordinate systems and a single map would let a typo in
  *  one world resolve to a plot in the other. */
 export const LAND_ALL = Object.fromEntries([LAND, ...CHAPTERS].map(p => [p.id, p]))
-
-/** Look up a chapter (or the landscape) by id, loudly. Same contract as
- *  `plot`, different survey. */
-function landPlot(id) {
-  const found = LAND_ALL[id]
-  if (!found) {
-    throw new Error(`no overworld plot ${JSON.stringify(id)} -- known: ${Object.keys(LAND_ALL).join(', ')}`)
-  }
-  return found
-}
 
 /** PATCH -> WORLD for the overworld's origin, so a chapter can print a /tp
  *  that actually goes somewhere. The archive's `toWorld` uses the archive's

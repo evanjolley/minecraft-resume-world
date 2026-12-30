@@ -2069,7 +2069,6 @@ TARGET_BOXES[PLANT_SHAPES.lilyPad] = [[1 / 16, 0, 1 / 16, 15 / 16, 1.5 / 16, 15 
  * runs west (see FACINGS), so the numbers are mirrored in x; every shape in
  * this section is symmetric in x, so the mirror draws the same pixels.
  * ------------------------------------------------------------------ */
-const OPPOSITE = { north: 'south', south: 'north', east: 'west', west: 'east' }
 
 /** A pixel box [x0,y0,z0,x1,y1,z1] (0..16) turned from facing south to `facing`, in 0..1 units. */
 function turnBox(box, facing) {

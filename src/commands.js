@@ -69,9 +69,6 @@ function vecCoord(token, base, center) {
   return center && /^-?\d+$/.test(token) ? n + 0.5 : n
 }
 
-/* Java's String.format("%f"), which is how TeleportCommand prints a position. */
-const f6 = (v) => v.toFixed(6)
-
 /**
  * Minecraft's tilde notation: `~` is here, `~5` is five along from here.
  * Worth the twenty lines -- without it /setblock means reading your own

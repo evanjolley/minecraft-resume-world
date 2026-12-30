@@ -140,9 +140,6 @@ const GLYPHS = {
   7: ['###', '..#', '..#', '..#', '..#'],
 }
 
-/** How wide a word comes out, so a caller can centre it without counting. */
-const wordWidth = (word) => [...word].reduce((n, ch) => n + GLYPHS[ch][0].length + 1, 0) - 1
-
 /**
  * Write a word into a plane, one block per pixel.
  *

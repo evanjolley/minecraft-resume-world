@@ -2873,13 +2873,6 @@ for (const [type, label] of RAIL_TYPES) {
   }
 }
 const railId = (type, shape) => RAIL_ID_OF.get(`${type}:${shape}`) ?? null
-const RAIL_ENDS = {
-  north_south: ['north', 'south'], east_west: ['east', 'west'],
-  ascending_north: ['north', 'south'], ascending_south: ['south', 'north'],
-  ascending_east: ['east', 'west'], ascending_west: ['west', 'east'],
-  south_east: ['south', 'east'], south_west: ['south', 'west'],
-  north_west: ['north', 'west'], north_east: ['north', 'east'],
-}
 /*
  * THE CONNECTION RULE, vanilla's RailState transcribed.
  *

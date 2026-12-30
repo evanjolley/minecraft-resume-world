@@ -70,7 +70,7 @@ const loadImage = (src) => new Promise((resolve, reject) => {
  * GUI pixels. Width is whatever the text needs; the title screen centres it.
  */
 export async function drawWordmark(canvas, text, edition, { stone = '/textures/stone.png' } = {}) {
-  const { cells, w, h } = layout(text)
+  const { cells, w } = layout(text)
   const pad = 2
   const guiW = w * CELL + pad * 2
   const guiH = 44

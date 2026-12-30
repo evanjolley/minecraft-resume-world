@@ -1,6 +1,6 @@
 import { BLOCK_TYPES } from './blocks.js'
 import { itemId } from './items.js'
-import { MC, currentEyeHeight } from './physics.js'
+import { currentEyeHeight } from './physics.js'
 
 /*
  * Buckets: the only way a fluid ever moves by hand.
