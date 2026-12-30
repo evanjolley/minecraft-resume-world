@@ -28,6 +28,7 @@ import {
 } from './creative.js'
 import { installInteraction, installHotbarControls } from './interact.js'
 import { installRespawn } from './respawn.js'
+import { installFloorHold } from './floorHold.js'
 import { installHUD } from './hud.js'
 import { createInputLock } from './inputLock.js'
 import { installMenu, requestLockPersistently } from './menu.js'
@@ -557,6 +558,11 @@ const gamemode = installGamemode({ flight: movement.flight, perspective, held })
  * -- on the command -- instead of forcing a second caller to be an operator
  * to be allowed to stand somewhere.
  */
+/* Every far move ends held in the air until the floor under it is live
+ * (src/floorHold.js); respawn.js uses the same hold. */
+const floorHold = installFloorHold(noa, {
+  isFlying: () => movement.flight.flying, isDead: () => survival.dead,
+})
 const movePlayer = (x, y, z) => {
   noa.ents.setPosition(noa.playerEntity, [x, y, z])
   const body = noa.ents.getPhysics(noa.playerEntity).body
@@ -564,6 +570,7 @@ const movePlayer = (x, y, z) => {
   // Same trap as respawn.js: without this you land at the destination and
   // are immediately billed for the height you were teleported from.
   survival.clearFallTracking()
+  floorHold.hold()
 }
 
 const authority = createAuthority({
@@ -757,7 +764,7 @@ inventoryScreen.openChestAt = (pos) => openChest(noa.getBlock(...pos), pos)
 // The name is passed as a thunk, not a string: it changes while the page is
 // open, and the death screen has to say whatever you are called NOW.
 installRespawn(noa, survival, inputLock, {
-  playerName: () => roster.displayNameOf(LOCAL_ID),
+  playerName: () => roster.displayNameOf(LOCAL_ID), floorHold,
 })
 const hud = installHUD(noa, { inventory, survival, effects })
 
@@ -773,7 +780,8 @@ const sounds = installSounds(noa, { interaction, movement, survival, fluids })
 setPart6Sounds(sounds)
 
 /* Hub-and-spoke travel: hub signs, /hub, /tp <poi>, and AI Evan's trips. */
-const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds })
+const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds,
+  floorHold, flying: () => movement.flight.flying })
 /* Never a black screen with the game still running (src/renderWatchdog.js). */
 const renderWatchdog = installRenderWatchdog(noa, { travel })
 const particles = installParticles(noa, { interaction, movement })
@@ -1488,6 +1496,8 @@ noa.on('beforeRender', function dropLoadingCard() {
 
 window.noa = noa
 window.game = {
+  /* src/floorHold.js: { hold, floorLive, holding }, for the specs. */
+  floorHold,
   /*
    * A compact perf snapshot for /bug reports and the perf spec: fps p50/p95,
    * frame and GPU ms, refresh rate, render scale, draw calls, GPU name.

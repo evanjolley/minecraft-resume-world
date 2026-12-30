@@ -73,11 +73,9 @@ const snapshot = (page) => page.evaluate(() => {
     noaBeforeRender: noa.listenerCount?.('beforeRender'),
     sceneBefore: scene.onBeforeRenderObservable.observers.length,
     sceneAfter: scene.onAfterRenderObservable.observers.length,
-    /* Sign text is left out: a sign's text mesh outlives the visit by a
-     * varying amount (one POI's, then another's, never growing), which is
-     * churn rather than a leak, and it would make this compare the order of
-     * the trips. */
-    nonChunkMeshes: scene.meshes.filter(m => !/^(chunk_|sign-text)/.test(m.name) && m.isEnabled())
+    /* Sign text included: it lives exactly as long as its chunk
+     * (src/signText.js), so it is the same after every pass (test/179). */
+    nonChunkMeshes: scene.meshes.filter(m => !/^chunk_/.test(m.name) && m.isEnabled())
       .reduce((o, m) => { const k = m.name.replace(/[\d_.:-]+$/, ''); o[k] = (o[k] ?? 0) + 1; return o }, {}),
     listeners,
     intervals: window.__leak.intervals.size,

@@ -712,6 +712,40 @@ export function installSignText(noa) {
   }
 
   /*
+   * TEXT LIVES AS LONG AS ITS CHUNK. A chunk that leaves (out of range, or
+   * every chunk on a world change) takes its signs' text meshes with it, and
+   * their words go back to pending; the chunk's return draws them again in
+   * the same call, before it is meshed, so a hub sign is never blank after a
+   * trip. Before this a POI's text meshes stayed in the scene after the visit
+   * until that sign was next drawn, and the hub's stayed through every trip.
+   * Disposed rather than disabled: a sign's mesh is a few dozen vertices and
+   * cheap to rebuild, and a disabled one still holds its GPU buffers.
+   */
+  const inChunk = (key, i, j, k) => {
+    const s = noa.world._chunkSize
+    const [x, y, z] = key.split(',').map(Number)
+    return Math.floor(x / s) === i && Math.floor(y / s) === j && Math.floor(z / s) === k
+  }
+  noa.world.on('chunkBeingRemoved', (requestID) => {
+    if (live.size === 0) return
+    const [i, j, k] = requestID.split('|').map(Number)
+    for (const key of [...live.keys()]) {
+      if (!inChunk(key, i, j, k)) continue
+      disposeSign(key)
+      if (texts.has(key)) pending.add(key)
+    }
+  })
+  noa.world.on('chunkAdded', (chunk) => {
+    if (pending.size === 0) return
+    for (const key of [...pending]) {
+      if (!inChunk(key, chunk.i, chunk.j, chunk.k)) continue
+      const entry = texts.get(key)
+      if (entry) renderSign(...key.split(',').map(Number), entry)
+      else pending.delete(key)
+    }
+  })
+
+  /*
    * The retry, and it costs nothing once the world has settled: the handler
    * returns on its first line while `pending` is empty, which it is for every
    * tick after the last build's chunks have meshed. Every 20 ticks rather
