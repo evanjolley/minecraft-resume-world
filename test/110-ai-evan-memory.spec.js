@@ -478,8 +478,8 @@ test('turn N+1 starts with turn N request plus its reply, byte for byte', async 
 test('the Worker entry module exports only things workerd accepts as entrypoints', async () => {
   /*
    * workerd treats every named export of `main` as an entrypoint and refuses
-   * to START if one is a plain value. worker/index.js exports PROMPT_IS_STUB
-   * and CAPS, which is why main is worker/main.js. `wrangler deploy --dry-run`
+   * to START if one is a plain value, so worker/main.js exports only the
+   * handler and the Durable Object classes. `wrangler deploy --dry-run`
    * does not start the runtime, so this is the only check that catches it.
    */
   const M = await import('../worker/main.js')

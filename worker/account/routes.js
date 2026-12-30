@@ -7,7 +7,7 @@ import { handleAdopt } from './adopt.js'
 import { requestOriginOk } from './rp.js'
 
 /*
- * Every accounts and world route, behind one function so worker/index.js
+ * Every accounts and world route, behind one function so worker/main.js
  * needs a single line to mount them:
  *
  *   const res = await routeAccount(request, env); if (res) return res

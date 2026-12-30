@@ -1,9 +1,8 @@
 /*
  * ONE TURN OF AI EVAN, WITH MEMORY.
  *
- * The same split loop as worker/index.js (server tools resolved here, client
- * tools handed back to the browser), with one structural change: THE SERVER
- * HOLDS THE TRANSCRIPT. The browser sends only the one new message -- what the
+ * A split loop (server tools resolved here, client tools handed back to the
+ * browser) where THE SERVER HOLDS THE TRANSCRIPT. The browser sends only the one new message -- what the
  * visitor typed, or the results of the tools it ran -- and the transcript is
  * read from and appended to the visitor's memory store.
  *

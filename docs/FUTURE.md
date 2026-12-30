@@ -1043,8 +1043,7 @@ everyone teleport ten times a second.
 **ADJUSTED for single player (2026-10-25).** Chat will never carry another
 visitor's words, so player to player moderation is no longer needed. What is
 left is narrower. The only text that leaves a visitor's browser goes to AI
-Evan, whose Worker already caps length, turns and rate (`worker/index.js`
-CAPS), and the nickname an account stores, which the Worker filters
+Evan, whose Worker already caps length, turns and rate (`worker/guard/`), and the nickname an account stores, which the Worker filters
 (`src/nickname.js`). The kill switch for AI Evan is the remaining item worth
 building. The original multiplayer framing follows.
 

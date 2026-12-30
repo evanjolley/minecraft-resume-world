@@ -482,7 +482,7 @@ they give away:
 2. Put the corpus in a repository secret and write it out in `publish`. It
    never lands in the repo, but GitHub then holds it.
 3. Deploy the Worker without a corpus. The stub prompt already makes this
-   safe rather than embarrassing — `worker/index.js` refuses to answer when it
+   safe rather than embarrassing — `worker/agent/entry.js` refuses to answer when it
    sees `IS_STUB` — but the site ships with AI Evan turned off.
 
 ## What CI actually runs, and when
@@ -518,8 +518,8 @@ Error: Cannot find module '.../worker/prompt.generated.js'
   imported from .../worker/index.js
 ```
 
-`worker/index.js` imports the generated prompt at module load;
-`test/55-ai-evan-brain.spec.js` imports the Worker; the generated prompt is
+The Worker imported the generated prompt at module load;
+the Worker specs import the Worker; the generated prompt is
 built from `corpus/` and both are gitignored. So Playwright could not collect
 the spec, and no arrangement of the workflow was ever going to fix that — it
 was structural, not flaky.
@@ -528,7 +528,7 @@ CI now runs `npm run prompt:ci` (`build-prompt.mjs --allow-stub`), which
 writes an obviously-fake prompt **only** when `corpus/` is absent. With the
 corpus present the flag does nothing and you get the real prompt and the real
 tests, so a developer's run is unchanged. The stub sets `IS_STUB`, and
-`worker/index.js` declines every request when it sees it, which is what keeps
+`worker/agent/entry.js` declines every request when it sees it, which is what keeps
 "a stub must never reach a visitor" true rather than hoped for. The header of
 `scripts/build-prompt.mjs` carries the full argument and what was rejected.
 

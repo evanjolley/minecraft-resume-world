@@ -1,11 +1,9 @@
 /*
  * THE ENTRY POINT OTHER MODULES CALL: one AI Evan turn, streamed.
  *
- *   const { stream, usagePromise } = runAgentTurn({
- *     env, visitorId, channel: 'world' | 'api', messages, worldContext, memory,
+ *   const { status, reply, usage } = await runTurnCore({
+ *     env, channel: 'world' | 'api', messages, worldContext, memory, onText,
  *   })
- *   return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
- *   ctx.waitUntil(usagePromise.then(bookSpend))
  *
  * `messages` is the caller's view of the conversation; only its LAST entry is
  * used (a visitor string, or tool_result blocks), because the transcript is
@@ -13,22 +11,16 @@
  * passes a memory keyed by its API key's visitor id; auth, quotas and spend
  * caps are the guard's job (worker/guard/*) and happen before this is called.
  *
- * The stream is server-sent events, the same protocol as POST /api/evan with
- * stream:true. `text` events carry cleaned sentences as they are ready;
- * the final `reply` event is the whole reply and is authoritative.
- *
  * ONE ROAD TO A MODEL. This file never builds a real model call itself. The
  * caller hands it `upstream`, and in the Worker the only caller that does is
  * worker/guard/brain.js, which wraps callChat in the spend meter. With no
  * upstream it runs the local mock (AGENT_MOCK_MODEL=1, no key) or refuses.
  * So a model call that skips the meter would have to be written on purpose.
  *
- * runTurnCore is the same turn without the SSE framing, for callers that
- * frame it themselves (the guard: world chat and /api/v1/ask) or want the
- * whole reply (the JSON route).
- *
- * usagePromise resolves to { input_tokens, output_tokens, cache_read_input_tokens,
- * cache_creation_input_tokens, cost, models[] } once the turn is done, so a
+ * The caller frames it (the guard: world chat and /api/v1/ask). `onText` gets
+ * cleaned sentences as they are ready; `reply` is the whole reply and is
+ * authoritative. `usage` is { input_tokens, output_tokens,
+ * cache_read_input_tokens, cache_creation_input_tokens, cost, models[] }, so a
  * spend cap can book real dollars.
  */
 import * as PROMPT from '../prompt.generated.js'
@@ -91,33 +83,4 @@ export async function runTurnCore({
     now, account, env, channel, worldContext, onText, trace,
   })
   return { status, reply, usage }
-}
-
-/** The SSE-framed form. See the header. */
-function runAgentTurn({ env = {}, visitorId = null, channel = 'world', messages = [], worldContext = null, memory, clientTools = [], now = Date.now(), account = false, upstream = null, gate: g, system, chunks }) {
-  const enc = new TextEncoder()
-  const { readable, writable } = new TransformStream()
-  const w = writable.getWriter()
-  const send = (event, data) => w.write(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
-  let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cost: 0, models: [] }
-
-  const usagePromise = (async () => {
-    try {
-      const out = await runTurnCore({
-        env, channel, messages, worldContext, memory, clientTools, now, account, upstream,
-        ...(g ? { gate: g } : {}), ...(system ? { system } : {}), ...(chunks ? { chunks } : {}),
-        onText: (text) => { send('text', { text }) },
-      })
-      usage = { ...out.usage, status: out.status }
-      await send('reply', out.reply)
-    } catch (err) {
-      console.error('agent turn', visitorId ? 'visitor' : '', String(err?.message ?? err).slice(0, 200))
-      await send('reply', say('Something broke on my end. One more time?'))
-    } finally {
-      await w.close().catch(() => {})
-    }
-    return usage
-  })()
-
-  return { stream: readable, usagePromise }
 }

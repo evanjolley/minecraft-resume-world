@@ -12,9 +12,8 @@
  * The reply is a /v1/messages-shaped object, exactly as /api/agent returns,
  * so src/agent.js's loop is unchanged.
  *
- * /api/agent (worker/index.js) is left as it was: stateless, client-held
- * transcript. This route is its replacement once Evan switches the client
- * over, and the two can run side by side until then.
+ * It replaced the stateless /api/agent, which is now closed with a 410
+ * (worker/guard/router.js).
  */
 import { PLACE_IDS } from '../../src/evanToolDefs.js'
 import * as PROMPT from '../prompt.generated.js'
@@ -38,8 +37,7 @@ const gate = createGate(PROMPT)
  *  when to flag a visitor (conduct.js). */
 export const STATIC_SYSTEM = `${PROMPT.SYSTEM_PROMPT}\n\n---\n\n${TOUR_RULES}\n\n---\n\n${CONDUCT_RULES}`
 
-/* Mirrors CAPS in worker/index.js. The turn and token caps live in memory.js
- * now, where they are counted against a record the client cannot edit. */
+/* The turn and token caps live in memory.js, where they are counted against a record the client cannot edit. */
 const ROUTE_CAPS = { maxUserChars: 1000, maxToolResults: 8 }
 
 /* An opaque id the browser mints (or the ACCOUNTS layer issues). It is a

@@ -124,7 +124,7 @@ jobs:
 
       - run: npm ci
 
-      # `wrangler deploy --dry-run` BUNDLES worker/index.js, which imports
+      # `wrangler deploy --dry-run` BUNDLES worker/main.js, which imports
       # worker/prompt.generated.js, which is gitignored. Without this step the
       # dry run below fails for exactly the reason the test suite used to.
       # Nothing here is published, so the stub is allowed; see the header of
@@ -204,7 +204,7 @@ jobs:
 
       # THE STEP THAT WAS MISSING, AND THE WHOLE REASON CI HAD NEVER PASSED.
       #
-      # test/55-ai-evan-brain.spec.js imports worker/index.js, which imports
+      # The Worker specs import worker/agent/, which imports
       # worker/prompt.generated.js AT MODULE LOAD. That file is built from
       # corpus/ and both are gitignored, because the corpus is Evan's personal
       # data and this repo is public -- so a runner has neither and Playwright

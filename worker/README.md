@@ -57,8 +57,8 @@ The default falls back to the stub on its own. At boot the page asks
 `/api/evan` for `{ status: true }`, and if there is no answer, an error, or
 `brain: 'none'` (no `ANTHROPIC_API_KEY`, or a stub prompt), it runs the stub
 for that visit without saying so. Plain `npm run dev` has no API and boots
-the stub without asking. The older stateless `/api/agent` and `workerBackend`
-still work and can be removed once `/api/evan` is live.
+the stub without asking. The older stateless `/api/agent` is closed with a
+410 (`worker/guard/router.js`).
 
 ### Trying it locally without a key
 
@@ -74,24 +74,24 @@ whenever `ANTHROPIC_API_KEY` is set.
 
 ### The entry module
 
-`main` in `wrangler.toml` is `worker/main.js`, not `index.js`. workerd refuses
-to start a Worker whose main module has a named export that is not a function
-or class, and `index.js` exports `PROMPT_IS_STUB` and `CAPS`. That made the
-Worker fail at startup under `wrangler dev`, which `deploy --dry-run` does not
+`main` in `wrangler.toml` is `worker/main.js`. workerd refuses to start a
+Worker whose main module has a named export that is not a function or class,
+so it exports only the handler and the Durable Object classes. A plain value
+there fails at startup under `wrangler dev`, which `deploy --dry-run` does not
 catch. `test/110-ai-evan-memory.spec.js` now checks it.
 
 ## 4. AI Gateway
 
 Optional and free, and it is the only control that bounds the genuinely bad
 day. Create a gateway in the Cloudflare dashboard, set a global rate limit on
-it, and point `API` in `index.js` at the gateway URL instead of
+it, and point `API` in `worker/agent/models.js` at the gateway URL instead of
 `api.anthropic.com`. When it trips, visitors get "AI Evan is busy right now"
 instead of Evan getting an invoice.
 
 ## What it costs to leave on
 
-Every ceiling is in `CAPS` in `index.js` with the thing it stops. The ones that
-bound the bill without needing to identify an attacker are `maxTokens`, the
+The ceilings are in `worker/guard/` (docs/SECURITY.md). The ones that bound
+the bill without needing to identify an attacker are the output token cap, the
 gateway throttle and the Console spend limit. The one the stateless design
 lacked was a real per-visitor conversation cap. `/api/evan` has one now, with a
 daily token budget, in the visitor's Durable Object (`worker/agent/memory.js`,

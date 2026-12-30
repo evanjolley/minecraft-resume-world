@@ -12,10 +12,9 @@
 name = "world"
 
 # AI Evan's brain. This is the line that turns a static-asset deploy into a
-# real Worker, and it exists for exactly one reason: the Anthropic key. See
-# the header of worker/index.js.
+# real Worker, and it exists for exactly one reason: the Anthropic key.
 #
-# worker/index.js imports worker/prompt.generated.js, which is GITIGNORED and
+# The Worker (worker/agent/) imports worker/prompt.generated.js, which is GITIGNORED and
 # built from corpus/ by `npm run prompt`. That is why `prompt` is the first
 # step of both `deploy` and `deploy:dry-run` in package.json -- a deploy
 # without it fails at bundle time, which is the correct failure. The

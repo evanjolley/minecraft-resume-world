@@ -56,7 +56,7 @@ export const LIMITS = {
   maxVisits: 12,
   renderVisits: 5,
   /* Server-side caps the client cannot edit, which the old stateless design
-   * could not have (see the comment above MODEL in worker/index.js). */
+   * could not have. */
   maxTurnsPerVisit: 30,
   minTurnGapMs: 800,
   /* Tokens (input + output, cache reads counted at a tenth) per visitor per

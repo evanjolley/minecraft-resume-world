@@ -1,8 +1,7 @@
 /*
  * THE MODEL CALLS, for the memory-backed endpoint.
  *
- * Raw fetch to /v1/messages, the same as worker/index.js, for the same
- * reason: the Worker is a few hundred lines with no npm dependencies, and the
+ * Raw fetch to /v1/messages, because the Worker is a few hundred lines with no npm dependencies, and the
  * SDK would be the largest thing in the bundle to make two POSTs. The local
  * interview tool (scripts/interview.mjs) uses the SDK, where none of that
  * applies.

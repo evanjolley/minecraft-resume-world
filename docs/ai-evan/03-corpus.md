@@ -950,7 +950,7 @@ Three things about it are load-bearing:
 1. **The build dies on a chunk with no source.** Not a warning. Prose can be edited
    away by accident and a missing field cannot — the parse fails loudly instead of
    shipping an unattributed fact. `test/55-ai-evan-brain.spec.js` proves it.
-2. **`source` is a field on the chunk, not a sentence in its text.** `worker/index.js`
+2. **`source` is a field on the chunk, not a sentence in its text.** `worker/agent/knowledge.js`
    renders it as its own `source:` line *above* the body on every lookup hit, so the
    model sees metadata about the passage rather than another sentence in it. Chunks
    built from `profile.md` get one too — a field that only ever appears on the

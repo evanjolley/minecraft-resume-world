@@ -19,7 +19,7 @@
  *
  * FETCH-BASED, NOT RPC. RPC methods need `extends DurableObject` from
  * 'cloudflare:workers', and that module does not exist under Node -- where
- * test/55 and the specs for this directory import worker/index.js. A JSON
+ * the specs for this directory import it. A JSON
  * POST per method is a few lines more and keeps every file importable in a
  * plain test.
  */

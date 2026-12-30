@@ -1,23 +1,13 @@
 /*
  * THE WORKER'S ENTRY POINT. Routing and Durable Object classes, nothing else.
  *
- * WHY THIS FILE EXISTS, AND WHY wrangler.toml POINTS HERE AND NOT AT index.js.
  * workerd treats EVERY named export of the main module as an entrypoint and
- * refuses to start if one is not a function, a class or a handler object.
- * worker/index.js exports `PROMPT_IS_STUB` (a boolean) and `CAPS` for its
- * spec, so with index.js as `main` the runtime died at startup:
- *
- *   Uncaught TypeError: Incorrect type for map entry 'PROMPT_IS_STUB':
- *   the provided value is not of type 'function or ExportedHandler'.
- *
- * `wrangler deploy --dry-run` bundles without starting the runtime, so it
- * never saw it; `wrangler dev` does. Keeping the entry module to a default
- * export and the Durable Object classes means index.js and worker/agent/ can
- * export whatever their tests need.
+ * refuses to start if one is not a function, a class or a handler object, so
+ * this module exports only the default handler and the Durable Object
+ * classes. Helpers and constants live in the modules below.
  *
  * Other routes (accounts, world persistence) belong here too: one line each.
  */
-import legacy from './index.js'
 // Security, limits, spend caps and the public agent API (worker/guard).
 import { routeGuard } from './guard/router.js'
 // /api/evan/goal (worker/agent/goals.js) is routed there too, behind the
@@ -43,7 +33,10 @@ export default {
     if (guarded) return guarded
     const account = await routeAccount(request, env)
     if (account) return account
-    return legacy.fetch(request, env, ctx)
+    /* Everything else is the static site. `run_worker_first` in wrangler.toml
+     * keeps this handler off the hot path for assets. */
+    if (env.ASSETS) return env.ASSETS.fetch(request)
+    return new Response('Not found', { status: 404 })
   },
   /* The daily cron in wrangler.toml: rows past 365 days are deleted. */
   async scheduled(event, env, ctx) {

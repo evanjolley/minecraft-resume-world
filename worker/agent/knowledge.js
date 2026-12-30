@@ -206,8 +206,8 @@ export function exportIndex(chunks) {
 /** Render hits the way the original corpus_lookup did: label, source, text. */
 export function renderHits(hits) {
   if (!hits.length) return 'Nothing in the corpus covers that. You do not know it. Say so.'
-  /* The source line is rendered, not optional -- see runLookup in
-   * worker/index.js for why the trust class has to reach the model. */
+  /* The source line is rendered, not optional: the model has to see the
+   * trust class to tell who said it (scripts/build-prompt.mjs). */
   return hits.map((h) => `## ${h.label}\nsource: ${h.source ?? 'unlabelled, treat with care'}\n${h.text}`).join('\n\n')
 }
 

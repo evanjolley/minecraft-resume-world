@@ -8,10 +8,10 @@ import { VisitorStore } from './store.js'
  *
  * A PLAIN CLASS WITH fetch(), NOT `extends DurableObject` + native RPC.
  * Native RPC needs `import { DurableObject } from 'cloudflare:workers'`, a
- * module that only exists inside the Workers runtime. worker/index.js
- * re-exports this class, and test/55-ai-evan-brain.spec.js imports
- * worker/index.js in plain node, so that one import would take down a spec
- * that has nothing to do with accounts. A dozen lines of JSON-over-fetch
+ * module that only exists inside the Workers runtime. worker/main.js
+ * re-exports this class, and specs import worker/main.js in plain node, so
+ * that one import would take down specs that have nothing to do with
+ * accounts. A dozen lines of JSON-over-fetch
  * below cost less than that coupling. `visitorStub()` in
  * worker/account/session.js wraps it so call sites still read
  * `await stub.getSave()`.
