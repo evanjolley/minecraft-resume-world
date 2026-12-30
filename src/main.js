@@ -238,6 +238,32 @@ const noa = new Engine({
  */
 noa.setMaxListeners?.(64)
 
+/*
+ * ONE CANVAS POKE AT BOOT, NOT TWENTY-FOUR. noa's Container registers
+ * doCanvasBugfix (node_modules/noa-engine/src/lib/container.js), a
+ * beforeRender listener that sets canvas.width to w + 1 and back on each of
+ * the first 12 frames, for an old Chrome on Mac bug where the page started
+ * zoomed into the canvas's lower left quadrant. Every width write reallocates
+ * the WebGL drawing buffer (MSAA x4 here), so the 24 writes cost 50 to 78 ms
+ * of main thread during boot (CPU profile of the deploy build, real GPU,
+ * three runs). One toggle on the first frame keeps the workaround; the other
+ * eleven are dropped.
+ *
+ * It is the only beforeRender listener noa adds in its constructor, so it is
+ * the only one registered at this point. Optional throughout: if a noa
+ * upgrade drops it, nothing is removed.
+ * Rejected: deleting the workaround outright. Nothing here proves the old bug
+ * is gone on every Chrome a visitor runs, and one toggle costs a few ms once.
+ */
+{
+  const [canvasFix, ...others] = noa.listeners?.('beforeRender') ?? []
+  if (canvasFix && others.length === 0) {
+    noa.off('beforeRender', canvasFix)
+    const once = () => { noa.off('beforeRender', once); canvasFix() }
+    noa.on('beforeRender', once)
+  }
+}
+
 // Atlas pages become texture arrays by a GPU copy instead of a synchronous
 // readback that stalled up to ~90 ms after a POI arrival. See atlasArray.js.
 patchNoaTerrainPlugin(noa.rendering.getScene())

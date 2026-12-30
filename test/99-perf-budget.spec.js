@@ -52,6 +52,19 @@ const sample = (page) => page.evaluate(() => new Promise((resolve) => {
 
 test('boot to the hub, then frame cost at the hub and every POI', async ({ page }) => {
   test.setTimeout(300_000)
+  /* Every write to the game canvas's width reallocates its WebGL drawing
+   * buffer. noa's canvas workaround used to do 24 of them in the first 12
+   * frames (50 to 78 ms of boot, real GPU); main.js keeps one toggle. Babylon's
+   * own sizing makes the third. Counted, not timed, so it holds on swiftshader. */
+  await page.addInitScript(() => {
+    window.__canvasWidthWrites = 0
+    const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')
+    Object.defineProperty(HTMLCanvasElement.prototype, 'width', {
+      configurable: true,
+      get: d.get,
+      set(v) { if (this.id === 'noa-canvas') window.__canvasWidthWrites++; d.set.call(this, v) },
+    })
+  })
   const t0 = Date.now()
   await page.goto(BOOT_URL, { waitUntil: 'domcontentloaded' })
   await waitForWorld(page)
@@ -64,6 +77,9 @@ test('boot to the hub, then frame cost at the hub and every POI', async ({ page 
   console.log('renderer:', renderer)
   if (REAL_GPU) expect(renderer, 'NO_GL_FLAGS run must be on the real GPU').not.toMatch(/swiftshader/i)
   await waitTicks(page, 30)
+  const canvasWidthWrites = await page.evaluate(() => window.__canvasWidthWrites)
+  console.log('canvas width writes during boot:', canvasWidthWrites)
+  expect(canvasWidthWrites, 'drawing buffer reallocations at boot (noa canvas workaround runs once)').toBeLessThanOrEqual(4)
 
   const rows = [{ place: 'hub', bootMs, ...(await sample(page)) }]
   for (const poi of POIS) {
