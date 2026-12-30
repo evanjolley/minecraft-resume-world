@@ -34,9 +34,10 @@ const blockKeyAt = (page, x, y, z) => page.evaluate(([x, y, z]) =>
   window.game.blockKey(window.noa.getBlock(x, y, z)), [x, y, z])
 
 /** Write a save straight into IndexedDB, the way a previous visit would have. */
-const plantSave = (page, record) => page.evaluate((record) => new Promise((resolve, reject) => {
+const plantSave = (page, record) => page.evaluate(async (record) => {
   // The page's own autosave would otherwise overwrite this before the reload.
   window.game?.persist?.pause()
+  return new Promise((resolve, reject) => {
   const open = indexedDB.open('world', 1)
   open.onupgradeneeded = () => open.result.createObjectStore('saves')
   open.onsuccess = () => {
@@ -46,7 +47,8 @@ const plantSave = (page, record) => page.evaluate((record) => new Promise((resol
     tx.onerror = () => reject(tx.error)
   }
   open.onerror = () => reject(open.error)
-}), record)
+  })
+}, record)
 
 test.describe('persistence', () => {
   test('under automation it is off unless the page opts in', async ({ page }) => {
@@ -350,8 +352,12 @@ async function device(browser, server) {
     const buf = (str) => new TextEncoder().encode(str).buffer
     const cred = (response) => ({ id: 'Y3JlZA', rawId: buf('cred'), type: 'public-key', response })
     if (typeof window.PublicKeyCredential !== 'function') window.PublicKeyCredential = function () {}
-    navigator.credentials.create = async () => cred({ clientDataJSON: buf('{}'), attestationObject: buf('a') })
-    navigator.credentials.get = async () => cred({ clientDataJSON: buf('{}'), authenticatorData: buf('a'),
+    /* On the prototype, not the instance: WebKit drops an expando set on
+     * navigator.credentials this early, and the real create() then waits on
+     * an authenticator headless WebKit does not have. */
+    const proto = Object.getPrototypeOf(navigator.credentials)
+    proto.create = async () => cred({ clientDataJSON: buf('{}'), attestationObject: buf('a') })
+    proto.get = async () => cred({ clientDataJSON: buf('{}'), authenticatorData: buf('a'),
       signature: buf('s'), userHandle: buf('h') })
   })
   await context.route('**/api/**', server.handle)
@@ -379,7 +385,6 @@ async function openProfile(page) {
 }
 
 test.describe('guest and sign-in', () => {
-  test.skip(({ browserName }) => browserName !== 'chromium', 'one engine is enough for client flow logic')
   test.setTimeout(240_000)
 
   test('a guest plays at once: no prompt, a session in the background, the world kept locally', async ({ browser }) => {

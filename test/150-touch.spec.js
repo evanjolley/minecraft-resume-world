@@ -398,7 +398,7 @@ test.describe('touch controls', () => {
       const s = window.game.travel.signs().find(t => t.id === 'harvard')
       return s && { ...s, key: window.game.blockKey(window.noa.getBlock(...s.at)) }
     })
-    test.skip(!sign, 'no harvard sign')
+    expect(sign, 'the hub has a harvard travel sign').toBeTruthy()
     const [sx, sy, sz] = sign.at
     // A wall sign is a thin board on one side of its cell. Find a spot to
     // stand from which some point of the board is the first thing a targeting
