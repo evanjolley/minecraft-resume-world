@@ -14,7 +14,8 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 - **Performance** (`docs/EFFICIENCY.md`, `docs/HEALTH.md`). Real GPU boot under 1 s and 60 fps at every POI. Light and sky seeding run in 5 ms slices, a chunk's first mesh waits for its neighbours, and terrain stays byte-identical. Asset folders are content-hashed and cached for a year. 4G cold first frame 1.6 s, repeat visit 0 KB
 - **Production build.** `npm run build:deploy` ships the free CE textures and CC sounds, never the local vanilla files in `public/`. Spec 160 fails on any 404 in the built site
 - **Tests.** About 1,270 specs. See the last full runs below
-- **Latest deploy** Worker version 976d34f2 (2026-12-30): boot canvas workaround runs once (boot median 551 -> 520 ms); light seeding pass (boot light 232 -> 58 ms, boot to fully lit 1127 -> 685 ms, light byte identical); respawn waits for the floor chunk (`holdUntilFloor` in `src/respawn.js`, found by the new play-like specs 174 to 177). Details in docs/EFFICIENCY.md
+- **Latest deploy** Worker version 7aed1bd3 (2026-12-30): floor hold on every far move (`src/floorHold.js`, spec 178), sign text follows its chunk (spec 179), AI Evan sink regression test (174), tests reach live modules through `window.__src` (spec 00), dead `/api/agent` path and other zombie code cut (-1,086 lines), Evan's 22 approved title-screen splashes, cologne and style notes in the corpus
+- **Before that** 976d34f2: (2026-12-30): boot canvas workaround runs once (boot median 551 -> 520 ms); light seeding pass (boot light 232 -> 58 ms, boot to fully lit 1127 -> 685 ms, light byte identical); respawn waits for the floor chunk (`holdUntilFloor` in `src/respawn.js`, found by the new play-like specs 174 to 177). Details in docs/EFFICIENCY.md
 - **Before that** 0aad63c9: lastRest floor fix (dc9e99d), style and skincare in the corpus. d881229e (2026-12-29): AI Evan voice pass (voice samples in `corpus/voice-samples.json`, mirroring, varied first-person fallbacks with a Sonnet retry on refusals or filtered replies, drift reminder every 4 turns, spec 173, report in `docs/ai-evan/research-human-voice.md`); contact address is contact@evanjolley.com everywhere (AI Evan, title screen Contact, /privacy); No Logo answer covers the US wind-down and Shenzhen "record label for physical products". Evals: fact 100%, trap 90%, never-say, red team, voice and declaude 100%, judge 3.72 (last judged run). Over-refusal (80%) and mirroring (57%) checks are new and still noisy
 - **Before that** bcb9aa19: render watchdog (`src/renderWatchdog.js`) and a clamped render lerp after Evan's black-screen reports, travel fade fail-safe, `game.renderState()` in every /bug; AI Evan's head follows vanilla look goals (spec 169); incomplete commands print the vanilla error, a usage line and clickable options (spec 171); spec 172 plays the production build from the title screen to every POI and checks the screen is never black
 - **Order-dependent failure fixed** (dc9e99d, deployed in 0aad63c9): after a world change settled AI Evan, an evicted chunk could sink him into his floor, because `lastRest` was never recorded. `settleDown` in `src/npc.js` now records it
@@ -22,10 +23,12 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 
 ### Last full runs
 
-On commit fcf9d22 (2026-12-30), chromium and webkit in parallel:
+On commit 565ecde (2026-12-30), chromium and webkit in parallel on a fresh vite:
 
-- chromium: 1355 passed, 17 skipped; webkit: 1342 passed, 30 skipped
-- 4 failures in each (133:68, 133:102, 133:174, 137:345) came from a stale dev server: after hours of HMR, a test's `import('/src/blocks.js')` got a different module instance than the game. All pass on a fresh vite in both browsers. Run full suites against a freshly started server
+- chromium: 1357 passed, 16 skipped, 1 failed (30-death-messages:89, passed 18/18 alone)
+- webkit: 1349 passed, 24 skipped, 1 failed (33-flight-decay:66, cruise 1.2% under its floor under load, passed 3/3 alone)
+
+Earlier, on fcf9d22: chromium 1355 passed, webkit 1342 passed (4 stale-server failures each, since fixed by `window.__src`).
 
 Earlier, on 16fe4d4: chromium 1339 passed, webkit 1325 passed, 0 failed.
 
