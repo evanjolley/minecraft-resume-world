@@ -1403,7 +1403,7 @@ so that nobody re-derives it and nobody mistakes a decision for an oversight.
   than working around it** — the deploy stops needing the corpus at all.
 
   **REJECTED FOR NOW: vector search and RAG.** The corpus is a few thousand
-  tokens. `lookupCorpus` does word-overlap retrieval with label words scored
+  tokens. The corpus lookup does word-overlap retrieval with label words scored
   double and it demonstrably works. Embeddings solve retrieval over a corpus too
   large to scan, which this is not until the dumps are perhaps ten times bigger,
   and would add an embedding step, a second service and a cost line to search

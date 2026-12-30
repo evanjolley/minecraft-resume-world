@@ -1021,7 +1021,7 @@ unless a sentence is genuinely the point.
 Per chunk, aim for **one topic a visitor would ask about**, 600–2,000 characters.
 Chunks under 60 characters are dropped by the builder. Retrieval is word overlap with
 label words scored double, so the heading should contain the words someone would use
-to ask — `lookupCorpus` has no idea that "school" and "Millard North" are related
+to ask — the lookup has no idea that "school" and "Millard North" are related
 unless one of them says so.
 
 Keep the **raw dump out of the repository**, the same as the answers. The sorted file
