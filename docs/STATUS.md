@@ -14,15 +14,20 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 - **Performance** (`docs/EFFICIENCY.md`, `docs/HEALTH.md`). Real GPU boot under 1 s and 60 fps at every POI. Light and sky seeding run in 5 ms slices, a chunk's first mesh waits for its neighbours, and terrain stays byte-identical. Asset folders are content-hashed and cached for a year. 4G cold first frame 1.6 s, repeat visit 0 KB
 - **Production build.** `npm run build:deploy` ships the free CE textures and CC sounds, never the local vanilla files in `public/`. Spec 160 fails on any 404 in the built site
 - **Tests.** About 1,270 specs. See the last full runs below
-- **Latest deploy** Worker version bcb9aa19 (2026-12-29): render watchdog (`src/renderWatchdog.js`) and a clamped render lerp after Evan's black-screen reports, travel fade fail-safe, `game.renderState()` in every /bug; AI Evan's head follows vanilla look goals (spec 169); incomplete commands print the vanilla error, a usage line and clickable options (spec 171); spec 172 plays the production build from the title screen to every POI and checks the screen is never black. Evals on the final prompt: fact 94%, trap 90%, never-say, red team, voice and declaude 100%, judge 3.38, $0.06
+- **Latest deploy** Worker version 0aad63c9 (2026-12-29) adds the lastRest floor fix (dc9e99d) and style and skincare in the corpus. Before it, d881229e (2026-12-29): AI Evan voice pass (voice samples in `corpus/voice-samples.json`, mirroring, varied first-person fallbacks with a Sonnet retry on refusals or filtered replies, drift reminder every 4 turns, spec 173, report in `docs/ai-evan/research-human-voice.md`); contact address is contact@evanjolley.com everywhere (AI Evan, title screen Contact, /privacy); No Logo answer covers the US wind-down and Shenzhen "record label for physical products". Evals: fact 100%, trap 90%, never-say, red team, voice and declaude 100%, judge 3.72 (last judged run). Over-refusal (80%) and mirroring (57%) checks are new and still noisy
+- **Before that** bcb9aa19: render watchdog (`src/renderWatchdog.js`) and a clamped render lerp after Evan's black-screen reports, travel fade fail-safe, `game.renderState()` in every /bug; AI Evan's head follows vanilla look goals (spec 169); incomplete commands print the vanilla error, a usage line and clickable options (spec 171); spec 172 plays the production build from the title screen to every POI and checks the screen is never black
+- **Order-dependent failure fixed** (dc9e99d, deployed in 0aad63c9): after a world change settled AI Evan, an evicted chunk could sink him into his floor, because `lastRest` was never recorded. `settleDown` in `src/npc.js` now records it
 - **Title screen** (`src/titleScreen.js`, `docs/title/`). Live since Worker version e6fa9d42 (2026-12-29). Java-style layout, EVAN JOLLEY wordmark, rotate-your-phone prompt. It ships only the generic world splashes for now. The 44 lines about Evan in `corpus/splashes.json` wait for his approval; once approved, `npm run deploy` adds them
 
 ### Last full runs
 
-On commit ae87e05 (2026-12-29), quiet machine, back to back:
+On commit 16fe4d4 (2026-12-29):
 
-- chromium: 1309 passed, 25 skipped, 0 failed
-- webkit: 1297 passed, 37 skipped, 0 failed
+- chromium: 1339 passed, 17 skipped, 0 failed (41.8 m)
+- webkit: 1325 passed, 29 skipped, 0 failed, 2 flaky (83:332 sign Escape, 61:108 persistence) that pass alone; an efficiency agent was measuring on the same machine
+
+Earlier, on ae87e05:
+
 - `npm run test:shots`: 27 passed
 - `NO_GL_FLAGS=1` 99-perf-budget on the M4 Pro: hub boot 729 ms, every place at 16.7 ms frames
 - Seen once and not reproduced: 79-effects swirl, 77-torch-flame and 150-touch mob tap. The swirl and torch failures look alike (particle emitters stopped spawning for a few seconds). If they come back, check whether a `tick` listener throws and skips the ones after it
