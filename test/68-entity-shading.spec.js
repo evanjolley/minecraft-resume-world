@@ -113,15 +113,21 @@ async function faceBrightness(page) {
 /** Stand on each side of Evan in turn and photograph the side facing you. */
 async function circle(page, tag) {
   const at = await page.evaluate(() => [...window.game.aiEvan.position])
+  /* He looks at you only now and then (vanilla look goals, spec 169), so a
+   * view from his side would photograph his side. Seed the dice so he always
+   * turns to the camera, as he used to, and give the 10 degree a tick head and
+   * the body that follows it time to come round at each stop. */
+  await page.evaluate(() => window.game.aiEvan._setLookRandom(() => 0))
   const out = {}
   for (const [name, v] of Object.entries(VIEWS)) {
     await teleport(page, at[0] + v.off[0], at[1] + 1, at[2] + v.off[1])
     await settleOnGround(page)
     await look(page, { heading: v.heading, pitch: 0.12 })
-    await waitTicks(page, 3)
+    await waitTicks(page, 45)
     out[name] = await faceBrightness(page)
     if (tag) await shot(page, `${tag}-${name}`)
   }
+  await page.evaluate(() => window.game.aiEvan._setLookRandom(null))
   return out
 }
 
