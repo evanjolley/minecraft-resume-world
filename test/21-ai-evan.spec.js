@@ -122,6 +122,13 @@ test('Evan stands under a plain nameplate and talks with an [Admin] tag',
           Math.floor(EVAN_POS[0]), EVAN_POS[1], Math.floor(EVAN_POS[2])) === 0,
         standingOn: BLOCK_BY_ID.get(window.game.voxelAt(
           Math.floor(EVAN_POS[0]), EVAN_POS[1] - 1, Math.floor(EVAN_POS[2])))?.key ?? 'air',
+        // Diagnostics for the failure message only.
+        atFeet: BLOCK_BY_ID.get(window.game.voxelAt(
+          Math.floor(EVAN_POS[0]), EVAN_POS[1], Math.floor(EVAN_POS[2])))?.key ?? 'air',
+        worldName: window.noa.worldName,
+        dimension: (await import('/src/island.js')).currentDimension(),
+        at: [...EVAN_POS].map((v) => +v.toFixed(3)),
+        grounded: aiEvan.grounded,
       }
     })
     expect(evan.kind).toBe('npc')
@@ -144,7 +151,8 @@ test('Evan stands under a plain nameplate and talks with an [Admin] tag',
      * main.js exists to avoid.
      */
     expect(evan.solidBelow, 'nothing under Evan -- he is hovering').toBe(true)
-    expect(evan.airAtFeet, 'Evan is standing inside a block').toBe(true)
+    expect(evan.airAtFeet, `Evan is standing inside a block: ${evan.atFeet} at ${evan.at
+      } (world ${evan.worldName}, dimension ${evan.dimension}, grounded ${evan.grounded})`).toBe(true)
     expect(evan.standingOn, `Evan is standing on ${evan.standingOn}`)
       .not.toMatch(/_leaves$/)
 
