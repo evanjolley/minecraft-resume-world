@@ -374,10 +374,12 @@ const FREE = {
    * is a no-op).
    *
    * STILL SILENT, because no named-author CC0/CC BY source was found:
-   * drink, eat, burp, chest, fence gate, lava pop, the underwater bed and
-   * the breath bubble. Those vanilla sounds were made in-house, so there is
-   * no credited original to take. VoxeLibre's chest and eating sounds were
-   * rejected: their READMEs name no author.
+   * drink, eat, burp, fence gate, lava pop, the underwater bed and the
+   * breath bubble. Those vanilla sounds were made in-house, so there is no
+   * credited original to take. VoxeLibre's chest and eating sounds were
+   * rejected: their READMEs name no author. The chest (2026-12-30) is a real
+   * wooden chest recorded by The_Frisbee_of_Peace (CC0): one open, and three
+   * separate latch impacts cut from the same close take.
    *
    * No set may play the same bytes under two paths (other than snow above):
    * test/12-sounds.spec.js pins the fingerprint collisions.
@@ -389,7 +391,13 @@ const FREE = {
     'damage/fallbig': 'voxelibre/player_falling_damage',
     'damage/fallsmall': 'opengameart/macro_jump_landing',
     'random/click_stereo': 'opengameart/kenney_ui_click',
-    'random/pop': 'opengameart/kenney_ui_pickup',
+    // el_boss's game pickup pop (CC0): its centroid (~1.2 kHz) sits where
+    // vanilla's pop does; Kenney's pickup was a 4.8 kHz click.
+    'random/pop': 'freesound/el_boss_pop',
+    'block/chest/open': 'freesound/frisbee_chest_open',
+    'block/chest/close1': 'freesound/frisbee_chest_close1',
+    'block/chest/close2': 'freesound/frisbee_chest_close2',
+    'block/chest/close3': 'freesound/frisbee_chest_close3',
     'random/click': 'opengameart/kenney_ui_switch2',
     'random/wood_click': 'opengameart/kenney_ui_mouseclick1',
     'random/bow': 'freesound/erdie_bow02',

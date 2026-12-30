@@ -103,6 +103,35 @@ derived/ -- sand breaking
     sand breaking sound; this replaced borrowing gravel's.
 
 
+freesound/ -- CC0 recordings for sounds Mojang made in-house (2026-12-30)
+-----------------------------------------------------------------------
+
+Vanilla's chest and item-pickup pop have no credited original. These are
+CC0 recordings picked for timbre (licence read on each page on 2026-12-30),
+processed the same way as above. CC0 needs no credit; listed anyway.
+
+  The_Frisbee_of_Peace -- CC0
+    https://freesound.org/people/The_Frisbee_of_Peace/sounds/573654/
+    frisbee_chest_open.ogg      "Wooden Chest Open.wav", 0.15-1.5 s
+    https://freesound.org/people/The_Frisbee_of_Peace/sounds/573650/
+    frisbee_chest_close1-3.ogg  "Wooden Chest Lid latches Close_01.wav",
+                                the three separate latch impacts in the take
+  el_boss -- CC0
+    https://freesound.org/people/el_boss/sounds/665182/
+    el_boss_pop.ogg             "Item or Material Pickup Pop 2 of 3" (random/pop,
+                                replacing Kenney's click3; picked of the three for
+                                the spectral centroid closest to vanilla's pop)
+
+Considered and not used: qubodup's CC0 pigs (442905-442907) and micahlg's
+male_hurt9 (413186, CC0). Both are clean, but the shipped pigs (Erdie,
+dobroide) and hurts (thecheeseman) are the recordings Mojang itself credits,
+and the measurements did not show the alternatives as clearly closer.
+JoeDinesSound's arrow impact (534956, CC0) has no event to play on: the world
+has no arrow-hit sound. Krisboruff's "Match Light" is now CC BY-NC 4.0 and is
+rejected; nothing here uses it. Felfa's dial tone and UncleSigmund's breath
+(now CC BY 4.0) are not used either.
+
+
 voxelibre/ -- VoxeLibre's mcl_sounds
 ------------------------------------
 
@@ -225,7 +254,6 @@ MODIFIED: peak-normalised and re-encoded to Ogg Vorbis from WAV originals
   Kenney Vleugels ("Kenney") -- CC0
     https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
     kenney_ui_click.ogg       from click2.wav
-    kenney_ui_pickup.ogg      from click3.wav
     kenney_ui_switch2.ogg     from switch2.wav       (lever, random/click)
     kenney_ui_mouseclick1.ogg from mouseclick1.wav   (buttons, random/wood_click)
     Page notice: 'Credit "Kenney.nl" or "www.kenney.nl", this is not

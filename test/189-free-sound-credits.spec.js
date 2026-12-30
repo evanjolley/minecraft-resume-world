@@ -66,9 +66,10 @@ test.describe('free sound credits', () => {
     // breaks with its own sample rather than gravel's.
     expect(manifest.sets.hurt).toEqual(['damage/hit1', 'damage/hit2', 'damage/hit3'])
     for (const set of ['pigSay', 'pigDeath', 'shatter', 'potionThrow', 'splash', 'swim',
-      'doorOpen', 'doorClose', 'cave', 'waterAmbient']) {
+      'doorOpen', 'doorClose', 'cave', 'waterAmbient', 'chestOpen', 'chestClose', 'pickup']) {
       expect(manifest.sets[set]?.length, set).toBeGreaterThan(0)
     }
+    expect(manifest.sets.chestClose).toEqual(['block/chest/close1', 'block/chest/close2', 'block/chest/close3'])
     const sandDig = credits.find(c => c.files.includes('dig/sand1.ogg'))
     const gravelDig = credits.find(c => c.files.includes('dig/gravel1.ogg'))
     expect(sandDig).not.toBe(gravelDig)

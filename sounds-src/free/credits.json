@@ -664,7 +664,6 @@
   {
     "files": [
       "random/click_stereo.ogg",
-      "random/pop.ogg",
       "random/click.ogg",
       "random/wood_click.ogg"
     ],
@@ -685,5 +684,40 @@
     "licence": "CC0 1.0",
     "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
     "modified": "normalised, converted to ogg"
+  },
+  {
+    "files": [
+      "block/chest/open.ogg"
+    ],
+    "author": "The_Frisbee_of_Peace",
+    "title": "Wooden Chest Open.wav",
+    "url": "https://freesound.org/people/The_Frisbee_of_Peace/sounds/573654/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "trimmed, loudness-matched, converted to ogg"
+  },
+  {
+    "files": [
+      "block/chest/close1.ogg",
+      "block/chest/close2.ogg",
+      "block/chest/close3.ogg"
+    ],
+    "author": "The_Frisbee_of_Peace",
+    "title": "Wooden Chest Lid latches Close_01.wav",
+    "url": "https://freesound.org/people/The_Frisbee_of_Peace/sounds/573650/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "three latch impacts cut from one take, loudness-matched, converted to ogg"
+  },
+  {
+    "files": [
+      "random/pop.ogg"
+    ],
+    "author": "el_boss",
+    "title": "Item or Material Pickup Pop 2 of 3",
+    "url": "https://freesound.org/people/el_boss/sounds/665182/",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "modified": "loudness-matched, converted to ogg"
   }
 ]
