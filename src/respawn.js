@@ -200,6 +200,8 @@ export function installRespawn(noa, survival, inputLock, { playerName = () => ''
 
     // reset() flips `dead` back to false, which unfreezes via onChange.
     survival.reset()
+    // After reset: it hands the corpse's saved gravity back first.
+    holdUntilFloor()
 
     // Cleared on the way out, not on the way in. The screen is hidden either
     // way, so this buys nothing visually -- it buys that the element never
@@ -213,6 +215,47 @@ export function installRespawn(noa, survival, inputLock, { playerName = () => ''
     // on a live world.
     noa.container.setPointerLock(true)
   }
+
+  /*
+   * HELD OVER SPAWN UNTIL THE FLOOR UNDER IT IS LIVE.
+   *
+   * A void death is 200 blocks under the hub now, past chunkRemoveDistance,
+   * so the corpse freeze above no longer keeps spawn resident: by the time
+   * Respawn is pressed the hub chunks are gone. noa's own playerChunkLoaded
+   * gate did not stop the fall (the body moved while the floor voxel still
+   * read 0), and when the chunk landed mid-fall the player stood at y=135,
+   * inside the hub's stone-brick floor. Found by test/174 after a /tp round
+   * trip and a void death, about one run in three on a fresh page.
+   *
+   * So gravity is held off until a voxel within three blocks under the feet
+   * is non-air, with a 3 s ceiling so a column that really has no floor
+   * cannot hang anyone. The same gate npc.js uses for Evan on arrival.
+   */
+  let holdFor = 0
+  let heldGravity = null
+  const floorLive = () => {
+    const p = noa.ents.getPositionData(player).position
+    const x = Math.floor(p[0]), y = Math.floor(p[1]), z = Math.floor(p[2])
+    for (let yy = y - 1; yy >= y - 3; yy--) if (noa.getBlock(x, yy, z) !== 0) return true
+    return false
+  }
+  const holdUntilFloor = () => {
+    if (floorLive()) return
+    holdFor = 3000
+    const b = body()
+    if (heldGravity === null) heldGravity = b.gravityMultiplier
+    b.gravityMultiplier = 0
+    b.velocity[0] = b.velocity[1] = b.velocity[2] = 0
+  }
+  noa.on('tick', (dt) => {
+    if (heldGravity === null) return
+    holdFor -= dt
+    if (!floorLive() && holdFor > 0 && !survival.dead) return
+    const b = body()
+    b.gravityMultiplier = heldGravity
+    b.applyImpulse([0, 0, 0])   // wake it: a body with no gravity may sleep
+    heldGravity = null
+  })
 
   noa.on('tick', () => {
     if (survival.dead) return

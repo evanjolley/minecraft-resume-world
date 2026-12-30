@@ -36,6 +36,17 @@ Earlier, on ae87e05:
 
 - **Human voice pass** (2026-12-29, from `docs/ai-evan/research-human-voice.md`). Five real excerpts of Evan's own answers as voice samples (`corpus/voice-samples.json`, checked verbatim against `answers.json`), mirroring and over-caution rules with reasons, varied first person fallback lines that never repeat in a visit (`worker/agent/fallbacks.js`), refusal and empty replies retried once on Sonnet then retracted, a per-turn note on how the visitor wrote plus a voice reminder every four turns (`worker/agent/mirror.js`), and filter repairs for markdown, lists, stock openers, apologies, not X but Y and unasked emoji. The samples are quoted lines, not `<example>` tags, because the tags cost about 230 ms of first token time. Eval gained a fallback stage and mirror, overrefuse, aibot, person and tells checks; mirror and overrefuse swing run to run (57 to 100% and 80 to 90%)
 
+### Play-like specs (174 to 177)
+
+The other specs test one feature from a reset world in a fixed order. These play mixed sequences and check invariants after every step (`test/helpers/play.js`, `readInvariants`): position finite, not inside a full block, not under the void for long, fade not up over 6 s, no visible render stall, no watchdog repair, at most one screen open and the input lock agreeing, and the screenshot not stuck black.
+
+- **174** AI Evan's footing after a /tp round trip then a void death or a long trip under the world, plus the exact suite order that found dc9e99d. It does not fail with dc9e99d reverted (the sink needs his body awake in one particular physics step, and a void trip pauses noa's physics). Its first run found the same bug in the player: a void death respawned you inside the hub floor about one fresh page in three. Fixed in `src/respawn.js` (`holdUntilFloor`)
+- **175** a seeded monkey: walk, sprint, jump, sneak, mouse look, creative flights ended by a double tap, /tp, hub signs (sometimes mid-walk), incomplete commands, inventory, pause, chat to AI Evan (`/api` stubbed with 503), F5, a hidden tab, a resize, a void death. One seed of 60 steps by default, about 1.5 min a browser. On failure it prints the seed and the step log. Replay with `SEEDS=<seed> MONKEY_STEPS=<n> WORLD_PORT=5223 npx playwright test -c test/playwright.config.js test/175-monkey.spec.js`; `SEEDS=1,2,3` or `SEEDS=20` (seeds 1 to 20) runs more, `MONKEY_LOG=1` prints the log of a passing run
+- **176** the same session twice; the second pass must add no window, document or id'd element listeners, intervals, noa or scene observers, entities or meshes, and the fade, gravity, mode, camera and lock must end as they started. Sign text meshes are left out (they linger after a visit, varying, not growing)
+- **177** the reported moments under other timings: the first jump on a fresh page against the next two, frame by frame; hub signs while sprinting, jumping, flying or double-clicked; landings after flights of 2, 8, 30 and 70 blocks with the camera never under the floor; a tab hidden during a trip, a resize during the fade, and (Chromium) a real `Page.setWebLifecycleState` freeze mid-fade
+
+The four files take about 4 min in Chromium and 2.5 min in WebKit. Full Chromium run with them on c2abbc6: 1349 passed, 26 skipped, 0 failed (45.7 m).
+
 ### Open
 
 - Turnstile is not set, so chat tickets are off. The other limits apply. Needs an invisible widget for both hostnames, then `TURNSTILE_SECRET` as a secret and `TURNSTILE_SITE_KEY` in `wrangler.toml`
