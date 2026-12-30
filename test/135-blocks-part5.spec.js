@@ -2,7 +2,6 @@ import { test, expect } from './fixtures.js'
 import {
   waitTicks, teleport, useGamemode, doubleTapFly, getBlock, ID, look, HEADING,
 } from './helpers/world.js'
-import { shot } from './helpers/shots.js'
 
 /*
  * BLOCKS PART 5 (docs/fidelity/CHECKLIST.md, Blocks): farmland and the hoe,

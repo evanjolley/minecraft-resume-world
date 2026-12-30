@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, waitFrames, teleport, look, useGamemode, doubleTapFly, setBlock,
+  waitTicks, waitFrames, teleport, useGamemode, doubleTapFly, setBlock,
   getBlock, targetedBlock, eyeHeight, ID,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'

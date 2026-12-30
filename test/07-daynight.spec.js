@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  measureClockRate, waitTicks, teleport, look, HEADING, SURFACE_Y,
+  measureClockRate, waitTicks, look, HEADING, 
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 

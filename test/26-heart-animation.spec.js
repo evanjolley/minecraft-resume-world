@@ -71,18 +71,6 @@ function sample(page, ms, damage = 0) {
   }), [ms, damage, CONTAINER])
 }
 
-/** Contiguous runs of `flash === true`, as [start, end] ms. */
-function pulses(frames) {
-  const out = []
-  let open = null
-  for (const f of frames) {
-    if (f.flash && open === null) open = f.t
-    if (!f.flash && open !== null) { out.push([open, f.t]); open = null }
-  }
-  if (open !== null) out.push([open, frames[frames.length - 1].t])
-  return out
-}
-
 test.describe('heart damage animation', () => {
   /*
    * The timing, checked against the arithmetic rather than against the screen.

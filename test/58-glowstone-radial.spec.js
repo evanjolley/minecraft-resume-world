@@ -254,8 +254,6 @@ async function ringSamples(page, radius = 150, size = 28) {
   return out
 }
 
-const spread = (v) => (Math.max(...v) - Math.min(...v)) / (Math.max(...v) || 1)
-
 /* ------------------------------------------------------------------ *
  * The number
  * ------------------------------------------------------------------ */

@@ -61,8 +61,6 @@ const VANILLA = {
 const WALK = 4.317
 const SPEED_PER_LEVEL = 0.20
 
-const potions = (page) => page.evaluate(() => window.game.potions)
-
 const drink = (page, id) =>
   page.evaluate((i) => window.game.potions.drinkNow(i), id)
 

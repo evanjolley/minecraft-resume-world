@@ -42,11 +42,6 @@ const evanState = (page) => page.evaluate(() => {
   }
 })
 
-/** The right leg's pivot rotation, which is what the walk cycle actually
- *  drives. Read off the live Babylon node, not off our own arithmetic. */
-const legAngle = (page) => page.evaluate(
-  () => window.game.aiEvan.model.parts.legRight.pivot.rotation.x)
-
 /** How many planks are in the hotbar, for the placement test: a refused
  *  placement has to cost nothing, which is half of what it means to fail the
  *  way vanilla fails. */

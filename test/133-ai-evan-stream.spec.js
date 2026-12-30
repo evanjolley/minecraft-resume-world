@@ -178,7 +178,6 @@ test('pacing: a long line waits for a human typing time, a slow model is not hel
       base = evanLines().length
       e._markHeard('can you show me around?')
       await sleep(2500)
-      const t1 = performance.now()
       e._speak({ type: 'delta', text: 'Sure thing.' })
       e._speak({ type: 'stream_end', text: 'Sure thing.' })
       out.slowLag = await waitFor(base + 1)

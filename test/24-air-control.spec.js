@@ -40,24 +40,6 @@ const VANILLA_AIR_STRAFE_TICK = 0.026 / Math.SQRT2 * 20   // 0.3677 b/s
 /** Minecraft's 0.02-in-air against 0.1-on-ground. */
 const MC_AIR_CONTROL = 0.2
 
-/**
- * Velocity, sampled once per tick for `ticks` ticks, as [vx, vz] pairs.
- * Sampling is off noa's own tick event so a slow software-GL frame stretches
- * nothing -- a tick is a tick.
- */
-function traceVelocity(page, ticks) {
-  return page.evaluate((want) => new Promise((resolve) => {
-    const noa = window.noa
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    const rows = []
-    const fn = () => {
-      rows.push([body.velocity[0], body.velocity[2]])
-      if (rows.length >= want) { noa.off('tick', fn); resolve(rows) }
-    }
-    noa.on('tick', fn)
-  }), ticks)
-}
-
 test.describe('air control', () => {
   test.beforeEach(async ({ page, flatGround }) => {
     // 120 long because a sprint jump covers ground fast and the default pad

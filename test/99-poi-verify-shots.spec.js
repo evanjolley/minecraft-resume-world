@@ -133,14 +133,6 @@ async function hubFrame(page, name, [x, y, z], heading, pitch = 0) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 }
 
-async function command(page, text) {
-  await page.evaluate(() => window.game.chat?.close?.())
-  await page.keyboard.press('Slash')
-  await page.keyboard.type(text)
-  await page.keyboard.press('Enter')
-  await waitTicks(page, 10)
-}
-
 test.describe('POI visual pass', () => {
   test('hub', async ({ page }) => {
     test.skip(!!ONLY && ONLY !== 'hub')

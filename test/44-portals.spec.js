@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { test, expect } from './fixtures.js'
 import {
-  HEADING, look, setBlock, getBlock, teleport, position,
+  HEADING, look, setBlock, getBlock, teleport, 
   waitFrames, waitTicks, holdMouse, useGamemode, grantOp,
   waitForResident, worldSettled,
 } from './helpers/world.js'

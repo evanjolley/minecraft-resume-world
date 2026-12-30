@@ -5,7 +5,7 @@
  */
 import { test, expect } from './fixtures.js'
 import { SPAWN, waitTicks, waitFrames, leaveWorld } from './helpers/world.js'
-import { POIS, HUB, poiGeometry, dimensionOf } from '../src/poi.js'
+import { POIS, poiGeometry, dimensionOf } from '../src/poi.js'
 
 const place = (page) => page.evaluate(() => window.game.travel.currentPlace())
 const pos = (page) => page.evaluate(() => [...window.noa.ents.getPositionData(window.noa.playerEntity).position])

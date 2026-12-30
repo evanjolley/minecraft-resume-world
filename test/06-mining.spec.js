@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, HEADING, aim, holdMouse, targetedBlock, getBlock, setBlock,
-  teleport, settleOnGround, waitTicks, useGamemode, gamemode, standOnBedrock, SPAWN,
+  waitTicks, useGamemode, gamemode, standOnBedrock, SPAWN,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 

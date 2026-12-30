@@ -28,9 +28,6 @@ import { shot } from './helpers/shots.js'
  * should FAIL rather than quietly follow it. The shape numbers below ARE
  * imported, because those are the thing under test.
  */
-const BAMBOO = 684
-const BAMBOO_SMALL = 685
-const BAMBOO_LARGE = 686
 const BAMBOO_V = (v) => 684 + v * 3
 const BAMBOO_SAPLING = 696
 const BAMBOO_BLOCK = 219   // the 1.20 wood-set cube -- the control
@@ -96,16 +93,6 @@ async function frame(page) {
       return out
     },
   }
-}
-
-/** The widest unbroken run in a sorted list of x coordinates. */
-function widestRun(xs) {
-  let best = 0, run = 0
-  for (let i = 0; i < xs.length; i++) {
-    run = i > 0 && xs[i] === xs[i - 1] + 1 ? run + 1 : 1
-    if (run > best) best = run
-  }
-  return best
 }
 
 /** Twelve stalks, scattered rather than gridded. */

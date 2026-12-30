@@ -35,10 +35,6 @@ async function pad(page) {
   await waitTicks(page, 2)
 }
 
-const idOf = (page, key) => page.evaluate(async (k) => {
-  const { BLOCK_TYPES } = await import('/src/blocks.js')
-  return BLOCK_TYPES.find(b => b.key === k).id
-}, key)
 const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
   const { BLOCK_BY_ID } = await import('/src/blocks.js')
   return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'

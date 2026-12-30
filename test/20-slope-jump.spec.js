@@ -1,6 +1,5 @@
 import { test, expect } from './fixtures.js'
 import { look, HEADING, settleOnGround, ID, PAD_Y, PAD_Z, PAD_X0, waitForChunksIdle } from './helpers/world.js'
-import { MC } from '../src/physics.js'
 
 /*
  * Sprint-jumping UP something, which is where the boost chain can compound.
