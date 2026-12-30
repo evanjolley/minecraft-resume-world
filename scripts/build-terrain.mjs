@@ -23,7 +23,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
 import { WORK, MC_VERSION } from './terrain/generate.mjs'
-import { worldFor, survey, bestWindows, PATCH } from './terrain/scan.mjs'
+import { worldFor, PATCH } from './terrain/scan.mjs'
 import { readPatch, encode, emit, mirrorX } from './terrain/extract.mjs'
 import { classify } from './terrain/mapping.mjs'
 

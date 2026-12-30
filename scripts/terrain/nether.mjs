@@ -61,7 +61,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
 import { WORK, MC_VERSION } from './generate.mjs'
 import { worldFor, PATCH } from './scan.mjs'
-import { readPatch, encode, emit, mirrorX } from './extract.mjs'
+import { readPatch, encode, emit } from './extract.mjs'
 import { classify } from './mapping.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')

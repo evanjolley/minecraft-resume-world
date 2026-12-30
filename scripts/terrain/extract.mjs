@@ -28,7 +28,7 @@
  */
 import { writeFileSync, readFileSync, mkdirSync, existsSync, renameSync, rmSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { classify } from './mapping.mjs'
 
 export const MAGIC = 'VOX1'

@@ -18,13 +18,12 @@
  *
  *   node scripts/terrain/seed-report.mjs <seed> [outDir]
  */
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { inflateSync, gunzipSync } from 'node:zlib'
 import nbt from 'prismarine-nbt'
 import sharp from 'sharp'
-import { World } from './anvil.mjs'
-import { survey, bestWindows, worldFor, scoreWindow, PATCH } from './scan.mjs'
+import { survey, bestWindows, worldFor, PATCH } from './scan.mjs'
 import { WORK } from './generate.mjs'
 
 const seed = process.argv[2]
