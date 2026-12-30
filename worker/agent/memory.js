@@ -227,7 +227,7 @@ export class MemoryStore {
     if (used >= L.dailyTokenBudget) {
       return {
         ok: false, status: 429,
-        refuse: 'I have talked myself out for today. Come back tomorrow, or email the real Evan at evanjjolley@gmail.com.',
+        refuse: 'I have talked myself out for today. Come back tomorrow, or email me at contact@evanjolley.com.',
       }
     }
 
@@ -295,6 +295,7 @@ export class MemoryStore {
       incoming,
       observed,
       memoryBlock: this.visitBlock(now, visit, newVisit),
+      recentErrors: this.recentErrors(now),
     }
   }
 
@@ -363,7 +364,25 @@ export class MemoryStore {
     return { visitId: id }
   }
 
-  release() { this.set('lease_until', null) }
+  release({ errorLine = null, now = Date.now() } = {}) {
+    /* A failed turn commits nothing, so the line it said is kept here
+     * instead, for begin() to hand back as recentErrors. Without it two
+     * failures in a row could say the same thing (worker/agent/fallbacks.js). */
+    if (errorLine) {
+      const lines = [...this.recentErrors(now), String(errorLine).slice(0, 200)].slice(-8)
+      this.set('error_lines', JSON.stringify({ at: now, lines }))
+    }
+    this.set('lease_until', null)
+  }
+
+  /** Error lines said by turns that committed nothing, within one visit gap. */
+  recentErrors(now = Date.now()) {
+    try {
+      const v = JSON.parse(this.get('error_lines') ?? 'null')
+      if (!v || !Array.isArray(v.lines) || now - Number(v.at) > this.L.visitGapMs) return []
+      return v.lines.filter((x) => typeof x === 'string')
+    } catch { return [] }
+  }
 
   /*
    * Side effects of client tools, read off the results as they come back.

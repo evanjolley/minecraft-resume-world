@@ -21,9 +21,11 @@
 import { SERVER_TOOL_NAMES, runServerTool, toolsFor } from './tools.js'
 import { CONDUCT_TOOL, STANDING, WARNING_LINE, LEFT_NOTE } from './conduct.js'
 import { retrieveForTurn, renderTurnContext } from './knowledge.js'
-import { routeTurn, logRoute } from './models.js'
+import { routeTurn, logRoute, MODELS } from './models.js'
 import { createVoiceFilter, filterText } from './declaude.js'
 import { renderWorldNote } from './worldContext.js'
+import { pickFallback } from './fallbacks.js'
+import { mirrorNote } from './mirror.js'
 
 /*
  * Client tools whose result the model does not need to hear. set_player_name
@@ -122,7 +124,14 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
    * untrusted visitor data (worker/agent/worldContext.js). Only world chat
    * has a world; the public API never carries one. */
   const world = channel === 'world' ? renderWorldNote(worldContext) : ''
-  const context = renderTurnContext(hits) + (world ? `\n\n${world}` : '')
+  /* How the visitor wrote, and every few turns a short voice reminder
+   * (worker/agent/mirror.js). Part of the stored note, so the transcript
+   * stays append-only and the cache keeps hitting. Trusted, so it goes
+   * before the untrusted world block, which stays last. */
+  const mirror = visitorText ? mirrorNote(visitorText, visitorTurns(begun.history) + 1) : ''
+  /* Emoji in a reply only when the visitor's line had one (declaude.js). */
+  const allowEmoji = /\p{Extended_Pictographic}/u.test(queryText)
+  const context = renderTurnContext(hits) + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
   t.route = route
@@ -148,30 +157,82 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
   const said = []
   let forget = false
+  /* One recovery call per request, on the strong model (recover() below). */
+  let retried = false
+  /* Everything said this visit, for fallbacks.js to avoid repeating:
+   * the transcript, this turn's replies, and error lines from failed turns
+   * that committed nothing (memory.release keeps those). */
+  const heard = () => [...begun.history, ...appended,
+    ...(begun.recentErrors ?? []).map((text) => ({ role: 'assistant', content: text }))]
 
   try {
     for (let call = 0; call < TURN_CAPS.maxServerCalls; call++) {
       /* Streamed text goes through the voice filter and the gate sentence by
        * sentence, so nothing reaches the visitor that the checks below would
        * have stopped. */
-      const voice = createVoiceFilter()
+      const voice = createVoiceFilter({ allowEmoji })
       let gated = null
+      let streamed = false
       const stream = onText ? (d) => {
         if (gated) return
         const out = voice.push(d)
         if (!out) return
         if (gate.check?.(out)) { gated = true; return }
+        streamed = true
         onText(out)
       } : null
-      const reply = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, model: route.model, onText: stream })
-      if (stream && !gated) { const rest = voice.end(); if (rest && !gate.check?.(rest)) onText(rest) }
-      if (!reply.error) cleanVoice(reply)
+      let reply = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, model: route.model, onText: stream })
+      if (stream && !gated) { const rest = voice.end(); if (rest && !gate.check?.(rest)) { streamed = true; onText(rest) } }
       if (reply.error) {
-        await memory.release()
-        return { status: reply.status ?? 502, reply: say(reply.error) }
+        /* A model error with a kind (models.js) gets a varied line; anything
+         * else (the spend meter's cap lines, a kill switch) is already a
+         * sentence written for the case and is said as it is. */
+        const line = reply.kind && !reply.capped ? errorLine(reply, heard()) : reply.error
+        await memory.release(reply.kind && !reply.capped ? { errorLine: line, now } : {})
+        return { status: reply.status ?? 502, reply: say(line) }
       }
+      cleanVoice(reply, { allowEmoji })
       addUsage(usage, reply.usage)
       logCache(route, reply)
+
+      /*
+       * A REPLY WITH NOTHING USABLE IN IT. The API's own refusal
+       * (stop_reason "refusal", which Haiku 5.5 has no server-side fallback
+       * for), a reply with no text and no tool call, or one whose every
+       * sentence the voice filter dropped. Once per request it is asked again
+       * on the strong model, without streaming, through the same metered
+       * upstream (so the spend ledger holds it). What still comes back empty
+       * becomes a line from fallbacks.js the conversation has not heard. Any
+       * text already streamed from the bad reply is taken back (t.retract,
+       * read by worker/guard/brain.js) so it never stands next to the
+       * replacement.
+       */
+      const problem = unusable(reply)
+      if (problem) {
+        if (streamed) t.retract = true
+        logRecover(route, problem, call)
+        const strong = env?.STRONG_MODEL || MODELS.strong
+        if (!retried && !env?.AGENT_MODEL && route.model !== strong) {
+          retried = true
+          const again = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, model: strong, onText: null })
+          /* The spend meter refused the retry: say its line, as for any cap. */
+          if (again.error && again.capped) {
+            await memory.release()
+            return { status: again.status ?? 503, reply: say(again.error) }
+          }
+          if (!again.error) {
+            cleanVoice(again, { allowEmoji })
+            addUsage(usage, again.usage)
+            logCache({ ...route, tier: 'recover' }, again)
+            if (!unusable(again)) reply = again
+          }
+        }
+        if (unusable(reply)) {
+          reply.content = [{ type: 'text', text: pickFallback('unsure', heard()) }]
+          reply.stop_reason = 'end_turn'
+          t.fallback = problem
+        }
+      }
       const content = reply.content ?? []
 
       /*
@@ -256,7 +317,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     }
 
     /* Out of server calls: a sentence, not an error. */
-    const giveUp = { role: 'assistant', content: [{ type: 'text', text: 'I went round in circles on that one. Ask me another way?' }] }
+    const giveUp = { role: 'assistant', content: [{ type: 'text', text: pickFallback('loop', heard()) }] }
     appended.push(giveUp)
     await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
     return { status: 200, reply: { content: [...said, ...giveUp.content], stop_reason: 'end_turn', exhausted: true } }
@@ -289,23 +350,52 @@ function serverResult(call, out) {
 /*
  * The voice check on the finished reply, in place: each text block becomes
  * exactly what the streaming filter showed (declaude.js), so the transcript
- * is the conversation the visitor saw. A reply whose every sentence failed is
- * left as the abstention line rather than as nothing.
+ * is the conversation the visitor saw. A reply whose every sentence failed
+ * is left with no text, and unusable() below decides what happens to it.
  */
-function cleanVoice(reply) {
+function cleanVoice(reply, opts = {}) {
   const content = reply.content ?? []
-  let dropped = 0
   for (const b of content) {
     if (b.type !== 'text' || !b.text) continue
-    const f = filterText(b.text)
-    if (!f.text && f.dropped.length) dropped++
-    b.text = f.text
+    b.text = filterText(b.text, opts).text
   }
   reply.content = content.filter((b) => b.type !== 'text' || b.text)
-  if (dropped && !reply.content.some((b) => b.type === 'text')) {
-    reply.content.unshift({ type: 'text', text: 'Hm, let me try that again. Ask me one more time?' })
-  }
   return reply
+}
+
+/*
+ * Why a reply cannot be shown, or null. 'refusal' is the API's safety
+ * classifier; 'empty' is no text and no tool call (an empty end_turn, a
+ * thinking-only reply, or every sentence dropped by the voice filter). A
+ * reply that only calls a tool is fine: he can walk without talking.
+ */
+export function unusable(reply) {
+  if (reply?.stop_reason === 'refusal') return 'refusal'
+  const content = reply?.content ?? []
+  const text = content.some((b) => b.type === 'text' && b.text?.trim())
+  const tool = content.some((b) => b.type === 'tool_use')
+  return text || tool ? null : 'empty'
+}
+
+/*
+ * The error line. A failed call commits nothing (the visitor just says it
+ * again), so the transcript cannot tell which error line this visit already
+ * heard. memory.release() keeps the line instead, and begin() hands the
+ * visit's recent ones back as recentErrors, which the caller passes in here.
+ */
+function errorLine(reply, messages) {
+  return pickFallback(reply.kind ?? (reply.status === 429 ? 'busy' : 'error'), messages)
+}
+
+/** How many typed visitor messages a transcript holds. */
+function visitorTurns(history) {
+  return history.filter((m) => m.role === 'user' && typeof m.content === 'string').length
+}
+
+function logRecover(route, problem, call) {
+  try {
+    console.log(JSON.stringify({ evt: 'recover', tier: route.tier, model: route.model, problem, call }))
+  } catch { /* logging never breaks a turn */ }
 }
 
 /* One line per model call, so cache hits per tier can be read from the

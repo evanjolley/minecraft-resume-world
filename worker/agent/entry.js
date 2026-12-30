@@ -40,9 +40,9 @@ import { costOf } from './models.js'
 
 const gate = createGate(PROMPT)
 
-export const NO_BRAIN_LINE = 'No brain wired up on this deploy yet. Ask the real Evan at evanjjolley@gmail.com.'
+export const NO_BRAIN_LINE = 'No brain wired up on this deploy yet. Email me at contact@evanjolley.com.'
 export const STUB_LINE = 'This build went out without my corpus, so I genuinely know nothing. '
-  + 'Email the real Evan at evanjjolley@gmail.com.'
+  + 'Email me at contact@evanjolley.com.'
 
 const say = (text) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' })
 

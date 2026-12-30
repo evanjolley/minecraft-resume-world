@@ -154,10 +154,13 @@ function headersFor(env, model, { fallbacks = true } = {}) {
  * The call
  * ------------------------------------------------------------------ */
 
+/* `kind` lets the chat turn pick a varied line in his voice
+ * (worker/agent/fallbacks.js); `error` stays for every other caller. */
 const errorReply = (status) => ({
   error: status === 429
     ? 'I am getting a lot of questions right now. Try me in a minute?'
     : 'Something went wrong in my head there. Try again?',
+  kind: status === 429 ? 'busy' : 'error',
   status: 502,
 })
 
@@ -347,7 +350,7 @@ export async function chat({ env = {}, model = MODELS.fast, system = '', message
     try {
       r = await callModel({ env, body: buildBody({ model, system: sys, messages, tools, context, maxTokens, effort }), onText, fetch: f })
     } catch (err) {
-      r = { error: 'Something went wrong in my head there. Try again?', status: 502, network: String(err?.message ?? err) }
+      r = { error: 'Something went wrong in my head there. Try again?', kind: 'error', status: 502, network: String(err?.message ?? err) }
     }
     if (r.error && env.OPENROUTER_API_KEY && r.status >= 500) {
       console.log(JSON.stringify({ evt: 'route', fallback: 'openrouter', from: model }))

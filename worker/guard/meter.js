@@ -20,9 +20,9 @@ import { logEvent } from './abuse.js'
 
 export const CAP_LINES = {
   daily: 'I have talked myself hoarse today. Wander around and come find me tomorrow, '
-    + 'or email the real Evan at evanjjolley@gmail.com.',
+    + 'or email me at contact@evanjolley.com.',
   monthly: 'I am out of words for this month, honestly. The world is all yours though. '
-    + 'The real Evan reads evanjjolley@gmail.com.',
+    + 'Email me at contact@evanjolley.com if it can\'t wait.',
   kill: 'I need to step away for a bit. Keep exploring, I will be back.',
   ledger: 'My head is not quite working right now. Give me a minute and try again?',
 }
