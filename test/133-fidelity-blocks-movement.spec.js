@@ -25,14 +25,14 @@ const Z = PAD_Z
 
 /** Flag `key`'s def with `field` for the test, and say its id. */
 const flag = (page, key, field, value) => page.evaluate(async ([k, f, v]) => {
-  const { BLOCK_BY_ID } = await import('/src/blocks.js')
+  const { BLOCK_BY_ID } = await window.__src('blocks.js')
   const def = [...BLOCK_BY_ID.values()].find((b) => b.key === k)
   def[f] = v
   return def.id
 }, [key, field, value])
 
 const unflag = (page, key, field) => page.evaluate(async ([k, f]) => {
-  const { BLOCK_BY_ID } = await import('/src/blocks.js')
+  const { BLOCK_BY_ID } = await window.__src('blocks.js')
   delete [...BLOCK_BY_ID.values()].find((b) => b.key === k)[f]
 }, [key, field])
 

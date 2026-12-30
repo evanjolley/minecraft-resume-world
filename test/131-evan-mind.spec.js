@@ -308,7 +308,7 @@ test.describe('in the engine', () => {
     test(`he walks around ${what}, never through or over`, async ({ page }) => {
       await arena(page)
       const wallId = id ?? await page.evaluate(async () => {
-        const { BLOCK_BY_ID } = await import('/src/blocks.js')
+        const { BLOCK_BY_ID } = await window.__src('blocks.js')
         for (const [i, b] of BLOCK_BY_ID) if (b.key === 'oak_door_east_left_lower') return i
         return null
       })

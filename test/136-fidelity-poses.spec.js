@@ -161,7 +161,7 @@ test.describe('swimming pose', () => {
 
   test('the stroke is HumanoidModel\'s, phase by phase', async ({ page }) => {
     const r = await page.evaluate(async () => {
-      const { poseModel } = await import('/src/playerModel.js')
+      const { poseModel } = await window.__src('playerModel.js')
       const mk = () => ({ pivot: { rotation: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 0, z: 0, set() {} } } })
       const at = (limbSwing) => {
         const parts = { head: mk(), body: mk(), armRight: mk(), armLeft: mk(), legRight: mk(), legLeft: mk() }
@@ -345,7 +345,7 @@ test.describe('view bobbing: GameRenderer.bobView', () => {
   test('Options > View Bobbing OFF stops the camera bob, and the choice persists', async ({ page, flatGround }) => {
     await flatGround.build()
     await page.evaluate(async () => {
-      const { settings } = await import('/src/settings.js')
+      const { settings } = await window.__src('settings.js')
       settings.set('viewBobbing', false)
     })
     await look(page, { heading: HEADING.westPlusX })
@@ -364,7 +364,7 @@ test.describe('view bobbing: GameRenderer.bobView', () => {
     } finally {
       await page.keyboard.up('KeyW')
       await page.evaluate(async () => {
-        const { settings } = await import('/src/settings.js')
+        const { settings } = await window.__src('settings.js')
         settings.set('viewBobbing', true)
       })
     }

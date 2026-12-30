@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { OP_PASSPHRASE, waitTicks, look } from './helpers/world.js'
+import { OP_PASSPHRASE, waitTicks, look, holdMouse } from './helpers/world.js'
 import {
   mulberry32, installPlayWatch, readInvariants, expectNotStuckBlack, resetFrameGap,
   typeCommand, tripDone, clickSign, emulateHidden, restoreVisibility, pageNow,
@@ -18,7 +18,7 @@ import { POIS } from '../src/poi.js'
  * clean and the screen must not stay black.
  *
  * Replay a failure:
- *   SEEDS=<seed> WORLD_PORT=5223 npx playwright test -c test/playwright.config.js test/175-monkey.spec.js
+ *   SEED=<seed> WORLD_PORT=5223 npx playwright test -c test/playwright.config.js test/175-monkey.spec.js
  * More sessions locally: SEEDS=1,2,3,4,5 (or SEEDS=20 for seeds 1..20) and
  * MONKEY_STEPS=200; MONKEY_LOG=1 prints the step log of a passing run. Default: one seed, 60 steps, about a minute per browser.
  *
@@ -30,7 +30,10 @@ import { POIS } from '../src/poi.js'
  * nothing (the boot URL already asks for the stub brain).
  */
 
+/* SEED=<n> replays exactly one seed. SEEDS=<n> alone means seeds 1..n, so
+ * `SEEDS=203` is 203 sessions, not seed 203. */
 const parseSeeds = (s) => {
+  if (process.env.SEED) return [Number(process.env.SEED)]
   if (!s) return [1]
   if (/^\d+$/.test(s) && !s.includes(',') && Number(s) > 1) return Array.from({ length: Number(s) }, (_, i) => i + 1)
   return s.split(',').map(Number).filter(Number.isFinite)
@@ -212,6 +215,33 @@ const ACTIONS = [
     await page.waitForFunction(() => !window.game.survival.dead, null, { timeout: 5000 })
     return 'died and respawned'
   }],
+  /* Appended, not interleaved, and they shift every seed's draws: a seed
+   * logged before these existed replays differently now. */
+  [2, 'mine', async (page, r) => {
+    /* Hold the left button on whatever is under the crosshair, looking
+     * down some of the time so there is usually ground to break.
+     * resetWorld's voxel recorder puts the holes back. */
+    if (r() < 0.6) await look(page, { pitch: 0.6 + r() * 0.9 })
+    const ms = 200 + Math.floor(r() * 1400)
+    await holdMouse(page, ms)
+    return `${ms}ms`
+  }],
+  [2, 'use', async (page, r) => {
+    /* Right click: places the held block, opens a chest or a sign, or
+     * does nothing, whichever is under the crosshair. */
+    await page.keyboard.press(`Digit${1 + Math.floor(r() * 9)}`)
+    await holdMouse(page, 60, 'right')
+    return 'right click'
+  }],
+  [1, 'world', async (page, r) => {
+    const names = await page.evaluate(() => window.game.dimensions.names)
+    const to = r() < 0.5 ? 'overworld' : names[Math.floor(r() * names.length)]
+    await typeCommand(page, `/world ${to}`)
+    /* A first visit builds the world, which is seconds under swiftshader. */
+    await page.waitForFunction((n) => window.game.dimensions.active === n, to, { timeout: 45_000, polling: 100 })
+    await tripDone(page)
+    return to
+  }],
 ]
 const TOTAL = ACTIONS.reduce((s, [w]) => s + w, 0)
 const pick = (r) => {
@@ -242,13 +272,17 @@ test.describe('a seeded monkey plays for a while', () => {
       const mark = errors.mark()
       const fail = (step, why) => {
         throw new Error(`monkey seed ${seed} failed at step ${step}: ${why}\n` +
-          `replay: SEEDS=${seed} MONKEY_STEPS=${STEPS} npx playwright test -c test/playwright.config.js test/175-monkey.spec.js\n` +
+          `replay: SEED=${seed} MONKEY_STEPS=${STEPS} npx playwright test -c test/playwright.config.js test/175-monkey.spec.js\n` +
           `steps:\n  ${log.join('\n  ')}`)
       }
       await resetFrameGap(page)
       const since = await pageNow(page)
       for (let i = 0; i < STEPS; i++) {
         const [, name, act] = pick(r)
+        /* A player who died (lava in the Nether, a fall) respawns before
+         * anything else; chat and the inventory do not open over the death
+         * screen. closeAll is skipped on a fifth of steps, so check here. */
+        if (await page.evaluate(() => window.game.survival.dead)) await closeAll(page)
         const t0 = Date.now()
         let what
         try { what = await act(page, r) } catch (e) { log.push(`${i} ${name}: THREW`); fail(i, `${name} threw: ${e.message}`) }

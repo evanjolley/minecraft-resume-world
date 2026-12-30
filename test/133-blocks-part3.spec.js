@@ -51,8 +51,8 @@ test('ladder: the Ladder item places, hangs on its wall, is climbable and 3 px d
   await pad(page)
   const y = PY + 1
   const info = await page.evaluate(async () => {
-    const items = await import('/src/items.js')
-    const blocks = await import('/src/blocks.js')
+    const items = await window.__src('items.js')
+    const blocks = await window.__src('blocks.js')
     const ladder = items.ITEM_BY_KEY.get('ladder')
     return {
       places: items.itemPlaces(ladder.id), id: ladder.id,
@@ -124,7 +124,7 @@ test('fence gates and trapdoors open on right-click; a closed gate cannot be jum
   expect((await boxes(page, GATE_SOUTH_CLOSED))[0][4]).toBe(1.5)
   expect(await boxes(page, GATE_SOUTH_CLOSED + 1)).toEqual([])
   const use = (x, yy, z) => page.evaluate(async ([a, b, c]) => {
-    const { usePart3Block } = await import('/src/blocks.js')
+    const { usePart3Block } = await window.__src('blocks.js')
     return usePart3Block(window.noa, window.noa.getBlock(a, b, c), [a, b, c])
   }, [x, yy, z])
   await look(page, { heading: HEADING.southPlusZ, pitch: 0 })
@@ -156,7 +156,7 @@ test('fence gates and trapdoors open on right-click; a closed gate cannot be jum
     await look(page, { heading, pitch: 0 })
     await put(page, OAK_TRAPDOOR, x, y, CZ)
     return page.evaluate(async ([a, b, c]) => {
-      const { BLOCK_BY_ID } = await import('/src/blocks.js')
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
       return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c)).key
     }, [x, y, CZ])
   }

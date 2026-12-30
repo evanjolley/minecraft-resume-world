@@ -109,7 +109,7 @@ test.describe('non-cube blocks', () => {
 
       const placement = await page.evaluate(async ({ x, y, z, wide }) => {
         const noa = window.noa
-        const { BLOCK_TYPES } = await import('/src/blocks.js')
+        const { BLOCK_TYPES } = await window.__src('blocks.js')
         const defs = BLOCK_TYPES.filter(d => d.shape)
         const bad = []
         defs.forEach((d, i) => {
@@ -190,7 +190,7 @@ test.describe('non-cube blocks', () => {
        */
       const orient = await page.evaluate(async ({ x, y, z }) => {
         const noa = window.noa
-        const { BLOCK_TYPES, BLOCK_BY_ID } = await import('/src/blocks.js')
+        const { BLOCK_TYPES, BLOCK_BY_ID } = await window.__src('blocks.js')
         const id = k => BLOCK_TYPES.find(d => d.key === k).id
         const shape = () => BLOCK_BY_ID.get(noa.getBlock(x, y, z)).shape
         const out = {}
@@ -269,7 +269,7 @@ test.describe('walking on slabs and stairs', () => {
 
     await page.evaluate(async ({ x: bx, y: by, z: bz, stone }) => {
       const noa = window.noa
-      const { BLOCK_TYPES } = await import('/src/blocks.js')
+      const { BLOCK_TYPES } = await window.__src('blocks.js')
       const id = k => BLOCK_TYPES.find(d => d.key === k).id
 
       for (let x = 0; x < 20; x++) for (let z = 0; z < 10; z++) {

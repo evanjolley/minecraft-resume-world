@@ -197,6 +197,13 @@ export async function bootWorld(page) {
 export async function waitForWorld(page) {
   await page.waitForFunction(() => !!(window.noa && window.game), null,
     { timeout: 30_000, polling: 100 })
+  // Specs reach src modules through window.__src (src/main.js), never a bare
+  // import('/src/...'), which a long-lived dev server can answer with a second,
+  // stale module instance. Without the hook every such spec would fail on a
+  // TypeError far from the cause, so say it here once.
+  if (!await page.evaluate(() => typeof window.__src === 'function')) {
+    throw new Error('window.__src is missing: the suite needs a vite DEV server (see src/main.js)')
+  }
 
   await page.waitForFunction(([y, maxX]) => {
     const g = window.noa.getBlock.bind(window.noa)
@@ -602,7 +609,7 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
    * mouse captured", full WebKit run 2026-12-29). Same module instance as
    * main.js's, the way spawnFor is imported below.
    */
-  await page.evaluate(async () => (await import('/src/menu.js')).cancelPersistentLock?.())
+  await page.evaluate(async () => (await window.__src('menu.js')).cancelPersistentLock?.())
     .catch(() => {})
 
   if (home === 'overworld') await leaveWorld(page)
@@ -816,7 +823,7 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
      */
   }, home === 'overworld' ? [SPAWN[0], SURFACE_Y, SPAWN[2]]
     // The world's own spawn, the one dimensions.enter would have put you at.
-    : await page.evaluate(async (n) => (await import('/src/island.js')).spawnFor(n), home))
+    : await page.evaluate(async (n) => (await window.__src('island.js')).spawnFor(n), home))
 
   /*
    * First person, again.
@@ -916,7 +923,7 @@ export const teleport = async (page, x, y, z) => {
  * noa's drag brings the player down onto it, so this divides that back out.
  */
 export const gearSpeed = (page) => page.evaluate(async () => {
-  const { landSpeed } = await import('/src/physics.js')
+  const { landSpeed } = await window.__src('physics.js')
   const { noa, game: { move } } = window
   const { body } = noa.ents.getPhysics(noa.playerEntity)
   return move.maxSpeed / landSpeed(noa, body, move, 1)

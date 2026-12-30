@@ -515,7 +515,7 @@ test.describe('desktop parity on a phone', () => {
     // A standing sign whose text faces away from the player: east, +x, since
     // the player stands west of it. Picked by the game's own sign normal.
     const key = await page.evaluate(async () => {
-      const { signNormal } = await import('/src/blocks.js')
+      const { signNormal } = await window.__src('blocks.js')
       for (let r = 0; r < 16; r++) {
         const k = r === 0 ? 'oak_sign' : `oak_sign_r${r}`
         const n = signNormal(window.game.ids[k])
@@ -544,7 +544,7 @@ test.describe('desktop parity on a phone', () => {
     }, OP_PASSPHRASE)
     await tapEl('#m-inv')
     await expect(page.locator('#creative')).toBeVisible()
-    const idx = await page.evaluate(async () => (await import('/src/creative.js')).TABS.findIndex(t => t.id === 'search'))
+    const idx = await page.evaluate(async () => (await window.__src('creative.js')).TABS.findIndex(t => t.id === 'search'))
     const tab = page.locator('#creative-panel .gui-tab').nth(idx)
     const b = await tab.boundingBox()
     await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)

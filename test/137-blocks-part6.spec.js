@@ -47,15 +47,15 @@ async function pad(page) {
 const put = (page, id, x, y, z) =>
   page.evaluate(([i, a, b, c]) => { window.noa.targetedBlock = null; window.noa.setBlock(i, a, b, c) }, [id, x, y, z])
 const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await import('/src/blocks.js')
+  const { BLOCK_BY_ID } = await window.__src('blocks.js')
   return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
 }, [x, y, z])
 const variant = (page, base, facing, normal = null, heading = 0) => page.evaluate(async ([b, f, n, h]) => {
-  const { placementVariant, BLOCK_BY_ID } = await import('/src/blocks.js')
+  const { placementVariant, BLOCK_BY_ID } = await window.__src('blocks.js')
   return BLOCK_BY_ID.get(placementVariant(b, f, n, h)).key
 }, [base, facing, normal, heading])
 const idOf = (page, key) => page.evaluate(async (k) => {
-  const { BLOCK_TYPES } = await import('/src/blocks.js')
+  const { BLOCK_TYPES } = await window.__src('blocks.js')
   return BLOCK_TYPES.find(b => b.key === k)?.id ?? null
 }, key)
 const camera = async (page, x, y, z, heading, pitch) => {
@@ -67,8 +67,8 @@ const camera = async (page, x, y, z, heading, pitch) => {
 test('part 6 ids, drops, sounds and creative tabs cover every new block', async ({ page }) => {
   await pad(page)
   const r = await page.evaluate(async () => {
-    const b = await import('/src/blocks.js')
-    const items = await import('/src/items.js')
+    const b = await window.__src('blocks.js')
+    const items = await window.__src('items.js')
     const keys = b.BLOCK_TYPES.filter(d => d.id >= 5119 && d.id <= 5999)
     const byKey = Object.fromEntries(keys.map(d => [d.key, d.id]))
     const drops = {}
@@ -92,7 +92,7 @@ test('part 6 ids, drops, sounds and creative tabs cover every new block', async 
   expect(r.byKey.powered_rail).toBe(POWERED_RAIL)
   for (const id of r.items) expect(id).not.toBeNull()
   const groups = await page.evaluate(async () => {
-    const s = await import('/src/sounds.js')
+    const s = await window.__src('sounds.js')
     const f = s.soundGroupFor ?? s.groupFor ?? null
     return f ? ['crimson_sign', 'cherry_hanging_sign', 'red_bed_east_head', 'chest', 'powered_rail', 'rail_ascending_east']
       .map(k => f(k)) : null
@@ -124,7 +124,7 @@ test('signs in every wood and hanging signs place, carry text and render', async
     await put(page, hid + 1, x, y + 2, CZ - 2) // the south-facing ceiling state
   }
   const rendered = await page.evaluate(async ([cx, y, cz, n]) => {
-    const { isSignId, isHangingSign } = await import('/src/blocks.js')
+    const { isSignId, isHangingSign } = await window.__src('blocks.js')
     const out = []
     for (let i = 0; i < n; i++) {
       const x = cx - 6 + i
@@ -154,7 +154,7 @@ test('signs in every wood and hanging signs place, carry text and render', async
  */
 const hang = (page, x, y, z, { heading = 0, pitch = -1.2, normal = [0, -1, 0], sneaking = false } = {}) =>
   page.evaluate(async ([x, y, z, h, p, n, sn, base]) => {
-    const { placementVariant, BLOCK_BY_ID } = await import('/src/blocks.js')
+    const { placementVariant, BLOCK_BY_ID } = await window.__src('blocks.js')
     const noa = window.noa
     const solid = (id) => noa.registry.getBlockSolidity(id)
     const get = (a, b, c) => noa.getBlock(a, b, c)
@@ -192,7 +192,7 @@ test('hanging signs: attached under a non-full block or sneaking, 16 rotations, 
   // Every wood has 16 attached rotations that are hanging signs with a
   // sixteenth-turn normal, drop the wood's sign and carry text.
   const r = await page.evaluate(async () => {
-    const b = await import('/src/blocks.js')
+    const b = await window.__src('blocks.js')
     const out = []
     for (const [w, base] of Object.entries(b.ATTACHED_HANGING_BASE)) {
       for (let s = 0; s < 16; s++) {
@@ -294,7 +294,7 @@ test('banners: 16 colours, standing and wall, flag above the post and below a wa
   expect(await variant(page, RED_BANNER, 'south', [0, 1, 0], HEADING.southPlusZ)).toBe('red_banner_r8')
   expect(await variant(page, RED_BANNER, 'south', [0, 0, -1])).toBe('red_wall_banner_north')
   const geo = await page.evaluate(async () => {
-    const { BANNER_GEOMETRY } = await import('/src/blockMeshes.js')
+    const { BANNER_GEOMETRY } = await window.__src('blockMeshes.js')
     return BANNER_GEOMETRY
   })
   // BannerModel scaled 2/3: pole 0..28 px, flag 2.67..29.33, 13.33 px wide.
@@ -322,7 +322,7 @@ test('beds: two blocks, head the way you face, either half takes the other', asy
   await pad(page)
   const y = PY + 1
   expect(await variant(page, RED_BED, 'east')).toBe('red_bed_east_foot')
-  await put(page, await page.evaluate(async () => (await import('/src/blocks.js')).bedId(5867, 'south', 'foot')), CX, y, CZ)
+  await put(page, await page.evaluate(async () => (await window.__src('blocks.js')).bedId(5867, 'south', 'foot')), CX, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('red_bed_south_foot')
   expect(await keyAt(page, CX, y, CZ + 1)).toBe('red_bed_south_head')
   // Collision is the 9 px slab.
@@ -347,14 +347,14 @@ test('chests: facing, lid opens and closes with sounds, double when placed side 
   const y = PY + 1
   // The front faces the player.
   expect(await variant(page, CHEST, 'north')).toBe('chest_south_single_0')
-  const south = await page.evaluate(async () => (await import('/src/blocks.js')).chestId('south', 'single', 0))
+  const south = await page.evaluate(async () => (await window.__src('blocks.js')).chestId('south', 'single', 0))
   await put(page, south, CX, y, CZ)
   await put(page, south, CX + 1, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('chest_south_pos_0')
   expect(await keyAt(page, CX + 1, y, CZ)).toBe('chest_south_neg_0')
   // Open: both halves run their lid to 90 degrees and the open sound plays.
   const played = await page.evaluate(async ([x, yy, z]) => {
-    const b = await import('/src/blocks.js')
+    const b = await window.__src('blocks.js')
     const heard = []
     b.setPart6Sounds({ play: (e) => heard.push(e) })
     b.useChest(window.noa, window.noa.getBlock(x, yy, z), [x, yy, z])
@@ -369,7 +369,7 @@ test('chests: facing, lid opens and closes with sounds, double when placed side 
   await camera(page, CX + 1, y + 1.8, CZ + 3.2, HEADING.northMinusZ, 0.45)
   await shot(page, '137-chest-double-open')
   const closed = await page.evaluate(async ([x, yy, z]) => {
-    const b = await import('/src/blocks.js')
+    const b = await window.__src('blocks.js')
     const heard = []
     b.setPart6Sounds({ play: (e) => heard.push(e) })
     b.useChest(window.noa, window.noa.getBlock(x, yy, z), [x, yy, z])
@@ -388,7 +388,7 @@ test('chests: facing, lid opens and closes with sounds, double when placed side 
   expect(box[0][4]).toBeCloseTo(14 / 16, 5)
   // Four single chests, one per facing, for the screenshot.
   for (const [i, f] of ['north', 'south', 'east', 'west'].entries()) {
-    const id = await page.evaluate(async (ff) => (await import('/src/blocks.js')).chestId(ff, 'single', 0), f)
+    const id = await page.evaluate(async (ff) => (await window.__src('blocks.js')).chestId(ff, 'single', 0), f)
     await put(page, id, CX - 4 + i * 2, y, CZ - 3)
   }
   await camera(page, CX - 1, y + 2, CZ + 0.5, HEADING.northMinusZ, 0.5)
@@ -415,7 +415,7 @@ test('rails: curves, slopes, and powered/detector/activator rails', async ({ pag
   expect((await keyAt(page, CX - 4, y, CZ)).startsWith('powered_rail')).toBe(true)
   expect(await keyAt(page, CX - 4, y, CZ)).not.toMatch(/south_east|south_west|north_east|north_west/)
   const slope = await page.evaluate(async () => {
-    const { SHAPE_BOXES } = await import('/src/blockMeshes.js')
+    const { SHAPE_BOXES } = await window.__src('blockMeshes.js')
     return SHAPE_BOXES.rail_ascending_north[0][9]
   })
   expect(slope).toMatchObject({ axis: 0, deg: 45, rescale: true })
@@ -434,7 +434,7 @@ test('rails: curves, slopes, and powered/detector/activator rails', async ({ pag
 test('chests hold 27 slots, a double chest 54, and the contents are saved', async ({ page }) => {
   await pad(page)
   const y = PY + 1
-  const south = await page.evaluate(async () => (await import('/src/blocks.js')).chestId('south', 'single', 0))
+  const south = await page.evaluate(async () => (await window.__src('blocks.js')).chestId('south', 'single', 0))
   await put(page, south, CX - 3, y, CZ)
   await page.evaluate((id) => { window.__chestClosedId = id }, south)
 

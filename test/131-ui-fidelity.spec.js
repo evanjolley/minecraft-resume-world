@@ -11,7 +11,7 @@ import { shot } from './helpers/shots.js'
  */
 
 const resetOptions = (page) => page.evaluate(async () => {
-  const { settings } = await import('/src/settings.js')
+  const { settings } = await window.__src('settings.js')
   settings.reset()
 })
 
@@ -71,7 +71,7 @@ test.describe('sound mix against vanilla', () => {
 
   test('eating chews every 4 ticks after the 7th, then once more and a burp', async ({ page }) => {
     const events = await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const g = window.game
       const log = []
       const orig = g.sounds.play
@@ -124,7 +124,7 @@ test.describe('sound mix against vanilla', () => {
 
   test('the Music & Sounds sliders scale their category', async ({ page }) => {
     const v = await page.evaluate(async () => {
-      const { settings } = await import('/src/settings.js')
+      const { settings } = await window.__src('settings.js')
       settings.setVolume('blocks', 0.4)
       settings.setVolume('weather', 0.5)
       return { vols: window.game.sounds.volumes, weather: window.game.sounds.categoryVolume('weather') }
@@ -199,7 +199,7 @@ test.describe('menus against vanilla layout', () => {
     // Auto at 1280 x 720 is 3: 1280/3 >= 320 and 720/3 >= 240, 4 fails the height.
     expect(await page.evaluate(() => document.documentElement.dataset.guiScale)).toBe('3')
     await page.getByRole('button', { name: /^View Bobbing/ }).click()
-    expect(await page.evaluate(async () => (await import('/src/settings.js')).settings.get('viewBobbing'))).toBe(false)
+    expect(await page.evaluate(async () => (await window.__src('settings.js')).settings.get('viewBobbing'))).toBe(false)
 
     // Escape steps back one screen, as vanilla's onClose returns to the parent.
     await page.keyboard.press('Escape')
@@ -209,19 +209,19 @@ test.describe('menus against vanilla layout', () => {
     await page.getByRole('button', { name: 'Controls...' }).click()
     await page.getByRole('button', { name: 'Mouse Settings...' }).click()
     const before = await page.evaluate(async () => {
-      const { settings } = await import('/src/settings.js')
+      const { settings } = await window.__src('settings.js')
       settings.set('sensitivity', 1)
       window.game.menu.close()
       return window.noa.camera.sensitivityMult
     })
     // ((1 * 0.6 + 0.2) / 0.5)^3 = 4.096 times the default
     const base = await page.evaluate(async () => {
-      const { settings } = await import('/src/settings.js')
+      const { settings } = await window.__src('settings.js')
       settings.set('sensitivity', 0.5)
       return window.noa.camera.sensitivityMult
     })
     expect(before / base).toBeCloseTo(4.096, 3)
-    await page.evaluate(async () => (await import('/src/settings.js')).settings.set('invertMouse', true))
+    await page.evaluate(async () => (await window.__src('settings.js')).settings.set('invertMouse', true))
     expect(await page.evaluate(() => window.noa.camera.inverseY)).toBe(true)
   })
 

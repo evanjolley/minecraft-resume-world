@@ -59,7 +59,7 @@ test.beforeEach(async ({ page }) => {
   // itemId is not on window.game; a two-line shim beats exporting the whole
   // item table into the page for the sake of five lookups.
   await page.evaluate(async () => {
-    const items = await import('/src/items.js')
+    const items = await window.__src('items.js')
     window.itemIdForTest = items.itemId
   })
   await setup(page)
@@ -68,7 +68,7 @@ test.beforeEach(async ({ page }) => {
 test.describe('the tables', () => {
   test('smelting covers the ores, the sands, the stones and the logs', async ({ page }) => {
     const out = await page.evaluate(async () => {
-      const { itemId, itemName } = await import('/src/items.js')
+      const { itemId, itemName } = await window.__src('items.js')
       const { smeltingResult } = window.game.inventory.furnaces
       const name = k => itemName(smeltingResult(itemId(k)))
       return {
@@ -111,7 +111,7 @@ test.describe('the tables', () => {
 
   test('fuel burn times are vanilla, in ticks', async ({ page }) => {
     const out = await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const { burnTicks } = window.game.inventory.furnaces
       const t = k => burnTicks(itemId(k))
       return {
@@ -159,7 +159,7 @@ test.describe('smelting', () => {
   test('one item takes exactly 200 ticks, and 199 is not enough', async ({ page }) => {
     await open(page)
     const out = await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const { furnaces, openFurnace: f } = window.game.inventory
       f.slots[0] = { id: itemId('raw_iron'), count: 4 }
       f.slots[1] = { id: itemId('coal'), count: 1 }
@@ -181,7 +181,7 @@ test.describe('smelting', () => {
     // One evaluate, for the reason given on the 200-tick test above: live
     // ticks landing between a fill and the steps made 99 already enough.
     const out = await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const { furnaces, openFurnace: f } = window.game.inventory
       f.slots[0] = { id: itemId('raw_gold'), count: 2 }
       f.slots[1] = { id: itemId('coal'), count: 1 }
@@ -197,7 +197,7 @@ test.describe('smelting', () => {
   test('one coal smelts exactly eight items and no more', async ({ page }) => {
     await open(page)
     await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const f = window.game.inventory.openFurnace
       f.slots[0] = { id: itemId('sand'), count: 64 }
       f.slots[1] = { id: itemId('coal'), count: 1 }
@@ -215,7 +215,7 @@ test.describe('smelting', () => {
   test('a furnace with fuel and nothing to smelt does not light', async ({ page }) => {
     await open(page)
     await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       window.game.inventory.openFurnace.slots[1] = { id: itemId('coal'), count: 64 }
     })
     await step(page, 500)
@@ -228,7 +228,7 @@ test.describe('smelting', () => {
   test('a full output slot stops the furnace without spending fuel', async ({ page }) => {
     await open(page)
     await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const f = window.game.inventory.openFurnace
       f.slots[0] = { id: itemId('raw_iron'), count: 10 }
       f.slots[1] = { id: itemId('coal'), count: 3 }
@@ -245,7 +245,7 @@ test.describe('smelting', () => {
     async ({ page }) => {
       await open(page)
       await page.evaluate(async () => {
-        const { itemId } = await import('/src/items.js')
+        const { itemId } = await window.__src('items.js')
         const f = window.game.inventory.openFurnace
         f.slots[0] = { id: itemId('cobblestone'), count: 8 }
         f.slots[1] = { id: itemId('stick'), count: 1 }   // 100 ticks of flame
@@ -264,7 +264,7 @@ test.describe('smelting', () => {
 
       // Now the other rule: input removed WHILE BURNING resets to zero.
       await page.evaluate(async () => {
-        const { itemId } = await import('/src/items.js')
+        const { itemId } = await window.__src('items.js')
         const f = window.game.inventory.openFurnace
         f.slots[1] = { id: itemId('coal'), count: 1 }
       })
@@ -284,7 +284,7 @@ test.describe('the screen', () => {
       expect(await page.evaluate(() => document.getElementById('furnace').className)).toBe('')
       // A second furnace three blocks away is a different machine.
       await page.evaluate(async () => {
-        const { itemId } = await import('/src/items.js')
+        const { itemId } = await window.__src('items.js')
         window.game.inventory.openFurnace.slots[0] = { id: itemId('sand'), count: 5 }
         window.game.inventoryScreen.openFurnace([3, 200, 0])
       })
@@ -327,7 +327,7 @@ test.describe('the screen', () => {
     async ({ page }) => {
       await open(page)
       await page.evaluate(async () => {
-        const { itemId } = await import('/src/items.js')
+        const { itemId } = await window.__src('items.js')
         const f = window.game.inventory.openFurnace
         f.slots[0] = { id: itemId('raw_iron'), count: 32 }
         f.slots[1] = { id: itemId('coal'), count: 1 }
@@ -368,7 +368,7 @@ test.describe('the screen', () => {
   test('it keeps burning with the screen shut', async ({ page }) => {
     await open(page)
     await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const f = window.game.inventory.openFurnace
       f.slots[0] = { id: itemId('cobblestone'), count: 8 }
       f.slots[1] = { id: itemId('coal'), count: 1 }
@@ -401,7 +401,7 @@ test.describe('the screen', () => {
 test.describe('shift-clicking, which is the part people notice', () => {
   /** Put a stack in hotbar slot 0 and shift-click it. */
   const shiftFrom = (page, key, count, index = 0) => page.evaluate(async ([k, c, i]) => {
-    const { itemId } = await import('/src/items.js')
+    const { itemId } = await window.__src('items.js')
     const inv = window.game.inventory
     inv.slots[i] = { id: itemId(k), count: c }
     inv.clickSlot(i, 'left', 'main', true)
@@ -448,7 +448,7 @@ test.describe('shift-clicking, which is the part people notice', () => {
   test('shift-clicking the output empties it into the player', async ({ page }) => {
     await open(page)
     await page.evaluate(async () => {
-      const { itemId } = await import('/src/items.js')
+      const { itemId } = await window.__src('items.js')
       const f = window.game.inventory.openFurnace
       f.slots[0] = { id: itemId('sand'), count: 5 }
       f.slots[1] = { id: itemId('coal'), count: 1 }
@@ -467,7 +467,7 @@ test.describe('shift-clicking, which is the part people notice', () => {
     async ({ page }) => {
       await open(page)
       await page.evaluate(async () => {
-        const { itemId } = await import('/src/items.js')
+        const { itemId } = await window.__src('items.js')
         const inv = window.game.inventory
         inv.carried = { id: itemId('dirt'), count: 4 }
         inv.clickSlot(1, 'left', 'furnace')     // fuel slot
@@ -479,7 +479,7 @@ test.describe('shift-clicking, which is the part people notice', () => {
       expect(await page.evaluate(() => window.game.inventory.carried.count)).toBe(4)
       // Coal, on the other hand, goes in.
       await page.evaluate(async () => {
-        const { itemId } = await import('/src/items.js')
+        const { itemId } = await window.__src('items.js')
         const inv = window.game.inventory
         inv.carried = { id: itemId('charcoal'), count: 2 }
         inv.clickSlot(1, 'left', 'furnace')
