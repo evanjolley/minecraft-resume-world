@@ -163,6 +163,10 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
    * compares streamed against final itself; one retract there is harmless.
    */
   if (state.blocked && shown) { emit('retract', {}); shown = false }
+  /* The same for a reply runTurn replaced after streaming part of it (an
+   * API refusal mid-stream, retried or swapped for a fallback line). The
+   * replacement arrives whole in `reply`. */
+  if (trace.retract && shown) { emit('retract', {}); shown = false }
   if (state.capped) reply = { ...reply, capped: state.capped.scope }
   emit('reply', reply)
   record({ env, ctx, channel, meta, turn, conversationId, trace, status, reply, usage, state, at: startedAt })

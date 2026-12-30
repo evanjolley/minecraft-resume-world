@@ -29,6 +29,8 @@ On commit ae87e05 (2026-12-29), quiet machine, back to back:
 
 - **Messages database and bug reports** (2026-12-29, `worker/store/messages.js`, D1 `world-messages`). Every AI Evan exchange (world chat and `/api/v1`) and every `/bug` report is stored, visitor ids HMAC-hashed, no IPs, 365-day retention by daily cron. Evan reads them with `npm run messages` (`--q`, `--since 2d`, `--conversation`, `--conversations`, `--bugs`). `/privacy` and the pause menu's Privacy screen say what is saved. `docs/SECURITY.md` "Privacy" has the details; specs 165 and 166.
 
+- **Human voice pass** (2026-12-29, from `docs/ai-evan/research-human-voice.md`). Five real excerpts of Evan's own answers as voice samples (`corpus/voice-samples.json`, checked verbatim against `answers.json`), mirroring and over-caution rules with reasons, varied first person fallback lines that never repeat in a visit (`worker/agent/fallbacks.js`), refusal and empty replies retried once on Sonnet then retracted, a per-turn note on how the visitor wrote plus a voice reminder every four turns (`worker/agent/mirror.js`), and filter repairs for markdown, lists, stock openers, apologies, not X but Y and unasked emoji. The samples are quoted lines, not `<example>` tags, because the tags cost about 230 ms of first token time. Eval gained a fallback stage and mirror, overrefuse, aibot, person and tells checks; mirror and overrefuse swing run to run (57 to 100% and 80 to 90%)
+
 ### Open
 
 - Turnstile is not set, so chat tickets are off. The other limits apply. Needs an invisible widget for both hostnames, then `TURNSTILE_SECRET` as a secret and `TURNSTILE_SITE_KEY` in `wrangler.toml`

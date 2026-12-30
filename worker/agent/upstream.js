@@ -20,12 +20,20 @@ const API = 'https://api.anthropic.com/v1/messages'
  * already argued does not need the bigger models. AGENT_MODEL overrides it
  * without a code change, so trying Sonnet 5.5 again is a secret, not a deploy.
  *
- * EFFORT LOW, THINKING ADAPTIVE. Latency is the design problem (FUTURE.md
- * section 2: "a character that pauses three seconds before replying reads as
- * broken"), and low effort is the documented setting for chat. Haiku 5.5
- * thinks adaptively by default at MEDIUM effort, so `low` is set, not
- * assumed. Thinking is left on rather than switched off: on the bigger
- * models an AGENT_MODEL can name, the off switch breaks the refusal fallback.
+ * EFFORT LOW. Latency is the design problem (FUTURE.md section 2: "a
+ * character that pauses three seconds before replying reads as broken"), and
+ * low effort is the documented setting for chat. Haiku 5.5 thinks adaptively
+ * by default at MEDIUM effort, so `low` is set, not assumed. Thinking itself
+ * is chosen per model in models.js thinkingFor(): off on Haiku 5.5, between
+ * tools only on Sonnet 5.5.
+ *
+ * Checked against docs/ai-evan/research-human-voice.md (2026-12-29). The
+ * Haiku 5.5 guide says reasoning-like text can leak into replies at low
+ * effort or with thinking off, and that adaptive thinking at medium fixes
+ * it. Not adopted: it would put thinking tokens in front of the first text
+ * (p50 first text is about 0.45 s), and the leak it fixes is already caught
+ * by the voice filter's 'meta' category (declaude.js) and by the empty-reply
+ * recovery in turn.js. Revisit if the eval's meta or tell counts rise.
  *
  * THE CACHE MINIMUM. Haiku 5.5 caches a prefix of 512 tokens or more. The
  * static prefix (tools, the built prompt, TOUR_RULES, CONDUCT_RULES) is well

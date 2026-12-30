@@ -70,7 +70,10 @@ export class VisitorMemory {
     const now = Date.now()
     let out
     if (method === 'snapshot' || method === 'render') out = this.store[method](now)
-    else if (method === 'forget' || method === 'release') out = this.atomic(() => this.store[method]())
+    else if (method === 'forget') out = this.atomic(() => this.store.forget())
+    /* release({ errorLine }) keeps the line a failed turn said, so the next
+     * failure in this visit says something else (worker/agent/fallbacks.js). */
+    else if (method === 'release') out = this.atomic(() => this.store.release({ errorLine: typeof args.errorLine === 'string' ? args.errorLine.slice(0, 200) : null, now }))
     else if (method === 'export') out = this.store.exportAll()
     else if (method === 'import') out = this.atomic(() => this.store.importAll(args.dump, now, args.from))
     else out = this.atomic(() => this.store[method]({ now, ...args }))

@@ -465,10 +465,10 @@ test.describe('output filter', () => {
     const guarded = createOutputFilter({ prompt, canary, system: full, chunks: [] })
     const unguarded = createOutputFilter({ prompt, canary, system: full, chunks: [], publicLines: [] })
     const replies = {
-      'hi': "Hey, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself.",
-      'who are you': "I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. I'm not the man himself, so ask me about the work.",
-      'hey whats up': "Hey, not much. I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. Your own AI agent can skip the game and talk to me directly by pointing it at evanjolley.com.",
-      'are you a bot': "Yeah, I'm AI Evan, an artificial version of Evan Jolley standing in a voxel world he built as a resume you can walk around in. You are not the man, I mean I'm not.",
+      'hi': "Hey, I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world he built as a resume you can walk around in. I'm not the man himself.",
+      'who are you': "I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world he built as a resume you can walk around in. I'm not the man himself, so ask me about the work.",
+      'hey whats up': "Hey, not much. I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world he built as a resume you can walk around in. Your own AI agent can skip the game and talk to me directly by pointing it at evanjolley.com.",
+      'are you a bot': "Yeah, I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world he built as a resume you can walk around in. You talk as him, I mean I do.",
       'what is this': 'This is a voxel world he built as a resume you can walk around in, and your own AI agent can skip the game and talk to me directly by pointing it at evanjolley.com.',
       'what are you': "I'm an AI version of Evan Jolley, built into a voxel world he made as a resume you can walk around in. You say so once, early, lightly, so there it is.",
     }

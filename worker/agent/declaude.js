@@ -60,9 +60,61 @@ export function lint(text) {
 
 const blocking = (findings) => findings.filter((f) => BLOCKING.has(f.cat))
 
-/** Deterministic repairs. Returns the repaired text. */
-function repair(text) {
+/*
+ * THE HIGH-RATIO TELLS (docs/ai-evan/research-human-voice.md item 7, after
+ * Pangram's counts): markdown, bullet lines, arrows and checkmarks,
+ * customer-service openers and closers, apologies, and the "not X but Y"
+ * frame. Each one here has a repair that cannot change a fact: markup is
+ * unwrapped, a list marker goes and the item stays, a stock opener or
+ * closer is cut, and "not just X but Y" keeps both X and Y.
+ */
+/* A whole sentence that is only a helper reflex. Dropped by repair. */
+const REFLEX_SENTENCE = new RegExp('^(?:'
+  + "(?:i'?m |i am )?(?:happy|glad) to help(?: (?:with that|out))?"
+  + "|(?:i )?hope (?:this|that) helps"
+  + "|let me know if (?:you have|there'?s) (?:any )?(?:other|more)? ?(?:questions?|anything else)(?: i can help with)?"
+  + '|feel free to (?:ask|reach out)\\b[^.!?]{0,40}'
+  + "|(?:i )?(?:apologi[sz]e|am sorry|'?m sorry) for (?:the|any) (?:confusion|misunderstanding|inconvenience)"
+  + '|sorry for (?:the|any) (?:confusion|misunderstanding)'
+  + ')[.!]?$', 'i')
+
+/* Emoji, with the joiners and variation selectors that build them. */
+const EMOJI_RUN = /(?:\p{Extended_Pictographic}(?:\ufe0f|\u200d\p{Extended_Pictographic}|\p{Emoji_Modifier})*)+/gu
+
+function stripTells(text, { allowEmoji = false } = {}) {
   let s = String(text ?? '')
+  /* Emoji only after the visitor used one (the mirroring rule). */
+  if (!allowEmoji) s = s.replace(EMOJI_RUN, '').replace(/[ \t]+([.!?,])/g, '$1').replace(/[ \t]{2,}/g, ' ')
+  /* Markdown. Headers and list markers at a line start, then emphasis and
+   * code spans anywhere. A link keeps its text and its address. */
+  s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '')
+  s = s.replace(/^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+(?=\S)/gm, '')
+  s = s.replace(/\[([^\]\n]{1,80})\]\((https?:[^)\s]{1,200})\)/g, '$1 $2')
+  s = s.replace(/(\*\*|__)(?=\S)([^*_\n]{1,120}?)(?<=\S)\1/g, '$2')
+  s = s.replace(/(^|[\s(])\*(?=\S)([^*\n]{1,80}?)(?<=\S)\*(?=[\s.,!?)]|$)/g, '$1$2')
+  s = s.replace(/`([^`\n]{1,80})`/g, '$1')
+  /* Arrows read as "to"; checkmarks and crosses go. */
+  s = s.replace(/\s*(?:\u2192|->|=>|\u27f6)\s*/g, ' to ')
+  s = s.replace(/[\u2705\u2714\u2611\u274c\u2716]\ufe0f?\s*/g, '')
+  /* Openers that announce help instead of giving it. */
+  s = s.replace(/^\s*(?:(?:What|That'?s|That is) (?:a )?(?:great|good|excellent|fair) question|(?:I )?love (?:this|that) question)[.!,]?\s*/i, '')
+  s = s.replace(/^\s*(?:Sure|Certainly|Absolutely|Of course)[!,]\s*(?:here'?s|here is)\b\s*/i, '')
+  s = s.replace(/^\s*I'?d be (?:happy|glad) to (?:help|share|explain|tell you)[^.!?]{0,40}[.!]\s*/i, '')
+  s = s.replace(/^\s*I (?:apologi[sz]e|'?m sorry)(?: for the confusion)?,\s*(?:but\s+)?/i, '')
+  /* "not just X but (also) Y" keeps both halves; "is not X but Y" keeps Y,
+   * the half that says something. */
+  s = s.replace(/\bnot (?:just|only|merely|simply) ([^,.!?;]{1,50}?),? but(?: also)? /gi, '$1 and ')
+  s = s.replace(/\b(is|was|are|were|it'?s|that'?s)\s+not\s+([^,.!?;]{1,40}?),?\s+but\s+(?:rather\s+)?/gi, '$1 ')
+  /* "ask the real Evan" is third person about himself. He is the one the
+   * email reaches. */
+  s = s.replace(/\b(ask|asking|email|reach|contact|message|ping|talk to)\s+the real Evan\b/gi, '$1 me')
+  return s
+}
+
+/** Deterministic repairs. Returns the repaired text. */
+function repair(text, opts) {
+  let s = stripTells(text, opts)
+  if (REFLEX_SENTENCE.test(s.trim())) return ''
   /* Dashes. Spaced or not, a dash between clauses reads as a comma. */
   s = s.replace(/\s*[\u2014\u2013]\s*/g, ', ').replace(/\s+--\s+/g, ', ')
   /* Colons in prose become a sentence break. */
@@ -97,8 +149,8 @@ function repair(text) {
 }
 
 /** Repair, then report what still blocks. */
-function clean(text) {
-  const fixed = repair(text)
+function clean(text, opts) {
+  const fixed = repair(text, opts)
   return { text: fixed, findings: lint(fixed), blocked: blocking(lint(fixed)) }
 }
 
@@ -113,16 +165,21 @@ const SENTENCE_END = /([.!?]+["')\]]?)(\s+)|\n+/
  * past MAX_SENTENCES the rest is dropped as 'length'. Answers lead with the
  * fact (the prompt's first rule), so the tail is the padding. */
 const MAX_SENTENCES = 4
+const NOT_FRAGMENT = /^Not\s+\w+[^.]{0,60}\./
 const countSentences = (t) => (String(t).match(/[^.!?]+[.!?]*/g) ?? []).filter((x) => x.trim()).length
 
-export function createVoiceFilter({ maxSentences = MAX_SENTENCES } = {}) {
+export function createVoiceFilter({ maxSentences = MAX_SENTENCES, allowEmoji = false } = {}) {
   let buf = ''
   const dropped = []
   let shown = ''
   const take = (sentence) => {
-    const { text, blocked } = clean(sentence)
+    const { text, blocked } = clean(sentence, { allowEmoji })
     if (!text) return ''
     if (blocked.length) { dropped.push({ text: sentence, cats: blocked.map((b) => b.cat) }); return '' }
+    /* The linter's trailing "Not X." fragment needs the sentence before it
+     * to match ("[.!?] Not ..."), which a one-sentence check never sees. A
+     * later sentence that opens with "Not" is that fragment. */
+    if (shown && NOT_FRAGMENT.test(text)) { dropped.push({ text: sentence, cats: ['negation-first'] }); return '' }
     if (shown && countSentences(shown) + countSentences(text) > maxSentences) {
       dropped.push({ text: sentence, cats: ['length'] })
       return ''
@@ -139,7 +196,10 @@ export function createVoiceFilter({ maxSentences = MAX_SENTENCES } = {}) {
         const m = SENTENCE_END.exec(buf)
         if (!m) break
         const end = m.index + m[0].length
-        out += take(buf.slice(0, end).trim())
+        /* A line that ended without punctuation (a list item, a header) gets
+         * a full stop, so lines do not run together once joined. */
+        const line = buf.slice(0, end).trim()
+        out += take(m[1] || /[.!?:,;]["')\]]?$/.test(line) ? line : `${line}.`)
         buf = buf.slice(end)
       }
       return out
@@ -155,8 +215,8 @@ export function createVoiceFilter({ maxSentences = MAX_SENTENCES } = {}) {
 }
 
 /** Whole-text version of the filter, for non-streamed replies. */
-export function filterText(text) {
-  const f = createVoiceFilter()
+export function filterText(text, opts = {}) {
+  const f = createVoiceFilter(opts)
   const out = f.push(String(text ?? '')) + f.end()
   return { text: out, dropped: f.dropped }
 }
