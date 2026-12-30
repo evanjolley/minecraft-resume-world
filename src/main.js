@@ -780,7 +780,8 @@ const sounds = installSounds(noa, { interaction, movement, survival, fluids })
 setPart6Sounds(sounds)
 
 /* Hub-and-spoke travel: hub signs, /hub, /tp <poi>, and AI Evan's trips. */
-const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds })
+const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds,
+  floorHold, flying: () => movement.flight.flying })
 /* Never a black screen with the game still running (src/renderWatchdog.js). */
 const renderWatchdog = installRenderWatchdog(noa, { travel })
 const particles = installParticles(noa, { interaction, movement })

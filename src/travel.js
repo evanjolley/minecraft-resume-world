@@ -142,7 +142,15 @@ function nearRingReady() {
  * raised meanwhile: nobody sees these frames, so they may be long. */
 async function holdUntilBuilt() {
   const t0 = performance.now()
-  const done = () => { try { return nearRingReady() } catch { return true } }
+  /* And until the player stands on it: the floor hold (src/floorHold.js)
+   * keeps them in the air until the ground chunk is live, and the spawn's
+   * short drop then belongs behind the fade, not after it. */
+  const landed = () => {
+    if (ctx.floorHold?.holding) return false
+    const { noa } = ctx
+    return !!ctx.flying?.() || noa.ents.getPhysics(noa.playerEntity).body.atRestY() < 0
+  }
+  const done = () => { try { return nearRingReady() && landed() } catch { return true } }
   let over = false
   boost(BOOST_MS, () => over || done())
   while (!done() && performance.now() - t0 < HOLD_MAX_MS) await wait(16)
@@ -337,8 +345,8 @@ function checkLinks() {
 }
 
 /** Called once from main.js after dimensions and sounds exist. */
-export function installTravel({ noa, dimensions, teleport, sounds = null }) {
-  ctx = { noa, dimensions, teleport, sounds }
+export function installTravel({ noa, dimensions, teleport, sounds = null, floorHold = null, flying = null }) {
+  ctx = { noa, dimensions, teleport, sounds, floorHold, flying }
   noa.on('tick', checkLinks)
   noa.on('tick', warmTargetedSign)
   const api = { teleportToPoi, prewarm, teleportToHub, currentPlace, onTravel, visitedPois, useTravelSign,
