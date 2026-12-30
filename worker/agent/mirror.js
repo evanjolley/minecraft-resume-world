@@ -28,6 +28,9 @@ export const VOICE_REMINDER = 'VOICE CHECK. Still you, first person, talking lik
   + 'no question tacked on the end by habit.'
 
 const EMOJI = /\p{Extended_Pictographic}/u
+/* A hello. It still gets his one-line intro (the frame and the agents line
+ * in the prompt), so the word budget does not apply to it. */
+const GREETING = /^(?:hi+|hey+|hello|yo|sup|howdy|hiya|what'?s up|whats up)\b[\s!.,?a-z]{0,20}$/i
 const EMOTICON = /(?:^|\s)[:;]-?[)(DPp](?=\s|$)/
 
 /**
@@ -49,7 +52,8 @@ export function mirrorNote(text, turnNo = 1) {
   /* A word budget rather than "be short": Haiku follows a number. Three
    * times theirs, never under 8 (a fact needs room) or over 30. */
   const budget = Math.min(30, Math.max(8, words * 3))
-  if (words <= 12) hints.push(`They wrote ${words === 1 ? 'one word' : `${words} words`}, so answer in about ${budget} words or fewer, the fact first and nothing extra`)
+  if (GREETING.test(t)) hints.push('They said hello, so a short hello back with your one-line intro')
+  else if (words <= 12) hints.push(`They wrote ${words === 1 ? 'one word' : `${words} words`}, so answer in about ${budget} words or fewer, the fact first and nothing extra`)
   if (lower) hints.push('they write in lowercase, so you can too')
   if (emoji) hints.push('they used an emoji, so one back is fine if it fits')
   const parts = []

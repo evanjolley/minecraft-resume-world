@@ -111,6 +111,7 @@ test('the filter repairs markdown, lists, stock openers, apologies and not-X-but
 test('the mirror note names short, lowercase and emoji messages, and stays quiet otherwise', () => {
   expect(mirrorNote('lol nice')).toMatch(/2 words.*lowercase/)
   expect(mirrorNote('\u{1F525}\u{1F525}')).toMatch(/emoji/)
+  expect(mirrorNote('hey whats up')).toMatch(/hello back with your one-line intro/)
   expect(mirrorNote('Where did you grow up?')).toMatch(/5 words.*about 15 words/)
   const long = 'I am a recruiter and I would love to hear more about how you think about building growth from zero across several different companies.'
   expect(mirrorNote(long)).toBe('')
