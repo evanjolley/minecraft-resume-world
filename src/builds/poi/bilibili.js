@@ -39,6 +39,7 @@
  * lettering on a south-facing wall is mirrored (docs/builds/README.md).
  */
 import { wordRows, wordWidth } from '../lettering.js'
+import { cellHash } from '../night.js'
 
 export const SIZE = { w: 90, d: 80 }
 export const meta = {
@@ -160,6 +161,8 @@ function studio(s) {
   s.hollow([x0, y0, z0], [x1, y1, z1], { walls: C.white, floor: 'birch_planks', ceiling: C.white, inside: 'air' })
   // Accent wall at the back, and the opening through the screen.
   s.box([x0 + 1, y0 + 1, z0], [x1 - 1, y1 - 1, z0], C.blue)
+  // the TV's back is two thick behind the studio, so the room is a room
+  s.box([x0, y0, z0 - 1], [x1, y1, z0 - 1], C.white)
   s.clear([x0 + 1, y0 + 1, z1], [x1 - 1, y1 - 1, z1])
   s.box([x0 + 1, y0, z1], [x1 - 1, y0, z1], 'birch_planks')
   for (let x = x0 + 2; x <= x1 - 2; x += 4) s.set(x, y1, z0 + 5, 'glowstone')
@@ -267,11 +270,11 @@ function chart(s) {
   // The walk up from day 13 to day 72, one block up every three along.
   for (let x = x13 + 1; x < x72; x++) {
     const h = Math.min(9, Math.floor((x - x13) / 3))
-    s.box([x, 0, AXIS_Z], [x, h, AXIS_Z], C.white)
+    s.box([x, 0, AXIS_Z - 1], [x, h, AXIS_Z], C.white)   // two wide, not a tightrope
   }
 
   // The break: a bridge at the same height, a rail with gaps in it.
-  s.box([x72 + 1, 9, AXIS_Z], [TODAY - 3, 9, AXIS_Z], C.white)
+  s.box([x72 + 1, 9, AXIS_Z - 1], [TODAY - 3, 9, AXIS_Z], C.white)
   for (let x = x72 + 1; x <= TODAY - 3; x++) if (x % 4) s.set(x, 10, AXIS_Z + 1, C.grey)
 
   // Today: 28 tall, 280,000, with a ring stair from the bridge to the top.
@@ -283,9 +286,17 @@ function chart(s) {
   for (let z = AXIS_Z - 1; z <= AXIS_Z + 2; z++) ring.push([TODAY + 2, z])
   for (let x = TODAY + 1; x >= TODAY - 2; x--) ring.push([x, AXIS_Z + 2])
   ring.push([TODAY - 2, AXIS_Z + 1])
+  /* Two wide: each step also gets the block one further out from the
+   * tower (both ways at a corner), so the spiral is a stair and not a
+   * single-block ledge. */
   for (let i = 0; i < 18; i++) {
     const [x, z] = ring[i % ring.length]
     s.set(x, 10 + i, z, C.white)
+    const dx = Math.abs(x - TODAY) === 2 ? Math.sign(x - TODAY) : 0
+    const dz = Math.abs(z - AXIS_Z) === 2 ? Math.sign(z - AXIS_Z) : 0
+    if (dx) s.set(x + dx, 10 + i, z, C.white)
+    if (dz) s.set(x, 10 + i, z + dz, C.white)
+    if (dx && dz) s.set(x + dx, 10 + i, z + dz, C.white)
   }
   s.box([TODAY - 2, 28, AXIS_Z - 2], [TODAY + 2, 28, AXIS_Z + 2], C.pink)
   s.hollow([TODAY - 2, 29, AXIS_Z - 2], [TODAY + 2, 29, AXIS_Z + 2], { walls: C.white })
@@ -323,6 +334,9 @@ function bili(s, { x0, x1, z0, z1, stem, top }) {
         if (!inV(x, z)) continue
         const shell = !inV(x - 1, z) || !inV(x + 1, z) || !inV(x, z - 1) || !inV(x, z + 1)
         if (shell || i) s.set(x, y, z, shell && !i && (y - stem) % 3 === 1 ? C.glass : C.white)
+        // night: some rooms lit just inside the glass bands
+        else if ((y - stem) % 3 === 1 && (!inV(x - 2, z) || !inV(x + 2, z) || !inV(x, z - 2) || !inV(x, z + 2))
+          && cellHash(x >> 1, y, z >> 1, 11) < 0.2) s.set(x, y, z, 'shroomlight')
       }
     }
   }
@@ -347,7 +361,12 @@ function plaque(s) {
   const text = 'BILIBILI'
   const w = wordWidth(text)
   const x0 = 11, z = 46
-  s.box([x0 - 1, 0, z - 1], [x0 + w, 6, z - 1], C.white)
-  s.box([x0 - 1, 7, z - 1], [x0 + w, 7, z - 1], C.pink)
+  // a solid block three deep with a pink cap, not a sheet
+  s.box([x0 - 1, 0, z - 3], [x0 + w, 6, z - 1], C.white)
+  s.box([x0 - 2, 7, z - 4], [x0 + w + 1, 7, z], C.pink)
+  s.box([x0 - 2, 0, z - 4], [x0 - 2, 6, z], C.pink)
+  s.box([x0 + w + 1, 0, z - 4], [x0 + w + 1, 6, z], C.pink)
+  // lit from the ground in front at night
+  for (let x = x0 + 1; x < x0 + w; x += 4) s.set(x, -1, z + 1, C.lamp)
   s.pattern({ at: [x0, 1, z], plane: 'xy', legend: { '#': C.blue }, rows: wordRows(text, true) })
 }

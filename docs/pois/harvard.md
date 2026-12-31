@@ -192,3 +192,38 @@ Fixed in this pass:
 - The lecture stage and front rows were black (ceiling lamps 14 up). Stage lights now hang low on rods.
 
 Intentional simplifications: axis-aligned instead of the real 15 degree skew; one lecture hall instead of four or five; signed "Science Center", not Zimmer Hall.
+
+## Neighbours and skyline (rebuild pass, 2026-12-30)
+
+Correction: Memorial Hall is EAST of the Science Center, not west. The earlier
+notes and build put it west of the plaza.
+
+Sources:
+- OpenStreetMap via the Overpass API, 2026-12-30: way 29530473 Memorial Hall (height 24 m, roof:shape many), way 29791196 Holworthy Hall (4 levels, hipped roof), way 29795309 Stoughton Hall (4 levels, gabled), way 29630925 Hollis Hall (4 levels, hipped), ways 1188763599/600/601 Canaday Hall, way 29530404 Littauer Center (hipped), Oxford, Kirkland and Quincy Street centre lines. https://www.openstreetmap.org/way/29530473 , https://www.openstreetmap.org/way/29791196
+- Wikipedia, Memorial Hall (Harvard University): https://en.wikipedia.org/wiki/Memorial_Hall_(Harvard_University) (Ware and Van Brunt, built 1870 to 1877, High Victorian Gothic; red-orange brick; steep slate roof in pale blue, light brown and red-orange stripes; three parts, Annenberg Hall, the Memorial Transept and Sanders Theatre; 305 x 113 ft; tower 190 ft (195 ft in a 2012 source); four-faced clock added 1897; tower top lost to fire 1956 and rebuilt 1996; 22 stained-glass windows by La Farge, Tiffany and others)
+- Wikipedia, Holworthy Hall: https://en.wikipedia.org/wiki/Holworthy_Hall (opened 1812, first-year dormitory). No text source found for its materials; brick walls and slate roof are from photographs, not a citation.
+
+Measured from OSM, metres from the Science Center's centroid (east +, north +):
+
+| building | east | north | notes |
+|---|---|---|---|
+| Memorial Hall | 88 to 184 | -79 to -15 | long axis east-west; polygonal Sanders end at the east, Annenberg's gable at the west |
+| Holworthy Hall | -64 to -19 | -113 to -92 | 45 x 21 m, north edge of the Yard |
+| Oxford St. | 10 to 84 | -15 northward | runs north from Kirkland St. |
+| Kirkland St. | 84 eastward | -15 to 22 | passes north of Memorial Hall |
+
+In the build (engine x = 189 - east, z = 50 - north, after the 106 block
+shift that makes room for it):
+- Memorial Hall: Annenberg nave x 66..101 (eaves 14, ridge 26), Memorial
+  Transept x 49..65 z 70..124 with the tower over the crossing (stone bands,
+  belfry openings, four clock faces, striped spire with corner pinnacles,
+  gold finial, top about y 55 to 58 = 190 ft), Sanders Theatre as a half
+  octagon of radius 21 at the east end with a stepped conical roof and a
+  ventilator lantern. Lancet windows in five stained-glass colours between
+  buttresses. Roof striped in the sourced three colours. Interior empty but
+  closed; some windows lit from inside at night, lamps over every door.
+- Holworthy Hall: 45 x 21, four storeys, hipped slate roof, two chimneys,
+  three Yard-side entries with lamps, scattered lit windows. Moved 10 m
+  south of its OSM position so the Yard fence line stays where it was.
+- Not built yet: Canaday, Stoughton, Hollis, Littauer (all in the OSM pull
+  above if someone extends this).

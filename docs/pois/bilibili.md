@@ -120,3 +120,12 @@ Fixed in this pass:
 - "AWSL" danmu read as "AHSL" on the real screen (a 3-wide W looks like H). Replaced with "2233" (the 22 and 33 nod the research suggests) and "HHHH" (laughter).
 
 Intentional simplifications: no logo and no mascot art; danmu is static block text.
+
+## Neighbours and skyline (rebuild pass, 2026-12-30)
+
+The set is not a real place, so nothing here is measured. What changed for
+"no flat buildings": the BILIBILI plaque is now a solid block three deep
+with a pink cap and end posts, lit from the ground; the TV's back is two
+thick behind the studio; the chart's walk, bridge and spiral stair are two
+blocks wide instead of one; the two HQ towers have scattered lit rooms
+behind their glass bands at night.

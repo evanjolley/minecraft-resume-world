@@ -508,10 +508,14 @@ function stadium(s) {
     s.box([x - 1, 23, z], [x + 1, 24, z], P.lamp)
   }
   // scoreboard at the west end
+  // a cabinet three deep, not a sheet: grey case, black face toward the
+  // field, two lit digit panels and a lamp row that reads at night
+  s.box([x1 + 2, 3, z0 + 17], [x1 + 4, 10, z0 + 32], 'light_gray_concrete')
   s.box([x1 + 2, 4, z0 + 18], [x1 + 2, 9, z0 + 31], 'black_concrete')
-  s.pillar(x1 + 2, z0 + 20, 0, 3, 'light_gray_concrete')
-  s.pillar(x1 + 2, z0 + 29, 0, 3, 'light_gray_concrete')
-  s.box([x1 + 1, 9, z0 + 18], [x1 + 1, 9, z0 + 31], 'blue_concrete')
+  for (const zc of [z0 + 20, z0 + 27]) s.box([x1 + 2, 5, zc], [x1 + 2, 7, zc + 2], 'ochre_froglight')
+  for (let z = z0 + 18; z <= z0 + 31; z += 3) s.set(x1 + 2, 9, z, P.lamp)
+  for (const z of [z0 + 20, z0 + 29]) s.box([x1 + 3, 0, z], [x1 + 3, 2, z], 'light_gray_concrete')
+  s.box([x1 + 1, 10, z0 + 17], [x1 + 1, 10, z0 + 32], 'blue_concrete')
   // walk from the building down to the stadium
   s.rect([FRONT - 3, SOUTH[1] + 1], [FRONT - 1, z0 - 1], -1, P.walk)
 }

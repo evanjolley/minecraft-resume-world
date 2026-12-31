@@ -74,6 +74,8 @@ async function go(page, id) {
   await expect.poll(() => page.evaluate(() => window.game.travel.currentPlace()), { timeout: 20000 }).toBe(id)
   await waitTicks(page, 30)
   await photoMode(page)
+  // TIME=18000 photographs the place at midnight (6000 is noon)
+  if (process.env.TIME) await page.evaluate((t) => window.game.sky.setTime(t), Number(process.env.TIME))
 }
 
 const PLAN = {
@@ -86,19 +88,26 @@ const PLAN = {
     await frame(page, 'omaha', 'omaha-stadium', [40, 12, 196], W + 0.5, 0.2)
   },
   harvard: async (page) => {
-    await corners(page, 'harvard', 'harvard', { cx: 100, cz: 90, h: 55, out: 10 })
-    await frame(page, 'harvard', 'harvard-arrival', [93, 1, 152], N, -0.12)
-    await frame(page, 'harvard', 'harvard-from-oxford', [3, 2, 120], N + 0.6, -0.3)
-    await frame(page, 'harvard', 'harvard-arcade', [120, 1, 92], N, -0.05)
-    await frame(page, 'harvard', 'harvard-cabot', [44, 2, 76], W, 0.05)
-    await frame(page, 'harvard', 'harvard-trusses', [150, 30, 46], -Math.PI / 2, 0.6)
-    await frame(page, 'harvard', 'harvard-lecture-hall', [128, 1, 52], W, -0.1)
+    const X = 106   // harvard.js DX: the Science Center frame sits 106 in, Memorial Hall east of it
+    await corners(page, 'harvard', 'harvard', { cx: 150, cz: 100, h: 60, out: 10 })
+    await frame(page, 'harvard', 'harvard-arrival', [93 + X, 1, 152], N, -0.12)
+    await frame(page, 'harvard', 'harvard-from-oxford', [3 + X, 2, 120], N + 0.6, -0.3)
+    await frame(page, 'harvard', 'harvard-arcade', [120 + X, 1, 92], N, -0.05)
+    await frame(page, 'harvard', 'harvard-cabot', [44 + X, 2, 76], W, 0.05)
+    await frame(page, 'harvard', 'harvard-trusses', [150 + X, 30, 46], -Math.PI / 2, 0.6)
+    await frame(page, 'harvard', 'harvard-lecture-hall', [128 + X, 1, 52], W, -0.1)
+    await frame(page, 'harvard', 'harvard-memorial-hall', [150, 6, 150], E - 0.5, -0.25)
+    await frame(page, 'harvard', 'harvard-memorial-west', [135, 3, 97], E, -0.3)
+    await frame(page, 'harvard', 'harvard-holworthy', [222, 3, 192], N - 0.3, -0.15)
   },
   bilibili: async (page) => {
     await corners(page, 'bilibili', 'bilibili', { cx: 45, cz: 40, h: 35, out: 15 })
     await frame(page, 'bilibili', 'bilibili-arrival', [50, 1.6, 66], Math.PI + 0.3, -0.2)
     await frame(page, 'bilibili', 'bilibili-studio', [44, 9.5, 20], N, -0.1)
     await frame(page, 'bilibili', 'bilibili-chart', [44, 6, 50], S, -0.1)
+  },
+  'the-climb': async (page) => {
+    await corners(page, 'the-climb', 'climb', { cx: 37, cz: 38, h: 50, out: 20, look: 25 })
   },
   'nologo-ny': async (page) => {
     await corners(page, 'nologo-ny', 'ny', { cx: 58, cz: 40, h: 45, out: 15, look: 15 })
@@ -138,7 +147,8 @@ test.describe('POI visual pass', () => {
     test.skip(!!ONLY && ONLY !== 'hub')
     test.setTimeout(300_000)
     await photoMode(page)
-    for (const [t, tag] of [[6000, 'day'], [18000, 'night']]) {
+    const times = process.env.TIME ? [[Number(process.env.TIME), Number(process.env.TIME) > 12000 ? 'night' : 'day']] : [[6000, 'day'], [18000, 'night']]
+    for (const [t, tag] of times) {
       await page.evaluate((t) => window.game.sky.setTime(t), t)
       await hubFrame(page, `hub-${tag}`, [0, 1, 11], N, 0.1)
       await hubFrame(page, `hub-${tag}-aerial`, [0, 28, 34], N, 0.7)
