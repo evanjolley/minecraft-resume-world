@@ -1,5 +1,15 @@
 # Status
 
+## 2026-12-30, integrate-final (not deployed yet)
+
+One branch with main plus the Harvard, Omaha and Bilibili rebuild, the night lighting, the painting slots and photos (paintings-photos), the SF and NY city volumes, the sign glyph fix, the render-stall fix, no Visited line on hub signs, and the climb's easy and hard modes (192, poi-the-climb, 61, 70, 76-hub, 99-poi-rows and 172 all pass in both browsers after that merge).
+
+- The SF plot is padded +20 x, +48 z (`PAD` in `src/builds/poi/patronus-sf.js`). The build still writes in its old local frame through the `lot` stamper, so the night lamps and the office picture slot moved with it. Anything outside the build that names an SF cell (night views, shot specs, docs/paintings.md) adds the PAD
+- Babylon imports in `src/signText.js` and `src/paintingArt.js` end in `.js`, so build modules that pull in `kit.js` load in Node (poi-the-climb.spec.js imports the climb build)
+- Full runs before the last four merges: chromium 1374 passed, 16 skipped, 3 failed; webkit 1372 passed, 24 skipped, 2 failed. All passed alone except 177-reported-sequences:95, which fails in chromium whenever it runs straight after 176, on main too. Order-dependent, not from this merge
+- Targeted reruns after the merges (signs, paintings, credits, title, render stall, night light, city volumes, BART, hub, builds): chromium 233 of 234 (the same 177:95), webkit 233 of 233
+- Real GPU perf (`NO_GL_FLAGS=1 PERF=1`): hub boot 887 ms, 16.7 ms frames everywhere; SF now 491 meshes (313 on main). Headless WebKit reads a flat 33 ms on main too, so that is its frame cap
+
 ## 2026-12-29, the GOAL.md run, deployed
 
 The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at world.evanjolley.com with noindex, served by the Worker `world` on a custom domain. The apex, www and email DNS were not touched.
