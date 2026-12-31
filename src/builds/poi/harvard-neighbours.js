@@ -310,7 +310,7 @@ function annenberg(p) {
   const cells = []
   for (let x = x1 - 2; x >= x0 + 4; x -= 5) cells.push(x)
   portraits(p, cells.map(x => [x, z0 + 2]), 4, 'south')
-  portraits(p, cells.map(x => [x, z1 - 2]), 4, 'north')
+  portraits(p, cells.map(x => [x, z1 - 2]), 4, 'north', cells.length)
   for (let x = x0 + 4; x <= x1 - 4; x += 5) for (const z of [mz - 7, mz, mz + 7]) chandelier(p, x, z, 3, eave)
 }
 
