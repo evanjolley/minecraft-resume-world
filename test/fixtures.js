@@ -79,7 +79,7 @@ export const test = base.extend({
   // Auto-used so a test body never has to remember. Reset runs BEFORE, not
   // after: an assertion that fails mid-test would skip an `after` hook and
   // poison every test that followed.
-  /* The world a test starts in. `test.use({ homeWorld: BUILT_WORLD })` keeps a
+  /* The world a test starts in. `test.use({ homeWorld: 'poi:omaha' })` keeps a
    * describe in that world across its tests; see resetWorld. */
   homeWorld: ['overworld', { option: true }],
 

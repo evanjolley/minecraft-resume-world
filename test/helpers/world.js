@@ -1499,23 +1499,6 @@ export async function standOnBedrock(page, terrain) {
 /* ---------------- worlds ---------------- */
 
 /**
- * The world the model built: eight stages down one road, a parkour course at
- * the end of it. `/world claude-opus-5-1`.
- *
- * NAMED HERE ONCE so that the specs which need to stand in it -- 70-builds,
- * 71-parkour, and the switching test in 01-world -- do not each carry the
- * string. Duplicated from src/dimensions.js rather than imported, like the
- * block ids and the passphrase above: importing dimensions.js into a node
- * test process drags Babylon in behind it, and a renamed world should fail
- * these tests loudly rather than have them follow it.
- *
- * THE SUFFIX IS A SERIES NUMBER, not a version. The next world a model builds
- * is -2; a different model starts its own count at 1. See the WORLDS table in
- * src/island.js.
- */
-export const BUILT_WORLD = 'claude-opus-5-1'
-
-/**
  * Go to a world and wait for its chunks to actually be there.
  *
  * THE WAIT IS THE POINT. A world change is two assignments and a promise that

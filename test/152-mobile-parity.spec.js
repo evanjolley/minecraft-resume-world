@@ -289,18 +289,6 @@ test.describe('desktop parity on a phone', () => {
     await useGamemode(page, 'survival')
   })
 
-  test('the archive world by /world claude-opus-5-1, and back', async () => {
-    await chatSend('/world claude-opus-5-1')
-    await expect.poll(() => page.evaluate(() => window.game.dimensions.active), { timeout: 30_000 }).toMatch(/claude-opus-5-1/)
-    await page.waitForFunction(() => !window.game.travel.busy, null, { timeout: 30_000 })
-    await page.evaluate(() => window.game.travel.teleportToHub())
-    await page.waitForFunction(() => !window.game.travel.busy && window.game.travel.currentPlace() === 'hub', null, { timeout: 30_000 })
-    /* Leaving the overworld and coming back rebuilds its chunks from the
-     * terrain, which has no pad in the sky: lay it again for the tests after
-     * this one, or the next one to stand on it falls through. */
-    await usePad(page, { length: 20 })
-  })
-
   test('AI Evan: a tapped question gets a paced reply; his tour runs with the d-pad held', async () => {
     // A stranger to him, as test/112 sets it up: he asks a name first.
     await page.evaluate(() => {

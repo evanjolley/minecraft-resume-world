@@ -205,11 +205,11 @@ test.describe('the production build serves every file it asks for', () => {
       g.aiEvan._setTalking(false)
     })
 
-    // Every POI, then the archive, each loaded and drawn.
+    // Every POI, then the hub, each loaded and drawn.
     const pois = await page.evaluate(() => window.game.dimensions.list?.() ?? null)
     const worlds = (pois ?? []).filter((n) => n.startsWith?.('poi:'))
     for (const w of [...new Set([...worlds, 'poi:omaha', 'poi:harvard', 'poi:bilibili', 'poi:nologo-ny',
-      'poi:patronus-sf', 'poi:the-climb', 'claude-opus-5-1', 'overworld'])]) {
+      'poi:patronus-sf', 'poi:the-climb', 'overworld'])]) {
       const res = await page.evaluate((n) => window.game.dimensions.enter(n), w)
       if (!res.ok && !/^Already in/.test(res.error ?? '')) bad.add(`enter ${w}: ${res.error}`)
       await idle(page)

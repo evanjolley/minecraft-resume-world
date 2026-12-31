@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { test, expect } from './fixtures.js'
 import {
   SURFACE_Y, waitFrames, waitTicks, look, position,
-  BUILT_WORLD, enterWorld, leaveWorld,
+  leaveWorld,
 } from './helpers/world.js'
 
 const SHOTS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'screenshots')
@@ -67,28 +67,4 @@ test('the default overworld: the path running south into the landscape',
     expect(under).not.toBe('grass')
     expect(under).not.toBe('air')
     await frame(page, '74-overworld-spawn', 0)
-  })
-
-test(`${BUILT_WORLD}: the road running north with the timeline on it`,
-  async ({ page }) => {
-    await enterWorld(page, BUILT_WORLD)
-    // Paving, not grass: you arrive on the road, under the arch.
-    expect(['polished_andesite', 'smooth_quartz']).toContain(await underfoot(page))
-    await frame(page, '74-claude-opus-5-1-spawn')
-  })
-
-test('both of them again, after switching back and forth in one session',
-  async ({ page }) => {
-    test.setTimeout(120_000)
-
-    await enterWorld(page, BUILT_WORLD)
-    await leaveWorld(page)
-    // Home, with the built world's chunks having been meshed a second ago.
-    expect(await underfoot(page)).not.toBe('grass')
-    expect(await underfoot(page)).not.toBe('air')
-    await frame(page, '74-overworld-after-switch', 0)
-
-    await enterWorld(page, BUILT_WORLD)
-    expect(['polished_andesite', 'smooth_quartz']).toContain(await underfoot(page))
-    await frame(page, '74-claude-opus-5-1-after-switch')
   })

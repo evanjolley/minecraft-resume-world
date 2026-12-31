@@ -1,35 +1,10 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, MIN_X, MAX_X, MIN_Z, MAX_Z, SURFACE_Y, SPAWN, getBlock, teleport,
-  BUILT_WORLD, enterWorld, leaveWorld,
+  leaveWorld,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
-/* The plot table, read rather than copied. src/builds/plots.js is plain data
- * with no imports of its own, which is why a spec (and src/island.js) may
- * read it without dragging Babylon in. It describes claude-opus-5-1, not this
- * world -- which is exactly why the last two tests in this file can use it to
- * tell the two apart. */
-import {
-  SPAWN_PATCH_X, SPAWN_PATCH_Z, ORIGIN_X, ORIGIN_Z,
-} from '../src/builds/plots.js'
 
-/*
- * THIS FILE DESCRIBES A BARE WORLD, and it has now described one twice.
- *
- * For one day the overworld was the eight-stage timeline and every assertion
- * here moved out of its way: the Classic Flat ladder was read at a margin
- * column no plot may touch, the barrier probe moved to the edge nearest the
- * road, and the landing test asserted paving under your feet. The owner
- * looked at that world and asked for it to be kept under a name while the
- * default went back to flat ground he can build on himself.
- *
- * So every one of those assertions came back to the spawn column, and the
- * file grew the two tests it did NOT have before: that the default world is
- * empty EVERYWHERE rather than merely empty where we happened to look, and
- * that the eight stages really are still standing in claude-opus-5-1. Moving
- * eight builds between worlds and quietly losing the coverage of them is the
- * failure this pass could most easily have shipped.
- */
 
 test.describe('world generation', () => {
   test('the page boots with no errors, failed requests or 404s', async ({ bootErrors }) => {
@@ -228,7 +203,7 @@ test.describe('world generation', () => {
  * and the two answers are asserted against each other.
  * ------------------------------------------------------------------------
  */
-test.describe('the default world is the hub and the timeline lives elsewhere', () => {
+test.describe('the default world is the hub', () => {
   /*
    * One booted page per worker, so a spec that ends in another world hands
    * the next spec another world. Same pattern as 34-nether and 51-worlds.
@@ -310,76 +285,4 @@ test.describe('the default world is the hub and the timeline lives elsewhere', (
     })
     expect(signs, 'six travel signs and four plaques round the plaza').toBeGreaterThanOrEqual(10)
   })
-
-  test(`the eight stages are standing in ${BUILT_WORLD}`, async ({ page }) => {
-    await enterWorld(page, BUILT_WORLD)
-    const s = await survey(page, SURFACE_Y)
-
-    expect(s.world).toBe(BUILT_WORLD)
-    /*
-     * STILL 128, AND THAT IS NOW THE POINT. It used to say "same patch as the
-     * overworld, which is what makes the plot table valid"; the overworld is
-     * 256 and this world did not move, so these two lines are the archive's
-     * geometry asserted against a world that grew around it. A regression
-     * that sized this world from PATCH_SIZE fails here and in
-     * test/51-worlds.spec.js, before anybody looks at a block.
-     */
-    expect(s.columns).toBe(128 * 128)
-    expect(s.sampled).toBe(128 * 128 * 65)
-
-    /*
-     * The census, and a floor rather than a figure. Measured at 41,000-odd
-     * blocks above the grass across the nine allocations; test/70-builds.spec.js
-     * owns the per-plot thresholds and the argument for why they are floors.
-     * What THIS file is for is the one claim that spec cannot make from node:
-     * that the world the game actually generates under this name is the built
-     * one.
-     */
-    expect(s.above).toBeGreaterThan(10_000)
-    // ...and the road: paving replaces the grass, so the spawn column is the
-    // one block that is definitely NOT grass here and definitely IS grass in
-    // the overworld. The pair is the discrimination.
-    const underRoad = await page.evaluate(([x, z, y]) => window.game.voxelAt(x, y, z),
-      [SPAWN_PATCH_X - ORIGIN_X, SPAWN_PATCH_Z - ORIGIN_Z, SURFACE_Y - 1])
-    expect(underRoad).not.toBe(ID.grass)
-    expect(underRoad).not.toBe(ID.air)
-  })
-
-  test('switching worlds re-meshes the chunks rather than serving stale ones',
-    async ({ page }) => {
-      /*
-       * One column, read in two worlds that disagree about it. Hub coordinates
-       * and claude-opus-5-1 coordinates overlap, POI coordinates never do
-       * (src/poi.js DISJOINT COORDINATES), so the stale-chunk check runs
-       * against the archived timeline world. The column is the archive road
-       * under that world's spawn; whatever the hub has there, the two must
-       * differ, and what noa meshes must match what each world generates.
-       */
-      const roadX = SPAWN_PATCH_X - ORIGIN_X
-      const roadZ = SPAWN_PATCH_Z - ORIGIN_Z
-      const Y = SURFACE_Y - 1
-
-      const meshed = async () => {
-        await teleport(page, roadX + 0.5, Y + 3, roadZ + 0.5)
-        await page.waitForFunction(([x, y, z]) =>
-          window.noa.getBlock(x, y, z) === window.game.voxelAt(x, y, z),
-        [roadX, Y, roadZ], { timeout: 30_000, polling: 100 })
-        return getBlock(page, roadX, Y, roadZ)
-      }
-      const generated = () => page.evaluate(([x, y, z]) => window.game.voxelAt(x, y, z), [roadX, Y, roadZ])
-
-      const hubVoxel = await generated()
-      expect(hubVoxel, 'hub column is solid ground').not.toBe(ID.air)
-      expect(await meshed()).toBe(hubVoxel)
-
-      await enterWorld(page, BUILT_WORLD)
-      const builtVoxel = await generated()
-      expect(builtVoxel).not.toBe(ID.air)
-      expect(builtVoxel, 'the two worlds must disagree about this column').not.toBe(hubVoxel)
-      expect(await meshed()).toBe(builtVoxel)
-
-      await leaveWorld(page)
-      expect(await meshed()).toBe(hubVoxel)
-      expect(await page.evaluate(() => window.game.dimensions.active)).toBe('overworld')
-    })
 })
