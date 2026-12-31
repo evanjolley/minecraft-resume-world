@@ -12,8 +12,10 @@
  */
 
 export const GOALS = {
-  guide_to: { args: ['poi'], about: 'walk the visitor to a point of interest, waiting for them if they fall behind' },
-  lead_tour_step: { args: [], about: 'take the visitor to the next point of interest they have not seen yet' },
+  /* Neither ever moves the visitor to another place's world: only the
+   * visitor starts trips (behaviours.js guideTo). */
+  guide_to: { args: ['poi'], about: 'walk the visitor to a point of interest in the place you are both in, waiting for them if they fall behind (never travels to another place)' },
+  lead_tour_step: { args: [], about: 'walk the visitor to the next spot here they have not seen yet (never travels to another place)' },
   wander_near: { args: ['poi?'], about: 'potter around near a place (default: where the visitor is), like a person waiting' },
   inspect: { args: ['poi?', 'feature?'], about: 'walk up to a build feature and look at it for a while' },
   react: { args: ['event?'], about: 'turn to the visitor and respond with body language to what just happened' },

@@ -26,8 +26,10 @@ let ctx = null
 let busy = false
 const listeners = new Set()
 
-const FADE_MS = 180
-/* The fade's hard ceiling. A trip normally lifts it within ~1.2 s; if any
+/* Snappy on purpose (Evan: the black between places lasted "sooo long"):
+ * 120 ms out, at most HOLD_MAX_MS held, 120 ms back in. */
+const FADE_MS = 120
+/* The fade's hard ceiling. A trip normally lifts it within ~0.6 s; if any
  * step of the trip (a world build, a dimension switch) never settles, the
  * fade is lifted here anyway and the stall is logged for /bug, rather than
  * leaving the visitor in front of a black screen with the game running. */
@@ -38,8 +40,11 @@ const STEP_MAX_MS = 5000
 const withCeiling = (p, what) => Promise.race([p, new Promise((_, rej) =>
   setTimeout(() => rej(new Error(`${what} took over ${STEP_MAX_MS} ms`)), STEP_MAX_MS))])
 /* The longest the fade is held black waiting for the ground to mesh. Past
- * this the visitor would rather see a half built world than a black screen. */
-const HOLD_MAX_MS = 1000
+ * this the visitor would rather see a half built world than a black screen,
+ * and the floor hold (src/floorHold.js) keeps them safe in the air until
+ * the chunk under them is live, so the fade no longer has to cover that.
+ * Was 1000 ms; trips measured ~1.2 s of black headless. */
+const HOLD_MAX_MS = 300
 /* Chunks around the player that must be meshed before the fade lifts: the
  * one you stand in and the one under it, plus their horizontal neighbours
  * NEAR_RING chunks out. That is the ground and the build in front of you;
@@ -54,13 +59,39 @@ function overlay() {
     el = document.createElement('div')
     el.id = 'travel-fade'
     Object.assign(el.style, {
-      position: 'fixed', inset: '0', background: '#000', opacity: '0',
+      position: 'fixed', inset: '0', background: '#000', opacity: '0', visibility: 'hidden',
       pointerEvents: 'none', transition: `opacity ${FADE_MS}ms linear`, zIndex: '50',
     })
     document.body.appendChild(el)
   }
   return el
 }
+
+/*
+ * THE FADE ENDS ON A TIMER, NOT ON THE CSS TRANSITION. Evan's Chrome (M4,
+ * live site) left the fade black after a trip with style.opacity already
+ * back at '0': the opacity transition out never finished until the tab was
+ * hidden and shown again, which is what made the picture come back on a tab
+ * switch. The overlay covers chat and the HUD too (z 50 over chat's 6), so
+ * lines said during the trip looked dropped. A transition is only the look
+ * of the fade; the end state is forced FADE_MS later with the transition
+ * switched off, and a lifted overlay is visibility: hidden, so a compositor
+ * that never finishes animating it cannot keep it on screen.
+ */
+let settleTimer = null
+export function setFade(el, on) {
+  clearTimeout(settleTimer)
+  el.style.transition = `opacity ${FADE_MS}ms linear`
+  el.style.visibility = 'visible'
+  el.style.opacity = on ? '1' : '0'
+  settleTimer = setTimeout(() => {
+    settleTimer = null
+    el.style.transition = 'none'
+    el.style.opacity = on ? '1' : '0'
+    if (!on) el.style.visibility = 'hidden'
+  }, FADE_MS + 40)
+}
+
 const wait = (ms) => new Promise(r => setTimeout(r, ms))
 
 /*
@@ -138,18 +169,23 @@ function nearRingReady() {
   return ready
 }
 
+/* Standing on the ground (or flying): the trip is not over before this. */
+function landed() {
+  if (ctx.floorHold?.holding) return false
+  const { noa } = ctx
+  return !!ctx.flying?.() || noa.ents.getPhysics(noa.playerEntity).body.atRestY() < 0
+}
+/* After the fade lifts, the most a trip waits for the landing. */
+const LAND_MAX_MS = 1500
+
 /* Hold the fade until nearRingReady or HOLD_MAX_MS, with the chunk budget
  * raised meanwhile: nobody sees these frames, so they may be long. */
 async function holdUntilBuilt() {
   const t0 = performance.now()
-  /* And until the player stands on it: the floor hold (src/floorHold.js)
-   * keeps them in the air until the ground chunk is live, and the spawn's
-   * short drop then belongs behind the fade, not after it. */
-  const landed = () => {
-    if (ctx.floorHold?.holding) return false
-    const { noa } = ctx
-    return !!ctx.flying?.() || noa.ents.getPhysics(noa.playerEntity).body.atRestY() < 0
-  }
+  /* And until the player stands on it, when that is quick: the floor hold
+   * (src/floorHold.js) keeps them in the air until the ground chunk is live,
+   * and the spawn's short drop is best behind the fade. Past HOLD_MAX_MS the
+   * picture comes first and the trip waits for the landing (travel). */
   const done = () => { try { return nearRingReady() && landed() } catch { return true } }
   let over = false
   boost(BOOST_MS, () => over || done())
@@ -183,11 +219,11 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
   const el = overlay()
   const guard = setTimeout(() => {
     console.warn(`[travel] fade held over ${FADE_GUARD_MS} ms on the way to ${dimName}; lifted`)
-    el.style.opacity = '0'
+    setFade(el, false)
   }, FADE_GUARD_MS)
   try {
     whoosh()
-    el.style.opacity = '1'
+    setFade(el, true)
     await wait(FADE_MS)
     const { dimensions, teleport, noa } = ctx
     /* A prewarm already building this world: wait for it, not a second build. */
@@ -204,15 +240,21 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
     /* A row may tilt the arrival view up (negative pitch) so a tall build
      * reads on arrival instead of its bottom third. */
     noa.camera.pitch = (pitchDeg ?? 0) * Math.PI / 180
+    /* The picture now; the trip (busy, arrival listeners, the promise) ends
+     * once they stand on the ground, so nobody gets control mid-drop. */
+    setFade(el, false)
+    const t1 = performance.now()
+    const down = () => { try { return landed() } catch { return true } }
+    while (!down() && performance.now() - t1 < LAND_MAX_MS) await wait(16)
     if (poiId) markVisited(poiId)
     else refreshTravelSigns()
     for (const fn of listeners) { try { fn({ to: poiId ?? 'hub' }) } catch { /* a listener's problem */ } }
     return { ok: true, poi: poiId ?? 'hub' }
   } finally {
-    /* holdUntilBuilt has already waited for the near chunks, so the fade
-     * lifts now rather than on a guess. */
+    /* Lifted above on success; here on every other way out. Calling it
+     * twice only restarts the same lift. */
     clearTimeout(guard)
-    el.style.opacity = '0'
+    if (el.style.opacity !== '0') setFade(el, false)
     busy = false
   }
 }
@@ -336,11 +378,11 @@ function checkLinks() {
   linkCooldown = 40
   busy = true
   const el = overlay()
-  el.style.opacity = '1'
+  setFade(el, true)
   setTimeout(() => {
     ctx.teleport(hit.to[0] + 0.5, hit.to[1], hit.to[2] + 0.5)
     ctx.noa.camera.heading = hit.heading
-    setTimeout(() => { el.style.opacity = '0'; busy = false }, 120)
+    setTimeout(() => { setFade(el, false); busy = false }, 120)
   }, FADE_MS)
 }
 

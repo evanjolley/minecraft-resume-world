@@ -88,9 +88,10 @@ test('local planner: chat naming a place leads there; plain chat makes him stop 
   expect(localPlan(summary({ events: ['player_spoke'], recentChat: ['hi there'] })).goal).toBe('wait')
 })
 
-test('local planner: a far teleport is followed, idling offers the next stop, crowding gets space', () => {
+test('local planner: a far teleport is followed, idling never starts a trip, crowding gets space', () => {
   expect(localPlan(summary({ events: ['player_teleported'], player: { dist: 80 } })).goal).toBe('teleport_with_player')
-  expect(localPlan(summary({ player: { idleS: 30 } })).goal).toBe('lead_tour_step')
+  /* An idle visitor is not taken anywhere: trips are theirs to start. */
+  expect(['inspect', 'wander_near']).toContain(localPlan(summary({ player: { idleS: 30 } })).goal)
   expect(localPlan(summary({ events: ['player_too_close'], player: { dist: 0.5 } })).goal).toBe('give_space')
 })
 
