@@ -31,9 +31,11 @@ export const NIGHT_VIEWS = {
   ],
   omaha: [
     spawn('omaha', 'omaha-spawn'),
-    { name: 'omaha-commons', kind: 'interior', at: [47, 1, 120], heading: W, pitch: -0.15 },
-    { name: 'omaha-gym', kind: 'interior', at: [80, 8, 26], heading: S + 0.3, pitch: 0.35 },
-    { name: 'omaha-aerial', kind: 'outdoor', at: [-10, 50, 260], heading: Math.atan2(110, -140), pitch: 0.35 },
+    // The school is src/builds/poi/millard-north.js, drawn at MILLARD = x 340
+    // in the district (src/builds/poi/omaha.js), so its rooms are at x + 340.
+    { name: 'omaha-commons', kind: 'interior', at: [47 + 340, 1, 120], heading: W, pitch: -0.15 },
+    { name: 'omaha-gym', kind: 'interior', at: [80 + 340, 8, 26], heading: S + 0.3, pitch: 0.35 },
+    { name: 'omaha-aerial', kind: 'outdoor', at: [-10 + 340, 50, 260], heading: Math.atan2(110, -140), pitch: 0.35 },
   ],
   harvard: [
     spawn('harvard', 'harvard-spawn'),

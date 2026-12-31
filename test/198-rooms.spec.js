@@ -17,7 +17,9 @@ test.describe('rooms', () => {
     const r = await audit('omaha')
     expect(r.counts.rooms).toBeGreaterThan(20)
     expect(r.counts.sealed).toBeGreaterThan(0)
-    const gym = r.rooms.find(m => m.bounds.min.x === 71 && m.bounds.min.z === 20 && m.layer === 0)
+    /* Millard North sits at x 340 in the Omaha district (MILLARD in
+     * src/builds/poi/omaha.js); its gym starts at school x 71. */
+    const gym = r.rooms.find(m => m.bounds.min.x === 71 + 340 && m.bounds.min.z === 20 && m.layer === 0)
     expect(gym?.issues).toContain('unreachable')
   })
 

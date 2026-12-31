@@ -283,6 +283,7 @@ const RULES = [
   /* ---- functional: the blocks you right-click or that emit light ---- */
   [/^(crafting_table|furnace|blast_furnace|smoker|bookshelf|chiseled_bookshelf|barrel|loom|cartography_table|fletching_table|smithing_table|beehive|bee_nest|note_block|jukebox|lodestone|respawn_anchor)$/,
     'functional_blocks', 'Functional Blocks: the workstations and the interactables'],
+  [/^beacon$/, 'functional_blocks', 'Functional Blocks, where vanilla lists the beacon beside the conduit'],
   [/^(glass|tinted_glass)$/, 'functional_blocks',
     'glass moved out of Building Blocks into Functional Blocks in the 1.19.3 reshuffle'],
   [/^(sea_lantern|glowstone|shroomlight|ochre_froglight|verdant_froglight|pearlescent_froglight)$/,

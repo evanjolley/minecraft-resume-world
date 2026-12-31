@@ -50,7 +50,9 @@ export function previewPatch({ builds = true } = {}) {
   return flatPatch({
     preset: FLAT_PRESETS.classic,
     width: PREVIEW_SIZE, depth: PREVIEW_SIZE,
-    surfaceY: GROUND_Y, ceilingY: GROUND_Y + 64,
+    /* POI worlds encode 96 up (src/builds/poiWorld.js); the Bilibili skyline
+     * reaches past 64. */
+    surfaceY: GROUND_Y, ceilingY: GROUND_Y + 96,
     builds: builds ? (w) => { w.placed = stampPreview(w) } : null,
   })
 }
