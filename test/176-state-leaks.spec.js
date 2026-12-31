@@ -77,6 +77,9 @@ const snapshot = (page) => page.evaluate(() => {
      * (src/signText.js), so it is the same after every pass (test/179). */
     nonChunkMeshes: scene.meshes.filter(m => !/^chunk_/.test(m.name) && m.isEnabled())
       .reduce((o, m) => { const k = m.name.replace(/[\d_.:-]+$/, ''); o[k] = (o[k] ?? 0) + 1; return o }, {}),
+    /* Far landmarks (src/vista.ts): only while in a POI that has them. */
+    vista: scene.meshes.filter(m => m.name.startsWith('vista')).length
+      + scene.materials.filter(m => m.name.startsWith('vista')).length,
     listeners,
     intervals: window.__leak.intervals.size,
     fade: fade ? getComputedStyle(fade).opacity : '0',
@@ -189,6 +192,7 @@ test.describe('a session leaves no state behind', () => {
     expect(second, `second pass grew state\nfirst  ${JSON.stringify(first)}\nsecond ${JSON.stringify(second)}`).toEqual(first)
 
     /* And these were never allowed to change at all. */
+    expect(first.vista, 'vista meshes left at the hub').toBe(0)
     const fixed = ({ world, fade, busy, paused, locked, screens, gravity, flying, mode, firstPerson, fov, zoom, hidden, entities, drops }) =>
       ({ world, fade, busy, paused, locked, screens, gravity, flying, mode, firstPerson, fov, zoom, hidden, entities, drops })
     expect(fixed(first), `state changed from the start\nstart ${JSON.stringify(start)}\nend   ${JSON.stringify(first)}`).toEqual(fixed(start))
