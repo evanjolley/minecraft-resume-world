@@ -547,13 +547,6 @@ const authority = createAuthority({
   },
 })
 
-/*
- * What the crosshair is on when it is a mob rather than a block. Filled in
- * once src/mobs.js is installed further down; interact.js asks it so a click
- * on a cow hits the cow instead of mining the grass behind it.
- */
-const entityAim = { targeted: () => null }
-
 const interaction = installInteraction(noa, inventory,
   // useBlock only ever runs on a right-click, long after everything below
   // is constructed.
@@ -580,7 +573,6 @@ const interaction = installInteraction(noa, inventory,
    */
   {
     crack, held, swing, inputLock,
-    entityTargeted: () => entityAim.targeted() !== null,
     // A hub travel sign is a door, not text to edit: it goes first.
     useBlock: (id, pos) => useTravelSign(pos)
       // The climb's Easy and Hard signs and its checkpoint anchors.
@@ -704,12 +696,10 @@ const buckets = installBuckets(noa, { inventory, authority, inputLock })
 installChestDrops(inventory.chests, authority, drops.popResource, isChestId)
 
 /*
- * Passive mobs: cows, pigs, sheep and chickens (src/mobs.js), and eating the
- * food they drop (src/food.js). After `drops`, which their loot lands in, and
- * after `sky`, whose tick sets the entity light the hurt flash tints.
+ * Passive mobs: cows, pigs, sheep and chickens (src/mobs.js), and eating
+ * (src/food.js). After `drops`, which a chicken's eggs land in.
  */
-const mobs = installMobs(noa, { ids, inventory, authority, sounds, drops, survival })
-entityAim.targeted = mobs.targeted
+const mobs = installMobs(noa, { ids, inventory, sounds, drops })
 const food = installFood(noa, { inventory, survival, inputLock, authority, sounds })
 
 /*
@@ -1631,7 +1621,7 @@ window.game.title = installTitleScreen(noa, { inputLock, menu, held, persist })
  */
 if (TOUCH_UI) {
   import('./touch/index.js').then((m) => m.installTouch(noa, {
-    inputLock, chat, aiEvan, mobs, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
+    inputLock, chat, aiEvan, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
     // What a held finger USES rather than breaks with: eating.
     holdUses: () => {
       const s = inventory.selectedStack()

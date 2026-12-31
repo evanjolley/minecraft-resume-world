@@ -257,40 +257,6 @@ test.describe('touch controls', () => {
     expect(await page.evaluate(() => window.game.touch.held)).toEqual([])
   })
 
-  test('tapping a mob off the crosshair hits that mob', async () => {
-    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
-    const mob = await page.evaluate(([x, y, z]) => {
-      const m = window.game.mobs.summon('cow', x, y, z, { yaw: 0 })
-      return m && { id: m.id, health: m.health }
-    }, [PAD_X0 + 4.5, PAD_Y, PAD_Z + 0.5])
-    expect(mob).not.toBeNull()
-    await waitTicks(page, 10)
-    const at = await page.evaluate((id) => {
-      const m = window.game.mobs.list.find(m => m.id === id)
-      return [...window.noa.ents.getPosition(m.entity)]
-    }, mob.id)
-    const me = await page.evaluate(() => [...window.noa.camera.getTargetPosition()])
-    // Look well to one side: only the finger's ray can find the cow.
-    await look(Math.atan2(at[0] - me[0], at[2] - me[2]) + 0.3, 0.1)
-    const s = await project([at[0], at[1] + 0.7, at[2]])
-    const vp = page.viewportSize()
-    expect(Math.abs(s.x - vp.width / 2)).toBeGreaterThan(40)
-    await tapAt(s.x, s.y)
-    await expect.poll(() => page.evaluate((id) => window.game.mobs.list.find(m => m.id === id)?.health ?? -1, mob.id),
-      { timeout: 3000 }).toBeLessThan(mob.health)
-    /*
-     * Polled, not read once. src/touch's tap() presses fire on the tick after
-     * the tap and releases it, clearing the finger's aim, on the tick after
-     * THAT -- so the health poll above can resolve in the one tick between
-     * them, and a single read then sees the aim still held (full WebKit run,
-     * 2026-12-29). The claim is that the aim is let go, not that it is let go
-     * before the health is read.
-     */
-    await expect.poll(() => page.evaluate(() => window.game.touch.aiming),
-      { timeout: 1000 }).toBe(false)
-    await page.evaluate(() => window.game.mobs.clear())
-  })
-
   test('joystick layout: pushing the stick walks, the knob follows, release stops', async () => {
     await page.evaluate(() => window.game.touch.setOption('layout', 'joystick'))
     try {

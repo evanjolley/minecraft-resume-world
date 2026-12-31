@@ -196,9 +196,9 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     if (target?.startsWith('@e')) {
       if (!authority.isOperator() || !mobs) return chat.parseError(`/kill ${target}`)
       const m = /type=(?:minecraft:)?([a-z_]+)/.exec(target)
-      const hit = mobs.list.filter(x => x.health > 0 && (!m || x.kind === m[1]))
+      const hit = mobs.list.filter(x => !m || x.kind === m[1])
       if (hit.length === 0) return fail(NO_ENTITY)
-      for (const x of hit) { x.invulnerable = 0; mobs.hurt(x, Infinity) }
+      for (const x of hit) mobs.remove(x)
       return say(hit.length === 1
         ? `Killed ${mobs.SPECIES[hit[0].kind] ? hit[0].kind[0].toUpperCase() + hit[0].kind.slice(1) : hit[0].kind}`
         : `Killed ${hit.length} entities`)

@@ -4,9 +4,8 @@ import { Vector4 } from '@babylonjs/core/Maths/math.vector'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { trackEntityLight } from './entityLight.js'
-import { itemId, item } from './items.js'
+import { itemId } from './items.js'
 import { MC, landSpeed } from './physics.js'
-import { MOB_LOOT } from './mobLoot.js'
 
 /*
  * PASSIVE MOBS: cows, pigs, sheep and chickens, as Java Edition 1.21 has them.
@@ -18,29 +17,23 @@ import { MOB_LOOT } from './mobLoot.js'
  *             skins are Pixel Perfection CE's (CC-BY-SA-4.0), built into
  *             public/textures/entity/ by scripts/build-textures.mjs.
  *   sizes     EntityType dimensions (cow 0.9 x 1.4, pig 0.9 x 0.9, sheep
- *             0.9 x 1.3, chicken 0.4 x 0.7), health (10, 10, 8, 4).
+ *             0.9 x 1.3, chicken 0.4 x 0.7).
  *   AI        the goals that make an animal look alive: RandomStrollGoal (a
  *             1-in-120 chance a tick to wander up to 10 blocks, preferring
- *             grass), PanicGoal (run at the panic speed for 5 seconds after
- *             being hurt), TemptGoal (cows and sheep follow wheat),
+ *             grass), TemptGoal (cows and sheep follow wheat),
  *             LookAtPlayerGoal (6 blocks) and RandomLookAroundGoal.
  *   speeds    MoveControl sets zza = speedModifier * movement_speed, and
  *             travel() applies it through the same friction as the player's
  *             input, so ground speed in blocks/s is 43.17 * (mod * speed)^2.
- *             A cow ambles at 1.7 b/s and bolts at 6.9.
- *   sounds    Mob.ambientSoundTime (a sound every ~6 s on average), hurt and
- *             death sounds, the chicken's egg plop.
- *   combat    the 1.9 attack cooldown, weapon damage, knockback 0.4, 10 ticks
- *             of hurt time (the red flash) and invulnerability, the 20-tick
- *             death roll onto the side.
- *   drops     the loot tables: cow 0-2 leather and 1-3 beef, pig 1-3
- *             porkchop, sheep 1 wool and 1-2 mutton, chicken 0-2 feathers and
- *             1 chicken. A chicken lays an egg every 6000 to 12000 ticks.
+ *             A cow ambles at 1.7 b/s.
+ *   sounds    Mob.ambientSoundTime (a sound every ~6 s on average), and the
+ *             chicken's egg plop. A chicken lays an egg every 6000 to 12000
+ *             ticks.
  *   spawning  in herds of four on grass with sky light 9 or more, as the
  *             world's chunks first load, and topped up every 400 ticks.
  *
- * NOT here: breeding and babies, shearing, sheep eating grass, saddles,
- * leads, milk, mob-to-mob collision. Named so nobody mistakes a gap for a
+ * NOT here: combat and loot (cut, docs/CUT-FEATURES.md), breeding and babies,
+ * shearing, sheep eating grass, saddles, leads, milk, mob-to-mob collision. Named so nobody mistakes a gap for a
  * decision.
  *
  * Natural spawning is OFF under automation (navigator.webdriver), for the
@@ -166,31 +159,27 @@ const WHEAT = () => itemId('wheat')
 
 const SPECIES = {
   cow: {
-    width: 0.9, height: 1.4, health: 10, speed: 0.2, panic: 2.0, tempt: 1.25,
+    width: 0.9, height: 1.4, speed: 0.2, tempt: 1.25,
     temptItems: () => [WHEAT()], weight: 8, skin: 'cow',
-    sounds: { say: 'cowSay', hurt: 'cowHurt', death: 'cowHurt' }, volume: 0.4,
-    loot: MOB_LOOT.cow,
+    sounds: { say: 'cowSay' }, volume: 0.4,
   },
   pig: {
-    width: 0.9, height: 0.9, health: 10, speed: 0.25, panic: 1.25, tempt: 1.2,
+    width: 0.9, height: 0.9, speed: 0.25, tempt: 1.2,
     // Vanilla tempts pigs with carrots, potatoes and beetroot, none of which
     // exist here yet, so a pig follows nothing.
     temptItems: () => [], weight: 10, skin: 'pig',
-    sounds: { say: 'pigSay', hurt: 'pigSay', death: 'pigDeath' }, volume: 1,
-    loot: MOB_LOOT.pig,
+    sounds: { say: 'pigSay' }, volume: 1,
   },
   sheep: {
-    width: 0.9, height: 1.3, health: 8, speed: 0.23, panic: 1.25, tempt: 1.1,
+    width: 0.9, height: 1.3, speed: 0.23, tempt: 1.1,
     temptItems: () => [WHEAT()], weight: 12, skin: 'sheep',
-    sounds: { say: 'sheepSay', hurt: 'sheepSay', death: 'sheepSay' }, volume: 1,
-    loot: MOB_LOOT.sheep,
+    sounds: { say: 'sheepSay' }, volume: 1,
   },
   chicken: {
-    width: 0.4, height: 0.7, health: 4, speed: 0.25, panic: 1.4, tempt: 1.0,
+    width: 0.4, height: 0.7, speed: 0.25, tempt: 1.0,
     // Seeds, in vanilla. There are none here.
     temptItems: () => [], weight: 10, skin: 'chicken',
-    sounds: { say: 'chickenSay', hurt: 'chickenHurt', death: 'chickenHurt' }, volume: 1,
-    loot: MOB_LOOT.chicken,
+    sounds: { say: 'chickenSay' }, volume: 1,
   },
 }
 
@@ -212,36 +201,6 @@ export function randomWool(random = Math.random) {
   return 'white'
 }
 
-/* ---------------- combat ---------------- */
-
-/*
- * Attack damage (the player's base 1 included) and attacks per second, by
- * tool and tier, from the 1.21 item attributes. Anything else hits like a
- * fist: 1 damage, 4 attacks a second.
- */
-const WEAPON = {
-  sword: { damage: { wood: 4, stone: 5, iron: 6, gold: 4, diamond: 7, netherite: 8 }, speed: () => 1.6 },
-  axe: { damage: { wood: 7, stone: 9, iron: 9, gold: 7, diamond: 9, netherite: 10 },
-    speed: (t) => ({ wood: 0.8, stone: 0.8, iron: 0.9 }[t] ?? 1.0) },
-  pickaxe: { damage: { wood: 2, stone: 3, iron: 4, gold: 2, diamond: 5, netherite: 6 }, speed: () => 1.2 },
-  shovel: { damage: { wood: 2.5, stone: 3.5, iron: 4.5, gold: 2.5, diamond: 5.5, netherite: 6.5 }, speed: () => 1.0 },
-  hoe: { damage: { wood: 1, stone: 1, iron: 1, gold: 1, diamond: 1, netherite: 1 },
-    speed: (t) => ({ wood: 1, stone: 2, iron: 3, gold: 1, diamond: 4, netherite: 4 }[t]) },
-}
-export function weaponOf(id) {
-  const def = id ? item(id) : null
-  const w = def?.tool && WEAPON[def.tool]
-  if (!w) return { damage: 1, speed: 4 }
-  return { damage: w.damage[def.tier] ?? 1, speed: w.speed(def.tier) ?? 4 }
-}
-
-/* Entity interaction range, 1.21's attribute: 3 blocks, 5 in creative. */
-const REACH = 3
-const REACH_CREATIVE = 5
-const HURT_TICKS = 10
-const DEATH_TICKS = 20
-const KNOCKBACK = 0.4 * TPS // blocks/s, from 0.4 blocks/tick
-
 /* ---------------- spawning ---------------- */
 
 const HERD = 4
@@ -251,7 +210,7 @@ const MIN_SPAWN_DIST = 12
 const MAX_SPAWN_DIST = 56
 const FREEZE_DIST = 100
 
-export function installMobs(noa, { ids, inventory, authority, sounds = null, drops = null, survival = null }) {
+export function installMobs(noa, { ids, inventory, sounds = null, drops = null }) {
   const scene = noa.rendering.getScene()
   const mobs = []
   let nextId = 1
@@ -261,8 +220,7 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
   let worldName = noa.worldName
   let spawnClock = 0
   let initialPending = natural ? 60 : -1
-  let attackTicks = 100 // ticks since the player last swung, for the cooldown
-  const stats = { spawned: 0, killed: 0, attacks: 0 }
+  const stats = { spawned: 0 }
 
   /* ---- skins and templates, built once per species ---- */
   const skins = {}
@@ -375,13 +333,13 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     const sp = SPECIES[kind]
     if (!sp) return null
     const mob = {
-      id: nextId++, kind, health: sp.health, hurtTime: 0, deathTime: 0, invulnerable: 0,
+      id: nextId++, kind,
       bodyYaw: opts.yaw ?? Math.random() * Math.PI * 2, headYaw: 0, headPitch: 0,
       limbPos: 0, limbSpeed: 0, last: [x, y, z],
-      ambient: -Math.floor(Math.random() * 80), goal: null, panic: 0, look: null,
+      ambient: -Math.floor(Math.random() * 80), goal: null, look: null,
       wool: kind === 'sheep' ? (opts.wool ?? randomWool()) : null,
       eggTime: kind === 'chicken' ? 6000 + Math.floor(Math.random() * 6000) : 0,
-      flap: 0, flapSpeed: 0, fallStart: null, frozen: false,
+      flap: 0, flapSpeed: 0, frozen: false,
     }
     mob.entity = noa.entities.add([x, y, z], sp.width, sp.height, null, null, true, true)
     const body = noa.ents.getPhysics(mob.entity).body
@@ -494,20 +452,12 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     const grounded = mob.body.atRestY() < 0
 
     let speedMod = 1
-    // PanicGoal outranks everything: 100 ticks after a hit.
-    if (mob.panic > 0) {
-      mob.panic -= ticks
-      speedMod = sp.panic
-      if (!mob.goal || mob.goal.kind !== 'panic') {
-        const t = strollTarget(mob, here, 5, 4)
-        mob.goal = t ? { kind: 'panic', at: t, stalled: 0, best: Infinity } : null
-      }
-    } else if (holdingTempt(sp) && dPlayer < 10) {
+    if (holdingTempt(sp) && dPlayer < 10) {
       // TemptGoal: follow the player, stop 2.5 blocks short.
       speedMod = sp.tempt
       mob.goal = dPlayer > 2.5 ? { kind: 'tempt', at: [p[0], p[1], p[2]], stalled: 0, best: Infinity } : null
       mob.look = { at: () => [p[0], p[1] + 1.62, p[2]], ticks: 2 }
-    } else if (mob.goal?.kind === 'tempt' || mob.goal?.kind === 'panic') {
+    } else if (mob.goal?.kind === 'tempt') {
       mob.goal = null
     } else if (!mob.goal && Math.random() < ticks / 120) {
       const t = strollTarget(mob, here)
@@ -531,7 +481,7 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     const dz = mob.goal.at[2] - here[2]
     const dist = Math.hypot(dx, dz)
     if (dist < 0.6) {
-      // Arrived. A panicking mob picks its next spot on the next tick.
+      // Arrived.
       mob.goal = null
       move.running = false
       return
@@ -550,127 +500,16 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     if (mob.goal.stalled > 3) { mob.goal = null; move.running = false }
   }
 
-  /* ---- damage ---- */
-
-  function hurt(mob, amount, from = null) {
-    if (mob.health <= 0 || mob.invulnerable > 0) return false
-    mob.health -= amount
-    mob.hurtTime = HURT_TICKS
-    mob.invulnerable = HURT_TICKS
-    mob.panic = 100
-    mob.goal = null
-    const sp = SPECIES[mob.kind]
-    const at = noa.ents.getPosition(mob.entity)
-    if (from) {
-      // LivingEntity.knockback(0.4, ...): halve the velocity, push away, hop.
-      const dx = at[0] - from[0], dz = at[2] - from[2]
-      const len = Math.hypot(dx, dz) || 1
-      const v = mob.body.velocity
-      v[0] = v[0] / 2 + (dx / len) * KNOCKBACK
-      v[2] = v[2] / 2 + (dz / len) * KNOCKBACK
-      // 0.4 up against the player's 0.42 jump, minus the apex the player's
-      // calibrated jump gains over vanilla's (1.25 blocks for 1.25): a hop
-      // of about 0.9 blocks, which is what 0.4 a tick buys a mob.
-      const hop = (mob.move.jumpImpulse / mob.body.mass) * 0.85
-      v[1] = Math.min(hop, v[1] / 2 + hop)
-      // Off the ground NOW: a body noa still thinks is resting gets its
-      // standing friction this step. And awake: a resting body is put to
-      // sleep by the physics engine, and a sleeping one ignores its velocity
-      // until a force or impulse wakes it.
-      mob.body.resting[1] = 0
-      mob.body.applyImpulse([0, 0, 0])
-    }
-    if (mob.health <= 0) die(mob)
-    else play(sp.sounds.hurt, sp, at)
-    return true
-  }
-
-  function die(mob) {
-    const sp = SPECIES[mob.kind]
-    const at = noa.ents.getPosition(mob.entity)
-    mob.health = 0
-    mob.deathTime = 0
-    mob.move.running = false
-    play(sp.sounds.death, sp, at)
-    stats.killed++
-    // Loot drops at death, as LivingEntity.die does; the body lingers 20 ticks.
-    if (drops) {
-      for (const [key, min, max] of sp.loot(mob)) {
-        const n = min + Math.floor(Math.random() * (max - min + 1))
-        const id = itemId(key)
-        if (n > 0 && id) drops.spawn(id, n, [at[0], at[1] + 0.5, at[2]], [(Math.random() - 0.5) * 2, 4, (Math.random() - 0.5) * 2])
-      }
-    }
-  }
-
   function play(event, sp, at) {
     if (!sounds?.play) return
     sounds.play(event, null, [at[0], at[1] + sp.height * 0.8, at[2]])
   }
-
-  /* ---- the player's attack ---- */
-
-  /** The mob under the crosshair within reach, nearer than any block, or null. */
-  function targeted() {
-    const p = playerPos()
-    const follow = noa.ents.getState(noa.camera.cameraTarget, 'followsEntity')
-    const eye = [p[0], p[1] + (follow?.offset?.[1] ?? 1.62), p[2]]
-    /*
-     * The camera's direction, not one rebuilt from heading and pitch: on a
-     * phone src/touch wraps getDirection to return the ray under the finger,
-     * so a tap or hold on a cow hits that cow wherever it is on screen. On
-     * desktop it is the same vector noa derives from heading and pitch.
-     */
-    const dir = noa.camera.getDirection()
-    const reach = authority.caps().instantBreak ? REACH_CREATIVE : REACH
-    let best = null, bestT = reach
-    // A block in the way stops the swing: vanilla picks the nearer hit.
-    const blk = noa.targetedBlock
-    if (blk) {
-      const [bx, by, bz] = blk.position
-      const t = rayBox(eye, dir, [bx, by, bz], [bx + 1, by + 1, bz + 1])
-      if (t !== null && t < bestT) bestT = t
-    }
-    for (const mob of mobs) {
-      if (mob.health <= 0) continue
-      const sp = SPECIES[mob.kind]
-      const at = noa.ents.getPosition(mob.entity)
-      const w = sp.width / 2
-      const t = rayBox(eye, dir, [at[0] - w, at[1], at[2] - w], [at[0] + w, at[1] + sp.height, at[2] + w])
-      if (t !== null && t < bestT) { bestT = t; best = mob }
-    }
-    return best
-  }
-
-  function attack() {
-    const mob = targeted()
-    if (!mob) return false
-    const held = inventory.selectedStack?.()
-    const w = weaponOf(held?.id)
-    // The 1.9 cooldown: damage scales with 0.2 + 0.8 * charge^2.
-    const cooldown = TPS / w.speed
-    const charge = Math.min(1, (attackTicks + 0.5) / cooldown)
-    let dmg = w.damage * (0.2 + charge * charge * 0.8)
-    // A falling full-strength hit is a critical, x1.5.
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    if (charge > 0.9 && body.velocity[1] < 0 && body.atRestY() >= 0) dmg *= 1.5
-    attackTicks = 0
-    stats.attacks++
-    hurt(mob, dmg, playerPos())
-    return true
-  }
-
-  noa.inputs.down.on('fire', () => {
-    if (survival?.dead) return
-    attack()
-  })
 
   /* ---- tick ---- */
 
   noa.on('tick', (dtMs) => {
     const secs = dtMs / 1000
     const ticks = secs * TPS
-    attackTicks += ticks
 
     if (noa.worldName !== worldName) {
       worldName = noa.worldName
@@ -705,35 +544,10 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
 
       if (here[1] < -70) { remove(mob); continue }
 
-      if (mob.invulnerable > 0) mob.invulnerable -= ticks
-      if (mob.hurtTime > 0) mob.hurtTime = Math.max(0, mob.hurtTime - ticks)
-
-      if (mob.health <= 0) {
-        mob.deathTime += ticks
-        if (mob.deathTime >= DEATH_TICKS) remove(mob)
-        continue
-      }
-
       if (ai) think(mob, sp, here, secs)
       else { mob.move.running = false; mob.move.jumping = false }
 
-      // Fall damage, vanilla's: floor(distance - 3). Chickens flap and take none.
       const grounded = mob.body.atRestY() < 0
-      // Airborne after a hit, vanilla's air drag: 0.91 of the horizontal
-      // speed survives each tick. noa's bodies keep it all, which sent a
-      // punched cow four blocks instead of about two and a half.
-      if (!grounded && mob.hurtTime > 0) {
-        const k = 0.91 ** ticks
-        mob.body.velocity[0] *= k
-        mob.body.velocity[2] *= k
-      }
-      if (!grounded) {
-        if (mob.fallStart === null || here[1] > mob.fallStart) mob.fallStart = here[1]
-      } else if (mob.fallStart !== null) {
-        const dist = mob.fallStart - here[1]
-        mob.fallStart = null
-        if (mob.kind !== 'chicken' && dist > 3) hurt(mob, Math.floor(dist - 3))
-      }
       // Chicken.aiStep: a falling chicken's descent is slowed to a flutter.
       if (mob.kind === 'chicken') {
         if (!grounded && mob.body.velocity[1] < -2.3) mob.body.velocity[1] = -2.3
@@ -777,22 +591,6 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
 
   /* ---- render ---- */
 
-  /*
-   * After sky.js's tick has set every entity material's light, so the hurt
-   * tint here is applied on top of it once a tick and holds between ticks.
-   */
-  noa.on('tick', () => {
-    for (const mob of mobs) {
-      const red = mob.hurtTime > 0 || mob.health <= 0
-      for (const mat of mob.model.mats) {
-        if (!red) continue
-        // OverlayTexture's red: the hit flash, about 30% red.
-        mat.diffuseColor.g *= 0.6; mat.diffuseColor.b *= 0.6
-        mat.emissiveColor.r = Math.min(1, mat.emissiveColor.r + 0.3)
-      }
-    }
-  })
-
   noa.on('beforeRender', () => {
     for (const mob of mobs) {
       const rpos = noa.ents.getPositionData(mob.entity)._renderPosition
@@ -812,10 +610,6 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
         mob.headPitch *= 0.8
       }
       root.rotation.y = mob.bodyYaw
-      // The death roll: 90 degrees onto the side over the first ~13 ticks.
-      root.rotation.z = mob.health <= 0
-        ? Math.min(1, Math.sqrt(Math.max(0, (mob.deathTime - 1) / DEATH_TICKS * 1.6))) * HALF_PI
-        : 0
       const swing = (phase) => Math.cos(mob.limbPos * 0.6662 + phase) * 1.4 * mob.limbSpeed
       for (const layer of fur ? [parts, fur] : [parts]) {
         // In this frame a positive x rotation pitches the head DOWN, as in
@@ -847,9 +641,6 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     summon: (kind, x, y, z, opts) => spawn(kind, x, y, z, opts),
     remove,
     clear,
-    hurt,
-    attack,
-    targeted,
     trySpawnHerd,
     canSpawnAt,
     /** Set a mob walking to `at`, as RandomStrollGoal would. For specs. */
@@ -867,22 +658,4 @@ export function installMobs(noa, { ids, inventory, authority, sounds = null, dro
     setNatural(on) { natural = !!on; if (natural && initialPending < 0) initialPending = 1 },
     ready: () => furLoad,
   }
-}
-
-/* Slab-method ray/box intersection: the entry distance along a unit ray, or null. */
-function rayBox(o, d, min, max) {
-  let t0 = 0, t1 = Infinity
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-9) {
-      if (o[a] < min[a] || o[a] > max[a]) return null
-      continue
-    }
-    let ta = (min[a] - o[a]) / d[a]
-    let tb = (max[a] - o[a]) / d[a]
-    if (ta > tb) [ta, tb] = [tb, ta]
-    t0 = Math.max(t0, ta)
-    t1 = Math.min(t1, tb)
-    if (t0 > t1) return null
-  }
-  return t0
 }

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  SURFACE_Y, waitTicks, look, centreMouse, chatCommand, grantOp, useGamemode,
+  SURFACE_Y, waitTicks, look, chatCommand, grantOp,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -20,15 +20,13 @@ const mob = (page, id) => page.evaluate((i) => {
   const m = window.game.mobs.list.find(x => x.id === i)
   if (!m) return null
   const p = window.noa.ents.getPosition(m.entity)
-  return { kind: m.kind, health: m.health, hurt: m.hurtTime, panic: m.panic, pos: [...p], wool: m.wool }
+  return { kind: m.kind, pos: [...p], wool: m.wool }
 }, id)
-
-const useCreative = (page) => useGamemode(page, 'creative')
 
 /* Hold mobs still: NoAI until the test ends (afterEach turns it back on). */
 const still = (page) => page.evaluate(() => {
   window.game.mobs.setAI(false)
-  for (const m of window.game.mobs.list) { m.goal = null; m.panic = 0; m.look = null }
+  for (const m of window.game.mobs.list) { m.goal = null; m.look = null }
 })
 
 test.afterEach(async ({ page }) => {
@@ -36,17 +34,17 @@ test.afterEach(async ({ page }) => {
 })
 
 test.describe('the four passive mobs', () => {
-  test('vanilla sizes and health, and a model on vanilla\'s UV layout', async ({ page }) => {
+  test('vanilla sizes, and a model on vanilla\'s UV layout', async ({ page }) => {
     for (const [i, k] of ['cow', 'pig', 'sheep', 'chicken'].entries()) await summon(page, k, -3 + i * 2, 4)
     const got = await page.evaluate(() => window.game.mobs.list.map(m => {
       const d = window.noa.ents.getPositionData(m.entity)
-      return { kind: m.kind, w: d.width, h: d.height, hp: m.health, parts: Object.keys(m.model.parts).length }
+      return { kind: m.kind, w: d.width, h: d.height, parts: Object.keys(m.model.parts).length }
     }))
     expect(got).toEqual([
-      { kind: 'cow', w: 0.9, h: 1.4, hp: 10, parts: 6 },
-      { kind: 'pig', w: 0.9, h: 0.9, hp: 10, parts: 6 },
-      { kind: 'sheep', w: 0.9, h: 1.3, hp: 8, parts: 6 },
-      { kind: 'chicken', w: 0.4, h: 0.7, hp: 4, parts: 6 },
+      { kind: 'cow', w: 0.9, h: 1.4, parts: 6 },
+      { kind: 'pig', w: 0.9, h: 0.9, parts: 6 },
+      { kind: 'sheep', w: 0.9, h: 1.3, parts: 6 },
+      { kind: 'chicken', w: 0.4, h: 0.7, parts: 6 },
     ])
     await still(page)
     await look(page, { heading: 0, pitch: 0.3 })
@@ -120,120 +118,6 @@ test.describe('wandering', () => {
   })
 })
 
-test.describe('hitting one', () => {
-  test('a punch does 1, flashes red, knocks it back and makes it panic', async ({ page }) => {
-    const id = await summon(page, 'cow', 0, 2)
-    await waitTicks(page, 10)
-    await still(page)
-    await centreMouse(page)
-    await look(page, { heading: 0, pitch: 0.3 })
-    const before = await mob(page, id)
-    await page.mouse.down()
-    await page.mouse.up()
-    await waitTicks(page, 2)
-    const after = await mob(page, id)
-    expect(after.health).toBe(before.health - 1)
-    expect(after.hurt).toBeGreaterThan(0)
-    expect(after.panic).toBeGreaterThan(0)
-    await waitTicks(page, 8)
-    const pushed = await mob(page, id)
-    // Away from the player, who is at -Z of it.
-    expect(pushed.pos[2]).toBeGreaterThan(before.pos[2] + 0.3)
-  })
-
-  test('weapons hit like vanilla\'s, and a swing before the cooldown is weak', async ({ page }) => {
-    const w = await page.evaluate(async () => {
-      const { weaponOf } = await window.__src('mobs.js')
-      const { itemId } = await window.__src('items.js')
-      return [weaponOf(itemId('iron_sword')), weaponOf(itemId('diamond_axe')), weaponOf(0)]
-    })
-    expect(w).toEqual([{ damage: 6, speed: 1.6 }, { damage: 9, speed: 1 }, { damage: 1, speed: 4 }])
-
-    const id = await summon(page, 'cow', 0, 2)
-    await waitTicks(page, 10)
-    await still(page)
-    await centreMouse(page)
-    await look(page, { heading: 0, pitch: 0.3 })
-    const hp = await page.evaluate(async (i) => {
-      const { itemId } = await window.__src('items.js')
-      const g = window.game
-      g.inventory.slots[g.inventory.selected] = { id: itemId('iron_sword'), count: 1 }
-      const m = g.mobs.list.find(q => q.id === i)
-      await new Promise(r => setTimeout(r, 900)) // a full charge
-      g.mobs.attack()
-      const first = m.health
-      m.invulnerable = 0
-      g.mobs.attack() // no time to recharge
-      return [first, m.health]
-    }, id)
-    expect(hp[0]).toBeCloseTo(4, 5)
-    // 6 * (0.2 + 0.8 * charge^2) with charge near 0: a little over 1.
-    expect(4 - hp[1]).toBeGreaterThan(1.1)
-    expect(4 - hp[1]).toBeLessThan(1.6)
-  })
-
-  test('killing a cow drops beef and maybe leather, and the body rolls over', async ({ page }) => {
-    const id = await summon(page, 'cow', 0, 3)
-    await waitTicks(page, 10)
-    const before = await page.evaluate(() => window.game.drops.list.length)
-    await page.evaluate((i) => {
-      const m = window.game.mobs.list.find(q => q.id === i)
-      m.invulnerable = 0
-      window.game.mobs.hurt(m, 100)
-    }, id)
-    await waitTicks(page, 3)
-    const drops = await page.evaluate(() => window.game.drops.list
-      .map(d => window.game.itemName(d.id)))
-    expect(drops.length).toBeGreaterThan(before)
-    expect(drops).toContain('Raw Beef')
-    for (const name of drops) expect(['Raw Beef', 'Leather']).toContain(name)
-    // Still there, dying, for 20 ticks; then gone.
-    expect(await mob(page, id)).not.toBeNull()
-    await page.waitForTimeout(1300)
-    expect(await mob(page, id)).toBeNull()
-  })
-
-  test('the loot tables', async ({ page }) => {
-    const tables = await page.evaluate(() => {
-      const S = window.game.mobs.SPECIES
-      return {
-        cow: S.cow.loot({}), pig: S.pig.loot({}),
-        sheep: S.sheep.loot({ wool: 'black' }), chicken: S.chicken.loot({}),
-      }
-    })
-    expect(tables).toEqual({
-      cow: [['leather', 0, 2], ['beef', 1, 3]],
-      pig: [['porkchop', 1, 3]],
-      sheep: [['black_wool', 1, 1], ['mutton', 1, 2]],
-      chicken: [['feather', 0, 2], ['chicken', 1, 1]],
-    })
-  })
-
-  test('a click on a mob does not mine the block behind it', async ({ page, terrain }) => {
-    await terrain.keep([-1, SURFACE_Y - 1, 1], [1, SURFACE_Y - 1, 4])
-    await still(page)
-    const id = await summon(page, 'cow', 0, 2)
-    await waitTicks(page, 10)
-    await useCreative(page)
-    await centreMouse(page)
-    await look(page, { heading: 0, pitch: 0.45 })
-    const aim = await page.evaluate(() => ({
-      mob: window.game.mobs.targeted() !== null,
-      block: window.noa.targetedBlock ? [...window.noa.targetedBlock.position] : null,
-    }))
-    expect(aim.mob).toBe(true)
-    expect(aim.block).not.toBeNull()
-    const was = await page.evaluate(([x, y, z]) => window.noa.getBlock(x, y, z), aim.block)
-    // One tick of holding. The knockback moves the cow out of the way over
-    // the next few, after which holding WOULD mine, as it does in vanilla.
-    await page.mouse.down()
-    await waitTicks(page, 1)
-    await page.mouse.up()
-    expect(await page.evaluate(([x, y, z]) => window.noa.getBlock(x, y, z), aim.block)).toBe(was)
-    expect((await mob(page, id)).health).toBeLessThan(10)
-  })
-})
-
 test.describe('chickens', () => {
   test('a chicken lays an egg when its timer runs out, and flutters down', async ({ page }) => {
     const id = await summon(page, 'chicken', 0, 3)
@@ -298,7 +182,6 @@ test.describe('commands', () => {
     expect(await page.evaluate(() => window.game.mobs.count)).toBe(2)
     expect(sys(await chatCommand(page, '/kill @e[type=minecraft:cow]'))).toEqual(['Killed Cow'])
     expect(sys(await chatCommand(page, '/kill @e[type=sheep]'))).toEqual(['No entity was found'])
-    await page.waitForTimeout(1300)
     expect(await page.evaluate(() => window.game.mobs.list.map(m => m.kind))).toEqual(['pig'])
   })
 })
