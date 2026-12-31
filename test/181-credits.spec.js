@@ -9,7 +9,8 @@ import { chatCommand } from './helpers/world.js'
  * XSSheep and the CE contributors, both CC BY-SA 4.0, both modified) and
  * every sound whose licence asks for attribution must be credited on a screen
  * a visitor can reach, with a link to each source, and the texture atlas is
- * said to be CC BY-SA 4.0. The lines come from textures-src/credits.json and
+ * said to be CC BY-SA 4.0, and so must every third-party photo hung as a
+ * painting (paintings-src/credits.json). The lines come from textures-src/credits.json and
  * sounds-src/free/credits.json through src/credits.js, so these assertions
  * read the same files: add a sound without a credit line and this fails.
  *
@@ -19,6 +20,7 @@ import { chatCommand } from './helpers/world.js'
  */
 const TEXTURES = JSON.parse(readFileSync(new URL('../textures-src/credits.json', import.meta.url), 'utf8'))
 const SOUNDS = JSON.parse(readFileSync(new URL('../sounds-src/free/credits.json', import.meta.url), 'utf8'))
+const PHOTOS = JSON.parse(readFileSync(new URL('../paintings-src/credits.json', import.meta.url), 'utf8'))
 const ATTRIBUTED = SOUNDS.filter((s) => !/^CC0/i.test(s.licence))
 
 function expectCredits(text, hrefs) {
@@ -38,10 +40,25 @@ function expectCredits(text, hrefs) {
     }
   }
   expect(hrefs.some((h) => h.endsWith('/sounds/credits.json'))).toBe(true)
+  // Third-party photos hung as paintings: one line each, linked to the file
+  // page, and a CC BY-SA photo says the painting is CC BY-SA too.
+  for (const p of PHOTOS) {
+    const line = text.split('\n').find((l) => l.startsWith(`${p.title} photo by ${p.author}, ${p.licence}`))
+    expect(line, p.title).toBeTruthy()
+    if (p.shareAlike) expect(line).toContain(`this painting is ${p.licence} too`)
+    expect(hrefs, p.url).toContain(p.url)
+  }
 }
 
 test('every attributed asset has a credit entry with a URL and a licence', () => {
   expect(TEXTURES.length).toBeGreaterThanOrEqual(2)
+  for (const p of PHOTOS) {
+    expect(p.author, p.title).toBeTruthy()
+    expect(p.licence, p.title).toMatch(/^CC(0| BY)/)
+    expect(p.url, p.title).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/)
+    expect(p.modified, p.title).toBeTruthy()
+    for (const f of p.files) expect(() => readFileSync(new URL(`../paintings-src/${f}`, import.meta.url)), f).not.toThrow()
+  }
   for (const s of SOUNDS) {
     expect(s.author, JSON.stringify(s)).toBeTruthy()
     expect(s.licence, JSON.stringify(s)).toMatch(/^CC(0| BY)/)

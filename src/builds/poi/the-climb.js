@@ -52,7 +52,7 @@
  * summarised in docs/pois/the-climb.md.
  */
 import { wordRows, wordWidth } from '../lettering.js'
-import { streetLamp, paintingSlot } from '../kit.js'
+import { streetLamp } from '../kit.js'
 
 export const SIZE = { w: 74, d: 76 }
 export const meta = {
@@ -519,17 +519,6 @@ function start(s) {
   s.box([x0 - 1, 8, z + 1], [x0 + w, 8, z + 1], 'mossy_cobblestone')
   s.pattern({ at: [x0, 2, z], plane: 'xy', legend: { '#': 'gold_block' }, rows: wordRows(text) })
   s.set(x0 - 1, 1, z, 'glowstone'); s.set(x0 + w, 1, z, 'glowstone')
-
-  /* A PICTURE SLOT on the left of the walk in, facing it (+x): a short
-   * cobblestone wall with glowstone at each end of its cap, like the plaque.
-   * Evan's picture hangs only once 'the_climb' is a row in src/paintings.js.
-   * No caption: this POI has no signs (header). */
-  for (let pz = 4; pz <= 8; pz++) {
-    s.set(1, 0, pz, 'mossy_cobblestone')
-    s.box([1, 1, pz], [1, 2, pz], 'cobblestone')
-    s.set(1, 3, pz, pz === 4 || pz === 8 ? 'glowstone' : 'mossy_cobblestone')
-  }
-  paintingSlot(s, { name: 'the_climb', w: 3, h: 2, at: [2, 1, 5], facing: 'west' })
 }
 
 /* ====================================================================== *

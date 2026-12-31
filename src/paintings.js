@@ -157,6 +157,37 @@ export const CUSTOM_PAINTINGS = [
     w: 5,
     h: 3,
   },
+  /* The real buildings, beside the builds of them, so a visitor can compare.
+   * Third-party photos from Wikimedia Commons, credited in
+   * paintings-src/credits.json (and so on every credits screen). Each source
+   * is pre-cropped to the frame's aspect, so the build's centre crop is a
+   * no-op and the framing is chosen, not automatic. */
+  {
+    // CC BY 4.0, Ajay Suresh. The plaza side, terraces stepping up.
+    name: 'harvard_science_center',
+    title: 'Harvard Science Center',
+    source: 'harvard_science_center.jpg',
+    w: 5,
+    h: 3,
+  },
+  {
+    // CC BY-SA 4.0, Dead.rabbit. A portrait shot of the tower, cropped to
+    // its base: the "One Post" lettering and the Montgomery / Post sign.
+    name: 'patronus_sf',
+    title: 'One Post Street, San Francisco',
+    source: 'patronus_sf.jpg',
+    w: 3,
+    h: 2,
+  },
+  {
+    // CC BY-SA 4.0, Kidfly182. Swappable: Evan has not picked this slot's
+    // picture; the building the office was in is the placeholder choice.
+    name: 'nologo_ny',
+    title: 'The Cable Building, 611 Broadway',
+    source: 'nologo_ny.jpg',
+    w: 3,
+    h: 2,
+  },
 ]
 
 /** name -> { name, w, h, custom:true, ... } */

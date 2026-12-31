@@ -1,0 +1,35 @@
+[
+  {
+    "files": ["harvard_science_center.jpg"],
+    "painting": "harvard_science_center",
+    "title": "Harvard Science Center",
+    "author": "Ajay Suresh",
+    "url": "https://commons.wikimedia.org/wiki/File:Harvard_Science_Center_(54941166095).jpg",
+    "original": "https://www.flickr.com/photos/ajay_suresh/54941166095/",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "modified": "cropped to 5:3 and scaled"
+  },
+  {
+    "files": ["patronus_sf.jpg"],
+    "painting": "patronus_sf",
+    "title": "McKesson Plaza (One Post Street)",
+    "author": "Dead.rabbit",
+    "url": "https://commons.wikimedia.org/wiki/File:McKesson_Plaza_2021.jpg",
+    "licence": "CC BY-SA 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "modified": "cropped to the base of the tower at 3:2 and scaled",
+    "shareAlike": true
+  },
+  {
+    "files": ["nologo_ny.jpg"],
+    "painting": "nologo_ny",
+    "title": "Cable Building, 611 Broadway",
+    "author": "Kidfly182",
+    "url": "https://commons.wikimedia.org/wiki/File:Cable_Building_May_2022.jpg",
+    "licence": "CC BY-SA 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "modified": "cropped to 3:2 and scaled",
+    "shareAlike": true
+  }
+]

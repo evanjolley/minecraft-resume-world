@@ -433,10 +433,10 @@ function lectureHall(s) {
   // chalkboard and projection screen on the inside of the flat wall
   s.box([cx, 1, cz - 8], [cx, 4, cz + 4], 'black_concrete')
   s.box([cx, 6, cz - 6], [cx, 11, cz + 2], 'white_concrete')
-  // A picture slot: Evan's picture as the slide on the projection screen,
-  // the white screen round it as the frame, the stage lights in front of it.
-  // The caption hangs on the chalkboard below. Hangs only once
-  // 'harvard_science_center' is a row in src/paintings.js.
+  // A picture slot: a photo of the real Science Center as the slide on the
+  // projection screen, the white screen round it as the frame, the stage
+  // lights in front of it. The caption hangs on the chalkboard below. Hangs
+  // only while 'harvard_science_center' is a row in src/paintings.js.
   paintingSlot(s, { name: 'harvard_science_center', w: 5, h: 3, at: [cx + 1, 8, cz - 4], facing: 'west', sign: [cx + 1, 2, cz - 2] })
   // stage
   s.box([cx + 1, -1, cz - 9], [cx + 5, -1, cz + 9], 'spruce_planks')
