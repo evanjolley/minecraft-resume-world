@@ -44,7 +44,9 @@ test.afterEach(async ({ page }) => { await resetEvan(page) })
 test('walking away from the visitor, his head faces where he is going', async ({ page }) => {
   const start = await evanAt(page)
   // The visitor two blocks behind him; he walks six blocks the other way.
-  await teleport(page, start[0] - 2, SURFACE_Y + 1, start[2])
+  // West, -x: six east of him the hub's plaques by spawn (x 6 and 7) stand
+  // in his way, and the walk round them is not "where he is going".
+  await teleport(page, start[0] + 2, SURFACE_Y + 1, start[2])
   await settleOnGround(page)
   const r = await page.evaluate(async ({ target, src }) => {
     const e = window.game.aiEvan
@@ -59,7 +61,7 @@ test('walking away from the visitor, his head faces where he is going', async ({
     await e.walkTo(target)
     window.noa.off('tick', f)
     return samples
-  }, { target: [start[0] + 6, start[2]], src: SEEDED })
+  }, { target: [start[0] - 6, start[2]], src: SEEDED })
 
   const delta = (a, b) => {
     let d = (b - a) % (Math.PI * 2)
@@ -88,7 +90,8 @@ test('standing near the visitor, he looks at them sometimes, not every tick', as
   /* Five blocks off: inside LookAtPlayerGoal's 8, outside the greeting, and
    * marked talking so no greeting opens a conversation and holds his gaze. */
   await page.evaluate(() => window.game.aiEvan._setTalking(true))
-  await teleport(page, start[0] + 5, SURFACE_Y + 1, start[2])
+  // West: five east of him is the hub's plaque at x 7.
+  await teleport(page, start[0] - 5, SURFACE_Y + 1, start[2])
   await settleOnGround(page)
   // A greeting from an earlier test is a conversation; let it go quiet first.
   await page.waitForFunction(() => !window.game.aiEvan.look.engaged, null, { timeout: 15000 })

@@ -349,7 +349,8 @@ test('a block will not place inside him, and places one block over',
 test('walk_to moves him across the ground and stops him there',
   async ({ page }) => {
     const start = await evanAt(page)
-    const target = [start[0] + 4, start[2]]
+    /* West, -x: four east of him is the hub's plaque by spawn (x 6). */
+    const target = [start[0] - 4, start[2]]
 
     const result = await page.evaluate((t) => window.game.aiEvan.walkTo(t), target)
 
