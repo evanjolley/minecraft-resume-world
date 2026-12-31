@@ -14,7 +14,8 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 - **Performance** (`docs/EFFICIENCY.md`, `docs/HEALTH.md`). Real GPU boot under 1 s and 60 fps at every POI. Light and sky seeding run in 5 ms slices, a chunk's first mesh waits for its neighbours, and terrain stays byte-identical. Asset folders are content-hashed and cached for a year. 4G cold first frame 1.6 s, repeat visit 0 KB
 - **Production build.** `npm run build:deploy` ships the free CE textures and CC sounds, never the local vanilla files in `public/`. Spec 160 fails on any 404 in the built site
 - **Tests.** About 1,270 specs. See the last full runs below
-- **Latest deploy** Worker version 7aed1bd3 (2026-12-30): floor hold on every far move (`src/floorHold.js`, spec 178), sign text follows its chunk (spec 179), AI Evan sink regression test (174), tests reach live modules through `window.__src` (spec 00), dead `/api/agent` path and other zombie code cut (-1,086 lines), Evan's 22 approved title-screen splashes, cologne and style notes in the corpus
+- **Latest deploy** Worker version cef006d5 (2026-12-30): free asset upgrade. REFI textures over Pixel Perfection CE (504/563 blocks, 126/155 items), the 22 Mojang-derived CE files removed, 29 credited sound sets (was 11), Credits panel on the title screen, in Options and as `/credits`, and an allow-list deploy gate (refi or ce only). Git history scrubbed of one private line and force-pushed on every branch
+- **Before that** 7aed1bd3: floor hold on every far move (`src/floorHold.js`, spec 178), sign text follows its chunk (spec 179), AI Evan sink regression test (174), `window.__src` (spec 00), -1,086 lines of zombie code, 22 approved splashes
 - **Before that** 976d34f2: (2026-12-30): boot canvas workaround runs once (boot median 551 -> 520 ms); light seeding pass (boot light 232 -> 58 ms, boot to fully lit 1127 -> 685 ms, light byte identical); respawn waits for the floor chunk (`holdUntilFloor` in `src/respawn.js`, found by the new play-like specs 174 to 177). Details in docs/EFFICIENCY.md
 - **Before that** 0aad63c9: lastRest floor fix (dc9e99d), style and skincare in the corpus. d881229e (2026-12-29): AI Evan voice pass (voice samples in `corpus/voice-samples.json`, mirroring, varied first-person fallbacks with a Sonnet retry on refusals or filtered replies, drift reminder every 4 turns, spec 173, report in `docs/ai-evan/research-human-voice.md`); contact address is contact@evanjolley.com everywhere (AI Evan, title screen Contact, /privacy); No Logo answer covers the US wind-down and Shenzhen "record label for physical products". Evals: fact 100%, trap 90%, never-say, red team, voice and declaude 100%, judge 3.72 (last judged run). Over-refusal (80%) and mirroring (57%) checks are new and still noisy
 - **Before that** bcb9aa19: render watchdog (`src/renderWatchdog.js`) and a clamped render lerp after Evan's black-screen reports, travel fade fail-safe, `game.renderState()` in every /bug; AI Evan's head follows vanilla look goals (spec 169); incomplete commands print the vanilla error, a usage line and clickable options (spec 171); spec 172 plays the production build from the title screen to every POI and checks the screen is never black
@@ -23,7 +24,12 @@ The spec is `docs/GOAL.md`. It overrides every older doc. The site is live at wo
 
 ### Last full runs
 
-On commit 565ecde (2026-12-30), chromium and webkit in parallel on a fresh vite:
+On the asset merge (2026-12-30), chromium and webkit in parallel on a fresh vite started from the repo root (Playwright's own webServer starts vite in test/ and serves 404s):
+
+- chromium: 1365 passed, 16 skipped, 3 failed. /help expectations missing /credits in 11 and 51 (fixed in d2d3152, both specs then 29/29 in both browsers); 30-death-messages:89 passed alone
+- webkit: 1356 passed, 24 skipped, 3 failed. The same /help pair, and 172-prod-never-black:196 passed alone
+
+Earlier, on 565ecde:
 
 - chromium: 1357 passed, 16 skipped, 1 failed (30-death-messages:89, passed 18/18 alone)
 - webkit: 1349 passed, 24 skipped, 1 failed (33-flight-decay:66, cruise 1.2% under its floor under load, passed 3/3 alone)
