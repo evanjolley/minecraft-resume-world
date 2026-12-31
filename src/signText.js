@@ -230,6 +230,20 @@ const fontSpec = () => `${GLYPH_H * SUPERSAMPLE}px Monocraft, monospace`
  * Rejected: a per-engine constant. It is the same class of mistake one level
  * up, and the next font rasteriser gets it wrong again.
  */
+const phaseOf = (profile, from = 0, to = profile.length) => {
+  const jump = new Float64Array(SUPERSAMPLE)
+  let any = false
+  for (let i = from + 1; i < to; i++) {
+    const d = Math.abs(profile[i] - profile[i - 1])
+    if (d) any = true
+    jump[i % SUPERSAMPLE] += d
+  }
+  if (!any) return -1
+  let best = 0
+  for (let i = 1; i < SUPERSAMPLE; i++) if (jump[i] > jump[best]) best = i
+  return best
+}
+
 function gridPhase(src, hiW, hiH) {
   const rows = new Float64Array(hiH), cols = new Float64Array(hiW)
   for (let y = 0; y < hiH; y++) {
@@ -239,16 +253,56 @@ function gridPhase(src, hiW, hiH) {
       cols[x] += a
     }
   }
-  const phaseOf = (profile) => {
-    const jump = new Float64Array(SUPERSAMPLE)
-    for (let i = 1; i < profile.length; i++) {
-      jump[i % SUPERSAMPLE] += Math.abs(profile[i] - profile[i - 1])
-    }
-    let best = 0
-    for (let i = 1; i < SUPERSAMPLE; i++) if (jump[i] > jump[best]) best = i
-    return best
-  }
   return [phaseOf(cols), phaseOf(rows)]
+}
+
+/*
+ * THE BOLD LETTERS, reported from play as "some letters just look bold for
+ * some reason", and the reason is in the font file, not the renderer.
+ *
+ * Monocraft is drawn on a 120-unit pixel grid (1080 to the em, 9 pixels), and
+ * 90 of its 95 printable glyphs sit on it. Five do not: f, i, k, l and t have
+ * a left side bearing of 60 units, so every edge they have is HALF A FONT
+ * PIXEL off the grid the rest of the font shares. gridPhase above votes with
+ * all 95 glyphs and the 90 win, which is right for them and wrong for these
+ * five: each 1-pixel stem of an l straddles two of the reduction's cells at
+ * exactly 32 of 64 subsamples each, the 50% rule (`covered < half`) keeps
+ * both, and the stem comes out two texels wide. The atlas had l, i, f, t and
+ * k at double weight, which on a sign reads exactly as "some letters bold".
+ *
+ * So the horizontal phase is measured PER GLYPH too, from the glyph's own
+ * column profile, and a glyph whose grid disagrees with the font's is
+ * reduced on its own grid. That moves the five half a font pixel left (the
+ * 4.5-pixel box 0.5..4.5 lands on 0..4, inside the 5 columns every other
+ * glyph uses), and every stem is one texel again.
+ *
+ * Vertical is left to the global vote: no Monocraft glyph has a half-pixel
+ * offset in y (checked against every outline point in the font), and a
+ * per-glyph vote over a 9-row cell is noisier than it needs to be.
+ *
+ * Rejected: rounding the 50% tie down (`covered <= half` is background). It
+ * makes the five letters one texel wide, but only by deleting half their
+ * outline at random per engine -- a tie at exactly 32 is not a stable thing
+ * to decide on when the two rasterisers anti-alias edges differently.
+ */
+function glyphPhaseX(src, hiW, col, row, globalX) {
+  const x0 = col * GLYPH_W * SUPERSAMPLE
+  const y0 = row * GLYPH_H * SUPERSAMPLE
+  const w = GLYPH_W * SUPERSAMPLE
+  const profile = new Float64Array(hiW)
+  for (let y = y0; y < y0 + GLYPH_H * SUPERSAMPLE; y++) {
+    for (let x = x0; x < x0 + w; x++) profile[x] += src[(y * hiW + x) * 4 + 3]
+  }
+  // One sample of empty space either side, so a stem on the cell edge counts.
+  const own = phaseOf(profile, Math.max(0, x0 - 1), Math.min(hiW, x0 + w + 1))
+  if (own < 0) return globalX
+  /*
+   * Shift by the SMALLER way round, and on an exact half (the only case the
+   * font has) toward +x in the source, which is the glyph moving left.
+   */
+  let d = (own - globalX + SUPERSAMPLE) % SUPERSAMPLE
+  if (d > SUPERSAMPLE / 2) d -= SUPERSAMPLE
+  return globalX + d
 }
 
 /**
@@ -297,16 +351,28 @@ function drawGlyphAtlas(texture) {
 
   for (let i = 0; i <= LAST_CHAR - FIRST_CHAR; i++) {
     const col = i % COLUMNS, row = Math.floor(i / COLUMNS)
+    const glyphX = glyphPhaseX(src, hiW, col, row, phaseX)
+    /*
+     * This glyph's own strip of the raster, half a font pixel either side of
+     * where the font's grid says it starts. A glyph reduced on its own,
+     * shifted grid has a last column that reaches into the NEXT glyph's
+     * first pixel, and at a 50% tie that pixel would be inked here too -- a
+     * stray dot after every l. Nothing outside the strip counts.
+     */
+    const lo = col * GLYPH_W * SUPERSAMPLE + phaseX - SUPERSAMPLE / 2
+    const hi = lo + GLYPH_W * SUPERSAMPLE
     for (let py = 0; py < GLYPH_H; py++) {
       for (let px = 0; px < GLYPH_W; px++) {
         // Coverage of one font pixel, as a count of its 64 subsamples.
         let covered = 0
-        const sx = (col * GLYPH_W + px) * SUPERSAMPLE + phaseX
+        const sx = (col * GLYPH_W + px) * SUPERSAMPLE + glyphX
         const sy = (row * GLYPH_H + py) * SUPERSAMPLE + phaseY
         for (let y = 0; y < SUPERSAMPLE; y++) {
           const gy = Math.min(hiH - 1, sy + y)
           for (let x = 0; x < SUPERSAMPLE; x++) {
-            covered += src[(gy * hiW + Math.min(hiW - 1, sx + x)) * 4 + 3] / 255
+            const gx = sx + x
+            if (gx < lo || gx >= hi || gx < 0 || gx >= hiW) continue
+            covered += src[(gy * hiW + gx) * 4 + 3] / 255
           }
         }
         if (covered < half) continue           // background, and it stays 0

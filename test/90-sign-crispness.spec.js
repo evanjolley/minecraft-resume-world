@@ -213,12 +213,12 @@ async function vantage(page, calZ) {
  * occluded its own text -- an empty photograph that the measurement happily
  * put a number on. The assertion is the guard.
  */
-async function plant(page) {
+async function plant(page, text = lines) {
   await setBlock(page, ID.stone, CX, PY + 1, CZ)
   await setBlock(page, ID.stone, CX, PY + 2, CZ)
   await setBlock(page, SIGN_SOUTH, CX, SIGN_Y, CZ)
   await page.evaluate(([x, y, z, t]) =>
-    window.game.signs.setSignText(x, y, z, t), [CX, SIGN_Y, CZ, lines])
+    window.game.signs.setSignText(x, y, z, t), [CX, SIGN_Y, CZ, text])
   await waitTicks(page, 6)
   await waitFrames(page, 4)
   expect(await page.evaluate(([x, y, z]) => window.noa.getBlock(x, y, z),
@@ -444,6 +444,115 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
       .toBeGreaterThan(0)
   })
 
+  /*
+   * EVERY STROKE THE SAME WEIGHT, reported from play as "some letters just
+   * look bold for some reason".
+   *
+   * They were bold, and in the atlas, not on the GPU. Monocraft draws f, i,
+   * k, l and t half a font pixel off the grid its other 90 glyphs share (a
+   * left side bearing of 60 units on a 120-unit pixel), so the 50% reduction
+   * in signText.js landed every one of their 1-pixel stems on a tie and kept
+   * both halves: two texels wide. Measured on a hub sign before the fix, a
+   * scanline through "Millard" read 5 4 10 10 9 pixels -- M at one font pixel,
+   * i and both l's at two.
+   *
+   * So this is stated at both ends. In the atlas, each of these letters has a
+   * single one-texel stem in the rows where it is only a stem. On screen, a
+   * line of nothing but stems -- l, i and the pipe, which has always been on
+   * the grid and is the control -- has every stem within one pixel of every
+   * other on every scanline that crosses all twelve. One pixel, not zero,
+   * because a font pixel is about 4.8 screen pixels at this vantage and
+   * NEAREST magnification at a non-integer scale gives 4 or 5 by phase. That
+   * is perspective and it is vanilla too; a bold stem is 9 or 10.
+   */
+  test('every stem is the same width: no letter is bold', async ({ page }) => {
+    const atlas = await page.evaluate(() => {
+      const tex = window.noa.rendering.getScene().textures
+        .find(t => t.name === 'sign-glyph-atlas')
+      const c = tex.getContext().canvas
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      const out = {}
+      // Cells are 8 x 11 (6 x 9 plus a texel of gutter), sixteen to a row.
+      for (const ch of 'filt|') {
+        const i = ch.charCodeAt(0) - 32
+        const x0 = (i % 16) * 8, y0 = Math.floor(i / 16) * 11
+        out[ch] = []
+        // Cell rows 5..7: the gutter, then font rows 4..6, the stem-only band
+        // every one of these five letters shares (dumped, not assumed).
+        for (let y = 5; y <= 7; y++) {
+          let n = 0
+          for (let x = 0; x < 8; x++) if (d[((y0 + y) * c.width + x0 + x) * 4 + 3]) n++
+          out[ch].push(n)
+        }
+      }
+      return out
+    })
+    console.log(`  stem texels: ${JSON.stringify(atlas)}`)
+    for (const [ch, rows] of Object.entries(atlas)) {
+      expect(rows, `"${ch}" has a stem that is not one texel wide`).toEqual([1, 1, 1])
+    }
+
+    await signRoom(page)
+    await stand(page, CZ + 2.2)
+    await plant(page, ['lllliiii||||'])
+    await levelWith(page, await vantage(page, CZ + 2.2))
+    await shot(page, 'sign-stems-close')
+
+    const buf = await page.screenshot({
+      clip: { x: BOARD.x, y: BOARD.y, width: BOARD.w, height: BOARD.h },
+      style: '#crosshair { visibility: hidden !important; }',
+    })
+    const rows = await page.evaluate(([url, ink]) => new Promise((resolve) => {
+      const img = new Image()
+      img.onload = () => {
+        const c = document.createElement('canvas')
+        c.width = img.width; c.height = img.height
+        const g = c.getContext('2d')
+        g.drawImage(img, 0, 0)
+        const d = g.getImageData(0, 0, c.width, c.height).data
+        const out = []
+        for (let y = 0; y < c.height; y++) {
+          const widths = []
+          let n = 0
+          for (let x = 0; x < c.width; x++) {
+            const i = (y * c.width + x) * 4
+            if ((d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10 < ink) n++
+            else if (n) { widths.push(n); n = 0 }
+          }
+          if (n) widths.push(n)
+          out.push(widths)
+        }
+        resolve(out)
+      }
+      img.src = url
+    }), [`data:image/png;base64,${buf.toString('base64')}`, INK])
+
+    /*
+     * The scanlines in font rows 3 to 5 of the line, which is where l, i and
+     * | are all a bare stem. Rows 0..6 are the ink's full height (the l's top
+     * serif to the feet), so the band is found from the ink rather than
+     * hard-coded, with a pixel of margin at each font-row boundary. The feet
+     * also cross twelve runs, two texels wide each, and counting them would
+     * fail a correct atlas -- which the first run of this test did.
+     */
+    const inked = rows.map((r, y) => (r.length ? y : -1)).filter(y => y >= 0)
+    const top = inked[0], bottom = inked[inked.length - 1]
+    const scale = (bottom - top + 1) / 7
+    const stems = rows.filter((r, y) => {
+      const f = (y - top) / scale
+      return f > 3 + 1 / scale && f < 6 - 1 / scale && r.length === 12
+    })
+    const all = stems.flat()
+    const lo = Math.min(...all), hi = Math.max(...all)
+    console.log(`  stem rows ${stems.length}, widths ${lo}..${hi}, `
+      + `first ${JSON.stringify(stems[0])}`)
+
+    // The sample first: a crop with no stem rows would pass anything.
+    expect(stems.length, 'no scanline crosses all twelve stems').toBeGreaterThan(6)
+    expect(lo, 'a stem narrower than two pixels is not this vantage').toBeGreaterThan(2)
+    expect(hi - lo, 'one stem is wider than another: a bold letter').toBeLessThanOrEqual(1)
+  })
+
   test('the glyph atlas is a pixel grid, not a resampled photograph of one',
     async ({ page }) => {
       /*
@@ -487,11 +596,12 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
        * assumed the font's pixel grid started at the cell corner, which is
        * true in Chromium and four texels out in WebKit, and Safari got 1756
        * ink texels of solid blobs with every counter filled while Chromium
-       * got a clean 1144. Both engines now reduce to the same bitmap because
+       * got a clean 1144 (1106 since the five half-pixel letters
+       * stopped being bold: see glyphPhaseX). Both engines now reduce to the same bitmap because
        * the reduction measures the grid instead of assuming it -- see
        * gridPhase in signText.js. A number, not a range, because two
        * rasterisers agreeing exactly is the whole claim.
        */
-      expect(a.ink, 'the two engines disagree about the font').toBe(1144)
+      expect(a.ink, 'the two engines disagree about the font').toBe(1106)
     })
 })
