@@ -520,11 +520,23 @@ function lamps(p) {
 /* Inside: floors to the walls, a stair to every storey, furniture, lamps  */
 /* ---------------------------------------------------------------------- */
 
-/** Feet heights and ceilings of a shellWithReveals building. */
-function levels(H, storeys) {
-  const sh = Math.floor((H - 1) / storeys)
-  const ys = Array.from({ length: storeys }, (_, k) => k ? k * sh + 1 : 0)
-  return { ys, ceils: ys.map((_, k) => k < storeys - 1 ? (k + 1) * sh : H) }
+/**
+ * Re-floor a shellWithReveals building with three blocks of head room a
+ * storey (its own slabs leave two): the old slabs come out, new ones go in
+ * every four blocks and step round the glass where they cross a window row.
+ */
+function refloor(p, { x0, x1, z0, z1 }, H, storeys, bay) {
+  const old = Math.floor((H - 1) / storeys)
+  for (let k = 1; k < storeys; k++) p.box([x0 + 2, k * old, z0 + 2], [x1 - 2, k * old, z1 - 2], 'air')
+  const ys = [0]
+  for (let y = 3; y < H - 3; y += 4) ys.push(y + 1)
+  const glassRow = (/** @type {number} */ y) => y % old === 1 || y % old === 2
+  const pane = (/** @type {number} */ a, /** @type {number} */ a0) => (a - a0) % bay === 1
+  for (const y of ys.slice(1)) for (let x = x0 + 1; x < x1; x++) for (let z = z0 + 1; z < z1; z++) {
+    const glass = ((z === z0 + 1 || z === z1 - 1) && pane(x, x0 + 2)) || ((x === x0 + 1 || x === x1 - 1) && pane(z, z0 + 2))
+    if (!(glass && glassRow(y - 1))) p.set(x, y - 1, z, 'spruce_planks')
+  }
+  return { ys, ceils: ys.map((_, k) => k < ys.length - 1 ? ys[k + 1] - 1 : H) }
 }
 
 /** A doorway through a reveal wall: the wall line, the glass behind it, the pier or sill before it. */
@@ -536,9 +548,8 @@ function opening(p, axis, at, a) {
 /**
  * One building: `doors` as [axis, wall, a], ground floor `first`, upper floors `rest`.
  */
-function fitOut(p, { x0, x1, z0, z1 }, H, storeys, doors, first, rest, at = [x0 + 3, z0 + 5]) {
-  const { ys, ceils } = levels(H, storeys)
-  ys.slice(1).forEach(y => p.box([x0 + 1, y - 1, z0 + 1], [x1 - 1, y - 1, z1 - 1], 'spruce_planks'))
+function fitOut(p, { x0, x1, z0, z1 }, H, storeys, doors, first, rest, at = [x0 + 3, z0 + 5], bay = 3) {
+  const { ys, ceils } = refloor(p, { x0, x1, z0, z1 }, H, storeys, bay)
   const well = stairwell(p, at[0], at[1], ys, { fam: 'spruce' })
   const keep = [well]
   for (const [axis, wall, a] of doors) {
@@ -555,7 +566,7 @@ function fitOut(p, { x0, x1, z0, z1 }, H, storeys, doors, first, rest, at = [x0 
 function interiors(p) {
   for (const c of YARD.canaday) {
     const mx = (c.x0 + c.x1) >> 1
-    fitOut(p, c, 17, 5, [['x', c.z0, mx], ['x', c.z1, mx]], 'common', 'dorm')
+    fitOut(p, c, 17, 5, [['x', c.z0, mx], ['x', c.z1, mx]], 'common', 'dorm', undefined, 4)
   }
   const st = YARD.stoughton
   fitOut(p, st, 16, 4, [['z', st.x0, st.z0 + 8], ['z', st.x0, st.z1 - 8]], 'common', 'dorm', [st.x0 + 3, st.z0 + 14])

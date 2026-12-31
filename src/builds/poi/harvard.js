@@ -609,7 +609,6 @@ const inner = (/** @type {{ x0: number, x1: number, z0: number, z1: number }} */
 const HALL_DOORS = { z0: 14, z1: 17 }   // an east-west corridor through every storey
 
 function interiors(s) {
-  const L = 'ochre_froglight'
   const bar = { x0: RING.x0, x1: RING.x1, z0: N, z1: COURT.z0 - 1 }
   const sides = [{ x0: RING.x0, x1: COURT.x0 - 1, z0: COURT.z0, z1: COURT.z1 }, { x0: COURT.x1 + 1, x1: RING.x1, z0: COURT.z0, z1: COURT.z1 }]
   const well = stairwell(s, SLAB.x0 + 1, 9, feet(SLAB.n), { fam: 'polished_andesite' })
@@ -626,16 +625,16 @@ function interiors(s) {
   const ground = { x0: BELLOWS[0].x0, x1: ARCADE.x1, z0: 68, z1: 74 }
   const plazaDoors = [{ x0: 80, x1: 86, z0: 84, z1: 90 }, { x0: 102, x1: 108, z0: 80, z1: 86 }]
   const keep = [well, corridor, ...sideKeep, lift, oxford, ground, ...plazaDoors]
-  feet(SLAB.n).forEach((y, k) => storey(s, inner(SLAB), y, y + 4, k === 0 ? 'common' : k % 2 ? 'office' : 'lab', { keep, lamps: k > 0, light: L }))
-  feet(8).forEach((y, k) => storey(s, inner(bar), y, y + 4, 'lab', { keep, lamps: k > 0, light: L }))
-  for (const m of sides) feet(3).forEach((y) => storey(s, inner(m), y, y + 4, 'office', { keep, size: 4, light: L }))
-  storey(s, inner(CABOT), 10, 14, 'library', { keep, light: L })
+  feet(SLAB.n).forEach((y, k) => storey(s, inner(SLAB), y, y + 4, k === 0 ? 'common' : k % 2 ? 'office' : 'lab', { keep, lamps: k > 0 }))
+  feet(8).forEach((y, k) => storey(s, inner(bar), y, y + 4, 'lab', { keep, lamps: k > 0 }))
+  for (const m of sides) feet(3).forEach((y) => storey(s, inner(m), y, y + 4, 'office', { keep, size: 4 }))
+  storey(s, inner(CABOT), 10, 14, 'library', { keep })
   BELLOWS.forEach((b, i) => feet(b.n).forEach((y, k) =>
-    storey(s, inner(b), y, y + 4, k === 0 && i === 1 ? 'dining' : 'classroom', { keep, light: L })))
+    storey(s, inner(b), y, y + 4, k === 0 && i === 1 ? 'dining' : 'classroom', { keep })))
   // a board at the front of every classroom storey
   for (const b of BELLOWS) for (const y of feet(b.n).slice(1)) s.box([b.x0 + 3, y + 1, N + 1], [b.x1 - 3, y + 2, N + 1], 'black_concrete')
   // the Clover cafe end of Cabot: tables under low lamps
-  storey(s, { x0: CABOT.x0 + 1, x1: 54, z0: 86, z1: CABOT.z1 - 1 }, 0, 9, 'common', { keep: [{ x0: 47, x1: 55, z0: 89, z1: 93 }], size: 5, light: L })
+  storey(s, { x0: CABOT.x0 + 1, x1: 54, z0: 86, z1: CABOT.z1 - 1 }, 0, 9, 'common', { keep: [{ x0: 47, x1: 55, z0: 89, z1: 93 }], size: 5 })
   observatory(s)
 }
 

@@ -17,7 +17,7 @@
  * roof, at the north edge of Harvard Yard just south of the plaza.
  */
 import { cellHash } from '../night.js'
-import { stairwell, storey, pendants, portraits, fireplace, stair, door } from './harvard-rooms.js'
+import { stairwell, storey, pendants, portraits, fireplace, stair, door, hang } from './harvard-rooms.js'
 
 const BRICK = 'bricks'
 const LAMP = 'sea_lantern'
@@ -95,7 +95,7 @@ function nave(p) {
       lancet(p, (aa, y, k) => p.set(aa, y, z, k), a, 4, 10, 3, glass)
       p.box([a - 1, 3, z + out], [a + 1, 3, z + out], 'stone_brick_slab')
       // a light inside some windows: the hall at night, through stained glass
-      if (cellHash(a, 1, z, 9) < 0.55) p.set(a, 7, z - out, LIT)
+      if (cellHash(a, 1, z, 9) < 0.55) hang(p, a, 7, z - out, eave)
       // a low window to the commons below the hall
       p.set(a, 1, z, 'glass')
     }
@@ -137,7 +137,7 @@ function transept(p) {
   for (const [x, out] of [[x0, -1], [x1, 1]]) {
     for (const z of [74, 79, 115, 120]) {
       lancet(p, (a, y, k) => p.set(x, y, a, k), z, 4, 10, 3, STAINED[(z + x) % STAINED.length])
-      if (cellHash(x, 2, z, 4) < 0.6) p.set(x - out, 7, z, LIT)
+      if (cellHash(x, 2, z, 4) < 0.6) hang(p, x - out, 7, z, eave)
     }
   }
 }
@@ -169,7 +169,7 @@ function sanders(p) {
         p.box([x, 0, z], [x, eave - 1, z], 'air')
         p.set(x, eave, z, BRICK)
         // lights inside the drum, near the walls, for the windows at night
-        if (x < cx && (x + z) % 5 === 0 && cellHash(x, 3, z, 2) < 0.5 && (!inside(x - 2, z, R) || !inside(x, z - 2, R) || !inside(x, z + 2, R))) p.set(x, 7, z, LIT)
+        if (x < cx && (x + z) % 5 === 0 && cellHash(x, 3, z, 2) < 0.5 && (!inside(x - 2, z, R) || !inside(x, z - 2, R) || !inside(x, z + 2, R))) hang(p, x, 7, z, eave)
       }
     }
   }
@@ -292,15 +292,33 @@ function memorialInside(p) {
   towerStair(p)
 }
 
-/** Annenberg: long tables down the hall, portraits between the lancets, chandeliers. */
+/**
+ * Annenberg: a dark wood floor, panelling up to the glass, long tables and
+ * benches either side of a red runner, portraits, wrought-iron chandeliers.
+ */
 function annenberg(p) {
   const { x0, x1, z0, z1, eave } = NAVE, mz = (z0 + z1) >> 1
-  const keep = [{ x0: x0 + 1, x1: x0 + 3, z0: mz - 2, z1: mz + 2 }, { x0: x1 - 3, x1: x1 - 1, z0: mz - 2, z1: mz + 2 }]
-  storey(p, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1 }, 0, eave, 'dining', { keep, wood: 'dark_oak' })
+  p.box([x0 + 1, -1, z0 + 1], [x1 - 1, -1, z1 - 1], 'dark_oak_planks')
+  for (const z of [z0 + 1, z1 - 1]) for (let x = x0 + 1; x <= x1 - 1; x++) {
+    p.box([x, 0, z], [x, 2, z], 'dark_oak_planks')
+    p.set(x, 3, z, 'dark_oak_slab')
+  }
+  p.box([x0 + 1, 0, mz], [x1 - 1, 0, mz], 'red_carpet')
+  const aisle = { x0, x1, z0: mz - 1, z1: mz + 1 }
+  const ends = [{ x0: x0 + 1, x1: x0 + 3, z0, z1 }, { x0: x1 - 3, x1: x1 - 1, z0, z1 }]
+  storey(p, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 2, z1: z1 - 2 }, 0, eave, 'dining', { keep: [aisle, ...ends], wood: 'dark_oak', lamps: false })
   const cells = []
   for (let x = x1 - 2; x >= x0 + 4; x -= 5) cells.push(x)
-  portraits(p, cells.map(x => [x, z0 + 1]), 4, 'south')
-  portraits(p, cells.map(x => [x, z1 - 1]), 4, 'north')
+  portraits(p, cells.map(x => [x, z0 + 2]), 4, 'south')
+  portraits(p, cells.map(x => [x, z1 - 2]), 4, 'north')
+  for (let x = x0 + 4; x <= x1 - 4; x += 5) for (const z of [mz - 7, mz, mz + 7]) chandelier(p, x, z, 3, eave)
+}
+
+/** A cross of iron arms on a chain, a lantern under each arm. */
+function chandelier(p, x, z, y, ceil) {
+  p.box([x, y + 2, z], [x, ceil - 1, z], 'iron_bars')
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { p.set(x + dx, y + 1, z + dz, 'iron_bars'); p.set(x + dx, y, z + dz, 'lantern_hanging') }
+  p.set(x, y + 1, z, 'iron_bars')
 }
 
 /** The Memorial Transept: a runner between the porches, benches on the walls, lamps. */
@@ -324,9 +342,10 @@ function sandersSeats(p) {
     const h = tier(x, z)
     if (d < 6) { p.set(x, -1, z, 'spruce_planks'); continue }
     if (h) p.box([x, 0, z], [x, h - 1, z], 'dark_oak_planks')
-    if (Math.floor(d) % 3 === 1) {
+    if (Math.abs(z - sz) <= 1) { p.set(x, h, z, 'red_carpet'); continue }
+    if (Math.floor(d) % 3 !== 2) {
       const dx = x - sx, dz = z - sz
-      p.set(x, h, z, stair('dark_oak', Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'west' : 'east') : (dz < 0 ? 'north' : 'south')))
+      p.set(x, h, z, stair('spruce', Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'west' : 'east') : (dz < 0 ? 'north' : 'south')))
     }
   }
   pendants(p, { x0: cx - R + 2, x1: x1 - 1, z0: cz - R + 2, z1: cz + R - 2 }, eave, tier)
@@ -346,9 +365,8 @@ function towerStair(p) {
     p.clear([x, i + 1, z], [x, i + 3, z])
   }
   const cx = (x0 + x1) >> 1, cz = (z0 + z1) >> 1
-  p.box([cx, 18, cz], [cx, 27, cz], 'iron_bars'); p.set(cx, 17, cz, WARM_LAMP)
+  hang(p, cx, 18, cz, 28)
   p.set(cx, 38, cz + 3, LAMP)
   for (const [x, z] of [[x1 - 2, z0 + 2], [x0 + 2, z0 + 2], [x1 - 2, z0 + 3]]) p.set(x, 35, z, 'barrel')
   p.box([cx - 1, 35, cz - 1], [cx + 1, 35, cz + 1], 'brown_carpet')
 }
-const WARM_LAMP = 'shroomlight'

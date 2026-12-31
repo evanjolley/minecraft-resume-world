@@ -17,11 +17,19 @@ import { cellHash } from '../night.js'
 /** @typedef {(x: number, dy: number, z: number, k: string) => void} Put */
 
 export const WARM = 'shroomlight'
+/** A light flush in a low ceiling. */
+export const RECESSED = 'ochre_froglight'
+/** A lantern hung on a chain (iron bars) from the ceiling down to `ly`. @param {S} s */
+export function hang(s, /** @type {number} */ x, /** @type {number} */ ly, /** @type {number} */ z, /** @type {number} */ ceil) {
+  for (let y = ly + 1; y < ceil; y++) s.set(x, y, z, 'iron_bars')
+  s.set(x, ly, z, 'lantern_hanging')
+}
 const inRect = (/** @type {Rect} */ r, /** @type {number} */ x, /** @type {number} */ z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1
 /** A bottom stair; `facing` is the side its back is on, so a seat faces away from it. */
 export const stair = (/** @type {string} */ fam, /** @type {string} */ facing) => facing === 'north' ? `${fam}_stairs` : `${fam}_stairs_${facing}_bottom`
 const RUGS = ['red_carpet', 'blue_carpet', 'green_carpet', 'brown_carpet', 'gray_carpet', 'cyan_carpet']
 const BEDS = ['red', 'blue', 'green', 'gray', 'brown', 'light_blue']
+const POSTERS = ['alban', 'aztec', 'kebab', 'plant', 'meditative', 'wasteland']
 
 /**
  * A stairwell rising toward +z from (x, z): one flight per storey, the flights
@@ -29,7 +37,7 @@ const BEDS = ['red', 'blue', 'green', 'gray', 'brown', 'light_blue']
  * at x+2 and x+5. `ys` are the storeys' feet heights. Returns its footprint.
  * @param {S} s @param {number} x @param {number} z @param {number[]} ys
  */
-export function stairwell(s, x, z, ys, { fam = 'stone_brick', light = WARM } = {}) {
+export function stairwell(s, x, z, ys, { fam = 'stone_brick', light = RECESSED } = {}) {
   const rise = Math.max(...ys.slice(1).map((y, k) => y - ys[k]))
   const keep = { x0: x, x1: x + 5, z0: z - 1, z1: z + rise - 1 }
   ys.forEach((y, k) => {
@@ -64,19 +72,22 @@ function grid(r, size) {
 /**
  * Furnish one storey with feet at `y` and its ceiling block at `ceil`.
  * @param {S} s @param {Rect} r @param {number} y @param {number} ceil @param {Kind} kind
- * @param {{ keep?: Rect[], size?: number, lamps?: boolean, light?: string, wood?: string }} [o]
+ * @param {{ keep?: Rect[], size?: number, lamps?: boolean, wood?: string }} [o]
  */
-export function storey(s, r, y, ceil, kind, { keep = [], size = 6, lamps = true, light = WARM, wood = 'oak' } = {}) {
+export function storey(s, r, y, ceil, kind, { keep = [], size = 6, lamps = true, wood = 'oak' } = {}) {
   const free = (/** @type {number} */ x, /** @type {number} */ z) => inRect(r, x, z) && !keep.some(k => inRect(k, x, z))
   for (const c of grid(r, size)) {
     /** @type {Put} */
-    const put = (x, dy, z, k) => { if (inRect(c, x, z) && free(x, z) && dy < ceil - y) s.set(x, y + dy, z, k) }
+    const put = (x, dy, z, k) => {
+      if (!inRect(c, x, z) || !free(x, z) || dy >= ceil - y) return
+      if (k.startsWith('poster:')) hangPainting(s, [x, y + dy, z], 'south', k.slice(7))
+      else s.set(x, y + dy, z, k)
+    }
     MODULES[kind](put, c, { r, h: ceil - y, wood, seed: cellHash(c.x0, y, c.z0, 5) })
     const lx = (c.x0 + c.x1 + 1) >> 1, lz = (c.z0 + c.z1 + 1) >> 1
     if (!lamps || !free(lx, lz)) continue
-    const ly = ceil - y >= 4 ? y + 2 : ceil
-    for (let yy = ly + 1; yy < ceil; yy++) s.set(lx, yy, lz, 'iron_bars')
-    s.set(lx, ly, lz, light)
+    if (ceil - y >= 4) hang(s, lx, y + 2, lz, ceil)
+    else s.set(lx, ceil, lz, RECESSED)
   }
 }
 
@@ -130,10 +141,14 @@ const MODULES = {
     }
     const c = BEDS[Math.floor(seed * BEDS.length)]
     put(x0 + 1, 0, z1 - 1, `${c}_bed_south_foot`); put(x0 + 1, 0, z1, `${c}_bed_south_head`)
+    put(x0 + 2, 0, z1, 'barrel'); put(x0 + 2, 1, z1, 'lantern')                          // bedside table and lamp
     put(x1, 0, z0 + 1, `${wood}_slab`); put(x1, 0, z0 + 2, `${wood}_slab`); put(x1 - 1, 0, z0 + 1, stair(wood, 'west'))
-    put(x1, 0, z1 - 1, 'bookshelf'); put(x1, 0, z1, 'barrel'); put(x0 + 1, 0, z0 + 1, 'chest')
+    put(x1, 0, z1 - 1, 'bookshelf'); put(x1, 1, z1 - 1, 'bookshelf')
+    put(x1, 0, z1, 'barrel'); put(x1, 1, z1, 'barrel')                                      // wardrobe
+    put(x0 + 1, 0, z0 + 1, 'chest')
     const rug = RUGS[Math.floor(seed * 7) % RUGS.length]
     for (const [dx, dz] of [[2, 3], [3, 3], [2, 4], [3, 4]]) put(x0 + dx, 0, z0 + dz, rug)
+    if (z0 > r.z0) put(x0 + 2, 1, z0 + 1, `poster:${POSTERS[Math.floor(seed * 13) % POSTERS.length]}`)
   },
 }
 
@@ -142,11 +157,10 @@ const MODULES = {
  * floor height (for a raked theatre), the rods run up to the ceiling.
  * @param {S} s @param {Rect} r @param {number} ceil
  */
-export function pendants(s, r, ceil, floor = (/** @type {number} */ x, /** @type {number} */ z) => 0, size = 6, light = WARM) {
+export function pendants(s, r, ceil, floor = (/** @type {number} */ x, /** @type {number} */ z) => 0, size = 6) {
   for (const c of grid(r, size)) {
-    const x = (c.x0 + c.x1 + 1) >> 1, z = (c.z0 + c.z1 + 1) >> 1, ly = floor(x, z) + 2
-    for (let y = ly + 1; y < ceil; y++) s.set(x, y, z, 'iron_bars')
-    s.set(x, ly, z, light)
+    const x = (c.x0 + c.x1 + 1) >> 1, z = (c.z0 + c.z1 + 1) >> 1
+    hang(s, x, floor(x, z) + 2, z, ceil)
   }
 }
 
