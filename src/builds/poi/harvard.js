@@ -29,6 +29,7 @@
 import { wallSign, streetLamp, paintingSlot } from '../kit.js'
 import { cellHash } from '../night.js'
 import { memorialHall, holworthy } from './harvard-neighbours.js'
+import { harvardYard } from './harvard-yard.js'
 
 /*
  * The Science Center and its plaza are drawn in their own frame, `sc`, which
@@ -38,10 +39,25 @@ import { memorialHall, holworthy } from './harvard-neighbours.js'
  */
 export const DX = 106
 
+/*
+ * The plot grew south and west for the Yard and the Square
+ * (docs/pois/harvard-additions.md): +x is west and +z is south here, so
+ * nothing built before moved. The ceiling is 96 like SF, for Memorial
+ * Church's spire. Science Center roof lift: the observatory floor, y 45.
+ */
+const ROOF_Y = 45
+const LIFT_UP = { x0: 24 + DX, x1: 27 + DX, z0: 89, z1: 91 }
+const LIFT_DOWN = { x0: 24 + DX, x1: 26 + DX, z0: 90, z1: 92 }
 export const meta = {
-  size: { x: 200 + DX, y: 64, z: 195 },
+  size: { x: 331, y: 96, z: 326 },
   spawn: { x: 93 + DX, y: 0, z: 152, heading: Math.PI },   // at the Yard gate, facing the plaza (north)
   groundY: 0,
+  links: [
+    { id: 'science-center-roof-up', from: { min: [LIFT_UP.x0, 0, LIFT_UP.z0], max: [LIFT_UP.x1, 2, LIFT_UP.z1] },
+      to: { x: 25 + DX, y: ROOF_Y, z: 84, heading: Math.PI } },
+    { id: 'science-center-roof-down', from: { min: [LIFT_DOWN.x0, ROOF_Y, LIFT_DOWN.z0], max: [LIFT_DOWN.x1, ROOF_Y + 2, LIFT_DOWN.z1] },
+      to: { x: 25 + DX, y: 0, z: 86, heading: 0 } },
+  ],
 }
 export const SIZE = { w: meta.size.x, d: meta.size.z }
 
@@ -99,6 +115,8 @@ export function build(plot) {
   eastSide(plot)
   memorialHall(plot)
   holworthy(s)
+  roofDeck(s)
+  harvardYard(plot)
   // the one name plaque, on the wall beside the passage's plaza entrance
   wallSign(s, 115, 2, BELLOWS[1].z1 + 1, 'south', ['', 'Science Center', '', ''])
 }
@@ -179,7 +197,7 @@ function site(s) {
   s.rect([0, 0], [7, 60], -1, 'gray_concrete')
   for (let z = 0; z <= 51; z++) if (z % 6 < 3) s.set(4, -1, z, 'white_concrete')
   s.rect([0, 64], [7, 86], -1, P.pave)
-  s.rect([8, 0], [10, Z], -1, P.pave)
+  s.rect([8, 0], [10, YARD_EDGE], -1, P.pave)
   // Kirkland St. side: a sidewalk along the north face
   s.rect([11, 1], [160, 4], -1, P.pave)
 }
@@ -211,7 +229,7 @@ function plaza(s) {
   // street lights on Oxford St. and Kirkland St.
   const Z = meta.size.z - 1
   // (not at z 132: that one stood in the walk east to Memorial Hall)
-  for (let z = 6; z <= Z - 4; z += 14) if (z < 130 || z > 137) streetLamp(s, 9, z, { post: 'andesite_wall', head: 'lantern', h: 4 })
+  for (let z = 6; z <= YARD_EDGE - 4; z += 14) if (z < 130 || z > 137) streetLamp(s, 9, z, { post: 'andesite_wall', head: 'lantern', h: 4 })
   for (let x = 20; x <= 156; x += 14) streetLamp(s, x, 2, { post: 'andesite_wall', head: 'lantern', h: 4 })
 }
 
@@ -497,13 +515,14 @@ function yard(s) {
   // the gate piers carry lanterns, the first light the arrival sees
   for (const x of [GATE[0] - 1, GATE[1] + 1]) { s.pillar(x, YARD_EDGE, 0, 3, 'bricks'); s.set(x, 4, YARD_EDGE, 'lantern') }
   // brick path south from the gate
-  s.rect([GATE[0] + 2, YARD_EDGE], [GATE[1] - 2, Z], -1, 'bricks')
-  s.rect([20, 178], [160, 180], -1, 'bricks')
+  s.rect([GATE[0] + 2, YARD_EDGE], [GATE[1] - 2, 194], -1, 'bricks')
+  // (Canaday AB stands on the old west end of this walk)
+  s.rect([60, 178], [160, 180], -1, 'bricks')
   // elms (Holworthy Hall is drawn in harvard-neighbours.js)
-  for (const [x, z] of [[84, 160], [70, 160], [120, 186], [40, 162], [70, 186], [20, 186], [150, 186]]) elm(s, x, z)
+  for (const [x, z] of [[84, 160], [70, 160], [120, 186], [70, 186], [150, 186]]) elm(s, x, z)
   // Yard path lamps: black posts with lanterns along the brick walks
-  for (let z = YARD_EDGE + 6; z <= Z - 3; z += 10) for (const x of [GATE[0], GATE[1]]) streetLamp(s, x, z)
-  for (let x = 24; x <= 156; x += 16) streetLamp(s, x, 177)
+  for (let z = YARD_EDGE + 6; z <= 194; z += 10) for (const x of [GATE[0], GATE[1]]) streetLamp(s, x, z)
+  for (let x = 72; x <= 156; x += 16) streetLamp(s, x, 177)
 }
 
 function elm(s, x, z) {
@@ -541,3 +560,33 @@ function eastSide(p) {
 }
 
 const elmAt = (p, x, z) => elm(p, x, z)
+
+/*
+ * The observatory roof of the tall slab as a lookout (the real rooftop
+ * observatory, docs/pois/harvard.md): a rail round the edge, deck lamps, and
+ * a glass lift cabin whose floor sends you back down. The lift up stands just
+ * inside the slab's plaza door. The far Boston skyline will be drawn here
+ * later by the vista system; the sign points the way.
+ */
+function roofDeck(s) {
+  const { x0, x1, z0, z1 } = SLAB
+  const y = ROOF_Y
+  for (let x = x0; x <= x1; x++) { s.set(x, y, z0, 'iron_bars'); s.set(x, y, z1, 'iron_bars') }
+  for (let z = z0; z <= z1; z++) { s.set(x0, y, z, 'iron_bars'); s.set(x1, y, z, 'iron_bars') }
+  // deck lamps on short posts
+  for (const [x, z] of [[16, 12], [34, 12], [16, 34], [34, 34], [16, 62], [34, 62], [16, 88], [34, 88]]) {
+    s.set(x, y, z, 'polished_andesite'); s.set(x, y + 1, z, P.lamp)
+  }
+  // the lift cabin on the roof, glass on a steel frame, open to the north
+  const cx0 = LIFT_DOWN.x0 - DX - 1, cx1 = LIFT_DOWN.x1 - DX + 1, cz0 = LIFT_DOWN.z0 - 1, cz1 = LIFT_DOWN.z1 + 1
+  s.hollow([cx0, y, cz0], [cx1, y + 3, cz1], { walls: 'glass', ceiling: P.steel, inside: 'air' })
+  for (const [x, z] of [[cx0, cz0], [cx1, cz0], [cx0, cz1], [cx1, cz1]]) s.pillar(x, z, y, y + 3, P.steel)
+  s.box([cx0 + 1, y, cz0], [cx1 - 1, y + 2, cz0], 'air')
+  s.set((cx0 + cx1) >> 1, y + 3, (cz0 + cz1) >> 1, P.lamp)
+  wallSign(s, cx1 + 1, y + 1, cz0 + 1, 'west', ['', 'Boston', 'to the', 'south-east'])
+  // the car below, inside the plaza door: a lit glass box with a gap to step in
+  const lx0 = LIFT_UP.x0 - DX - 1, lx1 = LIFT_UP.x1 - DX + 1, lz0 = LIFT_UP.z0 - 1, lz1 = LIFT_UP.z1 + 1
+  s.hollow([lx0, 0, lz0], [lx1, 3, lz1], { walls: 'glass', ceiling: P.steel, inside: 'air' })
+  s.box([lx0 + 1, 0, lz1], [lx1 - 1, 2, lz1], 'air')
+  s.set((lx0 + lx1) >> 1, 3, (lz0 + lz1) >> 1, P.lamp)
+}
