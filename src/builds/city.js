@@ -79,6 +79,8 @@ export function volume(s, spec, registry) {
     const r = hash(bx, y, bz)
     if (r < p) {
       s.set(bx, y, bz, litKeys[Math.floor(hash(bz, y, bx) * litKeys.length)])
+      // Tinted glass swallows the glow at night; a lit room gets clear glass.
+      s.set(x, y, z, 'glass')
       emitters++
     }
   }

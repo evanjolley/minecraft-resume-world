@@ -74,6 +74,13 @@ async function go(page, id) {
   await expect.poll(() => page.evaluate(() => window.game.travel.currentPlace()), { timeout: 20000 }).toBe(id)
   await waitTicks(page, 30)
   await photoMode(page)
+  // TIME=midnight (or noon, or a tick count) for the night shots.
+  if (process.env.TIME) {
+    await page.keyboard.press('Slash')
+    await page.keyboard.type(`time set ${process.env.TIME}`)
+    await page.keyboard.press('Enter')
+    await waitTicks(page, 10)
+  }
 }
 
 const PLAN = {
@@ -107,15 +114,19 @@ const PLAN = {
     await frame(page, 'nologo-ny', 'ny-houston', [63, 1, 74], N, -0.45)
     await frame(page, 'nologo-ny', 'ny-mercer', [104, 1, 18], E + 0.35, -0.4)
     await frame(page, 'nologo-ny', 'ny-angelika', [104, 2, 62], -2.4, -0.15)
+    await frame(page, 'nologo-ny', 'ny-houston-south', [40, 1, 60], S + 0.4, -0.3)
     await frame(page, 'nologo-ny', 'ny-court', [65, 24, 30], S, 0.2)
     await frame(page, 'nologo-ny', 'ny-office', [45, 16, 30], W, 0.1)
   },
   'patronus-sf': async (page) => {
-    await corners(page, 'patronus-sf', 'sf', { cx: 80, cz: 50, h: 45, out: 40, look: 40 })
-    await frame(page, 'patronus-sf', 'sf-spawn', [30, 0, 22], 1.23, -0.35)
-    await frame(page, 'patronus-sf', 'sf-plaza', [44, 3, 46], 2.3, 0.3)
-    await frame(page, 'patronus-sf', 'sf-lobby', [98, 1, 55], -2.3, 0.05)
-    await frame(page, 'patronus-sf', 'sf-face', [86, 30, -40], S, -0.35)
+    // The plot is padded 20 east and 48 north (PAD in patronus-sf.js).
+    await corners(page, 'patronus-sf', 'sf', { cx: 100, cz: 98, h: 45, out: 30, look: 40 })
+    await frame(page, 'patronus-sf', 'sf-spawn', [50, 0, 70], 1.23, -0.35)
+    await frame(page, 'patronus-sf', 'sf-plaza', [64, 3, 94], 2.3, 0.3)
+    await frame(page, 'patronus-sf', 'sf-lobby', [118, 1, 103], -2.3, 0.05)
+    await frame(page, 'patronus-sf', 'sf-face', [106, 30, 8], S, -0.35)
+    await frame(page, 'patronus-sf', 'sf-post-north', [60, 1, 64], N + 0.5, -0.35)
+    await frame(page, 'patronus-sf', 'sf-market-east', [52, 1, 64], E + 0.6, -0.3)
   },
 }
 
