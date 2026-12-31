@@ -80,7 +80,7 @@ test.describe('hub and spoke', () => {
     expect(await page.evaluate(() => window.game.travel.visitedPois())).toContain('harvard')
   })
 
-  test('a hub sign marks a place you have been', async ({ page }) => {
+  test('hub signs carry no visited mark', async ({ page }) => {
     await chatCommand(page, '/tp harvard')
     await waitForPlace(page, 'harvard')
     await chatCommand(page, '/hub')
@@ -89,7 +89,7 @@ test.describe('hub and spoke', () => {
     const signs = await page.evaluate(() => window.game.travel.signs())
     for (const sg of signs) {
       const lines = await page.evaluate((at) => window.game.signs.signTextAt(...at)?.lines, sg.at)
-      expect(lines[3], sg.id).toBe(seen.includes(sg.id) ? 'Visited' : '')
+      expect(lines[3], sg.id).toBe('')
     }
     expect(seen).toContain('harvard')
   })

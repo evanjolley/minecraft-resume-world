@@ -18,8 +18,7 @@
 import { POI_BY_ID, dimensionOf, poiOfDimension, markVisited, visitedPois, HUB, poiGeometry, POI_GROUND_Y } from './poi.js'
 import { spawnFor, isLoaded } from './island.js'
 import { prepare } from './dimensions.js'
-import { TRAVEL_SIGNS, travelSignLines } from './builds/hub.js'
-import { setSignText } from './signText.js'
+import { TRAVEL_SIGNS } from './builds/hub.js'
 import { boost, BOOST_MS } from './chunkBudget.js'
 
 let ctx = null
@@ -247,7 +246,6 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
     const down = () => { try { return landed() } catch { return true } }
     while (!down() && performance.now() - t1 < LAND_MAX_MS) await wait(16)
     if (poiId) markVisited(poiId)
-    else refreshTravelSigns()
     for (const fn of listeners) { try { fn({ to: poiId ?? 'hub' }) } catch { /* a listener's problem */ } }
     return { ok: true, poi: poiId ?? 'hub' }
   } finally {
@@ -256,14 +254,6 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
     clearTimeout(guard)
     if (el.style.opacity !== '0') setFade(el, false)
     busy = false
-  }
-}
-
-/** Redraw every hub sign's visited line from the stored list. */
-function refreshTravelSigns() {
-  const seen = visitedPois()
-  for (const [k, id] of TRAVEL_SIGNS) {
-    setSignText(...k.split(',').map(Number), travelSignLines(POI_BY_ID[id], seen.includes(id)))
   }
 }
 

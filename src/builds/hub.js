@@ -18,18 +18,14 @@ import { stamper } from './stamp.js'
 import { setSignText } from '../signText.js'
 import { hash } from './noise.js'
 import { GLYPHS } from './font.js'
-import { HUB, POIS, POI_GROUND_Y, visitedPois } from '../poi.js'
+import { HUB, POIS, POI_GROUND_Y } from '../poi.js'
 
 /** World key "x,y,z" -> POI id, for every travel sign. Read by src/travel.js. */
 export const TRAVEL_SIGNS = new Map()
 
-/**
- * A travel sign's four lines. The last line marks a place you have already
- * been, so the ring doubles as a checklist. src/travel.js rewrites every sign
- * with this on each return to the hub; the build uses it for the first draw.
- */
-export function travelSignLines(poi, visited = visitedPois().includes(poi.id)) {
-  return ['', poi.name, poi.label, visited ? 'Visited' : '']
+/** A travel sign's four lines: the place and what it was. */
+export function travelSignLines(poi) {
+  return ['', poi.name, poi.label, '']
 }
 
 const R_PLAZA = 18
