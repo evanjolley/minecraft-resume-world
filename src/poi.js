@@ -56,11 +56,13 @@ const POI_SPACING = 2048
  */
 export const POIS = [
   {
-    id: 'omaha', name: 'Millard North', label: 'Omaha, NE',
-    size: { w: 200, d: 268 }, biome: 'plains',
-    load: () => import('./builds/poi/omaha.js'),
-    // on S. 144th St., looking west at the entry pavilion (+x is west)
-    spawn: { x: 5, z: 122, facing: 90 },
+    id: 'omaha', name: 'Omaha', label: 'Nebraska',
+    size: { w: 900, d: 288 }, biome: 'plains',
+    // West to east: Millard North, the expressway, the zoo, the Old Market,
+    // downtown and the river (src/builds/poi/omaha-district.js).
+    load: () => import('./builds/poi/omaha-district.js'),
+    // on S. 144th St., looking west at Millard North's entry (+x is west)
+    spawn: { x: 705, z: 122, facing: 90 },
   },
   {
     id: 'harvard', name: 'Science Center', label: 'Harvard',

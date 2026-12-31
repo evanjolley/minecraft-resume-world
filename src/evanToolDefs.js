@@ -27,7 +27,7 @@ import { MAX_NAME_LENGTH } from './identity.js'
  * checks the two agree, so adding a POI without adding it here fails a test.
  */
 export const TOUR_PLACES = [
-  { id: 'omaha', name: 'Millard North', label: 'Omaha, NE', chapter: 'ch1' },
+  { id: 'omaha', name: 'Omaha', label: 'Nebraska', chapter: 'ch1' },
   { id: 'harvard', name: 'Science Center', label: 'Harvard', chapter: 'ch2' },
   { id: 'bilibili', name: 'Bilibili', label: 'Shanghai', chapter: 'ch3' },
   { id: 'nologo-ny', name: 'No Logo', label: '611 Broadway', chapter: 'ch4' },

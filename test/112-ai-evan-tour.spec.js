@@ -287,7 +287,7 @@ test('with the offline brain, "tour" takes the visitor to the first place and wa
     /* He came along, and the visitor is with him. */
     expect(Math.hypot(w.evan[0] - w.visitor[0], w.evan[2] - w.visitor[2])).toBeLessThan(9)
     expect(Math.hypot(w.evan[0] - w.feature.x, w.evan[2] - w.feature.z)).toBeLessThan(2.5)
-    expect((await lastLines(page, 1))[0]).toContain('Millard North')
+    expect((await lastLines(page, 1))[0]).toContain('Omaha')
     /* It went through the tool, not around it. */
     const calls = await page.evaluate(() => window.game.aiEvan.session.transcript
       .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
