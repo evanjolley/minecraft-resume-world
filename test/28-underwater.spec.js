@@ -120,13 +120,6 @@ async function buildPool(page, terrain) {
       && noa.getBlock(a, top + 1, c) === 0
   }, [x, z, half, surfaceY, lo], { timeout: 30_000, polling: 100 })
 
-  /*
-   * Drop the queue the fill just built. Every one of those ~1100 sources woke
-   * its six neighbours, and the pool is walled and floored so not one of those
-   * updates can change anything -- it is a thousand scheduled no-ops competing
-   * for the per-tick budget with whatever the next spec file pours.
-   */
-  await page.evaluate(() => window.game.fluids.flow.reset())
   return { x, z, surfaceY }
 }
 

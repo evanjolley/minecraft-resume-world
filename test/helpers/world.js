@@ -708,41 +708,11 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
     game.drops.list.length = 0
 
     /*
-     * Scheduled fluid updates, for exactly the reason dropped items are
-     * cleared above -- and this one is newer and bites harder.
-     *
-     * Until fluids flowed, a pool a spec left behind was inert: the terrain
-     * fixture put the voxels back and that was the whole of it. A flowing
-     * fluid also leaves a QUEUE, and that queue keeps running after the undo
-     * restores the blocks, so the next spec's pool spreads on a schedule the
-     * previous spec set. It reads as a flake because it only appears when one
-     * fluid spec follows another, and `30-water-entry` passes 18/18 alone.
-     *
-     * Optional-chained on purpose: this helper boots worlds built from older
-     * commits during a bisect, and a missing seam should not take the harness
-     * down with it.
-     */
-    game.fluids?.flow?.reset?.()
-
-    /*
      * Mobs. Natural spawning is off under automation (src/mobs.js), so any
      * here were summoned by a spec, and a cow left standing at spawn is a
      * body the next spec's block placement is refused against.
      */
     game.mobs?.clear?.()
-
-    /*
-     * The fluid engine RUNNING, not merely empty.
-     *
-     * `flow.reset()` above drops the queue; this drops the off switch. Six
-     * specs (41, 46, 57, 62, and the two that wrote their own teardown
-     * because of them) call `setEnabled(false)` to freeze a pour they want to
-     * photograph, and three of them never turn it back on -- 62 turns it on
-     * inside the body of its LAST test, which is a re-enable that a failure
-     * anywhere above skips. Everything downstream then measures a fluid
-     * simulation that is not running and reads it as "water does not spread".
-     */
-    game.fluids?.flow?.setEnabled?.(true)
 
     /*
      * The layer-remap animation, for the same reason: a spec that wants to

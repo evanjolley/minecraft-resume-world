@@ -67,15 +67,7 @@ const near = (actual, want, tol = TOL) => Math.abs(actual - want) <= want * tol
  * 200 is above everything and still inside noa's vertical load range from
  * spawn, so authority.requestFill actually lands.
  */
-/* Back on for whoever runs next: the switch is a module singleton and
- * resetWorld does not touch it. */
-test.afterEach(({ page }) => page.evaluate(() => {
-  window.game.fluids.flow.reset()
-  window.game.fluids.flow.setEnabled(true)
-}))
-
 async function pool(page, terrain, kind, [x0, y0, z0], [x1, y1, z1]) {
-  await page.evaluate(() => { window.game.fluids.flow.setEnabled(false) })
   await grantOp(page)
   await terrain.keep([x0, y0, z0], [x1, y1, z1])
   await waitForResident(page, [x0, y0, z0], [x1, y1, z1])

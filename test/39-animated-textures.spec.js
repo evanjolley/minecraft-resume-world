@@ -111,28 +111,6 @@ async function fluidRoom(page, terrain, kind) {
   await grantOp(page)
   await terrain.keep([-R, Y0, -R], [R, Y1, R])
   /*
-   * STOP THE FLOW ENGINE, and this was the whole of the long-standing failure
-   * in the frozen-water control below.
-   *
-   * src/fluids.js says where this line belongs, in as many words: "the seam is
-   * here rather than a flag in their file: `flow.setEnabled` is one line at
-   * the top of that fixture". The line was never written. So the walls of the
-   * air pocket carved a moment from now flowed into it -- correctly, at four
-   * blocks a second -- and the control, which asserts that frozen water holds
-   * still, was photographing water pouring into the room. It failed at 31% of
-   * pixels changed and had nothing to do with the animation it was
-   * controlling for. With the engine stopped it reads 0.5%, which is the
-   * renderer's own capture noise; see the floor note in that test.
-   *
-   * Put back in the teardown below, because the suite shares one page and
-   * 45-buckets and 46-water-look both need the engine running.
-   */
-  await page.evaluate(() => {
-    const flow = window.game.fluids.flow
-    flow.setEnabled(false)
-    flow.reset()
-  })
-  /*
    * AND STOP THE SUN -- through the GAME RULE, and it is worth being exact
    * about how much this bought, because the obvious story is wrong.
    *
@@ -193,19 +171,6 @@ test.afterEach(async ({ page }) => {
     if (window.__animPin) { window.noa.off('tick', window.__animPin); window.__animPin = null }
     window.game.terrainAnim.setPaused(false)
   })
-})
-
-/*
- * Put the flow engine back. fluidRoom switches it off (see the note there)
- * and nothing else will: the suite shares one booted world, 45-buckets and
- * 46-water-look run after this file and need water that moves, and resetWorld
- * clears the fluid QUEUE between tests but never re-enables the engine.
- *
- * The daylight clock needs no teardown here -- it was stopped through the
- * game rule, and resetWorld sets every rule back to true before each test.
- */
-test.afterAll(async ({ world }) => {
-  await world.page.evaluate(() => { window.game.fluids.flow.setEnabled(true) })
 })
 
 test('the atlas carries every frame the animation table claims', async ({ page }) => {

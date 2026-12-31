@@ -25,13 +25,12 @@ const pose = (page) => page.evaluate(() => {
   }
 })
 
-/* ---------------- a long pool, flow off ---------------- */
+/* ---------------- a long pool ---------------- */
 
 const POOL_MIN = [10, 180, 10]
 const POOL_MAX = [44, 185, 12]
 
 async function pool(page, terrain) {
-  await page.evaluate(() => { window.game.fluids.flow.setEnabled(false) })
   await teleport(page, 11.5, 190, 11.5)
   await page.evaluate(() => {
     window.noa.ents.getPhysics(window.noa.playerEntity).body.gravityMultiplier = 0
@@ -52,11 +51,6 @@ async function pool(page, terrain) {
 }
 
 test.describe('swimming pose', () => {
-  test.afterEach(({ page }) => page.evaluate(() => {
-    window.game.fluids.flow.reset()
-    window.game.fluids.flow.setEnabled(true)
-  }))
-
   test('sprinting under water: SWIMMING, 0.6 box, eye eases to 0.4, 3.918 b/s', async ({ page, terrain }) => {
     await pool(page, terrain)
     await teleport(page, 11.5, 181.5, 11.5)

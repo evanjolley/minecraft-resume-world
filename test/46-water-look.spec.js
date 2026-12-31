@@ -4,22 +4,11 @@ import { teleport, look, waitFrames, HEADING } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 /*
- * What flowing water LOOKS LIKE, and where it GOES -- as opposed to
- * 41-fluid-flow, which owns how far it spreads and how fast.
- *
- * Reported from play: "the water texture is opaque which is not correct" and
- * "I put water on a hill and it spreads directly horizontal over the empty
- * space". Two separate faults with two separate causes, so two describe
- * blocks, and a screenshot at the end because the third thing the owner is
- * reacting to -- the profile of a full-height cube -- is not something an
- * assertion in this file can honestly answer.
- *
- * WHY A CLIFF AND NOT A TRAY. 41-fluid-flow deliberately walls its pour in,
- * because a waterfall would make every spread assertion a measurement of the
- * wrong thing. This file is the exact complement: the cliff IS the subject,
- * so the tray is the thing that would hide it.
+ * What water LOOKS LIKE. Reported from play: "the water texture is opaque
+ * which is not correct". The flow tests that once shared this file went with
+ * the flow simulation (docs/CUT-FEATURES.md); the cliff rig stays because it
+ * is a clean, isolated place to hang one water block in the sky.
  */
-
 /*
  * A ledge in the sky, at the same altitude 41-fluid-flow picked and for the
  * same reason -- above the highest terrain in the patch, above every other
@@ -51,13 +40,6 @@ const ID = {
  */
 async function buildCliff(page) {
   await teleport(page, X0 + 8.5, Y + 4, Z0 + 0.5)
-  await page.evaluate(() => {
-    const flow = window.game.fluids.flow
-    flow.setEnabled(false)
-    // Whatever an earlier spec file left queued spends this tick's budget
-    // before our cliff gets a turn. 41-fluid-flow learned this the hard way.
-    flow.reset()
-  })
 
   await page.waitForFunction(([y, x0, z0, edge, drop]) => {
     const noa = window.noa
@@ -151,103 +133,6 @@ const unpin = (page) => page.evaluate(() => {
   window.__pin = null
 })
 
-/** Wind the flow engine until its queue is empty. 41-fluid-flow's settle(). */
-const settle = (page, capMs = 120_000, step = 50) =>
-  page.evaluate(([cap, s]) => {
-    const flow = window.game.fluids.flow
-    for (let t = 0; t < cap; t += s) {
-      flow.run(1, s)
-      if (flow.pendingCount === 0) return t
-    }
-    return -1
-  }, [capMs, step])
-
-const rowEast = (page, y, from, to, z = Z0) => page.evaluate(([yy, f, t, zz]) => {
-  const out = []
-  for (let x = f; x <= t; x++) out.push(window.noa.getBlock(x, yy, zz))
-  return out
-}, [y, from, to, z])
-
-const column = (page, x, yTop, yBottom, z = Z0) => page.evaluate(([xx, a, b, zz]) => {
-  const out = []
-  for (let y = a; y >= b; y--) out.push(window.noa.getBlock(xx, y, zz))
-  return out
-}, [x, yTop, yBottom, z])
-
-test.describe('water falls before it spreads', () => {
-  test('a pour off a ledge does not sheet out over the drop', async ({ page }) => {
-    await buildCliff(page)
-    await page.evaluate(([x, y, z]) => window.noa.setBlock(636, x, y, z), [X0 + 2, Y, Z0])
-
-    /*
-     * Vanilla: a flowing block whose support is gone flows DOWN and does
-     * nothing else -- BlockDynamicLiquid.updateTick puts the horizontal
-     * branch in an `else` of `canFlowInto(pos.down())`, and gates it further
-     * on `i == 0 || isBlocked(pos.down())`. `isBlocked` is
-     * `blockMaterial.blocksMovement()`, which is FALSE for water, so a cell
-     * standing on its own falling column never spreads sideways either.
-     *
-     * THE SETTLE IS PART OF THE ASSERTION, which is why the row is read
-     * before it is checked rather than after. Water that spreads over air
-     * does not merely end up in the wrong cells: each new cell falls, the
-     * fall feeds the next cell out, and the pour never stops. The failure is
-     * a queue that never empties, and without the row in the message it reads
-     * as a timeout rather than as the bug.
-     *
-     * DISCRIMINATING -- verified by putting both halves of the old behaviour
-     * back in src/fluids.js (`if (m) return true` in isBlocked, and the
-     * `!me.falling` exemption in the sideways guard). It failed with
-     *
-     *   the pour never settled after 120 s; the row reads
-     *   [636,639,640,641,642,643,644,645,0,0,0]
-     *
-     * -- 644 and 645 hanging two cells out past the last floored one, over
-     * open air, with the queue still going. That is the reported bug
-     * verbatim. Each half alone reproduces it: `if (m) return true` lets a
-     * cell stand on its own falling column, and the `!me.falling` exemption
-     * lets the column itself spread at every height of the drop.
-     */
-    const settled = await settle(page)
-    const row = await rowEast(page, Y, X0 + 2, X0 + 12)
-    expect(settled, `the pour never settled after 120 s; the row reads `
-      + `[${row.join(',')}]`).toBeGreaterThanOrEqual(0)
-    // EDGE (=X0+6) is the last floored cell. Index 5 is EDGE+1, one past it:
-    // it is fed across the lip before it can notice the hole, and then it
-    // pours straight down. Everything beyond is over the drop and empty --
-    // that cell's support is its own falling column, which is not support.
-    expect(row.slice(0, 6)).toEqual([ID.water, 639, 640, 641, 642, 643])
-    expect(row.slice(6)).toEqual([0, 0, 0, 0, 0])
-  })
-
-  test('the drop is a column of falling water, not a step pyramid', async ({ page }) => {
-    await buildCliff(page)
-    await page.evaluate(([x, y, z]) => window.noa.setBlock(636, x, y, z), [X0 + 2, Y, Z0])
-    expect(await settle(page)).toBeGreaterThanOrEqual(0)
-
-    // Every cell of the fall, from just under the lip to the valley floor.
-    const col = await column(page, EDGE + 1, Y - 1, Y - DROP)
-    expect(col).toEqual(new Array(DROP).fill(ID.water_falling))
-  })
-
-  test('water still spreads across the valley floor once it lands', async ({ page }) => {
-    await buildCliff(page)
-    await page.evaluate(([x, y, z]) => window.noa.setBlock(636, x, y, z), [X0 + 2, Y, Z0])
-    expect(await settle(page)).toBeGreaterThanOrEqual(0)
-
-    /*
-     * The other half of the rule, and the reason the fix is not simply "never
-     * spread over air": vanilla's landing block counts as decay 0, so the
-     * pool at the bottom is a full seven blocks wide again. If the falling
-     * guard were implemented as a blanket ban this would be a one-block
-     * puddle.
-     */
-    const floor = await rowEast(page, Y - DROP, EDGE + 1, EDGE + 9)
-    expect(floor[0]).toBe(ID.water_falling)
-    expect(floor.slice(1, 8)).toEqual([639, 640, 641, 642, 643, 644, ID.water_7])
-    expect(floor[8]).toBe(ID.air)
-  })
-})
-
 /**
  * The mean colour of a small patch of screen.
  *
@@ -286,8 +171,8 @@ test.describe('water is translucent', () => {
   async function photographWaterAgainst(page, backdropId) {
     await buildCliff(page)
     // One water block hanging in the air, with a backdrop one block behind it
-    // and nothing else in the frame. The flow engine is off (buildCliff turns
-    // it off) so this block stays exactly where it is put.
+    // and nothing else in the frame. Water is static, so this block stays
+    // exactly where it is put.
     await page.evaluate(([x, y, z, back]) => {
       window.noa.setBlock(636, x, y, z)
       window.noa.setBlock(back, x, y, z - 1)
@@ -325,25 +210,5 @@ test.describe('water is translucent', () => {
 
     // ...and it is still WATER in both, not a hole: the blue channel leads.
     for (const p of [onGold, onSky]) expect(p[2]).toBeGreaterThan(p[0])
-  })
-})
-
-test.describe('evidence', () => {
-  test.afterEach(({ page }) => unpin(page))
-
-  test('a waterfall, photographed from the side', async ({ page }) => {
-    await buildCliff(page)
-    await page.evaluate(([x, y, z]) => window.noa.setBlock(636, x, y, z), [X0 + 2, Y, Z0])
-    expect(await settle(page)).toBeGreaterThanOrEqual(0)
-
-    // Off to one side of the fall and level with the middle of it, looking
-    // back along -Z at the cliff face. Pinned, because there is nothing to
-    // stand on out here.
-    const eye = [X0 + 9.5, Y - 5, Z0 + 12.5]
-    await teleport(page, ...eye)
-    await pin(page, ...eye)
-    await look(page, { heading: HEADING.northMinusZ, pitch: 0.05 })
-    await waitFrames(page, 8)
-    await shot(page, 'water-fall-side')
   })
 })

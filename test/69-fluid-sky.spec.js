@@ -151,15 +151,6 @@ async function groundLevel(page, spots) {
 async function buildRoom(page, [cx, cz], { fluid, roofed }) {
   await teleport(page, cx + 0.5, Y + 8, cz + 0.5)
   await pin(page, cx + 0.5, Y + 8, cz + 0.5)
-  await page.evaluate(() => {
-    const flow = window.game.fluids.flow
-    // Off, so the sources stay exactly where they are put and the probe is
-    // not racing a spread. 46 and 57 turn it off for the same reason; the
-    // afterAll below puts it back, which they do not, because a pool left in
-    // the sky by an earlier spec is not this file's to inherit either.
-    flow.setEnabled(false)
-    flow.reset()
-  })
   await page.waitForFunction(([x, z, y, r, f, roof, air, stone]) => {
     const set = (id, a, b, c) => window.noa.setBlock(id, a, b, c)
     // Clear first: a rerun must not pour this room on top of the last one's.
@@ -345,13 +336,6 @@ async function prepare(page, spots) {
 const box = ([cx, cz]) => [[cx - R - 3, Y - 2, cz - R - 3], [cx + R + 3, Y + 13, cz + R + 3]]
 
 test.afterEach(({ page }) => unpin(page))
-test.afterAll(async ({ world }) => {
-  // Flow back on for whoever runs next. Not in an afterEach: every test here
-  // builds with it off. `world` is the worker-scoped booted page from
-  // fixtures.js -- `page` is per-test and does not exist out here.
-  await world.page.evaluate(() => window.game?.fluids?.flow?.setEnabled?.(true))
-    .catch(() => {})
-})
 
 /* ------------------------------------------------------------------ *
  * The mechanism -- the attribute itself

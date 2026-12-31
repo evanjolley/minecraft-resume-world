@@ -335,12 +335,9 @@ test('a block will not place inside him, and places one block over',
         { id: fluids.ids.water, position, cause: 'place' })
       /*
        * Undone inside the same task, before a tick can run. A granted request
-       * really does write the block, and water that survives to the next tick
-       * schedules a flow that outlives the terrain fixture's undo -- see the
-       * note resetWorld carries about exactly that.
+       * really does write the block.
        */
       window.noa.setBlock(0, position[0], position[1], position[2])
-      fluids.flow?.reset?.()
       return res
     }, INSIDE)
     expect(poured.ok, 'water is not solid -- it may share a block with a body').toBe(true)
