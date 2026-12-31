@@ -24,9 +24,28 @@ const str = (v, n = BUG_CAPS.field) => (typeof v === 'string' && v.trim() ? v.tr
 const fin = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null)
 const list = (v, count, chars) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(-count).map((x) => x.slice(0, chars)) : [])
 
+/*
+ * The render state (src/renderWatchdog.js state(), sent as perf.render):
+ * camera, fade, the repairs and the per-second rAF/render/tick counters.
+ * It is nested, so the shallow rule below used to drop it, and no stored
+ * report had it. Kept as data: numbers, short strings, booleans and null,
+ * at most 4 levels, 40 keys or items per level, 6 KB in all.
+ */
+const RENDER_MAX = 6144
+function dataOf(v, depth = 0) {
+  if (v === null || typeof v === 'boolean') return v
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null
+  if (typeof v === 'string') return v.slice(0, 200)
+  if (depth >= 4 || typeof v !== 'object') return null
+  if (Array.isArray(v)) return v.slice(-40).map((x) => dataOf(x, depth + 1))
+  const out = {}
+  for (const [k, x] of Object.entries(v).slice(0, 40)) out[String(k).slice(0, 40)] = dataOf(x, depth + 1)
+  return out
+}
+
 /* The perf snapshot: whatever window.game.perfSummary() returned, or the
  * client's own sample. Kept as data, shallow, small: numbers, short strings
- * and booleans one level deep, 2 KB at most. */
+ * and booleans one level deep, 2 KB at most; plus `render`, above. */
 function perfOf(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null
   const out = {}
@@ -38,7 +57,13 @@ function perfOf(p) {
     else if (Array.isArray(v)) out[key] = v.filter(Number.isFinite).slice(0, 20)
   }
   const s = JSON.stringify(out)
-  return s.length <= 2048 ? s : null
+  if (s.length > 2048) return null
+  if (p.render && typeof p.render === 'object' && !Array.isArray(p.render)) {
+    const render = JSON.stringify(dataOf(p.render))
+    if (render.length <= RENDER_MAX) return JSON.stringify({ ...out, render: JSON.parse(render) })
+    return JSON.stringify({ ...out, render: { dropped: `over ${RENDER_MAX} bytes`, bytes: render.length } })
+  }
+  return s
 }
 
 export async function handleBug(request, env, ctx) {

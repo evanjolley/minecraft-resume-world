@@ -307,6 +307,25 @@ test.describe('/api/bug', () => {
     expect(read.body.rows[0].perf).toEqual({ fpsP50: 58.4, fpsP95: 31, renderScale: 0.75, gpu: 'Apple M2' })
   })
 
+  test('perf.render (the watchdog render state) is stored, nested, as data', async () => {
+    const env = makeEnv()
+    const ctx = makeCtx()
+    const render = {
+      feet: [1, 2, 3], fade: { opacity: '0', visibility: 'hidden' }, travelling: false, contextLost: null,
+      repairs: [{ t: 5, what: 'no frame for 1200 ms' }],
+      raw: { rafAgoMs: 3, perSecond: [{ raf: 0, onRender: 0, scene: 4, timer: 4 }], fn: 'x'.repeat(500), deep: { a: { b: { c: { d: 1 } } } } },
+    }
+    expect((await call(env, ctx, '/api/bug', { body: bug({ perf: { fpsP50: 14, render } }) })).status).toBe(200)
+    const read = await admin(env, ctx, '/api/admin/bugs')
+    const p = read.body.rows[0].perf
+    expect(p.fpsP50).toBe(14)
+    expect(p.render.repairs[0].what).toBe('no frame for 1200 ms')
+    expect(p.render.raw.perSecond[0]).toEqual({ raf: 0, onRender: 0, scene: 4, timer: 4 })
+    expect(p.render.fade).toEqual({ opacity: '0', visibility: 'hidden' })
+    expect(p.render.raw.fn).toHaveLength(200)
+    expect(p.render.raw.deep.a).toEqual({ b: null })
+  })
+
   test('text cap 1,000 characters, body cap 16 KB, empty and bad visitor refused', async () => {
     const env = makeEnv()
     const ctx = makeCtx()
