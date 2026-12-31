@@ -60,6 +60,8 @@ function validInventory(inv) {
  *   signs     [[x, y, z, [line x4], colour|null, ([back line x4], back colour|null)?], ...]
  *   paintings [[x, y, z, facing, name], ...]
  *   furnaces  [[x, y, z, kind, [stack|null x3], burn, burnTotal, cook, cookTotal], ...]
+ *             legacy: the client stopped writing these when smelting was cut
+ *             (docs/CUT-FEATURES.md); saves that still carry them stay valid.
  *   cleared   [['sign'|'painting', x, y, z], ...]
  * Bounded so a save cannot smuggle a novel in as sign text.
  */

@@ -1119,7 +1119,7 @@ export async function measureClockRate(page, sampleMs = 3000) {
  * that dx is applied to the camera heading on the next render. So move the
  * mouse first, aim second.
  */
-export async function centreMouse(page) {
+async function centreMouse(page) {
   const { width, height } = page.viewportSize()
   await page.mouse.move(width / 2, height / 2)
 }
@@ -1459,7 +1459,7 @@ export async function standOnBedrock(page, terrain) {
  * Ticks AND frames, in that order: the chunk queue is drained on the tick and
  * the mesh is built for the render, and a spec that screenshots needs both.
  */
-export async function enterWorld(page, name) {
+async function enterWorld(page, name) {
   const res = await page.evaluate(n => window.game.dimensions.enter(n), name)
   /*
    * ALREADY THERE IS NOT A FAILURE, and this line is why it has to be said.
