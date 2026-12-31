@@ -193,3 +193,27 @@ OSM Overpass query 2026-12-30 around way 247848710, read as metres east/north of
 | lofts across Houston | south | OSM 25 to 30 m | OSM |
 
 Skyline: One World Trade Center (417 m roof, 541 m to the spire tip) is down Broadway to the south, but at this POI's 1:1 scale and a 96-block ceiling it cannot be drawn without looking like a neighbour, so it is left out. The Puck Building (Lafayette and Houston, two blocks east) is off the plot.
+
+## The grown plot (2026-12-31)
+
+The plot grew from 130 x 112 to 170 x 252: 70 north, 70 south and 20 each
+side. `poiGeometry` centres the plot, so the corner keeps its world
+coordinates and is drawn at `PAD` = (20, 70); everything in `nologo-ny.js`
+is still in the old local coordinates. New work, in full coordinates
+(`ny-places.js`, `ny-city.js` `MORE`), follows `nologo-ny-additions.md`:
+
+- A cross street at z 56..69 with Broadway and Mercer continued north, NYU
+  volumes between them and a 60 m Paulson Center stand-in on Mercer.
+- Washington Square's south-east corner (x 130..169, z 0..55): the arch
+  (17 x 23 x 9, centred x 152, z 6..14) and the fountain at (152, 34).
+- Grace Church at the north end, east of Broadway. **The spire top (57 m) is a
+  default**: its height is not sourced.
+- Prince St at z 187..194 with two subway stairs on the Broadway sidewalks,
+  and the Haughwout Building (x 0..27, z 222..244) on Broome.
+- A spruce roof deck standing at y 42 by the Broadway/Houston corner, above
+  the copper parapet, reached by half steps from the roof.
+- One `tank()` and one `fireEscape()` in `ny-city.js` for every roof tank
+  and fire escape.
+
+The far skyline (Woolworth, One WTC, Midtown) is left to the vista work;
+the Broadway roadway is kept clear end to end as its sightline.
