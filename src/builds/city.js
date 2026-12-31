@@ -26,6 +26,8 @@ export const hash = (x, y, z) => {
 /** Warm room light behind glass; mostly shroomlight and ochre, some cool. */
 export const WARM = ['shroomlight', 'ochre_froglight', 'shroomlight', 'pearlescent_froglight', 'sea_lantern']
 export const COOL = ['sea_lantern', 'pearlescent_froglight', 'sea_lantern', 'ochre_froglight']
+/** Office towers at night: warm, never the blue-white of a sea lantern. */
+export const WARM_ONLY = ['ochre_froglight', 'shroomlight', 'ochre_froglight']
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const isWindow = (k) => typeof k === 'string' && k.endsWith('glass')
@@ -75,8 +77,16 @@ export function volume(s, spec, registry) {
     const x = wins[i], y = wins[i + 1], z = wins[i + 2]
     const bx = x - wins[i + 3], bz = z - wins[i + 4]
     if (!inn(bx, y, bz) || outward(bx, y, bz) || !inn(bx, y + 1, bz)) continue
-    const p = typeof lit === 'function' ? lit(y - y0) : lit
-    const r = hash(bx, y, bz)
+    const p = (typeof lit === 'function' ? lit(y - y0) : lit) * (globalThis.__cityLitScale ?? 1)
+    /*
+     * Lit in runs of three along the floor, the way an office floor's lights
+     * come on in groups, rather than single cells sprinkled evenly. Each lit
+     * window floods light 15 onto the facade round it (vanilla block light),
+     * so an even sprinkle washes the whole wall grey at night; fewer, grouped
+     * runs leave dark wall between the pools. See docs/lighting.md section 4
+     * for the real fix (fullbright faces on a light that does not spill).
+     */
+    const r = hash(Math.floor(bx / 3), y, Math.floor(bz / 3))
     if (r < p) {
       s.set(bx, y, bz, litKeys[Math.floor(hash(bz, y, bx) * litKeys.length)])
       // Tinted glass swallows the glow at night; a lit room gets clear glass.

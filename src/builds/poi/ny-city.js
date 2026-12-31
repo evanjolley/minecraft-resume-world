@@ -32,7 +32,7 @@ function loft(s, name, [x0, z0], [x1, z1], h, face, style, opts = {}) {
     || (face === 'z0' && c.n[1] === -1) || (face === 'z1' && c.n[1] === 1)
   volume(s, {
     name, box: [x0, z0, x1, z1], y1: h, roof: 'gray_concrete', core: 'black_concrete',
-    lit: (hh) => (hh < 4 ? 0.55 : 0.14),
+    lit: (hh) => (hh < 4 ? 0.55 : 0.063),
     skin: (c) => {
       if (c.h >= h - 1) return S.col                                  // parapet
       const front = street(c)

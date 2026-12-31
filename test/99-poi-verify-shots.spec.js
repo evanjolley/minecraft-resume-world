@@ -67,6 +67,8 @@ async function photoMode(page) {
 }
 
 async function go(page, id) {
+  // CITY_LIT_SCALE=0 builds the city with no lit windows (a lighting A/B).
+  if (process.env.CITY_LIT_SCALE) await page.evaluate((v) => { globalThis.__cityLitScale = v }, Number(process.env.CITY_LIT_SCALE))
   await page.evaluate(() => window.game.chat?.close?.())
   await page.keyboard.press('Slash')
   await page.keyboard.type(`tp ${id}`)

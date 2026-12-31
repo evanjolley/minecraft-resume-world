@@ -17,7 +17,7 @@
  * Their distance is compressed too: they stand at the edge of the plot in
  * the right compass direction.
  */
-import { volume, gridSkin, chamfered, COOL } from '../city.js'
+import { volume, gridSkin, chamfered, WARM_ONLY } from '../city.js'
 import { tree } from '../kit.js'
 
 export const V = 0.55
@@ -70,7 +70,7 @@ function galleria(s) {
   const x0 = 92, x1 = 132, z0 = 24, z1 = 55, h = m(15), cx = 112, R = 9
   volume(s, {
     name: 'Crocker Galleria', box: [x0, z0, x1, z1], y1: h,
-    core: 'black_concrete', roof: 'smooth_stone', lit: (hh) => (hh < 3 ? 0.55 : 0.2),
+    core: 'black_concrete', roof: 'smooth_stone', lit: (hh) => (hh < 3 ? 0.55 : 0.09),
     skin: (c) => {
       if (c.h === h) return 'smooth_quartz'
       // The Post St entrance: a tall glazed arch on the vault's axis.
@@ -106,7 +106,7 @@ function oneMontgomeryTower(s) {
   const x0 = 136, x1 = 169, z0 = 26, z1 = 55, h = m(152)
   volume(s, {
     name: 'One Montgomery Tower', box: [x0, z0, x1, z1], y1: h,
-    roof: 'polished_granite', lit: (hh) => (hh < 5 ? 0.5 : 0.08),
+    roof: 'polished_granite', lit: (hh) => (hh < 5 ? 0.5 : 0.04),
     inside: chamfered(x0, z0, x1, z1, 2),
     skin: (c) => {
       if (c.h < 5) return c.u % 4 === 0 ? 'polished_blackstone' : c.h === 4 ? 'iron_block' : 'glass'
@@ -125,7 +125,7 @@ function california555(s) {
   const x0 = 134, x1 = 166, z0 = 0, z1 = 14, h = 92
   volume(s, {
     name: '555 California', box: [x0, z0, x1, z1], y1: h,
-    roof: 'polished_granite', lit: 0.07,
+    roof: 'polished_granite', lit: 0.04,
     inside: (x, _y, z) => !((x === x0 || x === x1 || z === z1) && (x + z) % 4 === 0),
     skin: (c) => (c.h >= h - 1 || c.h % 4 === 0 ? 'polished_granite' : (c.u % 4 === 2 ? 'polished_granite' : 'brown_stained_glass')),
   }, registry)
@@ -137,7 +137,7 @@ function transamerica(s) {
   const cx = 106, cz = 7, top = 80
   const half = (y) => Math.max(0, Math.round(7.5 * (1 - y / top)))
   volume(s, {
-    name: 'Transamerica Pyramid', box: [cx - 9, cz - 7, cx + 9, cz + 7], y1: top, lit: 0.08, litKeys: COOL,
+    name: 'Transamerica Pyramid', box: [cx - 9, cz - 7, cx + 9, cz + 7], y1: top, lit: 0.04, litKeys: WARM_ONLY,
     roof: 'light_gray_concrete',
     inside: (x, y, z) => {
       const r = half(y)
@@ -162,14 +162,14 @@ function transamerica(s) {
  *  with its lozenge tower rising from the centre. */
 function eastOfMontgomery(s) {
   volume(s, {
-    name: '44 Montgomery', box: [14, 0, 33, 40], y1: m(172) > 94 ? 94 : m(172), lit: 0.08,
+    name: '44 Montgomery', box: [14, 0, 33, 40], y1: m(172) > 94 ? 94 : m(172), lit: 0.04,
     inside: (x, _y, z) => northOfMarket(x, z) && z <= x + 12,
     roof: 'light_gray_concrete',
     skin: gridSkin({ bay: 2, floor: 2, winRows: 1, pier: 'light_gray_concrete', spandrel: 'iron_block', glass: 'gray_stained_glass', base: 4, basePier: 'polished_andesite', band: 'polished_andesite' }),
   }, registry)
   const hb = m(86)
   volume(s, {
-    name: 'Hobart Building', box: [0, 0, 12, 31], y1: hb, lit: 0.12,
+    name: 'Hobart Building', box: [0, 0, 12, 31], y1: hb, lit: 0.054,
     inside: (x, y, z) => {
       if (!northOfMarket(x, z)) return false
       if (y < hb - 18) return true
@@ -189,17 +189,17 @@ function eastOfMontgomery(s) {
 function westOnTheLot(s) {
   const lot = (x, z) => northOfMarket(x, z) && t(x, z) >= 2
   volume(s, {
-    name: 'bank building west of One Post (OSM 32946665)', box: [128, 72, 152, 100], y1: m(43), lit: (hh) => (hh < 4 ? 0.5 : 0.12),
+    name: 'bank building west of One Post (OSM 32946665)', box: [128, 72, 152, 100], y1: m(43), lit: (hh) => (hh < 4 ? 0.5 : 0.054),
     inside: (x, _y, z) => lot(x, z), roof: 'smooth_stone',
     skin: gridSkin({ bay: 3, floor: 3, winRows: 2, pier: 'smooth_sandstone', spandrel: 'cut_sandstone', glass: 'glass', base: 4, basePier: 'polished_granite', band: 'polished_granite', top: 1, y1: m(43), crown: 'chiseled_sandstone' }),
   }, registry)
   volume(s, {
-    name: '650 Market', box: [128, 101, 169, 167], y1: m(22), lit: (hh) => (hh < 4 ? 0.5 : 0.15),
+    name: '650 Market', box: [128, 101, 169, 167], y1: m(22), lit: (hh) => (hh < 4 ? 0.5 : 0.068),
     inside: (x, _y, z) => lot(x, z), roof: 'gray_concrete',
     skin: gridSkin({ bay: 4, floor: 3, winRows: 2, pier: 'light_gray_concrete', spandrel: 'light_gray_concrete', glass: 'glass', base: 4, basePier: 'polished_blackstone', band: 'polished_blackstone' }),
   }, registry)
   volume(s, {
-    name: 'west of the bank (OSM, height untagged)', box: [153, 72, 169, 100], y1: 20, lit: 0.12,
+    name: 'west of the bank (OSM, height untagged)', box: [153, 72, 169, 100], y1: 20, lit: 0.054,
     inside: (x, _y, z) => lot(x, z), roof: 'stone_bricks',
     skin: gridSkin({ bay: 3, floor: 3, winRows: 2, pier: 'bricks', spandrel: 'bricks', glass: 'glass', base: 4, basePier: 'stone_bricks', band: 'stone_bricks', top: 1, y1: 20, crown: 'stone_bricks' }),
   }, registry)
@@ -212,7 +212,7 @@ function southOfMarketRow(s) {
   // the Garden Court's glass roof in the middle of the block.
   const ph = m(37)
   volume(s, {
-    name: 'Palace Hotel', box: [28, 93, 92, 160], y1: ph, lit: (hh) => (hh < 3 ? 0.5 : 0.18),
+    name: 'Palace Hotel', box: [28, 93, 92, 160], y1: ph, lit: (hh) => (hh < 3 ? 0.5 : 0.081),
     inside: (x, _y, z) => southOfMarket(x, z),
     roof: (x, z) => (Math.abs(x - 64) <= 7 && Math.abs(z - 132) <= 9 ? 'light_blue_stained_glass' : 'bricks'),
     skin: (c) => {
@@ -226,18 +226,18 @@ function southOfMarketRow(s) {
   for (let z = 125; z <= 139; z += 3) for (let x = 58; x <= 70; x += 3) if (z >= x + 68) s.set(x, ph - 1, z, 'shroomlight')
   // A low block between the Palace and the plot edge.
   volume(s, {
-    name: 'south of Market, west of the Palace', box: [93, 158, 104, 167], y1: 14, lit: 0.12,
+    name: 'south of Market, west of the Palace', box: [93, 158, 104, 167], y1: 14, lit: 0.054,
     inside: (x, _y, z) => southOfMarket(x, z), roof: 'gray_concrete',
     skin: gridSkin({ bay: 3, floor: 3, winRows: 2, pier: 'bricks', glass: 'glass', base: 4, basePier: 'stone_bricks', band: 'stone_bricks' }),
   }, registry)
   // 33 New Montgomery (OSM 20 floors, 80 m), east of the Palace.
   volume(s, {
-    name: '33 New Montgomery', box: [0, 108, 24, 140], y1: m(80), lit: 0.1, litKeys: COOL,
+    name: '33 New Montgomery', box: [0, 108, 24, 140], y1: m(80), lit: 0.045, litKeys: WARM_ONLY,
     inside: (x, _y, z) => southOfMarket(x, z), roof: 'gray_concrete',
     skin: gridSkin({ bay: 2, floor: 2, winRows: 1, pier: 'white_concrete', spandrel: 'white_concrete', glass: 'light_blue_stained_glass', base: 4, basePier: 'polished_andesite', band: 'polished_andesite' }),
   }, registry)
   volume(s, {
-    name: 'south of Market, the far corner', box: [0, 141, 27, 167], y1: 22, lit: 0.12,
+    name: 'south of Market, the far corner', box: [0, 141, 27, 167], y1: 22, lit: 0.054,
     inside: (x, _y, z) => southOfMarket(x, z), roof: 'gray_concrete',
     skin: gridSkin({ bay: 3, floor: 3, winRows: 2, pier: 'smooth_sandstone', glass: 'glass', base: 4, basePier: 'polished_andesite', band: 'polished_andesite' }),
   }, registry)
@@ -250,7 +250,7 @@ function salesforce(s) {
   const cx = 9, cz = 96, top = 95
   const r = (y) => 9 - 2.5 * (y / top)
   volume(s, {
-    name: 'Salesforce Tower', box: [0, 87, 18, 105], y1: top, lit: (hh) => (hh > top - 9 ? 0.35 : 0.07), litKeys: COOL,
+    name: 'Salesforce Tower', box: [0, 87, 18, 105], y1: top, lit: (hh) => (hh > top - 9 ? 0.35 : 0.04), litKeys: WARM_ONLY,
     roof: 'white_concrete',
     inside: (x, y, z) => {
       const R = r(y), dx = Math.abs(x - cx) / R, dz = Math.abs(z - cz) / R
