@@ -129,3 +129,16 @@ with a pink cap and end posts, lit from the ground; the TV's back is two
 thick behind the studio; the chart's walk, bridge and spiral stair are two
 blocks wide instead of one; the two HQ towers have scattered lit rooms
 behind their glass bands at night.
+
+## The Bund, Lujiazui and the Great Wall (2026-12-31)
+
+Built from `docs/pois/bilibili-additions.md` ranks 1 to 7, in `src/builds/poi/bilibili-skyline.js`.
+The plot grew to 192 x 116 and the old set moved by `PAD = { x: 56, z: 36 }`.
+
+- Scales: Pudong towers at height x 0.138 (Shanghai Tower 87, SWFC 68, Pearl 64, Jin Mao 58),
+  plans about 1.4x that, spacing hand-compressed. River 15 wide, promenade raised 3.
+- Load radius: noa adds chunks inside a sphere of 4 chunks, so the towers stop at local y 87
+  and sit in plot z 58..115. Spec 194 checks every tower is meshed from the arrival and the
+  promenade, and logs the chart top (all meshed there too when measured).
+- The Great Wall is a collage: Mutianyu's ridge profile and section, on the true bearing
+  (NNW) but not the true distance. No sign. Ranked item 8 (Bund facades, Nanjing Road) is not built.
