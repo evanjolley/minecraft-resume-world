@@ -225,6 +225,7 @@ export const EMISSION = {
    * gates where no one sees what they light, and their light was 7k of the
    * hub's flood pops (99-perf-budget). The beam (src/beam.js) is the look. */
   beacon: 0,
+  light: 15,  // the invisible light block (blocks.js LIGHT), vanilla's default level
 }
 
 /** Vanilla's cap. One nibble, and the reason decay is 1/15 per block. */

@@ -206,7 +206,7 @@ function waterTower(s) {
     for (let dx = -RX - 1; dx <= RX + 1; dx++) {
       for (let dz = -RX - 1; dz <= RX + 1; dz++) {
         const e = (dx * dx + dz * dz) / (RX * RX) + ((y - CY) * (y - CY)) / (RY * RY)
-        if (e <= 1 && e > 0.7) s.set(cx + dx, y, cz + dz, 'white_concrete')
+        if (e <= 1) s.set(cx + dx, y, cz + dz, 'white_concrete')   // solid: the tank is never entered
       }
     }
   }
@@ -449,7 +449,7 @@ function desert(s, cx, cz, R) {
     }
     s.set(cx + dx, h, cz + dz, 'shroomlight')
   }
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 160; i++) {
     const a = hash(i, 1, 2) * Math.PI * 2, d = 4 + hash(i, 2, 3) * (R - 8)
     const x = cx + Math.round(Math.cos(a) * d), z = cz + Math.round(Math.sin(a) * d)
     s.set(x, 0, z, 'dead_bush')
@@ -462,6 +462,7 @@ function desert(s, cx, cz, R) {
   for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
     s.set(cx + Math.round(Math.cos(a) * 28), 0, cz + Math.round(Math.sin(a) * 28), 'ochre_froglight')
   }
+  for (let a = 0; a < Math.PI * 2; a += 0.08) s.set(cx + Math.round(Math.cos(a) * 24), 0, cz + Math.round(Math.sin(a) * 24), 'smooth_sandstone_slab')
   // the walk in from the door to the loop
   s.rect([cx - 1, cz - DOME.r + 1], [cx + 1, cz - 26], -1, 'smooth_sandstone')
 }
@@ -491,8 +492,19 @@ function kingdoms(s, cx, cz) {
     s.pillar(cx + dx, cz + dz, FLOOR + 1, FLOOR + 4, 'mangrove_log')
     s.box([cx + dx - 1, FLOOR + 5, cz + dz - 1], [cx + dx + 1, FLOOR + 5, cz + dz + 1], 'mangrove_leaves')
   }
-  // moonlight: a few dim lamps, nowhere near bright
-  for (const [dx, dz] of [[0, 0], [-14, -6], [14, 8], [0, 18]]) s.set(cx + dx, CEIL, cz + dz, 'verdant_froglight')
+  // moonlight: glowing patches set flush in the mud, the only light down here
+  for (let dx = -Rk + 3; dx <= Rk - 3; dx += 7) for (let dz = -Rk + 3; dz <= Rk - 3; dz += 7) {
+    if (Math.hypot(dx, dz) > Rk - 2) continue
+    s.set(cx + dx, FLOOR, cz + dz, 'verdant_froglight')
+  }
+  for (let a = 0; a < Math.PI * 2; a += 0.01) for (const r of [14, 15, 16]) {
+    const x = cx + Math.round(Math.cos(a) * r), z = cz + Math.round(Math.sin(a) * r)
+    s.set(x, FLOOR + 1, z, 'spruce_slab')
+  }
+  for (let dx = -Rk; dx <= Rk; dx++) for (let dz = -Rk; dz <= Rk; dz++) {
+    const d = Math.hypot(dx, dz)
+    if (d < Rk - 1 && (d < 13 || d > 17) && hash(dx, 5, dz) < 0.12) s.set(cx + dx, FLOOR + 1, cz + dz, 'fern')
+  }
   // the stair down, full-block steps from the desert floor, heading south
   const sx = cx + 8, sz0 = cz - 12
   for (let i = 0; i <= -FLOOR - 1; i++) {
@@ -665,7 +677,18 @@ function mutualPodium(s) {
     s.set(px0, y, z, (z - lz0) % 4 === 0 || y === 11 ? 'white_concrete' : 'glass')
   }
   s.clear([px0, 0, 61], [px0, 2, 63])
+  // froglights in the ceiling, light blocks low down to reach the floor, a
+  // reception desk, lounge seating on rugs
   for (let x = px0 + 3; x < lx1; x += 4) for (let z = lz0 + 2; z < lz1; z += 4) s.set(x, 11, z, 'pearlescent_froglight')
+  for (let x = px0 + 3; x < lx1; x += 5) for (let z = lz0 + 2; z < lz1; z += 5) s.set(x, 3, z, 'light')
+  s.box([lx1 - 2, 0, lz0 + 6], [lx1 - 2, 0, lz1 - 6], 'dark_oak_slab_top')
+  s.box([lx1 - 1, 0, lz0 + 7], [lx1 - 1, 0, lz1 - 7], 'spruce_stairs_west_bottom')
+  for (const z0 of [lz0 + 1, lz1 - 5]) {
+    s.rect([px0 + 3, z0], [px0 + 9, z0 + 4], 0, 'gray_carpet')
+    s.box([px0 + 3, 0, z0], [px0 + 9, 0, z0], 'spruce_stairs')
+    s.box([px0 + 3, 0, z0 + 4], [px0 + 9, 0, z0 + 4], 'spruce_stairs_south_bottom')
+    s.box([px0 + 5, 0, z0 + 2], [px0 + 7, 0, z0 + 2], 'dark_oak_slab')
+  }
   wallSign(s, px0 - 1, 3, 60, 'east', ['', 'Mutual of', 'Omaha', ''])
   // roof terrace with a shade pavilion on the south-east corner
   s.box([px0 + 3, H + 1, pz1 - 12], [px0 + 12, H + 1, pz1 - 3], 'spruce_planks')

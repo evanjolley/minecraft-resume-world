@@ -993,6 +993,7 @@ const BARRIER = [
   },
 ]
 
+
 /* ------------------------------------------------------------------ *
  * Flowing fluids: one block id per flow level.
  *
@@ -3130,6 +3131,15 @@ PART3.push({
   faces: orientCube({ west: BEACON_FACE, east: BEACON_FACE, up: BEACON_FACE, down: BEACON_FACE, south: BEACON_FACE, north: BEACON_FACE }),
 })
 
+/*
+ * Vanilla's `light` block: a light source with no body. Not drawn, not
+ * solid, not targetable, no item; builds place it to light a room without a
+ * fixture in the way. Its level is blockLight.js EMISSION.light (15).
+ * Registered like the barrier, but `passable` makes it non-solid.
+ */
+export const LIGHT_ID = part3Take(1)
+PART3.push({ id: LIGHT_ID, key: 'light', name: 'Light', invisible: true, passable: true, hardness: Infinity })
+
 // The part 3 loop that copies PART3_SUPPORT ran above this section; part 6's rows too.
 for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
 if (part3Next - 1 > PART6_LIMIT) throw new Error(`blocks part 6 ran past ${PART6_LIMIT}: ${part3Next - 1}`)
@@ -3732,7 +3742,7 @@ export function registerBlocks(noa) {
       // Solid so it stops you; not opaque so it does not cull the faces of the
       // terrain it stands against; no material so it draws nothing. See the
       // BARRIER note above for why the middle one is load-bearing.
-      ids[def.key] = noa.registry.registerBlock(def.id, { solid: true, opaque: false })
+      ids[def.key] = noa.registry.registerBlock(def.id, { solid: !def.passable, opaque: false })
       continue
     }
     ids[def.key] = noa.registry.registerBlock(def.id, {
