@@ -97,7 +97,37 @@ function galleria(s) {
   }
   // The arcade floor under the vault (it is the roof of the volume): lit.
   for (let z = z0 + 3; z <= z1 - 3; z += 4) s.set(cx, h, z, 'sea_lantern')
+  galleriaFloor(s, h, cx, z0 + 2, z1 - 2)
   registry.push({ name: 'Crocker Galleria vault', box: [cx - R, z0 + 1, cx + R, z1 - 1], y0: h + 1, y1: h + 1 + R, emitters: 0, shell: true })
+}
+
+/** The vault's lift: a lit pad on the Post sidewalk under the arch, and one back down inside. */
+export const GALLERIA_LIFT = [
+  { id: 'galleria-up', from: { min: [111, 0, 56], max: [113, 2, 57] }, to: { x: 112.5, y: m(15) + 1, z: 50.5, heading: 0 } },
+  { id: 'galleria-down', from: { min: [111, m(15) + 1, 52], max: [113, m(15) + 3, 53] }, to: { x: 112.5, y: 0, z: 58.5, heading: Math.PI } },
+]
+
+/** The arcade under the vault: shop fronts down both sides, cafe tables,
+ *  planters and lamp posts down the middle. Feet at h + 1. */
+function galleriaFloor(s, h, cx, z0, z1) {
+  const y = h + 1
+  for (let x = 111; x <= 113; x++) for (const z of [52, 53]) s.set(x, h, z, 'sea_lantern')
+  for (let z = 56; z <= 57; z++) for (let x = 111; x <= 113; x++) s.set(x, -1, z, 'sea_lantern')
+  for (let z = z0; z <= z1 - 3; z++) {
+    const shop = Math.floor((z - z0) / 4) % 2 ? 'blue' : 'pink'
+    for (const x of [cx - 7, cx + 7]) {
+      s.set(x, y, z, (z - z0) % 4 === 3 ? 'barrel' : 'chest')
+      s.set(x + (x < cx ? 1 : -1), y, z, `${shop}_carpet`)
+    }
+  }
+  for (let z = z0 + 1; z <= z1 - 4; z += 6) {
+    for (const x of [cx - 3, cx + 3]) {
+      s.set(x, y, z, 'spruce_slab')
+      s.set(x, y, z - 1, `spruce_stairs`); s.set(x, y, z + 1, 'spruce_stairs_south_bottom')
+    }
+    s.set(cx, y, z + 3, 'moss_block'); s.set(cx, y + 1, z + 3, 'fern')
+    for (const x of [cx - 5, cx + 5]) { s.set(x, y, z + 3, 'spruce_fence'); s.set(x, y + 1, z + 3, 'spruce_fence'); s.set(x, y + 2, z + 3, 'lantern') }
+  }
 }
 
 /** One Montgomery Tower (120 Kearny): red granite columns, square windows

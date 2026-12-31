@@ -182,3 +182,7 @@ Positions come from an OpenStreetMap Overpass query (2026-12-30) around way 3294
 Compression and placement: the ceiling is ground + 96, so the three skyline towers stop at 95 and keep their order (Salesforce, Transamerica, 555 California); their distance is compressed to the plot edge in the right compass direction. Not built: 101 California, 345 California, 181 Fremont, Millennium Tower, Hunter-Dulin (north across Sutter; no room after the pad), the de Young / Chronicle building (west across Kearny, off the plot). Sutter St is drawn north of the banking hall and Galleria.
 
 Unsourced defaults, filed as questions: the Palace's facade colour, the facades of the bank building west of One Post and of 650 Market.
+
+## Room pass
+
+The lobby has pendant lanterns on chains, seating, runners and planters. The office has desk pods, furnished glass meeting rooms, a kitchen and a lounge, and it stays reached only by the numberless car. The mechanical penthouse is solid. The Crocker Galleria vault is an arcade with shop fronts, cafe tables and lamp posts, reached by a lit lift pad on the Post St sidewalk under its arch (`galleria-up` and `galleria-down` in sf-city.js).

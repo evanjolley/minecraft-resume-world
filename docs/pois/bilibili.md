@@ -153,3 +153,7 @@ so every old block keeps its world coordinate and saved positions still land whe
 blocks), because noa's chunk sphere caps how far voxels load. Once the 3D far-landmark system
 (`src/vista.ts`, branch `vista`) lands, move the Pudong towers into it at true distance across a
 wide river, and give the freed strip back to the Bund (ranked item 8).
+
+## Room pass
+
+The studio has a pink rug under the host chair, pink and blue acoustic panels, an editing station with two screens and a mic, and guest seats on a blue rug. Each Great Wall watchtower has rugs, stores and two lanterns on chains.

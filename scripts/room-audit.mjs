@@ -173,13 +173,13 @@ export async function audit(id, { root = process.cwd() } = {}) {
   /* ROOMS: floor-level cells with a ceiling overhead, grouped per layer; a group counts when walls ring most of it. */
   const { x0, z0, x1, z1 } = g.area
   const roofed = (x, y, z) => { for (let yy = y + 2; yy <= y + LIMITS.ceiling; yy++) if (at(x, yy, z).roof) return true; return false }
-  /* Furniture (decor) is part of the room, never its wall: furnishing a room must not split or drop it. */
+  /* Furniture (decor, trapdoors too) is part of the room, never its wall: furnishing a room must not split or drop it. */
   const solid = (/** @type {Cell} */ c) => c.fill && !c.decor
-  const shut = (x, y, z) => [y, y + 1].some(yy => (at(x, yy, z).wall && !at(x, yy, z).decor) || at(x, yy, z).kind === 'door')
+  const shut = (x, y, z) => [y, y + 1].some(yy => !at(x, yy, z).decor && (at(x, yy, z).wall || at(x, yy, z).kind === 'door'))
   const doorway = (x, y, z) => (shut(x - 1, y, z) && shut(x + 1, y, z)) || (shut(x, y, z - 1) && shut(x, y, z + 1))
   const covered = (x, y, z) => {
     const c = at(x, y, z), b = at(x, y - 1, z)
-    return !solid(c) && c.kind !== 'door' && c.kind !== 'water' && !solid(at(x, y + 1, z)) && b.kind === 'block' && b.hi >= 1
+    return !solid(c) && (c.kind !== 'door' || c.decor) && c.kind !== 'water' && !solid(at(x, y + 1, z)) && b.kind === 'block' && b.hi >= 1
       && roofed(x, y, z) && !doorway(x, y, z)
   }
   const placeNames = Object.entries(g.places)

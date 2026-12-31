@@ -38,6 +38,7 @@
  * the viewer's LEFT, so anything read left to right runs toward -x and block
  * lettering on a south-facing wall is mirrored (docs/builds/README.md).
  */
+import { seat } from './interiors.js'
 import { wordRows, wordWidth } from '../lettering.js'
 import { cellHash } from '../night.js'
 import { paintingSlot } from '../kit.js'
@@ -222,12 +223,24 @@ function studio(s) {
   s.box([x1 - 1, f, z0 + 2], [x1 - 1, f + 2, z0 + 5], 'bookshelf')
   s.set(x1 - 1, f + 3, z0 + 3, 'oak_leaves')
   // Acoustic panels on the other.
-  for (const z of [z0 + 2, z0 + 5, z0 + 8]) s.box([x0 + 1, f + 1, z], [x0 + 1, f + 2, z], 'gray_wool')
   // Camera on a tripod, in a ring light, facing the chair.
   const camx = 48, camz = z0 + 7
   s.pillar(camx, camz, f, f + 1, 'polished_blackstone')
   s.set(camx, f + 2, camz, C.black)
   for (const [dx, dy] of [[-1, 1], [0, 1], [1, 1], [-1, 0], [1, 0], [-1, -1], [0, -1], [1, -1]]) s.set(camx + dx, f + 2 + dy, camz + 1, C.lamp)
+  // A pink rug under the host's chair, acoustic panels in the brand's colours.
+  s.box([41, f, z0 + 4], [45, f, z0 + 5], 'pink_carpet')
+  s.set(43, f, z0 + 4, 'pink_wool'); s.set(43, f, z0 + 5, 'pink_wool')
+  for (const z of [z0 + 2, z0 + 5, z0 + 8]) s.box([x0 + 1, f + 1, z], [x0 + 1, f + 2, z], z % 2 ? 'pink_wool' : 'light_blue_wool')
+  // An editing station on the panel wall: two screens, a mic on a stand, a chair.
+  s.box([x0 + 2, f, z0 + 6], [x0 + 2, f, z0 + 8], 'spruce_slab_top')
+  for (const z of [z0 + 6, z0 + 7]) s.set(x0 + 2, f + 1, z, 'dark_oak_trapdoor_west_bottom_open')
+  s.set(x0 + 2, f + 1, z0 + 8, 'iron_bars')                 // the mic, beside a panel
+  s.box([x0 + 3, f, z0 + 6], [x0 + 4, f, z0 + 8], 'light_blue_carpet')
+  s.set(x0 + 3, f, z0 + 7, seat('dark_oak', 'east'))
+  // Guest seats by the bookshelf, facing the desk, on a blue rug.
+  s.box([x1 - 3, f, z1 - 3], [x1 - 1, f, z1 - 2], 'light_blue_carpet')
+  for (const x of [x1 - 2, x1 - 1]) s.set(x, f, z1 - 1, seat('quartz', 'south'))
 }
 
 /** A stair of slabs and blocks from the forecourt up to the studio floor,
