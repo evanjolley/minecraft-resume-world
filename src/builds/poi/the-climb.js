@@ -52,6 +52,7 @@
  * summarised in docs/pois/the-climb.md.
  */
 import { wordRows, wordWidth } from '../lettering.js'
+import { streetLamp } from '../kit.js'
 
 export const SIZE = { w: 74, d: 76 }
 export const meta = {
@@ -82,7 +83,7 @@ export const STAGES = [
   { n: 4, name: 'Piano', quad: 'D',
     top: 'polished_blackstone', trim: 'white_concrete', pads: ['white_concrete', 'black_concrete'], lamp: 'sea_lantern' },
   { n: 5, name: 'Podcasts', quad: 'A',
-    top: 'gray_concrete', trim: 'black_concrete', pads: ['gray_wool', 'black_concrete'], lamp: 'redstone_lamp' },
+    top: 'gray_concrete', trim: 'black_concrete', pads: ['gray_wool', 'black_concrete'], lamp: 'ochre_froglight' },
   { n: 6, name: 'Hiking', quad: 'B',
     top: 'moss_block', trim: 'coarse_dirt', pads: ['stone', 'andesite', 'mossy_cobblestone'], lamp: 'glowstone' },
   { n: 7, name: 'Football', quad: 'C',
@@ -506,6 +507,8 @@ function start(s) {
   s.rect([r.x0 + 1, r.z0 + 1], [r.x1 - 1, r.z1 - 1], -1, 'planks')
   s.set(r.x0 + 2, -1, r.z0 + 2, 'glowstone')
   s.rect([4, 0], [r.x1, r.z0 - 1], -1, 'gravel')
+  // Lanterns on posts either side of the walk in, at the start pad.
+  for (const x of [3, r.x1 + 1]) streetLamp(s, x, r.z0 - 1)
 
   /* THE NAME PLAQUE, the only words here: block letters on a cobblestone
    * wall north of the course, read from the arrival facing +z, where +x is
@@ -587,7 +590,7 @@ function setPieces(s) {
     s.box([x - 1, H + 4, z - 1], [x + 1, H + 7, z + 1], 'gray_concrete')
     s.box([x - 1, H + 8, z], [x + 1, H + 8, z], 'gray_concrete')
     s.set(x, H + 5, z - 2, 'black_stained_glass')
-    s.set(x + 1, H, z + 2, 'redstone_lamp'); s.set(x + 1, H + 1, z + 2, 'red_concrete')
+    s.set(x + 1, H, z + 2, 'ochre_froglight'); s.set(x + 1, H + 1, z + 2, 'red_concrete')
   }
 
   /* 6. HIKING: spruce, rock and dry grass. */

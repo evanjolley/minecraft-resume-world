@@ -545,6 +545,12 @@ function streetFurniture(s) {
     s.set(x + 2 * dx, 5, z + 2 * dz, 'glowstone')
   }
   lamp(31, 53, -1, 0); lamp(31, 8, -1, 0); lamp(9, 53, 1, 0); lamp(96, 53, 1, 0); lamp(31, 78, 0, -1)
+  // and down the blocks between them, about every fifteen blocks, so no
+  // stretch of sidewalk falls dark at night
+  for (const z of [23, 38]) { lamp(31, z, -1, 0); lamp(9, z, 1, 0); lamp(96, z, 1, 0) }
+  lamp(9, 8, 1, 0); lamp(96, 8, 1, 0)
+  for (const x of [46, 58, 88]) lamp(x, 52, 0, 1)
+  for (const x of [48, 68, 88]) lamp(x, 78, 0, -1)
   // Citi Bike dock on the Houston sidewalk: a kiosk and eight bikes.
   s.box([68, -1, 53], [79, -1, 54], 'light_gray_concrete')
   s.pillar(68, 54, 0, 1, 'light_blue_concrete')

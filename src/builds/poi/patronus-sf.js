@@ -29,7 +29,7 @@
  * east (low x), Post along x on the north (low z), and Market cuts the
  * corner diagonally to the south-east, meeting both at the flatiron tip.
  */
-import { wallSign, tree } from '../kit.js'
+import { wallSign, tree, streetLamp } from '../kit.js'
 
 const W = 130, D = 120
 // Streets.
@@ -360,6 +360,10 @@ function plaza(s) {
   for (const [x, z] of [[47, 28], [65, 28], [66, 43], [47, 44], [56, 25], [60, 46]]) {
     if (t(x, z) > 2) tree(s, x, z, { log: 'birch_log', leaves: 'oak_leaves' })
   }
+  // Plaza lights: low dark posts with cool heads round the octagon's rim.
+  for (const [x, z] of [[46, 34], [66, 34], [49, 27], [63, 27], [50, 40], [62, 39]]) {
+    streetLamp(s, x, z, { post: 'polished_blackstone_wall', head: 'sea_lantern', h: 3 })
+  }
   // Two low glass storefronts along the plaza's Post edge. Glass on the
   // street face AND the ends, a thin slab roof: they used to be a solid
   // blackstone wall on the Post side, which read as a dark slab standing
@@ -445,6 +449,11 @@ function context(s) {
     if (z >= D - 1 || z < 0) continue
     if (i % 2) tree(s, x, z, { log: 'birch_log', leaves: 'oak_leaves' })
     else { s.pillar(x, z, 0, 6, 'polished_deepslate'); s.set(x, 7, z, 'glowstone') }
+  }
+  // The same posts down both Post St. sidewalks, so the arrival walk is lit.
+  for (const [x, z] of [[36, 9], [52, 9], [68, 9], [84, 9], [100, 9], [36, 22], [52, 22], [68, 22],
+    [84, 22], [100, 22], [29, 26], [29, 9]]) {
+    s.pillar(x, z, 0, 6, 'polished_deepslate'); s.set(x, 7, z, 'glowstone')
   }
 }
 
