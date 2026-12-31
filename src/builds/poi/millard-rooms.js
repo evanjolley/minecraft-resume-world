@@ -6,7 +6,6 @@
  * Facings follow the engine: east is -x, west is +x, north -z, south +z.
  * A furnishing's `face` is the way it points INTO the room.
  */
-import { hangPainting } from '../../paintingArt.js'
 
 /** @typedef {'north' | 'south' | 'east' | 'west'} Facing */
 /** @typedef {{ set(x: number, y: number, z: number, k: string): any, box(a: number[], b: number[], k: string): any, clear(a: number[], b: number[]): any }} S */
@@ -61,16 +60,14 @@ export function spans(a, b, size) {
 }
 
 /**
- * Wall art on the inside of a wall: a painting in the back blocks, a pennant
- * banner in the front wings (test/88 keeps the street's 60 blocks for the
- * hometown photograph alone).
+ * Wall art on the inside of a wall: a pennant banner. Not a vanilla painting:
+ * their art is Mojang's and never ships (src/paintings.js artUrl), so on the
+ * live site each was a blank canvas and a 404 (test/160).
  * @param {S} s @param {number[]} at @param {Facing} face @param {number} i
  */
 export function art(s, at, face, i) {
-  const names = ['kebab', 'aztec', 'plant', 'wasteland', 'meditative', 'alban', 'aztec2', 'bomb']
   const colours = ['blue', 'lime', 'white', 'light_blue']
-  if (at[0] > 60) hangPainting(s, at, face, names[i % names.length])
-  else s.set(at[0], at[1], at[2], `${colours[i % colours.length]}_wall_banner_${face}`)
+  s.set(at[0], at[1], at[2], `${colours[i % colours.length]}_wall_banner_${face}`)
 }
 
 /**
