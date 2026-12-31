@@ -14,10 +14,10 @@ San Francisco and The Climb), each with research notes in `docs/pois/`.
 AI Evan can take visitors between them.
 
 Much of the history below was written while the world was a single overworld
-of chapter plots along a road. That world is archived as
-`/world claude-opus-5-1` and loads on demand. Where an entry below talks about
-plots, a path or chapters, read it as a record of how the reasoning went, not
-as the current layout.
+of chapter plots along a road. That world, the Nether, the mountains,
+portals, potions, survival crafting, fluid flow and mob combat were cut on
+2026-12-31 (`docs/CUT-FEATURES.md`). Entries below that describe them are a
+record of how the reasoning went, not of what ships.
 
 ## Already built
 
@@ -26,8 +26,8 @@ sprites, mining and placing, day/night on Minecraft's clock, a skinned player
 model with F5 perspectives and crouch, chat, block and damage sounds mapped
 family by family across the whole palette, break/landing/sprint particles,
 rain and thunder, Fancy 3D clouds, extruded item models so tools are visible
-in hand, shift-click, game modes behind an OP-gated authority, crafting (2x2
-and 3x3), armor and an offhand, a 355-block cube palette on a paged texture
+in hand, shift-click, game modes behind an OP-gated authority, armor and an
+offhand, a 355-block cube palette on a paged texture
 atlas plus 280 slabs and stairs for 28 material families with real sub-voxel
 collision, and a browser suite that is now **924 tests across 50 spec files**,
 run against two engines rather than one.
@@ -145,14 +145,14 @@ because "shipped work moves up and loses its section" is this file's own rule.
   with `terrain.bin`: 981KB raw / 404KB gzipped, the single largest thing the
   page downloaded; and, for the overworld only, the licence question. **Both of
   those were numbered items on the list below, and both are gone.**
-- **The Nether is real and so are portals.** Build an obsidian frame, light it
+- **The Nether is real and so are portals** (cut 2026-12-31). Build an obsidian frame, light it
   with flint and steel, walk through (`1ee5c53`, `test/44-portals.spec.js`).
   The "Someday" section's Nether entry carries the analysis and its own
   BUILT banner; the accounting lives at the top of `src/dimensions.js`.
-- **Fluids flow.** Water and lava, vanilla's levels 0–7 plus a falling flag, at
+- **Fluids flow** (cut 2026-12-31; water and lava are static now). Water and lava, vanilla's levels 0–7 plus a falling flag, at
   vanilla's 5-tick and 30-tick rates (`ddc9997`, `test/41-fluid-flow.spec.js`).
   Sixteen new ids per fluid, exactly as `docs/REPORTED.md` #15 costed it.
-- **Buckets, furnace smelting and furnace drops.** A bucket carries a source
+- **Buckets, furnace smelting and furnace drops** (smelting cut 2026-12-31). A bucket carries a source
   block and only a source block, and breaking a furnace throws its contents on
   the floor because `authority.js` announces every block that stops existing.
 - **Animated textures**, via the layer-remap uniform `docs/water.md` §3 argued
@@ -205,7 +205,8 @@ because "shipped work moves up and loses its section" is this file's own rule.
   and chickens on vanilla's models and Pixel Perfection CE's skins, wandering,
   panicking when hit, following wheat, mooing on vanilla's ambient clock,
   dropping vanilla's loot, spawning in herds of four on grass in daylight.
-  You can punch them, with the 1.9 cooldown and vanilla weapon damage.
+  You could punch them, with the 1.9 cooldown and vanilla weapon damage,
+  until combat and loot were cut on 2026-12-31.
   **Not built** are breeding and babies, shearing, sheep eating grass, milk,
   leads, saddles, mob-to-mob collision, and hostile mobs of any kind.
 - **Food and eating** (`src/food.js`), the meats raw and cooked, vanilla's
@@ -1309,7 +1310,7 @@ so that nobody re-derives it and nobody mistakes a decision for an oversight.
   of afternoon that never gets scheduled because each individual gap looks
   small.
 
-- **Potions: three waves still owed, and seventeen bottles deliberately
+- **Potions** were cut on 2026-12-31; the notes below are history. **Three waves still owed, and seventeen bottles deliberately
   missing.** Wave one (the effect engine) and wave two (58 drinkable and splash
   potions) shipped. What is left:
 

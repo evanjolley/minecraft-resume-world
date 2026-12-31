@@ -25,8 +25,8 @@ Each agent works in its own git worktree and branch. The coordinator merges.
    anything wrong versus vanilla may be corrected toward vanilla.
 
 The world itself is now hub and spoke. Places are rows in `src/poi.js` and
-builds follow `docs/builds/README.md`. The Sprint 1 road and plot layout is
-archived as `/world claude-opus-5-1`.
+builds follow `docs/builds/README.md`. The Sprint 1 road and plot layout was
+cut (`docs/CUT-FEATURES.md`).
 
 ## Shared rules
 

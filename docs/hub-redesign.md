@@ -216,8 +216,8 @@ made up. Colour comes from glass, terracotta and wool, never the gate's own conc
 
 ### Easter egg
 
-Swim up the water column into the globe. Inside is a small lit room. What it holds is Evan's
-call (see questions at the end). Nothing inside the globe is visible from outside.
+Dropped 2026-12-31: Evan asked for no hidden room, so the globe is solid inside. The water
+column still meets its south pole.
 
 ### Mobile
 
@@ -391,7 +391,7 @@ dose of the archipelago.
 4. The globe, water column and rings. Screenshot from spawn at noon and midnight at 1280 x 720
    and on the Pixel 7 profile (154-mobile-shots). Decide about the water column here.
 5. The miniatures, one per gate, each checked against its `docs/pois/<id>.md`.
-6. The globe room, once Evan says what goes in it.
+6. ~~The globe room~~ dropped: the globe is solid.
 7. Update the STATUS hub notes, and the `docs/builds/README.md` paragraph that describes the
    hub as "a round stone brick plaza with a ring of travel signs".
 
@@ -399,7 +399,7 @@ dose of the archipelago.
 
 - Omaha. One gate with the Desert Dome, or one gate per Omaha place (Millard North with its water
   tower, Omadong, the zoo dome, the bridge)? Atlas takes up to 9 gates either way.
-- What goes in the room inside the globe?
+- ~~What goes in the room inside the globe?~~ Answered: no room.
 - Walk-through gates. Server hubs usually send you through a portal you walk into. Should
   stepping into the alcove send you, as well as clicking the sign? I lean no, because walking
   into the wrong gate by accident costs a load.

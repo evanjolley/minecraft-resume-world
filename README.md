@@ -14,9 +14,10 @@ onto a flattened plot in the middle. A place is generated the first time
 somebody goes there, so boot only pays for the hub. `/hub` comes back, `/pois`
 lists the places, and `docs/builds/README.md` is how to build one.
 
-The imported terrain pipeline (`scripts/terrain/`, `docs/TERRAIN.md`) still
-builds the Nether. The old road and plot world is archived as
-`/world claude-opus-5-1` and loads on demand.
+The Nether, the imported mountains, portals, the old road and plot world,
+potions, survival crafting, fluid flow and mob combat were cut to keep the
+world small. `docs/CUT-FEATURES.md` lists what went and how to bring any of it
+back.
 
 ## Run it
 
@@ -123,32 +124,13 @@ Two traps found while calibrating, both worth knowing if you retune:
   derived; re-run the binary search if you change gravity or air drag.
 
 Each space (the hub and every place) is bounded by barrier blocks.
-`src/dimensions.js` is the registry, and a row there either names a `generate`
-thunk or an `asset` URL to fetch, which is the one place generated and imported
-worlds are told apart. Every place is a `poi:<id>` row. The Nether is an
-imported patch and still reachable by `/dimension nether` locally; it is absent
-from a deployed build, because `scripts/check-deploy-assets.mjs` refuses
-`dist/terrain/` outright over the licence question in `docs/DEPLOYMENT.md`, and
-`src/dimensions.js` reports the 404 to the player rather than failing silently.
+`src/dimensions.js` is the registry: the hub row and one `poi:<id>` row per
+place, each naming a `generate` thunk. The consequence of the engine's
+left-handed scene a player can see is that **+X is west here**: the axes
+cannot carry Minecraft's cardinal names and turn like a compass at the same
+time. `docs/TERRAIN.md` has the argument.
 
-X is mirrored on the way out of the extractor, and that is the one thing in
-the pipeline that is not a straight copy. Babylon's scene is left-handed and
-Minecraft's world is right-handed, so without the flip the whole thing renders
-as a mirror image of the save it came from -- which is a bug that looks like
-nothing at all, because everything downstream inherits it and agrees with it.
-The consequence a player can see is that **+X is west here**: the axes cannot
-carry Minecraft's cardinal names and turn like a compass at the same time in a
-left-handed scene. `docs/TERRAIN.md` has the argument.
-
-`src/island.js` still answers `(x, y, z) => blockID` and is still pure, and it
-is a lookup either way -- the generator emits exactly the shape
-`src/terrainFormat.js`'s decoder returns, so there is one lookup path rather
-than two. The alternative was a `source` object with `imported` and `generated`
-implementations reads cleaner in the abstract, costs a polymorphic call per
-voxel per chunk, and gives you two things that can disagree about the barrier,
-the bounds or the palette. `terrainFormat.js` is still shared by the browser
-and by the verifier that checks an imported asset back against its region
-files.
+`src/island.js` still answers `(x, y, z) => blockID` and is still pure.
 
 Pixel Perfection CE predates Caves & Cliffs, and the palette reaches past it:
 95 of 427 materials have no CE original
@@ -180,26 +162,18 @@ edge-protection, first-person held item with view bob and swing, a geometry
 cloud layer, the sun, Minecraft's black wireframe block outline, and the
 Monocraft typeface.
 
-Water and lava are in, with Minecraft's real sinking and swimming speeds, the
-air and bubble meter, drowning, and burning on the way out of lava. See
-`src/fluids.js`, which also documents which of noa's fluid options are dead
-code in 0.33 and what has to be done instead. Flow blocks are full cubes rather
-than sloped: a `shape` would take the block off noa's terrain mesher, which
-costs it the buoyancy flag and hands it to solid collision, and the reasoning
-is above `flowSet` in `src/blocks.js`.
+Water and lava are in, static, with Minecraft's real sinking and swimming
+speeds, the air and bubble meter, drowning, and burning on the way out of
+lava. See `src/fluids.js`, which also documents which of noa's fluid options
+are dead code in 0.33 and what has to be done instead. A source's surface sits
+at vanilla's 8/9 (`src/fluidGeometry.js`). Buckets carry a source block and
+only a source block.
 
-Furnaces smelt, with vanilla's fuel and recipe tables, the two arrows, and the
-fact that one keeps burning while you are not looking at it (`src/furnace.js`
-is `TileEntityFurnace.update`). Break one and it drops what was inside.
-Buckets carry a source block and only a source block. Water and lava flow --
-vanilla's levels 0-7 plus a falling flag, at vanilla's 5-tick and 30-tick
-rates -- which cost sixteen new block ids per fluid, because this engine has no
-block metadata to put a level in. Nether portals work: obsidian frame, flint
-and steel, four seconds, through.
-
-Deliberately NOT implemented: mobs, durability, enchanting. Hunger *drain* is written but
-switched off via `HUNGER_DRAIN_ENABLED` in `survival.js`, because a visitor
-walking round a resume shouldn't starve while doing it.
+Cows, pigs, sheep and chickens wander, follow wheat and lay eggs, but cannot
+be hurt. Deliberately NOT implemented: combat, durability, enchanting. Hunger
+*drain* is written but switched off via `HUNGER_DRAIN_ENABLED` in
+`survival.js`, because a visitor walking round a resume shouldn't starve while
+doing it.
 
 Multiplayer presence is cancelled. Deployment status is in `docs/STATUS.md`.
 

@@ -198,8 +198,6 @@ screenshots with `npm run test:shots`.
 
 ## Archive: the road world
 
-The old overworld, eight plots along one road in a 128 × 128 patch, is
-archived as `/world claude-opus-5-1` and loads on demand. Its code is
-`src/builds/01-omaha.js` to `08-parkour-sf.js`, `src/builds/index.js`,
-`road.js`, `plots.js` and `src/flatworld.js`. Nothing in the live world reads
-it, and it is kept until Evan decides to delete it.
+The old overworld, eight plots along one road, was cut on 2026-12-31 with its
+builds. `docs/CUT-FEATURES.md` says how to restore it. `src/builds/plots.js`
+stays because `stamp.js` uses its coordinate helpers.

@@ -77,6 +77,7 @@ Ranked by (snappiness win x confidence) / risk. "Guard" lists the specs that mus
 - Guard: same as item 1.
 
 ### 5. Move the archived road world out of the main chunk
+- Done another way: the archive was deleted on 2026-12-31 (`docs/CUT-FEATURES.md`). So were 79-effects, 71-parkour and 44-portals, named below.
 - Files: src/dimensions.js (the `claude-opus-5-1` row), src/flatworld.js, src/builds/index.js
 - Change: give that row a `load: () => import('./builds/archive.js')` like the POI rows already have, so `stampBuilds`, the eight 01 to 08 builds, road.js and the plot table stop being static imports. Today they are about 330 KB of source inside `index-*.js` only so `/world claude-opus-5-1` works.
 - Win: estimated 80 to 100 KB min, 25 to 30 KB gzip off the boot chunk, plus their module eval. Not yet measured after the change.

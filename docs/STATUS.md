@@ -1,5 +1,13 @@
 # Status
 
+## 2026-12-31, cut-features (branch, not merged or deployed)
+
+Six features deleted to make the world lighter; `docs/CUT-FEATURES.md` lists each, what stayed, and how to restore it (tag `features-before-cut`). Gone: the `claude-opus-5-1` archive world, the Nether and mountains and portals, potions and effects, survival crafting and smelting, fluid flow (water and lava are static), and mob combat (animals are scenery). The hub globe is solid inside, so no hidden room; spec 198 now covers the hub. Survival and adventure both stay (reasons in CUT-FEATURES.md).
+
+- LOC: src 73,890 to 59,248, worker 9,303 to 9,305, scripts 9,370 to 6,858, test 57,404 to 48,975
+- Bundle `index-*.js`: 479,091 to 417,885 bytes raw, 171,307 to 150,138 gzip
+- Full runs: chromium 1240 passed, 17 skipped, 13 failed (11 were spec edits from the cut, fixed and green on rerun; 179 and 193 are order flakes that pass alone); webkit 1236 passed, 34 skipped, 0 failed. `build:deploy` and smoke pass
+
 ## 2026-12-31, suite-green (branch, not merged or deployed)
 
 - 177:95 first-jump camera skip: two shader variants (beam thin instances with colour, painting emissive) compiled 250 to 560 ms frames after boot, on the first jump. Both now compile at install (`src/beam.js`, `warmArtShader` in `src/paintingArt.js`). Its order-dependent timeout after 176 was a per-frame poll missing the fall at 8 fps; the tick recorder flags it now
