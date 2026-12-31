@@ -1,5 +1,12 @@
 # Status
 
+## 2026-12-31, suite-green (branch, not merged or deployed)
+
+- 177:95 first-jump camera skip: two shader variants (beam thin instances with colour, painting emissive) compiled 250 to 560 ms frames after boot, on the first jump. Both now compile at install (`src/beam.js`, `warmArtShader` in `src/paintingArt.js`). Its order-dependent timeout after 176 was a per-frame poll missing the fall at 8 fps; the tick recorder flags it now
+- 176 webkit: the extra meshes were noa's per-block-type base meshes (126, bounded). Pass one left POIs before their chunks loaded; the session now waits, and the spec lists them as `templates`
+- Rooms hung vanilla paintings, which 404 on the live site (160); now wall banners. Also 137 (light block id), 35:254 (WebKit sends no middle clicks), 79:500 (air refill race)
+- Full runs before the last two fixes: chromium 1450 passed, 18 skipped, 2 failed (160 fixed; 179 passes 3/3 alone); webkit 1433 passed, 34 skipped, 4 failed (all fixed)
+
 ## 2026-12-31, hub-atlas (branch, not merged or deployed)
 
 The hub is Atlas (`docs/hub-redesign.md` concept A, reworked after the first screenshots). Spawn stays at (0, 11), pitched up 14 degrees (`HUB.pitch`, applied on a fresh boot and by `/hub`); the four plaques moved out to x ±6/±7 so they no longer wall in the first frame. Six quartz gates stand in a U in POIS order (sign in an alcove; over it a 5x3 window onto the place, a real render of its arrival view from `scripts/hub-previews.mjs` hung as a painting, framed in the gate's colour with a breathing purple shimmer at its edges; lit glass cornice, roof miniature, beacon behind). Behind the back row a radius 9 globe (`GLOBE` in `src/builds/hub.js`, centre y 35, z −51) floats on a glass-sleeved water column from a fountain; one flat colour per surface (two blues, green, sand, ice), tilted so North America faces spawn, a lit glass pip per place, two thin gold rings with no lights. New `beacon` block (id 5957, diamond texture, emits 15) and `src/beam.js`: an opaque core and an additive glow, two draws for every beam, no light, plus one draw for all six window shimmers. The globe's inside is an empty room with one froglight, reached by swimming up the column. Spec 200. Portrait phones still get the rotate prompt.
