@@ -1126,6 +1126,9 @@ export function installSounds(noa, deps = {}) {
     const cam = noa.rendering.camera
     if (!cam) return
     const m = cam.getWorldMatrix().m
+    /* A non-finite AudioParam value throws; a NaN camera (repaired by
+     * renderWatchdog.js inside the draw) must not take the frame with it. */
+    for (const i of [4, 5, 6, 8, 9, 10, 12, 13, 14]) if (!Number.isFinite(m[i])) return
     const l = ctx.listener
     if (l.positionX) {
       l.positionX.value = m[12]; l.positionY.value = m[13]; l.positionZ.value = m[14]

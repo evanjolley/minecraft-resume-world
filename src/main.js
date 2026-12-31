@@ -78,7 +78,7 @@ import { installCommands } from './commands.js'
 import { installTravel, useTravelSign } from './travel.js'
 import { installRenderWatchdog } from './renderWatchdog.js'
 import { HUB, poiOfDimension } from './poi.js'
-import { installBugReport } from './bugReport.js'
+import { installBugReport, installAutoReport } from './bugReport.js'
 import { installTitles, installTitleCommand } from './titles.js'
 import { installDimensions, prepare as prepareDimension } from './dimensions.js'
 import { createRoster, GUEST_NAME } from './identity.js'
@@ -1042,7 +1042,7 @@ const quickPerf = () => {
 /* /bug and /privacy (src/bugReport.js). `where` is read when /bug runs. The
  * visitor id getter is hoisted from the AI Evan section below. */
 const placeNow = () => poiOfDimension(noa.worldName)?.id ?? (noa.worldName === 'overworld' ? 'hub' : null)
-installBugReport(chat, {
+const bugReport = installBugReport(chat, {
   visitorId: () => visitorId(),
   where: () => ({
     position: [...noa.entities.getPosition(noa.playerEntity)],
@@ -1050,6 +1050,9 @@ installBugReport(chat, {
   }),
   perf: () => ({ ...(window.game?.perfSummary?.() ?? quickPerf()), render: renderWatchdog.state() }),
 })
+/* Every watchdog repair files its own report (rate limited in bugReport.js). */
+const autoReport = installAutoReport(bugReport, { holdWhile: () => renderWatchdog.stalled() })
+renderWatchdog.onRepair((kind, what) => autoReport.repair(kind, what))
 
 /* ------------------------------------------------------------------ *
  * AI Evan
@@ -1523,6 +1526,7 @@ window.game = {
   /* Camera, fade, pause and last-frame snapshot; also sent with /bug. */
   renderState: () => renderWatchdog.state(),
   renderWatchdog,
+  autoReport,
   titles,
   // `fluids` is exposed for the same reason `move` is: the test suite asserts
   // measured swim speeds and breath durations, and both need to know which
