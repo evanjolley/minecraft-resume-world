@@ -219,6 +219,19 @@ const GLANCE_MAX_S = 0.75
 const ENGAGED_MS = 3000
 /** Conversation partners are looked at from further than a passing glance. */
 const ENGAGED_RANGE = 16
+/*
+ * HE STANDS STILL TO TALK. A Minecraft player who is typing has the chat
+ * screen open: no walking, no mouse look, so the body and the head stay
+ * exactly where they were when the screen opened. AI Evan used to wander and
+ * glance about with a reply in flight and say it mid-stride (Evan, from
+ * play). So while a reply is on its way (the agent session is busy), while
+ * any of his lines is queued or being typed, and for TALK_BEAT_MS after the
+ * last one is sent, he is busyTalking: the mind's legs and its look targets
+ * are ignored, the random look-around is off, and he turns once toward the
+ * visitor and holds that heading. A tool walk (walk_to, a tour leg) still
+ * moves him: that is the reply doing what it said, like "follow me".
+ */
+const TALK_BEAT_MS = 1500
 
 /*
  * How far above the given position he is dropped in.
@@ -662,6 +675,10 @@ export function installNPC(noa, {
     })
   }
   const enqueue = (job) => { queue.push(job); runNext() }
+  /** A reply in flight, a line queued or being typed, or the beat after one
+   *  was sent. See TALK_BEAT_MS. */
+  const busyTalking = () => !gone && (!!session?.busy || composing || !!running || queue.length > 0
+    || performance.now() - lastSentAt < TALK_BEAT_MS)
   /** Resolves once every line queued so far is on screen. */
   const whenQuiet = () => (running || queue.length
     ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve())
@@ -984,6 +1001,10 @@ export function installNPC(noa, {
    */
   let drive = null
   let jumpBoosted = false
+  /* busyTalking with no tool walk in flight, set once a tick (see TALK_BEAT_MS). */
+  let frozen = false
+  /* The heading he locked on when he started talking, or null. */
+  let talkLook = null
   const pose = { crouching: false, swimming: false, swimAmount: 0, attack: 1, lookAt: null }
   const inFluid = () => {
     const p = at()
@@ -991,7 +1012,14 @@ export function installNPC(noa, {
       || !!noa.registry.getBlockFluidity(noa.getBlock(Math.floor(p[0]), Math.floor(p[1] + 0.2), Math.floor(p[2])))
   }
 
-  const applyDrive = (secs) => applyControls(drive(secs) || {})
+  /* While he talks the mind still gets its tick (it holds itself, see
+   * evanMind tick), but its controls are dropped here too, so nothing the
+   * mind returns can move him. */
+  const applyDrive = (secs) => {
+    const c = drive(secs) || {}
+    if (frozen) { move.running = false; move.jumping = false; pose.crouching = false; return }
+    applyControls(c)
+  }
   const applyControls = (c) => {
     const grounded = body.atRestY() < 0
     move.heading = Number.isFinite(c.heading) ? c.heading : move.heading
@@ -1246,6 +1274,22 @@ export function installNPC(noa, {
     look.playerS = Math.max(0, look.playerS - secs)
     look.aroundS = Math.max(0, look.aroundS - secs)
 
+    /* Talking: one turn toward the visitor, then that heading is held, the
+     * way a player's view stays put while the chat screen is open. The body
+     * comes round with the head so he faces you square. */
+    if (frozen) {
+      if (!talkLook) talkLook = aim(pp, MC.EYE_HEIGHT)
+      const yStep = HEAD_YAW_STEP * mcTicks
+      const pStep = HEAD_PITCH_STEP * mcTicks
+      headYaw += Math.max(-yStep, Math.min(yStep, angleDelta(headYaw, talkLook.yaw)))
+      headPitch += Math.max(-pStep, Math.min(pStep, talkLook.pitch - headPitch))
+      bodyYaw += Math.max(-yStep, Math.min(yStep, angleDelta(bodyYaw, talkLook.yaw)))
+      look.aroundS = 0
+      look.playerS = Math.max(look.playerS, look.release)
+      return
+    }
+    talkLook = null
+
     let want = null
     if (pose.lookAt) want = aim(pose.lookAt, 0)
     else if (look.playerS > 0) want = aim(pp, MC.EYE_HEIGHT)
@@ -1431,6 +1475,7 @@ export function installNPC(noa, {
     body.gravityMultiplier = gravityFor(entity)
     if (body.atRestY() < 0) lastRest = [...at()]
 
+    frozen = busyTalking() && !walk
     steer(secs)
     const near = distanceTo()
     /*
@@ -1674,6 +1719,11 @@ export function installNPC(noa, {
     },
     /** True while he is composing a line that is not on screen yet. */
     get composing() { return composing },
+    /** Talking (reply in flight, lines queued, or just sent): he stands
+     *  still and faces the visitor. evanMind holds itself on this. */
+    get busyTalking() { return busyTalking() },
+    /** busyTalking as of the last tick, minus a tool walk in flight. */
+    get frozen() { return frozen },
     /**
      * Put him down in a column in whatever world is loaded now.
      *

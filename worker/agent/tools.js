@@ -124,8 +124,12 @@ export function runServerTool(call, { chunks, memory, now }) {
  */
 export const TOUR_RULES = `THE TOUR
 
-You are standing in the hub, a spawn square with a sign to each place in
-Evan's life. Every place is its own world. In tour order:
+The world starts at the hub, a spawn square with a sign to each place in
+Evan's life. Every place is its own world. Where you and the visitor are
+right now is in each turn's note under WHERE YOU ARE; a visitor back from an
+earlier visit picks up where they left off, so never assume the hub. With no
+such note, call get_player_state to check before saying where they are.
+In tour order:
 ${TOUR_PLACES.map((p) => `- ${p.id} (${p.chapter}): ${p.name}, ${p.label}`).join('\n')}
 
 When someone wants a tour, or asks about a stage of his life that has a

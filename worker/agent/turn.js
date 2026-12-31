@@ -23,7 +23,7 @@ import { retrieveForTurn, renderTurnContext } from './knowledge.js'
 import { openerNote, isOpening } from './opener.js'
 import { routeTurn, logRoute, MODELS } from './models.js'
 import { createVoiceFilter, filterText } from './declaude.js'
-import { renderWorldNote } from './worldContext.js'
+import { renderWorldNote, renderPlaceNote, sanitizeWorldContext } from './worldContext.js'
 import { pickFallback } from './fallbacks.js'
 import { mirrorNote } from './mirror.js'
 
@@ -124,6 +124,11 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
    * untrusted visitor data (worker/agent/worldContext.js). Only world chat
    * has a world; the public API never carries one. */
   const world = channel === 'world' ? renderWorldNote(worldContext) : ''
+  /* Where the visitor is, as a trusted plain fact built only from checked
+   * enum and boolean values (worldContext.js renderPlaceNote). The static
+   * prompt no longer assumes the hub, so this is how he knows. */
+  const where = channel === 'world' ? sanitizeWorldContext(worldContext).world : {}
+  const placeNote = channel === 'world' ? renderPlaceNote(worldContext) : ''
   /* How the visitor wrote, and every few turns a short voice reminder
    * (worker/agent/mirror.js). Part of the stored note, so the transcript
    * stays append-only and the cache keeps hitting. Trusted, so it goes
@@ -133,8 +138,8 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const allowEmoji = /\p{Extended_Pictographic}/u.test(queryText)
   /* A visitor's first message gets a random opening angle (worker/agent/opener.js),
    * so openings differ from visitor to visitor. */
-  const opener = visitorText && visitorTurns(begun.history) === 0 && isOpening(visitorText) ? openerNote() : ''
-  const context = renderTurnContext(hits) + (opener ? `\n\n${opener}` : '') + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
+  const opener = visitorText && visitorTurns(begun.history) === 0 && isOpening(visitorText) ? openerNote(Math.random, { place: where.place, resumed: where.resumed === true }) : ''
+  const context = renderTurnContext(hits) + (placeNote ? `\n\n${placeNote}` : '') + (opener ? `\n\n${opener}` : '') + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
   t.route = route

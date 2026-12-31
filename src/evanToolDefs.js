@@ -58,10 +58,11 @@ export const CLIENT_TOOL_DEFS = {
   get_player_state: {
     name: 'get_player_state',
     description:
-      'Look at where the visitor is right now: their position in the world, '
-      + 'which way they are facing, how far they are from you, and which block '
-      + 'they are looking at. Use it when they ask about where they are or '
-      + 'what they can see.',
+      'Look at where the visitor is right now: which place they are at (the '
+      + 'hub or one of the places, by id and name, and the named spot nearby '
+      + 'if any), their position, which way they are facing, how far they are '
+      + 'from you, and which block they are looking at. Use it when they ask '
+      + 'where they are or what they can see, instead of guessing.',
     input_schema: { type: 'object', properties: {} },
   },
 

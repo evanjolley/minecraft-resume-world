@@ -28,7 +28,7 @@
  * file cuts the channel down to data, it does not promise the model ignores
  * that data.
  */
-import { PLACE_IDS } from '../../src/evanToolDefs.js'
+import { PLACE_IDS, TOUR_PLACES } from '../../src/evanToolDefs.js'
 
 const DIMENSIONS = ['overworld', 'nether', 'mountains']
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator']
@@ -38,6 +38,9 @@ const TIMES = ['dawn', 'day', 'dusk', 'night']
 /* Block, item and mob ids: lower case, digits, underscores, an optional
  * `minecraft:` prefix (stripped). No spaces, so no sentences. */
 const ID_RE = /^(?:minecraft:)?([a-z][a-z0-9_]{0,39})$/
+/* A named spot inside a place (a build's meta.places id or a hub sign id,
+ * src/evanMind/hubPois.js): a short token, no spaces, so no sentences. */
+const AREA_RE = /^[a-z][a-z0-9_-]{0,31}$/
 /* Same rule as a player name everywhere else (src/identity.js, memory.js). */
 const NAME_RE = /^[A-Za-z0-9_]{1,16}$/
 
@@ -78,6 +81,11 @@ const FIELDS = {
   place: oneOf(PLACE_IDS),
   nearestPlace: oneOf(PLACE_IDS),
   nearestPlaceDistance: (v) => num(v, 0, LIMITS.distance),
+  /* The nearest named spot in the place, if they are close to one. */
+  area: (v) => (typeof v === 'string' && AREA_RE.test(v) ? v : undefined),
+  /* This page picked up a saved game and they have not travelled since, so
+   * they are where they left off last visit, not at the hub spawn. */
+  resumed: (v) => (typeof v === 'boolean' ? v : undefined),
   dimension: oneOf(DIMENSIONS),
   gameMode: oneOf(GAME_MODES),
   weather: oneOf(WEATHER),
@@ -139,6 +147,7 @@ function lines(w) {
   const out = []
   if (w.place) out.push(`place: ${w.place}`)
   if (w.nearestPlace) out.push(`nearest place: ${w.nearestPlace}${w.nearestPlaceDistance !== undefined ? ` (${w.nearestPlaceDistance} blocks)` : ''}`)
+  if (w.area) out.push(`near: ${w.area.replace(/[-_]/g, ' ')}`)
   if (w.dimension) out.push(`dimension: ${w.dimension}`)
   if (w.position) out.push(`position: x ${w.position.x}, y ${w.position.y}, z ${w.position.z}`)
   if (w.yaw !== undefined) out.push(`facing: ${w.yaw} degrees`)
@@ -168,4 +177,48 @@ export function renderWorldNote(raw) {
   if (!ls.length) return ''
   while (ls.length && bytes(`${LABEL}\n${ls.join('\n')}`) > NOTE_MAX_BYTES) ls.pop()
   return ls.length ? `${LABEL}\n${ls.join('\n')}` : ''
+}
+
+/*
+ * WHERE YOU ARE, as a plain fact in the TRUSTED part of the note.
+ *
+ * Only the place id (checked against PLACE_IDS, so it is one of seven fixed
+ * tokens) and the resumed flag (a boolean) go in, and every word of the line
+ * is written here, so a visitor can choose which of the seven places it
+ * names and nothing else. That is the same thing /tp already lets them do.
+ *
+ * Why trusted and not only the untrusted block's "place:" line: the static
+ * prompt used to say "You are standing in the hub", and the model believed
+ * the system prompt over a labelled-untrusted line every time. A visitor who
+ * came back to a saved game in San Francisco was told they were in the hub
+ * (docs/img/reported-wrong-place-sf.png in the main checkout).
+ */
+export function renderPlaceNote(raw) {
+  const { world } = sanitizeWorldContext(raw)
+  return placeLine(world.place, world.resumed === true)
+}
+
+/** 'Patronus AI, One Post St' for an id, 'the hub' for the hub. */
+export function placeName(id) {
+  if (id === 'hub') return 'the hub'
+  const p = TOUR_PLACES.find((x) => x.id === id)
+  return p ? `${p.name}, ${p.label}` : null
+}
+
+function placeLine(place, resumed) {
+  if (!place) return ''
+  const out = ['WHERE YOU ARE']
+  if (place === 'hub') {
+    out.push('Right now you and the visitor are in the hub, the spawn square with a sign to each place in your life.')
+  } else {
+    const p = TOUR_PLACES.find((x) => x.id === place)
+    out.push(`Right now you and the visitor are at ${p.name}, ${p.label} (place id ${place}, chapter ${p.chapter}). They are not in the hub.`)
+  }
+  if (resumed) {
+    out.push(place === 'hub'
+      ? 'They are back from an earlier visit and picked up where they left off.'
+      : 'They are back from an earlier visit and picked up where they left off, so this visit started here and not at the hub.')
+  }
+  out.push('If they ask where they are, this is the answer. Never say they are somewhere else.')
+  return out.join('\n')
 }

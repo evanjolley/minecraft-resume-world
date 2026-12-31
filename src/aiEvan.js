@@ -543,8 +543,8 @@ export function localVisitorId(storage = globalThis.localStorage) {
  * @param {string} [opts.url]
  * @param {function} [opts.fetch]
  */
-export function evanBackend({ visitorId = () => localVisitorId(), place = () => null, url = '/api/evan', fetch: f = globalThis.fetch, busyRetryMs = BUSY_RETRY_MS } = {}) {
-  const once = oneRequest(visitorId, url, f, place)
+export function evanBackend({ visitorId = () => localVisitorId(), place = () => null, world = () => null, url = '/api/evan', fetch: f = globalThis.fetch, busyRetryMs = BUSY_RETRY_MS } = {}) {
+  const once = oneRequest(visitorId, url, f, place, world)
   /*
    * STILL ANSWERING THE LAST ONE. A turn the visitor walked away from is
    * aborted here (agent.js reset), but the server finishes it anyway, so
@@ -573,7 +573,7 @@ const sleepUnless = (ms, signal) => new Promise((r) => {
   signal?.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true })
 })
 
-function oneRequest(visitorId, url, f, place = () => null) {
+function oneRequest(visitorId, url, f, place = () => null, world = () => null) {
   return async ({ messages, tools, stream, signal }) => {
     const last = messages[messages.length - 1]
     const body = { visitorId: visitorId(), tools: (tools ?? []).map((t) => t.name) }
@@ -584,6 +584,11 @@ function oneRequest(visitorId, url, f, place = () => null) {
     /* Where the visitor is, for Evan's message log only; the server keeps
      * it out of the prompt (worker/agent/route.js). */
     try { const p = place(); if (p) body.poi = p } catch { /* optional */ }
+    /* Where the visitor and he are, for the PROMPT this time: the Worker
+     * checks every field (worker/agent/worldContext.js) and states the place
+     * as a fact in the turn note. Without it he assumed the hub, and told a
+     * visitor back in a saved game in San Francisco that they were there. */
+    try { const w = world(); if (w && typeof w === 'object') body.worldContext = w } catch { /* optional */ }
     if (typeof last?.content === 'string') body.message = last.content
     else body.toolResults = (last?.content ?? []).filter((b) => b.type === 'tool_result')
     let res
