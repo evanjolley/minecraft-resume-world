@@ -1,11 +1,4 @@
-/*
- * Millard North interiors: room furnishing and light helpers. Generic US high
- * school fittings, nothing specific to the real building's rooms (no public
- * floor plan exists). Coordinates are the school's plot-local ones.
- *
- * Facings follow the engine: east is -x, west is +x, north -z, south +z.
- * A furnishing's `face` is the way it points INTO the room.
- */
+// Generic US high school fittings (no public floor plan exists). East is -x, west +x. A furnishing's `face` points into the room.
 import { hangPainting } from '../../paintingArt.js'
 import { MILLARD_POSTERS } from '../../paintings.js'
 
@@ -69,7 +62,6 @@ export function spans(a, b, size) {
  */
 export function art(s, at, face, i) {
   const colours = ['blue', 'lime', 'white', 'light_blue']
-  // a block lower than a banner: at eye height, under the classroom windows
   if (at[0] > 60) hangPainting(s, [at[0], at[1] - 1, at[2]], face, MILLARD_POSTERS[i % MILLARD_POSTERS.length])
   else s.set(at[0], at[1], at[2], `${colours[i % colours.length]}_wall_banner_${face}`)
 }

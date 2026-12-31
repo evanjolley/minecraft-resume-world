@@ -1,13 +1,5 @@
 // @ts-check
-/*
- * HARVARD INTERIORS: a stairwell to every storey, furniture by room type and
- * warm lamps over every room. The buildings call these after their shells.
- *
- * A storey is cut into a grid of cells about six blocks a side. Each cell gets
- * one module of its room type (a pair of desks, a lab bench, a dorm room with
- * its own walls and doors, a stretch of dining table) and one lamp over its
- * middle. `keep` rects (stairwells, doors, corridors) stay clear of both.
- */
+// Harvard interiors. A storey is cut into ~6-block cells, one furniture module and one lamp each; `keep` rects stay clear.
 import { hangPainting } from '../../paintingArt.js'
 import { DORM_POSTERS, ROOM_PORTRAITS } from '../../paintings.js'
 import { cellHash } from '../night.js'
@@ -18,7 +10,6 @@ import { cellHash } from '../night.js'
 /** @typedef {(x: number, dy: number, z: number, k: string) => void} Put */
 
 export const WARM = 'shroomlight'
-/** A light flush in a low ceiling. */
 export const RECESSED = 'ochre_froglight'
 /** A lantern hung on a chain (iron bars) from the ceiling down to `ly`. @param {S} s */
 export function hang(s, /** @type {number} */ x, /** @type {number} */ ly, /** @type {number} */ z, /** @type {number} */ ceil) {
@@ -47,14 +38,14 @@ export function stairwell(s, x, z, ys, { fam = 'stone_brick', light = RECESSED }
     s.set(x + 2, next - 1, z - 1, light)
     if (k === ys.length - 1) return
     const lane = k % 2 ? x + 3 : x
-    s.clear([lane, y + 2, z - 1], [lane + 1, y + 3, z - 1])   // head room to step on in a low storey
+    s.clear([lane, y + 2, z - 1], [lane + 1, y + 3, z - 1])
     for (let j = 0; j <= next - y - 2; j++) {
       if (j) s.box([lane, y, z + j], [lane + 1, y + j - 1, z + j], 'stone_bricks')
       s.box([lane, y + j, z + j], [lane + 1, y + j, z + j], stair(fam, 'south'))
       s.clear([lane, y + j + 1, z + j], [lane + 1, y + j + 3, z + j])
     }
   })
-  return { x0: keep.x0 - 1, x1: keep.x1 + 1, z0: keep.z0 - 1, z1: keep.z1 + 1 }   // a clear ring round it
+  return { x0: keep.x0 - 1, x1: keep.x1 + 1, z0: keep.z0 - 1, z1: keep.z1 + 1 }
 }
 
 /** Cut `r` into cells at least `size` a side. @param {Rect} r @param {number} size */
@@ -133,7 +124,6 @@ const MODULES = {
     put(x0 + 2, 0, z0 + 5, stair('dark_oak', 'south'))
     put(x1, 0, z0 + 1, 'bookshelf'); put(x1, 0, z0 + 2, 'bookshelf'); put(x1, 1, z0 + 1, 'bookshelf')
   },
-  /* A room with its own walls on the north and west, a door in each. */
   dorm(put, { x0, x1, z0, z1 }, { r, h, wood, seed }) {
     for (let y = 0; y < h; y++) {
       if (x0 > r.x0) for (let z = z0; z <= z1; z++) if (z !== z0 + 3 || y > 1) put(x0, y, z, 'white_terracotta')
@@ -141,10 +131,10 @@ const MODULES = {
     }
     const c = BEDS[Math.floor(seed * BEDS.length)]
     put(x0 + 1, 0, z1 - 1, `${c}_bed_south_foot`); put(x0 + 1, 0, z1, `${c}_bed_south_head`)
-    put(x0 + 2, 0, z1, 'barrel'); put(x0 + 2, 1, z1, 'lantern')                          // bedside table and lamp
+    put(x0 + 2, 0, z1, 'barrel'); put(x0 + 2, 1, z1, 'lantern')
     put(x1, 0, z0 + 1, `${wood}_slab`); put(x1, 0, z0 + 2, `${wood}_slab`); put(x1 - 1, 0, z0 + 1, stair(wood, 'west'))
     put(x1, 0, z1 - 1, 'bookshelf'); put(x1, 1, z1 - 1, 'bookshelf')
-    put(x1, 0, z1, 'barrel'); put(x1, 1, z1, 'barrel')                                      // wardrobe
+    put(x1, 0, z1, 'barrel'); put(x1, 1, z1, 'barrel')
     put(x0 + 1, 0, z0 + 1, 'chest')
     const rug = RUGS[Math.floor(seed * 7) % RUGS.length]
     for (const [dx, dz] of [[2, 3], [3, 3], [2, 4], [3, 4]]) put(x0 + dx, 0, z0 + dz, rug)

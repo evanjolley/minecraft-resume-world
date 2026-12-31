@@ -1,23 +1,4 @@
-/*
- * BLOCK LETTERING WITH DIGITS AND A FEW SIGNS, for chapters 4 to 6.
- *
- * src/builds/font.js is A-Z and a space, which was enough for the chapter
- * markers. These three chapters have numbers to show -- employee #2, a $100K
- * to $8M run rate, a 20-person office, stage 3 of 5 -- so this file adds the
- * ten digits and the handful of symbols those need, on the SAME 3x5 grid and
- * with the same one-column gap, so a word and a number set side by side are
- * one line of type.
- *
- * Ch1 keeps its own private digit table and is not touched: its build is
- * frozen. These glyphs match its shapes where they overlap, so a 2 in New
- * York is the same 2 as the one on the roof in Omaha.
- *
- * MIRRORING. `wordRows(text, mirror)` reverses every row when `mirror` is
- * set. Which walls need it is NOT decided
- * here -- see docs/builds/README.md. Every readable wall in chapters 4 to 6
- * states its reasoning beside the call and is decoded by
- * test/99-chapters-4-6.spec.js, which reads the blocks back out of the world.
- */
+// Digits and symbols on font.js's 3x5 grid. Which walls to mirror is decided per call (docs/builds/README.md); test/99-chapters-4-6.spec.js reads the blocks back.
 import { GLYPHS } from './font.js'
 
 const EXTRA = {
@@ -42,10 +23,9 @@ const EXTRA = {
 
 const ALL_GLYPHS = { ...GLYPHS, ...EXTRA }
 
-/** 3 per glyph plus a gap between, no trailing -- identical to font.js. */
 export const wordWidth = (text) => text.length * 4 - 1
 
-/** Five strings, top row first, which is what `pattern` wants for a wall. */
+/** Five strings, top row first, as `pattern` wants for a wall. */
 export function wordRows(text, mirror = false) {
   const rows = ['', '', '', '', '']
   ;[...text].forEach((ch, i) => {

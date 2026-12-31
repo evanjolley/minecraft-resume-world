@@ -1,9 +1,5 @@
 // @ts-check
-/*
- * Office and studio furniture shared by the city POIs (NY, SF, Bilibili).
- * Every helper takes a stamper and the feet height `y` of the floor it
- * stands on. Lights are lanterns hung on iron-bar chains or flush fixtures.
- */
+// Furniture shared by the city POIs. Every helper takes the floor's feet height `y`.
 
 /** @typedef {{ set(x: number, y: number, z: number, k: string): any, box(a: number[], b: number[], k: string): any }} S */
 
@@ -61,17 +57,17 @@ export function lounge(s, /** @type {number} */ x, /** @type {number} */ y, /** 
   const d = back === 'north' ? 1 : -1
   s.box([x, y, z + d], [x + n - 1, y, z + 3 * d], rug)
   for (let i = 0; i < n; i++) s.set(x + i, y, z, seat('quartz', back))
-  s.set(x - 1, y, z, `${cloth}_wool`); s.set(x + n, y, z, `${cloth}_wool`)   // arms
+  s.set(x - 1, y, z, `${cloth}_wool`); s.set(x + n, y, z, `${cloth}_wool`)
   s.box([x + 1, y, z + 2 * d], [x + n - 2, y, z + 2 * d], 'spruce_slab')
 }
 
 /** A kitchen run along x: a fridge, counter and coffee machine, stools at the island. @param {S} s */
 export function kitchen(s, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ z, n = 8, back = /** @type {'north' | 'south'} */ ('south')) {
   const d = back === 'south' ? -1 : 1
-  s.box([x, y, z], [x + 1, y + 2, z], 'iron_block')                                     // fridge
+  s.box([x, y, z], [x + 1, y + 2, z], 'iron_block')
   s.box([x + 2, y, z], [x + n - 1, y, z], 'smooth_quartz')
   s.set(x + 3, y + 1, z, 'smoker'); s.set(x + 5, y + 1, z, 'barrel'); s.set(x + 6, y + 1, z, 'chest')
-  s.box([x + 2, y, z + 3 * d], [x + n - 2, y, z + 3 * d], 'smooth_quartz_slab_top')       // island
-  for (let i = 2; i <= n - 2; i += 2) s.set(x + i, y, z + 4 * d, 'spruce_trapdoor')     // stools
+  s.box([x + 2, y, z + 3 * d], [x + n - 2, y, z + 3 * d], 'smooth_quartz_slab_top')
+  for (let i = 2; i <= n - 2; i += 2) s.set(x + i, y, z + 4 * d, 'spruce_trapdoor')
   s.box([x + 2, y, z + d], [x + n - 1, y, z + 2 * d], 'white_carpet')
 }

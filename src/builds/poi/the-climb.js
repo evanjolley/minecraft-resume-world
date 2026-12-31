@@ -1,59 +1,8 @@
-/*
- * POI: THE CLIMB. A parkour tower through Evan's other interests, eight
- * stages of seven blocks each, then a summit at fifty-six.
- *
- * Research and the stage list: docs/pois/the-climb.md. This replaces
- * src/builds/ch6-the-climb.js for the hub-and-spoke world and keeps its
- * architecture, which was measured and tested: floating islands round a
- * central mast, every jump of a stage made OVER the island it starts from.
- * There is nothing under the route to catch you: a miss is caught by
- * src/climbRun.js instead, which puts you back at your checkpoint (easy
- * mode) or at the start (hard mode) before you land, so a miss costs time
- * and never health. The islands spiral twice round the mast (quadrants A B
- * C D, then A B C D again, 28 blocks higher).
- *
- *   stage  quad  H   interest              palette
- *   1      A     0   Minecraft since 2011  cobblestone, planks, grass
- *   2      B     7   Boys State            smooth sandstone, Legion blue, gold
- *   3      C    14   Citi Bike             Citi blue, asphalt
- *   4      D    21   piano                 white and black keys
- *   5      A    28   podcasts              grey, black, ON AIR red
- *   6      B    35   hiking                stone, moss, spruce
- *   7      C    42   Nebraska and Chiefs   scarlet, cream, red and gold
- *   8      D    49   Arsenal and Warriors  red and white; blue and gold
- *   summit      56
- *
- * Team stages are colours and shapes only: no crests, logos or names.
- *
- * ------------------------------------------------------------------------
- * FAIR, MEASURED. Jump limits measured in this engine with src/physics.js
- * (see the ch6 header and test/99-climb.spec.js), standing still on a pad:
- *
- *                 walking          sprinting
- *   flat          1 air block      3 (4 lands 0.19 past the lip: never used)
- *   up one        1                2 (3 lands 0.44 past the lip: never used)
- *
- * Walking flat was 2 until the jump timing matched vanilla's (test/85):
- * a standing walk jump reaches 1.29 blocks, and a 2-block gap from the
- * middle of a 2 x 2 pad sits right on that edge. The walking 2-gaps became
- * 1-gaps onto a pad one block longer, so every far edge, and every stage
- * after, is where it was.
- *
- * Stages 1 and 2 are walking only. Stages 3 to 8 allow sprint. No jump
- * rises more than one block, and every pad has four blocks of air over it.
- * `checkJumps()` below states the table as code; test/poi-the-climb.spec.js
- * enforces it in node and then plays every jump in the browser.
- * ------------------------------------------------------------------------
- * LOCAL COORDINATES. 74 x 76, y = 0 is the first air above the ground
- * (stamper convention). The ground plane is y = -1 and the moat is dug to
- * y = -3. The build ceiling is +63 (CEILING_Y = SURFACE_Y + 64 in
- * src/dimensions.js).
- *
- * Two signs only, Easy and Hard, in front of the start pad (src/climbRun.js
- * reads the right-click). The name plaque is block lettering on the wall by
- * the arrival. No facts on the course; the interests are from the corpus as
- * summarised in docs/pois/the-climb.md.
- */
+// POI the-climb: parkour tower, eight 7-block stages and a summit at 56. Stage list and palettes in docs/pois/the-climb.md.
+// Every jump is made over the island it starts from; a miss is caught by src/climbRun.js, never by the ground.
+// Measured jump limits in this engine: walking 1 air block flat or up one; sprinting 3 flat, 2 up one. Stages 1-2 walking, 3-8 sprint.
+// checkJumps() states the table as code; test/poi-the-climb.spec.js enforces it. Team stages use colours and shapes only, no crests or names.
+// Local 74 x 76, y = 0 is the first air above ground, moat to y = -3, ceiling +63 (src/dimensions.js).
 import { wordRows, wordWidth } from '../lettering.js'
 import { streetLamp } from '../kit.js'
 import { setSignText } from '../../signText.js'
@@ -61,12 +10,11 @@ import { setSignText } from '../../signText.js'
 export const SIZE = { w: 74, d: 76 }
 export const meta = {
   size: { x: 74, y: 64, z: 76 },
-  spawn: { x: 6.5, y: 0, z: 2.5, heading: 0 },      // facing +z, toward the start
+  spawn: { x: 6.5, y: 0, z: 2.5, heading: 0 },
   groundY: 0,
 }
 
-/** The island quadrants; the corridors x 35..37 and z 38..40 between them
- *  stay clear down to the moat. */
+/** The corridors x 35..37 and z 38..40 stay clear down to the moat. */
 export const QUADS = {
   A: { x0: 2, x1: 34, z0: 7, z1: 37 },
   B: { x0: 38, x1: 71, z0: 7, z1: 37 },
@@ -96,23 +44,13 @@ export const STAGES = [
     top: 'white_concrete', trim: 'red_concrete', pads: ['red_concrete', 'white_concrete', 'blue_concrete', 'yellow_concrete'], lamp: 'sea_lantern' },
 ].map(st => ({ ...st, H: (st.n - 1) * RISE }))
 
-/** Mast bands, bottom to top, seven blocks each (docs/pois/the-climb.md). */
 const BANDS = [
   ['cobblestone'], ['smooth_sandstone', 'smooth_sandstone', 'blue_concrete'], ['light_blue_concrete'],
   ['white_concrete', 'black_concrete'], ['gray_concrete'], ['moss_block'], ['red_concrete'],
   ['blue_concrete', 'yellow_concrete'],
 ]
 
-/* ====================================================================== *
- * THE ROUTE
- *
- * Each stage is a start rect and a list of moves. A move is
- * [direction, gap, rise, w, l]: `gap` air blocks in `direction`, up `rise`,
- * onto a pad `w` across and `l` along (default 2 x 2), centred on the line of
- * the pad before. The last move of a stage lands on the next island; that
- * rect is the next stage's start. Written as moves rather than coordinates so
- * the jump rule is visible in the source: every gap and rise is right there.
- * ====================================================================== */
+// A move is [direction, gap, rise, w, l]: gap air blocks, up rise, onto a w x l pad (default 2 x 2) centred on the previous pad's line. A stage's last move lands on the next island.
 
 const R = (x0, x1, z0, z1, y) => ({ x0, x1, z0, z1, y })
 const DIRS = { 'x+': [1, 0], 'x-': [-1, 0], 'z+': [0, 1], 'z-': [0, -1] }
@@ -131,31 +69,21 @@ function place(from, [dir, gap, rise, w = 2, l = 2]) {
 }
 
 const MOVES = [
-  /* 1. SINCE 2011, walking. Out of the start plaza east, a dogleg south
-   * and back east, a stepping stone in the corridor, onto B. */
   { start: R(6, 10, 10, 14, -1), moves: [
     ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['z+', 1, 1], ['z+', 1, 0, 2, 3], ['z+', 1, 1],
     ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['x+', 1, 1], ['x+', 1, 0],
-    /* Onto B's rim at x 38 over the corridor's x 37; seven long so the
-     * centre stage 2 sets off from is still x 41. */
     ['x+', 1, 0, 4, 7],
   ] },
-  /* 2. BOYS STATE, walking. Round the Capitol: north, east, south to the
-   * corridor and over to C. */
   { moves: [
     ['z-', 1, 1], ['z-', 1, 0], ['x+', 1, 1], ['x+', 1, 0, 2, 3], ['x+', 1, 1], ['z+', 1, 0],
     ['z+', 1, 1], ['z+', 1, 0, 2, 3], ['z+', 1, 1], ['z+', 1, 1], ['z+', 1, 0, 2, 3], ['z+', 1, 1],
     ['z+', 1, 0, 4, 5],
   ] },
-  /* 3. CITI BIKE, sprint. Parked bikes (1 x 3, wheels at the ends) and a
-   * six-long dock rail, south then west over the corridor to D. */
   { moves: [
     ['z+', 1, 1, 1, 3], ['z+', 2, 0, 1, 3], ['x+', 2, 1, 3, 1], ['z+', 2, 0, 1, 6], ['z+', 2, 1, 1, 3],
     ['x-', 2, 1, 1, 3], ['x-', 2, 1, 1, 3], ['x-', 2, 1, 1, 3], ['x-', 1, 0, 1, 1],
     ['x-', 2, 1, 4, 4],
   ] },
-  /* 4. PIANO, sprint. Keys west (white 3 across, black single and raised),
-   * then north over the corridor to A. */
   { moves: [
     ['x-', 1, 1, 3, 1], ['x-', 1, 0, 3, 1], ['x-', 1, 1, 1, 1], ['x-', 1, 0, 3, 1], ['x-', 1, 1, 1, 1],
     ['x-', 1, 0, 3, 1], ['x-', 1, 0, 3, 1], ['x-', 1, 0, 3, 1], ['x-', 1, 0, 1, 1], ['x-', 1, 0, 3, 1],
@@ -163,34 +91,26 @@ const MOVES = [
     ['z-', 2, 1], ['z-', 2, 1],
     ['z-', 1, 0, 4, 4],
   ] },
-  /* 5. PODCASTS, sprint. Past the microphone, north and east to B. */
   { moves: [
     ['z-', 2, 1], ['z-', 3, 0], ['x+', 2, 1], ['x+', 3, 0, 1, 1], ['z-', 2, 1], ['z-', 3, 0],
     ['x+', 2, 1], ['x+', 3, 0], ['x+', 2, 1], ['x+', 1, 0, 1, 1], ['x+', 2, 1],
     ['x+', 1, 1, 4, 4],
   ] },
-  /* 6. HIKING, sprint. Boulders up a switchback trail, south to C. */
   { moves: [
     ['z-', 2, 1], ['x+', 3, 0], ['x+', 2, 1], ['x+', 2, 1, 1, 1], ['z+', 2, 1], ['x+', 3, 0],
     ['z+', 2, 1], ['z+', 3, 0], ['z+', 2, 1], ['z+', 3, 0], ['z+', 1, 0], ['z+', 1, 1],
-    /* Onto C's rim at z 41, over a real gap: the 4 x 4 at z 42 left the
-     * rim filling the gap and the last "jump" a walk. */
+    // A 4 x 4 at z 42 left the rim filling the gap and the jump a walk.
     ['z+', 1, 0, 4, 5],
   ] },
-  /* 7. FOOTBALL, sprint. Scarlet and cream tiers, then red and gold, west
-   * over the corridor to D. */
   { moves: [
     ['z+', 2, 1], ['z+', 3, 0], ['x+', 2, 1], ['z+', 2, 1], ['z+', 3, 0, 1, 1], ['x-', 2, 1],
     ['x-', 3, 0], ['x-', 2, 1], ['x-', 2, 1], ['x-', 3, 0], ['x-', 1, 0, 1, 1],
     ['x-', 2, 1, 4, 4],
   ] },
-  /* 8. ARSENAL AND THE WARRIORS, sprint. Red and white pads, blue bridge
-   * spans north, then east up onto the summit. */
   { moves: [
     ['x-', 2, 1], ['x-', 3, 0], ['z-', 2, 1], ['z-', 3, 0], ['z-', 2, 1, 2, 3], ['z-', 2, 1, 2, 4],
     ['x+', 2, 1, 1, 1], ['x+', 1, 1, 2, 2],
-    /* Onto the summit's edge at x 31, over a real gap at x 30: the pad at
-     * x 29-30 sat against the summit, so the last jump was a step. */
+    // A pad against the summit made the last jump a step.
     ['x+', 1, 1, 2, 4],
   ] },
 ]
@@ -207,19 +127,12 @@ export const ROUTE = []
   })
 }
 
-/** Every jump, flattened. */
 export const JUMPS = ROUTE.flatMap(({ stage, sprint, start, pads, end }) => {
   const chain = [start, ...pads, end]
   return chain.slice(1).map((to, i) => ({ stage, sprint, n: i + 1, from: chain[i], to }))
 })
 
-/*
- * CHECKPOINTS, read by src/climbRun.js. Index 0 is the start pad; index n is
- * the landing stage n ends on (the start of stage n + 1), which carries a
- * respawn anchor flush in its floor. `stand` is where a reset puts your feet
- * (plot-local, the middle of the pad) and `heading` faces the stage's first
- * jump, so you come back looking up the course.
- */
+// Checkpoints for src/climbRun.js: index 0 is the start pad, index n the landing stage n ends on. `heading` faces that stage's next jump.
 const HEADING = { 'x+': Math.PI / 2, 'x-': -Math.PI / 2, 'z+': 0, 'z-': Math.PI }
 const middle = (r) => [(r.x0 + r.x1 + 1) / 2, r.y + 1, (r.z0 + r.z1 + 1) / 2]
 export const CHECKPOINTS = ROUTE.map((r, i) => ({
@@ -228,10 +141,8 @@ export const CHECKPOINTS = ROUTE.map((r, i) => ({
   anchor: i === 0 ? null : [r.start.x0 + 1, r.start.y, r.start.z0 + 1],
   heading: HEADING[MOVES[i].moves[0][0]],
 }))
-/** The two mode signs, plot-local, in front of the start pad. */
 export const MODE_SIGNS = { easy: [7, 0, 9], hard: [9, 0, 9] }
 
-/** Air blocks between two rectangles along x and z (negative = overlap). */
 export function gaps(a, b) {
   return {
     x: Math.max(b.x0 - a.x1, a.x0 - b.x1) - 1,
@@ -239,7 +150,6 @@ export function gaps(a, b) {
   }
 }
 
-/** The measured table, as code. Returns a list of broken rules. */
 export function checkJumps(jumps = JUMPS) {
   const bad = []
   for (const j of jumps) {
@@ -286,10 +196,6 @@ export function build(s) {
   diving(s)
 }
 
-/* ====================================================================== *
- * GEOMETRY HELPERS (from ch6)
- * ====================================================================== */
-
 const key = (x, z) => `${x},${z}`
 
 function distToRect(x, z, r) {
@@ -298,7 +204,6 @@ function distToRect(x, z, r) {
   return Math.hypot(dx, dz)
 }
 
-/** Extra ground on an island for its set piece, off the route. */
 const LOBES = {
   2: [R(62, 68, 26, 32)],
   3: [R(69, 69, 45, 48)],
@@ -312,9 +217,7 @@ const LOBES = {
 const routeFrom = (st) => ROUTE[st.n - 1]
 const routeTo = (st) => ROUTE[st.n - 2]
 
-/** An island: every cell within 4.5 of the pads of the stage that starts on
- *  it, or of the landing the previous stage arrives on, clipped to the
- *  quadrant. The island is the shape of the climb over it. */
+/** Island = cells within 4.5 of its stages' pads, clipped to the quadrant. */
 export function footprint(st) {
   const q = QUADS[st.quad]
   const r = routeFrom(st)
@@ -362,11 +265,6 @@ const hash = (x, z, salt = 0) => {
 
 const padKey = (st, i) => st.pads[i % st.pads.length]
 
-/* ====================================================================== *
- * GROUND, MOAT, ISLANDS
- * ====================================================================== */
-
-/** Stage 1 runs over the ground: plain grass, no pool under it. */
 function stage1Ground(s) {
   s.rect([0, 0], [73, 75], -1, 'grass')
 }
@@ -412,10 +310,6 @@ function island(s, st) {
   }
 }
 
-/* ====================================================================== *
- * MAST AND SUMMIT
- * ====================================================================== */
-
 function mast(s) {
   for (let y = -1; y <= SUMMIT.H - 4; y++) {
     const b = BANDS[Math.min(7, Math.floor(Math.max(0, y) / RISE))]
@@ -438,7 +332,6 @@ function summit(s) {
   for (let x = x0; x <= x1; x++) { s.set(x, top, z0, 'gold_block'); s.set(x, top, z1, 'gold_block') }
   for (let z = z0; z <= z1; z++) { s.set(x0, top, z, 'gold_block'); s.set(x1, top, z, 'gold_block') }
 
-  // The trophy from ch6: a gold cup with a diamond in the bowl.
   const cx = 36, cz = 39
   s.box([cx - 1, H, cz - 1], [cx + 1, H, cz + 1], 'polished_blackstone')
   s.set(cx, H + 1, cz, 'gold_block')
@@ -446,19 +339,13 @@ function summit(s) {
   s.set(cx, H + 2, cz, 'diamond_block')
   for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.set(cx + dx, H + 3, cz + dz, 'gold_block')
 
-  // A lit column to the ceiling at the back corner, seen from the hub.
   s.pillar(x1 - 1, z1 - 1, H, 63, 'glowstone')
   s.pillar(x1 - 1, z0 + 1, H, H + 3, 'quartz_pillar')
   s.set(x1 - 1, H + 4, z0 + 1, 'sea_lantern')
 
-  // Knee rail on the far sides; the arrival side and the board stay open.
   s.box([x0 + 1, H, z0], [x1, H, z0], 'polished_andesite_slab_top')
   s.box([x1, H, z0], [x1, H, z1], 'polished_andesite_slab_top')
 }
-
-/* ====================================================================== *
- * THE COURSE
- * ====================================================================== */
 
 function course(s) {
   ROUTE.forEach((r) => {
@@ -467,8 +354,6 @@ function course(s) {
       s.box([p.x0, p.y, p.z0], [p.x1, p.y, p.z1], padKey(st, i))
       if (p.y > 0) s.set(p.x0, p.y - 1, p.z0, st.lamp)
     })
-    // The landing on the next island is a lit checkpoint square, with a
-    // respawn anchor set flush into its floor (CHECKPOINTS below).
     const e = r.end
     if (r.stage < 8) {
       s.box([e.x0, e.y, e.z0], [e.x1, e.y, e.z1], STAGES[r.stage].trim)
@@ -476,12 +361,10 @@ function course(s) {
       s.set(...CHECKPOINTS[r.stage].anchor, 'respawn_anchor')
     }
   })
-  // Stage-specific pad details.
   citiBikes(s)
   pianoKeys(s)
 }
 
-/** Each 1 x 3 bike pad gets black wheels at its ends. */
 function citiBikes(s) {
   for (const p of ROUTE[2].pads) {
     const long = p.x1 - p.x0 === 2 ? 'x' : p.z1 - p.z0 === 2 ? 'z' : null
@@ -490,7 +373,6 @@ function citiBikes(s) {
   }
 }
 
-/** One-block pads on the piano stage are the black keys. */
 function pianoKeys(s) {
   for (const p of ROUTE[3].pads) {
     const one = p.x0 === p.x1 && p.z0 === p.z1
@@ -498,28 +380,19 @@ function pianoKeys(s) {
   }
 }
 
-/* ====================================================================== *
- * THE START AND THE NAME PLAQUE
- * ====================================================================== */
-
 function start(s) {
   const r = ROUTE[0].start
   s.rect([r.x0, r.z0], [r.x1, r.z1], -1, 'cobblestone')
   s.rect([r.x0 + 1, r.z0 + 1], [r.x1 - 1, r.z1 - 1], -1, 'planks')
   s.set(r.x0 + 2, -1, r.z0 + 2, 'glowstone')
   s.rect([4, 0], [r.x1, r.z0 - 1], -1, 'gravel')
-  // Lanterns on posts either side of the walk in, at the start pad.
   for (const x of [3, r.x1 + 1]) streetLamp(s, x, r.z0 - 1)
-  /* The mode choice: two standing signs facing the walk in (segment 8 faces
-   * -z, back at the arrival), on the gravel just short of the start pad. */
   for (const [mode, [x, y, z]] of Object.entries(MODE_SIGNS)) {
     s.set(x, y, z, 'oak_sign_r8')
     setSignText(...s.toWorld(x, y, z), ['', mode === 'easy' ? 'Easy' : 'Hard', '', ''])
   }
 
-  /* THE NAME PLAQUE, the only words here: block letters on a cobblestone
-   * wall north of the course, read from the arrival facing +z, where +x is
-   * on the viewer's right, so the text is not mirrored. */
+  // Viewed facing +z, +x is on the viewer's right, so the text is not mirrored.
   const text = 'THE CLIMB'
   const w = wordWidth(text), x0 = 13, z = 4
   s.box([x0 - 1, 0, z + 1], [x0 + w, 7, z + 1], 'cobblestone')
@@ -528,12 +401,6 @@ function start(s) {
   s.set(x0 - 1, 1, z, 'glowstone'); s.set(x0 + w, 1, z, 'glowstone')
 }
 
-/* ====================================================================== *
- * SET PIECES, one per stage, off the route
- * ====================================================================== */
-
-/** Throw unless every cell of a box is island top (or ground for stage 1)
- *  and clear of the route's headroom. */
 function guard(st, x0, x1, z0, z1, what) {
   const cells = st.n === 1 ? null : footprint(st)
   for (let x = x0; x <= x1; x++) {
@@ -553,7 +420,6 @@ function guard(st, x0, x1, z0, z1, what) {
 function setPieces(s) {
   const [s1, s2, s3, s4, s5, s6, s7, s8] = STAGES
 
-  /* 1. SINCE 2011: a first-night dirt hut with a crafting table. */
   guard(s1, 3, 7, 26, 30, 'the hut')
   s.hollow([3, 0, 26], [7, 3, 30], { walls: 'planks', ceiling: 'cobblestone', inside: 'air' })
   s.clear([5, 0, 26], [5, 1, 26])
@@ -561,8 +427,6 @@ function setPieces(s) {
   s.set(6, 2, 29, 'glowstone')
   for (const [x, z] of [[9, 30], [10, 28], [12, 31]]) { s.pillar(x, z, 0, 3, 'oak_log'); s.box([x - 1, 4, z - 1], [x + 1, 5, z + 1], 'oak_leaves'); s.set(x, 6, z, 'oak_leaves') }
 
-  /* 2. BOYS STATE: the Nebraska Capitol in miniature, a low square base,
-   * a tower and a gold dome with a figure on it for the Sower. */
   {
     const H = s2.H, cx = 65, cz = 29
     guard(s2, cx - 3, cx + 3, cz - 3, cz + 3, 'the Capitol')
@@ -573,7 +437,6 @@ function setPieces(s) {
     s.set(cx, H + 13, cz, 'gold_block'); s.set(cx, H + 14, cz, 'gold_block')
   }
 
-  /* 3. CITI BIKE: a dock kiosk by the landing. */
   {
     const H = s3.H, x = 69, z = 45
     guard(s3, x, x, z, z + 3, 'the bike dock')
@@ -581,7 +444,6 @@ function setPieces(s) {
     for (let i = 1; i <= 3; i++) s.set(x, H, z + i, 'light_gray_concrete')
   }
 
-  /* 4. PIANO: a note block on a black lid. */
   {
     const H = s4.H, x = 5, z = 72
     guard(s4, x, x + 2, z - 1, z, 'the piano lid')
@@ -589,7 +451,6 @@ function setPieces(s) {
     s.set(x + 1, H + 1, z, 'note_block')
   }
 
-  /* 5. PODCASTS: a microphone on a stand, the head four tall. */
   {
     const H = s5.H, x = 14, z = 33
     guard(s5, x - 1, x + 1, z - 1, z + 1, 'the microphone')
@@ -600,7 +461,6 @@ function setPieces(s) {
     s.set(x + 1, H, z + 2, 'ochre_froglight'); s.set(x + 1, H + 1, z + 2, 'red_concrete')
   }
 
-  /* 6. HIKING: spruce, rock and dry grass. */
   for (const [x, z] of [[69, 10]]) {
     guard(s6, x - 1, x + 1, z - 1, z + 1, 'the spruce')
     const H = s6.H
@@ -612,7 +472,6 @@ function setPieces(s) {
     s.set(x, H + 7, z, 'spruce_leaves')
   }
 
-  /* 7. FOOTBALL: a gold goalpost broadside to the hub. */
   {
     const H = s7.H, x = 70
     guard(s7, x, x, 58, 62, 'the goalpost')
@@ -621,7 +480,6 @@ function setPieces(s) {
     s.pillar(x, 58, H + 4, H + 6, 'yellow_concrete'); s.pillar(x, 62, H + 4, H + 6, 'yellow_concrete')
   }
 
-  /* 8. WARRIORS: two gold bridge towers either side of the blue deck. */
   {
     const H = s8.H
     for (const [x, z] of [[18, 46], [25, 46]]) {
@@ -631,10 +489,6 @@ function setPieces(s) {
     }
   }
 }
-
-/* ====================================================================== *
- * THE WAY DOWN: a board off the summit over the corridor, as in ch6.
- * ====================================================================== */
 
 function diving(s) {
   const z = 39, y = SUMMIT.H - 1

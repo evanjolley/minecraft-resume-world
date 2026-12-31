@@ -1,44 +1,12 @@
-/*
- * VANILLA-LOOKING SURROUNDINGS FOR ONE SPACE: the hub, or one POI.
- *
- * Each space is its own small generated world (see src/poi.js for why), and
- * this is the generator every one of them shares. It imports nothing that
- * needs a browser, so it runs in node too.
- *
- * What it copies from vanilla, and where from:
- *
- *   LAYERING. Grass on top, three to four blocks of dirt (SurfaceRules'
- *   `stone_depth` band), stone below, bedrock at the floor with a ragged
- *   second layer. Sand instead of grass within two blocks of water and on
- *   beaches; gravel on the bed under deeper water; stone showing on slopes
- *   steeper than two blocks, the way windswept hills look.
- *
- *   TREES. The species functions in trees.js, which reproduce the vanilla
- *   feature configs (StraightTrunkPlacer + BlobFoliagePlacer for oak and
- *   birch, the fancy oak, spruce and pine, dark oak). Density per biome is
- *   taken from the placed-feature counts: plains are `count 0, extra 0.05`
- *   (a tree every few chunks), forest is about 10 a chunk, birch forest the
- *   same, taiga 10 spruce/pine, meadow almost none.
- *
- *   COVER. Plains are patchy short grass with tall grass and the plains
- *   flower set (dandelion, poppy, azure bluet, oxeye daisy, cornflower,
- *   tulips); forests have less grass and lilacs, peonies, rose bushes;
- *   taiga has ferns and large ferns and sweet-berry-less podzol patches.
- *
- * The POI's own build plot is FLATTENED to ground level, with a smooth
- * blend out to the natural terrain, so the build stands on the same y as it
- * always has (stamper y = 0) and the hills rise around it.
- */
+// Shared generator for each space (hub or one POI); no browser imports, so it runs in node.
+// Copies vanilla layering (SurfaceRules stone_depth band), trees from trees.js at placed-feature densities, and biome ground cover.
+// The POI plot is flattened to ground level and blended out, so builds keep stamper y = 0.
 import { hash, fbm, ridged, smoothstep, rng } from './noise.js'
 import { TREES, REACH } from './trees.js'
 
-/** How many blocks of world sit under the ground: bedrock + stone + dirt. */
 export const UNDER = 12
 
-/*
- * The biome table. `amp` and `scale` shape the hills (blocks, and blocks per
- * noise period). `trees` is per 16x16 cell on average; `pick` is weighted.
- */
+// `amp` and `scale` in blocks; `trees` is per 16x16 cell on average.
 export const BIOMES = {
   plains: {
     amp: 4, scale: 90, trees: 0.35, pick: [['oak', 8], ['fancyOak', 2]],
@@ -99,7 +67,7 @@ export function generateSpace({
   if (!B) throw new Error(`generateSpace: no biome ${JSON.stringify(biome)}`)
   const N = W * D
   const h = new Int16Array(N)
-  const water = new Uint8Array(N)     // 1 where the column holds water
+  const water = new Uint8Array(N)
   const dFlat = new Float32Array(N)
 
   const rectDist = (x, z, r) => {
@@ -108,7 +76,6 @@ export function generateSpace({
     return Math.hypot(dx, dz)
   }
 
-  /* 1. Heights: fbm hills, held flat around the plot and blended out. */
   const riverZ = (x) => Math.round(D * 0.82 + Math.sin(x / 23 + seed) * 6 + fbm(x, 0, 40, 2, seed + 7) * 6)
   for (let z = 0; z < D; z++) {
     for (let x = 0; x < W; x++) {
@@ -118,17 +85,15 @@ export function generateSpace({
       let n = B.ridged
         ? (ridged(x, z, B.scale, 4, seed) - 0.35) * 2 * B.amp
         : fbm(x, z, B.scale, 4, seed) * 2 * B.amp
-      /* Never dip far below flat ground on land: vanilla land sits above sea level. */
+      // Vanilla land sits above sea level.
       n = Math.max(n, -1.5)
       const t = smoothstep((d - 3) / blend)
       let y = Math.round(n * t)
-      /* A river across the south of the plains, like the Platte south of town. */
       if (B.river && d > 10) {
         const off = Math.abs(z - riverZ(x))
         if (off <= 3) { y = Math.min(y, off <= 1 ? -4 : off <= 2 ? -3 : -2); water[i] = 1 }
         else if (off <= 5) y = Math.min(y, 0)
       }
-      /* A coastline on one side: beach, then sea. */
       if (B.coast === 'west' && d > 10) {
         const edge = W - 1 - x - Math.round(fbm(0, z, 30, 2, seed + 3) * 5)
         if (edge < 14) { y = Math.min(y, edge < 8 ? -2 - Math.min(4, (8 - edge) >> 1) : 0); if (edge < 8) water[i] = 1 }
@@ -137,7 +102,6 @@ export function generateSpace({
     }
   }
 
-  /* 2. Write columns. */
   const yMin = surfaceY - UNDER
   const yTop = ceilingY
   const H = yTop - yMin + 1
@@ -197,7 +161,7 @@ export function generateSpace({
 
   const world = { magic: 'GEN1', width: W, depth: D, yMin, yTop, palette, cols: null }
 
-  /* Voxel access in relative y (0 = first air over flat ground). */
+  /* Relative y: 0 = first air over flat ground. */
   const get = (x, y, z) => {
     if (x < 0 || x >= W || z < 0 || z >= D) return -1
     const yy = y + BASE
@@ -221,7 +185,6 @@ export function generateSpace({
     put: (x, y, z, key) => (get(x, y, z) === 0 ? setRaw(x, y, z, key) : false),
   }
 
-  /* 3. Trees, scattered per 16x16 cell, clear of the plot and anything kept clear. */
   const clearOf = (x, z, reach) => {
     if (dFlat[z * W + x] < reach + 4) return false
     for (const r of keepClear) if (rectDist(x, z, r) < reach + 2) return false
@@ -250,7 +213,6 @@ export function generateSpace({
     }
   }
 
-  /* 4. Ground cover: grass, tall grass and flowers, in clumps like vanilla's random patches. */
   const DOUBLE = new Set(['tall_grass', 'large_fern', 'lilac', 'peony', 'rose_bush'])
   const plant = (x, z, key) => {
     const i = z * W + x
@@ -266,10 +228,10 @@ export function generateSpace({
   }
   for (let z = 1; z < D - 1; z++) {
     for (let x = 1; x < W - 1; x++) {
-      const clump = fbm(x, z, 9, 2, seed + 21) + 0.5          // grass grows in patches
+      const clump = fbm(x, z, 9, 2, seed + 21) + 0.5
       const u = hash(x, z, seed + 22)
       const fl = hash(x, z, seed + 23)
-      const flowerZone = fbm(x, z, 24, 2, seed + 24) > 0.05   // flowers grow in fields
+      const flowerZone = fbm(x, z, 24, 2, seed + 24) > 0.05
       if (flowerZone && fl < B.flowerRate) {
         const f = B.flowers[Math.floor(hash(x >> 3, z >> 3, seed + 25) * B.flowers.length)]
         plant(x, z, f)
@@ -278,7 +240,6 @@ export function generateSpace({
     }
   }
 
-  /* 5. Split into per-column arrays, the importer's shape. */
   const cols = new Array(N)
   for (let i = 0; i < N; i++) cols[i] = buf.subarray(i * H, i * H + H)
   world.cols = cols

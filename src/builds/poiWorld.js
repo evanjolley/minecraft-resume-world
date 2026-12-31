@@ -1,12 +1,4 @@
-/*
- * ONE POI'S WORLD: vanilla-looking terrain from terrain.js, then the POI's
- * own build stamped onto the flattened plot in the middle.
- *
- * The build gets an ordinary stamper bound to its plot, with plot-local
- * 0,0,0 at the plot's north-west corner on the ground -- the same contract
- * the chapter builds were written against in the old overworld, so every
- * existing build drops in unchanged.
- */
+// One POI's world: terrain.js, then the build stamped on the flattened plot with plot-local 0,0,0 at its north-west corner.
 import { generateSpace } from './terrain.js'
 import { stamper } from './stamp.js'
 import { poiGeometry, POI_GROUND_Y } from '../poi.js'
