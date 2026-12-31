@@ -88,7 +88,7 @@ there would compete with the arrival view.
 Plot-local cells, bottom-left as the viewer sees it, for anyone moving one:
 bilibili `[46, 10, 11]` south, harvard `[125 + 106, 8, 42]` west (Science
 Center frame + DX), nologo-ny `[51, 16, 13]` south, patronus-sf `[74 + 20, 31, 37 + 48]`
-west (the build's old local frame + PAD), the-climb `[2, 1, 5]` west.
+west (the build's old local frame + PAD).
 
 ## Source formats are a mess, on purpose
 
