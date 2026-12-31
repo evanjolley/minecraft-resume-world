@@ -1,0 +1,32 @@
+/*
+ * Every room in every POI and the hub is walkable from spawn, furnished and
+ * lit at midnight. Node only: scripts/room-audit.mjs builds each world and
+ * reports its rooms. `node scripts/room-audit.mjs <id> --out <dir>` prints
+ * the table with the cells to fix.
+ */
+import { test, expect } from '@playwright/test'
+import { POIS } from '../src/poi.js'
+import { audit, markdown } from '../scripts/room-audit.mjs'
+
+const IDS = ['hub', ...POIS.map(p => p.id)]
+
+test.describe('rooms', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'node only, once')
+
+  test('the audit finds rooms, sealed volumes and the closed Millard gym', async () => {
+    const r = await audit('omaha')
+    expect(r.counts.rooms).toBeGreaterThan(20)
+    expect(r.counts.sealed).toBeGreaterThan(0)
+    const gym = r.rooms.find(m => m.bounds.min.x === 71 && m.bounds.min.z === 20 && m.layer === 0)
+    expect(gym?.issues).toContain('unreachable')
+  })
+
+  for (const id of IDS) {
+    // TODO(room pass): drop fixme once the fix pass lands; every POI fails today.
+    test.fixme(`${id}: every room reachable, furnished and lit`, async () => {
+      const r = await audit(id)
+      const bad = r.rooms.filter(m => m.issues.length)
+      expect(bad.length, markdown({ ...r, rooms: bad })).toBe(0)
+    })
+  }
+})
