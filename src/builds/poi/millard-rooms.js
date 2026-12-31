@@ -28,22 +28,24 @@ export function lightGrid(s, x0, x1, z0, z1, y, step = 4, key = 'lantern_hanging
 }
 
 /**
- * Pendant lamps hung on rods from a high ceiling, the lamp at y.
- * @param {S} s @param {Room} r @param {number} y
+ * A tall room's lighting: rows of fixtures mounted on the ceiling, and
+ * invisible `light` blocks `lift` above the floor that do the actual
+ * lighting (block light falls one level per block, so a 10 to 14 high
+ * ceiling cannot light a floor by itself). `floor(x, z)` is the floor height
+ * where a room is raked or stepped.
+ * @param {S} s @param {Room} r
+ * @param {{ fixture?: string, rows?: number, lift?: number, floor?: (x: number, z: number) => number }} [o]
  */
-export function pendants(s, r, y, step = 4, key = 'lantern_hanging') {
-  const { x0, x1, z0, z1, ceil } = r
-  const sx = x0 + Math.min(step >> 1, (x1 - x0) >> 1), sz = z0 + Math.min(step >> 1, (z1 - z0) >> 1)
-  for (let x = sx; x <= x1; x += step) for (let z = sz; z <= z1; z += step) {
-    s.box([x, y + 1, z], [x, ceil - 1, z], 'iron_bars')
-    s.set(x, y, z, key)
-  }
+export function highLights(s, r, { fixture = 'sea_lantern', rows = 6, lift = 3, floor = () => r.y } = {}) {
+  lightGrid(s, r.x0, r.x1, r.z0, r.z1, r.ceil - 1, rows, fixture)
+  const sx = r.x0 + Math.min(2, (r.x1 - r.x0) >> 1), sz = r.z0 + Math.min(2, (r.z1 - r.z0) >> 1)
+  for (let x = sx; x <= r.x1; x += 5) for (let z = sz; z <= r.z1; z += 5) s.set(x, floor(x, z) + lift, z, 'light')
 }
 
-/** Lights for a room: a flush grid when the ceiling is low, pendants at y + 4 when it is high. @param {S} s @param {Room} r */
+/** Lights for a room: lanterns under a low ceiling, high lights under a tall one. @param {S} s @param {Room} r */
 export function light(s, r) {
   if (r.ceil - r.y <= 5) lightGrid(s, r.x0, r.x1, r.z0, r.z1, r.ceil - 1)
-  else pendants(s, r, r.y + 4)
+  else highLights(s, r)
 }
 
 /**
@@ -73,17 +75,17 @@ export function art(s, at, face, i) {
 
 /**
  * Student desks in rows facing the north wall: a top slab desk with a chair
- * behind it, two-desk clusters, aisles on both side walls. A whiteboard on
+ * behind it, two-desk clusters, aisles on both side walls. A chalkboard on
  * the north wall, the teacher's desk in front of it, a bookcase and a poster.
- * @param {S} s @param {Room} r @param {{ desk?: string, chair?: string, board?: string, n?: number }} [o]
+ * @param {S} s @param {Room} r @param {{ desk?: string, chair?: string, n?: number }} [o]
  */
-export function classroom(s, r, { desk = 'birch_slab_top', chair = 'spruce', board = 'birch', n = 0 } = {}) {
+export function classroom(s, r, { desk = 'birch_trapdoor_north_top', chair = 'spruce', n = 0 } = {}) {
   const { x0, x1, z0, z1, y } = r
-  for (let x = x0 + 1; x < x1; x++) s.box([x, y + 1, z0], [x, y + 2, z0], panel(board, 'south'))
-  s.set(x1 - 1, y, z0 + 1, 'dark_oak_slab_top')
-  s.set(x1 - 2, y, z0 + 1, 'dark_oak_slab_top')
-  s.set(x1 - 1, y, z0, stairs(chair, 'north'))
-  for (let z = z0 + 3; z < z1; z += 3) for (let x = x0 + 1; x < x1; x++) {
+  board(s, x0 + 1, x1 - 1, y, z0)
+  s.set(x1 - 1, y, z0 + 2, 'dark_oak_slab_top')
+  s.set(x1 - 2, y, z0 + 2, 'dark_oak_slab_top')
+  s.set(x1 - 1, y, z0 + 1, stairs(chair, 'north'))
+  for (let z = z0 + 4; z < z1; z += 3) for (let x = x0 + 1; x < x1; x++) {
     if ((x - x0) % 3 === 0) continue
     s.set(x, y, z, desk)
     s.set(x, y, z + 1, stairs(chair, 'south'))
@@ -91,13 +93,20 @@ export function classroom(s, r, { desk = 'birch_slab_top', chair = 'spruce', boa
   s.box([x0, y, z1], [x0, y + 1, z1], 'bookshelf')
   s.set(x1, y, z1, 'barrel')
   art(s, [(x0 + x1) >> 1, y + 2, z1], 'north', n)
-  light(s, r)
+  if (r.ceil - y <= 5) lightGrid(s, x0, x1, z0, z1, r.ceil - 1, 3)
+  else light(s, r)
+}
+
+/** A chalkboard against the north wall: a dark panel framed in white. @param {S} s @param {number} xa @param {number} xb @param {number} y @param {number} z */
+export function board(s, xa, xb, y, z) {
+  s.box([xa, y + 1, z], [xb, y + 3, z], 'smooth_quartz')
+  s.box([xa + 1, y + 1, z], [xb - 1, y + 2, z], 'black_concrete')
 }
 
 /** A science lab: island benches with stools, a demo bench, a fume hood. @param {S} s @param {Room} r @param {number} n */
 export function lab(s, r, n) {
   const { x0, x1, z0, z1, y } = r
-  for (let x = x0 + 1; x < x1; x++) s.box([x, y + 1, z0], [x, y + 2, z0], panel('birch', 'south'))
+  board(s, x0 + 1, x1 - 1, y, z0)
   s.box([x0 + 2, y, z0 + 2], [x1 - 2, y, z0 + 2], 'polished_deepslate')
   for (let z = z0 + 5; z < z1 - 1; z += 4) for (let x = x0 + 2; x < x1 - 1; x += 4) {
     s.box([x, y, z], [x + 1, y, z + 1], 'smooth_quartz_slab_top')
@@ -263,7 +272,6 @@ export function hall(s, r, along) {
   const [a0, a1] = along === 'z' ? [z0, z1] : [x0, x1], mid = along === 'z' ? (x0 + x1) >> 1 : (z0 + z1) >> 1
   for (let a = a0 + 1; a <= a1; a += 3) {
     const [x, z] = along === 'z' ? [mid, a] : [a, mid]
-    if (r.ceil - y > 5) s.box([x, y + 5, z], [x, r.ceil - 1, z], 'iron_bars')
     s.set(x, Math.min(r.ceil - 1, y + 4), z, 'lantern_hanging')
   }
 }

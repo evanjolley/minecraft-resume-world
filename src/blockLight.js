@@ -222,6 +222,7 @@ export const EMISSION = {
   verdant_froglight: 15,
   pearlescent_froglight: 15,
   beacon: 15, // Blocks.BEACON lightLevel 15; its beam is src/beam.js and emits nothing
+  light: 15,  // the invisible light block (blocks.js LIGHT), vanilla's default level
 }
 
 /** Vanilla's cap. One nibble, and the reason decay is 1/15 per block. */

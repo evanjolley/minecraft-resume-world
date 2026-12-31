@@ -677,11 +677,10 @@ function mutualPodium(s) {
     s.set(px0, y, z, (z - lz0) % 4 === 0 || y === 11 ? 'white_concrete' : 'glass')
   }
   s.clear([px0, 0, 61], [px0, 2, 63])
-  // pendant lights, a reception desk, lounge seating on rugs
-  for (let x = px0 + 3; x < lx1; x += 4) for (let z = lz0 + 2; z < lz1; z += 4) {
-    s.box([x, 5, z], [x, 11, z], 'iron_bars')
-    s.set(x, 4, z, 'lantern_hanging')
-  }
+  // froglights in the ceiling, light blocks low down to reach the floor, a
+  // reception desk, lounge seating on rugs
+  for (let x = px0 + 3; x < lx1; x += 4) for (let z = lz0 + 2; z < lz1; z += 4) s.set(x, 11, z, 'pearlescent_froglight')
+  for (let x = px0 + 3; x < lx1; x += 5) for (let z = lz0 + 2; z < lz1; z += 5) s.set(x, 3, z, 'light')
   s.box([lx1 - 2, 0, lz0 + 6], [lx1 - 2, 0, lz1 - 6], 'dark_oak_slab_top')
   s.box([lx1 - 1, 0, lz0 + 7], [lx1 - 1, 0, lz1 - 7], 'spruce_stairs_west_bottom')
   for (const z0 of [lz0 + 1, lz1 - 5]) {

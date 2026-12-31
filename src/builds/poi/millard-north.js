@@ -33,7 +33,7 @@
  */
 import { wallSign, tree, streetLamp } from '../kit.js'
 import { hangPainting } from '../../paintingArt.js'
-import { stairs, spans, lightGrid, pendants, hall, classroom, lab, restroom, office, stairwell, lockerRoom, storage, cafeteria, kitchen, library, music, weights } from './millard-rooms.js'
+import { stairs, spans, lightGrid, highLights, hall, classroom, lab, restroom, office, stairwell, lockerRoom, storage, cafeteria, kitchen, library, music, weights } from './millard-rooms.js'
 
 /* Ground: y = -1 is the top solid block (grass), feet stand at y = 0. */
 export const meta = {
@@ -189,7 +189,12 @@ function classroomWing(s, x0, x1, z0, z1, halls) {
   for (const base of [0, FLOOR2 + 1]) {
     const ceil = base === 0 ? FLOOR2 : TOP
     for (const wx of [cx0 - 1, cx1 + 1]) s.box([wx, base, z0 + 1], [wx, ceil - 1, z1 - 1], P.wall)
-    for (let z = z0 + 1; z <= z1 - 1; z++) for (let x = cx0; x <= cx1; x++) s.set(x, base - 1, z, (x + z) % 2 ? P.floorA : P.floorB)
+    // tile on the ground floor; upstairs a carpet runner, so the slab between
+    // them keeps its ceiling-tile face for the hall below
+    for (let z = z0 + 1; z <= z1 - 1; z++) for (let x = cx0; x <= cx1; x++) {
+      if (!base) s.set(x, -1, z, (x + z) % 2 ? P.floorA : P.floorB)
+      else if (x > cx0 && x < cx1) s.set(x, base, z, (x + z) % 2 ? 'white_carpet' : 'light_gray_carpet')
+    }
     hall(s, { x0: cx0, x1: cx1, z0: z0 + 1, z1: z1 - 1, y: base, ceil }, 'z')
     const rows = base ? [...back, ...halls].sort((p, q) => p[0] - q[0]) : back
     for (const [side, list] of /** @type {const} */ ([[fx, front], [bx, rows]])) {
@@ -371,7 +376,7 @@ function northRooms(s) {
 
 /** Art room: big tables, looms and an easel wall. @param {any} s @param {import('./millard-rooms.js').Room} r @param {number} n */
 function art(s, r, n) {
-  classroom(s, r, { desk: 'oak_slab_top', chair: 'oak', board: 'spruce', n })
+  classroom(s, r, { desk: 'oak_slab_top', chair: 'oak', n })
   for (let z = r.z0 + 2; z < r.z1; z += 3) s.set(r.x1, r.y, z, 'loom')
 }
 
@@ -389,15 +394,15 @@ function gym(s, x0, z0) {
   s.clear([87, 0, z1 - 4], [91, 3, z1 - 1])
   hoops(s, x0 + 1, x1 - 1, (z0 + z1) >> 1, 8)
   // scoreboard high on the west wall, banners along the north wall
-  s.box([x1 - 1, 7, 30], [x1 - 1, 10, 37], 'black_concrete')
-  for (const z of [31, 32, 35, 36]) s.box([x1 - 1, 8, z], [x1 - 1, 9, z], 'ochre_froglight')
+  s.box([x1 - 1, 9, 29], [x1 - 1, 12, 38], 'black_concrete')
+  for (const z of [30, 31, 36, 37]) s.box([x1 - 1, 10, z], [x1 - 1, 11, z], 'ochre_froglight')
   for (let x = x0 + 4; x < x1 - 3; x += 4) s.set(x, 9, z0 + 1, (x >> 2) % 2 ? 'blue_wall_banner_south' : 'lime_wall_banner_south')
   for (let x = x0 + 3; x < x1 - 2; x += 5) {
     s.box([x, 11, z0], [x + 2, 12, z0], P.glass)
     s.box([x, 11, z1], [x + 2, 12, z1], P.glass)
   }
-  pendants(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 5, z1: z1 - 5, y: 0, ceil: H }, 5)
-  for (const z of [z0 + 2, z1 - 2]) pendants(s, { x0: x0 + 3, x1: x1 - 3, z0: z, z1: z, y: 0, ceil: H }, 7)
+  highLights(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 5, z1: z1 - 5, y: 0, ceil: H }, { rows: 7 })
+  for (const z of [z0 + 2, z1 - 2]) highLights(s, { x0: x0 + 3, x1: x1 - 3, z0: z, z1: z, y: 0, ceil: H }, { rows: 7, lift: 6 })
 }
 
 /** Court lines: boundary, centre line, centre circle. */
@@ -441,7 +446,7 @@ function natatorium(s, x0, z0) {
   for (let z = pz0; z <= pz1; z += 3) s.set(px0 - 2, 0, z, 'smooth_quartz_slab')
   s.box([x1 - 2, 0, z1 - 2], [x1 - 2, 1, z1 - 2], 'iron_bars'); s.set(x1 - 2, 2, z1 - 2, stairs('spruce', 'west'))
   for (let x = x0 + 4; x < x1 - 2; x += 5) s.set(x, 6, z1 - 1, 'blue_wall_banner_north')
-  pendants(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1, y: 0, ceil: H }, 5)
+  highLights(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1, y: 0, ceil: H }, { rows: 7 })
 }
 
 /** Auditorium: a raked hall facing a stage on its west end. */
@@ -462,11 +467,7 @@ function auditorium(s, x0, z0) {
     s.box([x - 1, h, z0 + 3], [x - 1, h, z1 - 3], stairs('spruce', 'east'))
     for (const az of [zc, z0 + 3, z1 - 3]) { s.set(x - 1, h, az, 'red_carpet'); s.set(x, h, az, 'red_carpet') }
   }
-  for (let x = x0 + 2; x < x1 - 1; x += 4) for (let z = z0 + 3; z < z1 - 1; z += 4) {
-    const y = feet(x) + 4
-    s.box([x, y + 1, z], [x, H - 1, z], 'iron_bars')
-    s.set(x, y, z, 'lantern_hanging')
-  }
+  highLights(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 2, z1: z1 - 2, y: 0, ceil: H }, { rows: 7, floor: (x) => feet(x) })
   s.box([x0 + 1, 0, z0 + 2], [x0 + 1, 0, z1 - 2], stairs('spruce', 'east'))
   s.box([x0 + 2, 0, z0 + 2], [x0 + 3, 0, z1 - 2], 'red_carpet')
   s.box([x1 - 7, 1, z0 + 3], [x1 - 7, 1, z0 + 5], 'spruce_slab')
@@ -521,7 +522,7 @@ function southRooms(s) {
     s.box([80, 2 - r, 199 - r], [133, 2 - r, 199 - r], stairs('spruce', 'south'))
   }
   for (let x = 78; x < 136; x += 6) s.set(x, 6, 187, 'blue_wall_banner_south')
-  pendants(s, g, 5)
+  highLights(s, g)
   door(s, 97, 0, 186, 'z', 2, 3)
 }
 
@@ -613,7 +614,7 @@ function pavilion(s) {
   s.clear([xb - 5, FLOOR2 + 1, z0 + 2], [xb - 5, FLOOR2 + 1, z0 + 3])
   // balcony links into the second floor of the connector
   s.clear([xb, FLOOR2 + 1, z1 - 5], [xb, FLOOR2 + 3, z1 - 3])
-  // commons tables: four-seat tables in the school colours, pendants over them
+  // commons tables: four-seat tables in the school colours, light blocks over them
   for (let x = xf + 6; x <= xb - 8; x += 4)
     for (let z = z0 + 4; z <= z1 - 8; z += 4) {
       s.box([x, 0, z], [x, 0, z + 1], 'birch_slab_top')
@@ -621,7 +622,7 @@ function pavilion(s) {
       s.box([x + 1, 0, z], [x + 1, 0, z + 1], stairs('spruce', 'west'))
       s.set(x, 1, z, (x + z) % 2 ? 'blue_carpet' : 'lime_carpet')
     }
-  pendants(s, { x0: xf + 4, x1: xb - 6, z0: z0 + 2, z1: z1 - 7, y: 0, ceil: H - 1 }, 4)
+  for (let x = xf + 5; x <= xb - 7; x += 5) for (let z = z0 + 4; z <= z1 - 8; z += 5) s.set(x, 3, z, 'light')
   // inlay stripe down the middle of the commons floor
   for (let x = xf + 1; x < xb; x++) {
     s.set(x, -1, (z0 + z1) >> 1, 'blue_terracotta')
