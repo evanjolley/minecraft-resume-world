@@ -59,10 +59,17 @@ export function spans(a, b, size) {
   return Array.from({ length: n }, (_, i) => /** @type {[number, number]} */ ([cut(i) + 1, cut(i + 1) - 1]))
 }
 
-/** Wall art on the inside of a wall. @param {S} s @param {number[]} at @param {Facing} face @param {number} i */
-function art(s, at, face, i) {
+/**
+ * Wall art on the inside of a wall: a painting in the back blocks, a pennant
+ * banner in the front wings (test/88 keeps the street's 60 blocks for the
+ * hometown photograph alone).
+ * @param {S} s @param {number[]} at @param {Facing} face @param {number} i
+ */
+export function art(s, at, face, i) {
   const names = ['kebab', 'aztec', 'plant', 'wasteland', 'meditative', 'alban', 'aztec2', 'bomb']
-  hangPainting(s, at, face, names[i % names.length])
+  const colours = ['blue', 'lime', 'white', 'light_blue']
+  if (at[0] > 60) hangPainting(s, at, face, names[i % names.length])
+  else s.set(at[0], at[1], at[2], `${colours[i % colours.length]}_wall_banner_${face}`)
 }
 
 /**
@@ -150,7 +157,7 @@ export function stairwell(s, r, rise) {
   s.box([xa - 1, y + rise, z0], [xa - 1, y + rise, z0 + rise - 1], 'iron_bars')
   s.box([r.x0 + 1, y, r.z1], [xa - 2, y, r.z1], 'spruce_slab')
   s.box([xa - 2, y, z0 + 3], [xa - 2, y, r.z1 - 1], 'gray_carpet')
-  hangPainting(s, [r.x0 + 1, y + 2, z0], 'south', 'plant')
+  art(s, [r.x0 + 1, y + 2, z0], 'south', 1)
   s.box([xa - 2, y, z0], [xa - 2, y, z0 + 2], 'barrel')
   lightGrid(s, r.x0, xa - 2, r.z0, r.z1, r.ceil - 1)
   lightGrid(s, xa, x1, z0 + rise, r.z1, r.ceil - 1, 3)
