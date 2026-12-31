@@ -1,74 +1,14 @@
 /*
- * The world: a square patch, one dimension at a time. 256 blocks on a side
- * for the overworld, 128 for the Nether and the archive, 256 for the mountains.
+ * The world: a square patch per dimension (the hub and one per POI), and the
+ * one lookup everything else is written against, `getVoxelID(x, y, z, ids)`.
+ * noa's chunk callback, respawn.js and the barrier read it without knowing
+ * how the patch was built. Worlds are GENERATED (src/builds/hub.js and
+ * src/builds/poiWorld.js, from rows in src/dimensions.js); the imported
+ * Nether and mountain assets were cut (docs/CUT-FEATURES.md).
  *
- * THIS FILE HAS BEEN THREE THINGS. It built an 80x80 island out of noise
- * functions; then it looked up a 128x128 cut of REAL Minecraft 1.21.8
- * terrain (seed 12345, shipped as public/terrain/terrain.bin); and now it
- * does BOTH, because the overworld is generated again and the Nether is
- * still that import.
- *
- * Through all three, one thing did not move: `getVoxelID(x, y, z, ids)`.
- * noa's chunk callback, respawn.js, the barrier, and thirteen spec files are
- * written against that signature and none of them has ever had to know where
- * the answer comes from. That is the whole reason a change this large is a
- * change to two files.
- *
- * ------------------------------------------------------------------------
- * TWO KINDS OF DIMENSION, AND THE ONE PLACE THEY DIFFER
- *
- *   overworld -- GENERATED, by src/flatworld.js, at boot, from a preset.
- *                No asset, no fetch, no network. See flatworld.js for the
- *                licence and bundle-size arguments that made this worth
- *                doing rather than merely possible.
- *   nether    -- IMPORTED, still: public/terrain/nether.bin, decoded by
- *                src/terrainFormat.js, verified by scripts/terrain/verify.mjs
- *                against the region files it came from.
- *
- * They differ in exactly one place: which function puts the world into
- * `patches`. `generateTerrain` compiles it; `loadTerrain` fetches and decodes
- * it. src/dimensions.js decides which, by whether a dimension row carries a
- * `generate` thunk or an `asset` URL. Below that line there is one world
- * representation and one lookup -- flatworld.js emits precisely the object
- * `decode` emits -- so nothing else in this file, or downstream of it,
- * branches on the distinction at all.
- *
- * REJECTED -- keeping loadTerrain as the single entry point and giving it a
- * `file://`-ish special case, or a null URL meaning "generate". It is one
- * function doing two unrelated things, and it drags the async/network shape
- * onto the generated path, which is the thing being removed.
- *
- * WHICH MEANS THE BOOT GATE MOVED. main.js used to hard-gate the Engine on a
- * fetch that could 404, and THROW rather than degrade. That gate still exists
- * and still throws -- but it now applies only to a dimension that actually
- * needs an asset, which today is the Nether and which is entered on demand,
- * not at boot. Booting the overworld cannot 404 any more.
- * ------------------------------------------------------------------------
- *
- * PURITY, restated, because it keeps needing restating. "Pure" here means:
- * for a given (x, y, z) the answer is always the same. A lookup into
- * immutable data satisfies that exactly as a noise function does -- noa may
- * ask for chunks in any order, twice, or on a worker, and every answer still
- * agrees with every other. What would break it is a lookup that returns air
- * before the data has arrived and stone afterwards, which is why an asset
- * dimension is a hard gate rather than a best effort. A generated dimension
- * simply cannot be in that state, which is one fewer way to be wrong.
- *
- * HOW BIG, AND WHY IT STOPPED BEING ONE NUMBER: this used to be an argument
- * about download size and it has not been one since flatworld.js started
- * generating the ground. What decides it now is what has to fit. 128 was
- * "enough that the far side is a walk rather than a glance", which was true
- * of an empty field and false of six plots on alternating sides of a
- * winding path -- see the overworld row below for the arithmetic. The
- * barrier, the chunk callback and every spec read the size out of WORLDS, so
- * the number is a row in a table rather than a constant in a comment.
+ * PURITY: for a given (x, y, z) the answer is always the same, so noa may ask
+ * for chunks in any order, twice, or on a worker.
  */
-import { decode } from './terrainFormat.js'
-/* Plot geometry only -- a plain data module with no imports of its own, which
- * is why island.js may read it and scripts/terrain/verify.mjs still runs in
- * node. src/builds/index.js, which pulls in blocks.js and Babylon with it, is
- * imported by src/flatworld.js instead. See the note at the top of that file. */
-import { SPAWN_PATCH_X, SPAWN_PATCH_Z, ORIGIN_X, ORIGIN_Z } from './builds/plots.js'
 import { HUB, POIS, poiGeometry, dimensionOf } from './poi.js'
 
 /*
@@ -215,78 +155,6 @@ export const WORLDS = {
     sizeX: HUB.sizeX, sizeZ: HUB.sizeZ, originX: HUB.originX, originZ: HUB.originZ,
     surfaceY: HUB.surfaceY, drop: HUB.drop, spawnX: HUB.spawnX, spawnZ: HUB.spawnZ,
   },
-  /*
-   * THE BUILT WORLD, AND THE NAMING CONVENTION -- read this before adding the
-   * next one.
-   *
-   *     claude-<model>-<n>
-   *
-   * `claude-opus-5` is the model that built it; the trailing `-1` is a SERIES
-   * NUMBER, not a version of the model. It is 1 because it is the first world
-   * this model built. The next world Opus 5 builds is `claude-opus-5-2`
-   * whether or not it resembles this one; the first one a different model
-   * builds starts its own count at 1 (`claude-sonnet-5-1`). The suffix exists
-   * precisely so that "build me another one" never has to overwrite the last
-   * one, and so nobody has to guess whether -2 means "second attempt" or
-   * "version 2 of the same place". It means the second world.
-   *
-   * IT WAS GEOMETRICALLY IDENTICAL TO THE OVERWORLD AND IT IS NOT ANY MORE,
-   * and this row is where that divorce is recorded.
-   *
-   * Every number below is unchanged -- 128 patch, origin column 87/56, ground
-   * at 136 -- and it is unchanged ON PURPOSE. src/builds/plots.js is written
-   * in patch indices against a 128x128 patch with its ground at GROUND_Y and
-   * stampBuilds throws if handed anything else, so this row IS the archive's
-   * contract. The overworld grew to 256 around it; this world did not move a
-   * block, which is the test of whether the geometry was ever really shared
-   * or merely coincident. It was coincident.
-   *
-   * The consequence to know: `PATCH_SIZE` below is the OVERWORLD's size and
-   * is now 256, so nothing may size this world from it. src/dimensions.js
-   * reads WORLDS['claude-opus-5-1'].size instead, and test/70-builds.spec.js
-   * asserts the census of this world is what it was.
-   */
-  'claude-opus-5-1': {
-    size: 128, originX: 87, originZ: 56, surfaceY: 136, drop: 2,
-    spawnX: SPAWN_PATCH_X - ORIGIN_X, spawnZ: SPAWN_PATCH_Z - ORIGIN_Z,
-  },
-  nether: { size: 128, originX: 87, originZ: 56, surfaceY: 75, drop: 1 },
-  /*
-   * Seed 434533485056755, patch corner (-112, 0), 256 blocks square.
-   *
-   * The origin is the spawn column from public/terrain/mountains.json: a snow
-   * block on a jagged peak at Minecraft (-32, 116), y=198.
-   *
-   * HOW IT WAS CHOSEN, and the third instrument it took.
-   *
-   *   1. NOT the window scorer. docs/seed-434533485056755.md shows scan.mjs's
-   *      favourite column on this seed sitting under a closed canopy, 37 of 81
-   *      columns roofed -- the same failure that put seed 12345's spawn under
-   *      dark oak, and therefore structural rather than a 12345 accident.
-   *   2. NOT the ray test alone either, which is the part that was learned
-   *      here. seed-view.mjs scored (-48, 48) a perfect 100 -- open sky, eight
-   *      biomes in line of sight, 143 blocks of relief -- and the screenshot
-   *      from it is a wall of dirt two blocks from your face. Its `longView`
-   *      term rewards the MEAN of 180 sight lines, so half a compass of
-   *      near-wall is bought back by the other half being 200 blocks clear.
-   *   3. AND THE RENDER DISTANCE IS THE MISSING TERM. noa's chunkAddDistance
-   *      is [4, 3] -- four chunks of 32, so 128 blocks. The vista the scout
-   *      loved at (16, -56) looks at mountains 180 blocks away, and this
-   *      engine does not draw them. A viewpoint metric with no range limit is
-   *      measuring a world nobody is rendering.
-   *
-   * So the search that produced this column asked for: no log within 24
-   * blocks, nothing more than 3 blocks higher within 10, nothing more than 25
-   * higher between 12 and 45, and the tallest possible rise between 50 and 110
-   * -- INSIDE what gets drawn. It answers +56 at 95 blocks, with 83% of the
-   * ring at eye level or below. Then it was screenshotted, because that is
-   * the only instrument that is not a model.
-   *
-   * surfaceY 199 is that snow block plus one. Checked by
-   * scripts/terrain/verify.mjs check 4 rather than trusted, for the same
-   * reason the Nether's 75 is.
-   */
-  mountains: { size: 256, originX: 175, originZ: 116, surfaceY: 199, drop: 1 },
   /* One row per POI in src/poi.js, each its own small world. */
   ...Object.fromEntries(POIS.map(p => [dimensionOf(p.id), poiGeometry(p)])),
 }
@@ -473,27 +341,6 @@ function install(name, world, source) {
   patches.set(name, world)
   if (name === current) { patch = world; idTable = null; idTableFor = null }
   return world
-}
-
-/**
- * Fetch and decode an asset dimension, and make it available.
- *
- * THE HARD GATE. This throws rather than degrading, and must complete before
- * any chunk of this dimension is requested. noa asks for chunks within a tick
- * of a worldName change and a chunk answered once is cached forever, so there
- * is no "load it later" that does not also mean "invalidate and re-mesh
- * everything" -- and, worse, an answer of air-now-stone-later is exactly the
- * purity violation the header argues everything else rests on.
- *
- * ONLY THE NETHER TAKES THIS PATH NOW. It used to be the boot path for the
- * whole game, which is why main.js's top-level await was written around it.
- * A failed fetch here is now a failed `/dimension nether`, reported to the
- * player by src/dimensions.js, rather than a blank page.
- */
-export async function loadTerrain(url, name) {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`terrain: ${res.status} ${res.statusText} for ${url}`)
-  return install(name, decode(new Uint8Array(await res.arrayBuffer())), 'imported')
 }
 
 /**

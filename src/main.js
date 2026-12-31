@@ -103,48 +103,9 @@ import { TOUCH_UI } from './touchUi.js'
 import { installTitleScreen } from './titleScreen.js'
 
 /*
- * THE BOOT GATE -- still a gate, no longer a download.
- *
- * getVoxelID is synchronous: noa asks for chunks within a tick of the Engine
- * existing and expects an answer on the spot. So the world has to be built
- * before the Engine is, and this is a top-level await -- nothing below runs
- * until it is. The loading card in index.html covers the gap and is torn down
- * at the bottom of this file.
- *
- * WHAT CHANGED: the overworld used to be a 981KB fetch of imported Minecraft
- * terrain, and this line was the thing standing between a visitor and a blank
- * page if it 404'd. It is now generated in a few milliseconds by
- * src/flatworld.js, with no network involved at all. The await is kept anyway
- * -- `prepare` returns a promise for both kinds of dimension, and main.js
- * deliberately does not know which kind the overworld is, so that pointing
- * dimensions.js at an imported world again is a one-line change here of zero
- * lines.
- *
- * The rejections below are kept because they are the reason the gate exists
- * at all, and they will apply again the moment anything here is imported --
- * which, for `/dimension nether`, it still is.
- *
- * REJECTED -- answer air, then invalidate and re-mesh once the data lands.
- * This is the tempting one and it is the wrong one, twice over. noa CACHES the
- * chunk you hand it; a chunk answered "all air" is, as far as the engine is
- * concerned, correct, and getting it back means walking every loaded chunk
- * through invalidateVoxelsInAABB and paying for the mesh a second time. Worse,
- * it costs the property the whole design rests on: getVoxelID would answer air
- * for (0, 135, 0) at t=0 and grass at t=1. Purity is not a nicety here -- it
- * is why the future persistence layer can be a diff against generation, and
- * why noa may ask for a chunk twice in any order. A generator that changes its
- * mind is not a generator.
- *
- * REJECTED -- a synchronous XHR. It would preserve purity, and it freezes the
- * main thread for the length of a network round trip on a file this size,
- * which is the one thing a browser is entitled to shout at you about.
- *
- * REJECTED -- inlining an asset into the bundle as base64. No fetch, no gate,
- * no loading screen. It also adds ~1.3MB to a 1.27MB bundle, moves the cost
- * from a cacheable asset to a parse, and puts Mojang generator output straight
- * into dist/ -- which is precisely what .gitignore and the deploy check are
- * keeping it out of while the licence question is open. That question is what
- * generating the overworld makes moot; it is still open for the Nether.
+ * THE BOOT GATE. getVoxelID is synchronous: noa asks for chunks within a tick
+ * of the Engine existing, so the hub is built before the Engine is, behind
+ * this top-level await. The loading card in index.html covers the gap.
  */
 const terrainT0 = performance.now()
 /*
@@ -350,13 +311,6 @@ noa.camera.zoomDistance = 0
  * guide stands -- three blocks up whatever the world in front of you is (see
  * EVAN_XZ below), so you arrive looking at the one thing there is to talk to
  * rather than past it.
- *
- * It was set for a stronger reason and the reason survives the world it was
- * written for: in claude-opus-5-1 spawn is the south end of the road and the
- * timeline runs north from it, so heading 0 put every visitor looking at the
- * patch edge behind them with the entire world at their back. The camera is
- * boot state, not per-world state, so one heading has to serve both; north
- * is right in the built world and not wrong in a flat one.
  *
  * Set here rather than passed to the Engine because noa takes no such option
  * -- playerStart places the body, the camera is its own object -- and it is
@@ -742,18 +696,10 @@ const interaction = installInteraction(noa, inventory,
 noa.on('tick', () => { sky.setRunning(!!authority.gamerule('doDaylightCycle')) })
 
 /*
- * The Nether, and the seam that made it possible.
- *
- * Installed after `sky` and `underwater` because it drives both, and handed
- * `authority` to decorate -- see the note in dimensions.js, and weather.js
- * for the same pattern. `teleport` is the one used by /tp, passed rather than
- * re-implemented so that arriving in a dimension clears fall tracking the way
- * arriving anywhere else does.
+ * The hub and the POI worlds (src/dimensions.js). `teleport` is the one /tp
+ * uses, so arriving in a world clears fall tracking like arriving anywhere.
  */
-const dimensions = installDimensions(noa, {
-  sky, underwater, authority,
-  teleport: movePlayer,
-})
+const dimensions = installDimensions(noa, { authority, teleport: movePlayer })
 
 /* Far landmarks past the chunks, per POI (src/vista.ts). */
 const vista = installVista(noa, { dimensions, sky })
@@ -1108,18 +1054,8 @@ renderWatchdog.onRepair((kind, what) => autoReport.repair(kind, what))
  * AND IT IS ALREADY PER-WORLD. src/npc.js takes exactly one thing out of
  * this array -- `spawnOffset`, this minus spawnFor() of the boot world -- and
  * re-drops him at the new world's spawn plus that offset every time
- * noa.worldName changes. So deriving it here is not a new mechanism, it is
- * the difference between the offset being a fact and being an accident of
- * whichever world happened to boot. In the bare overworld it puts him three
- * north and two east of the origin; in claude-opus-5-1 it puts him at patch
- * (65, 117), the far lane of the paving under the arch, facing the eight
- * stages he is there to explain. Both are "in frame the moment you arrive,
- * not standing in the lane you walk up".
- *
- * The ground is still found by SCANNING rather than hardcoded, and the scan
- * still earns its place: in claude-opus-5-1 the road is a build
- * (src/builds/road.js) stamped after the terrain is generated, so the column
- * he stands in is one somebody else may repave. Ask the world.
+ * noa.worldName changes. The ground is found by SCANNING rather than
+ * hardcoded, so a rebuilt hub does not strand him.
  */
 const EVAN_XZ = [SPAWN[0] + 2, SPAWN[2] - 3]
 
@@ -1759,7 +1695,7 @@ window.game = {
   // A GETTER now, not a value. It used to be `terrainInfo()` evaluated once
   // here, which was true for as long as there was one world; with a second
   // dimension a frozen snapshot would go on reporting the overworld's palette
-  // from inside the Nether -- a debug handle that lies is worse than one that
+  // from inside a POI -- a debug handle that lies is worse than one that
   // is missing. A getter and not a function so that every existing reader
   // (`game.terrain.originX`) keeps working unchanged.
   get terrain() { return terrainInfo() },
@@ -1861,7 +1797,7 @@ if (TOUCH_UI) {
  *   - Defaults are load-bearing. `DEFAULT_GAMEMODE` is 'adventure' because
  *     that is what a STRANGER gets, and a dozen specs assert the front door
  *     from it -- the guest command list, what a visitor may place, whether a
- *     portal can be lit. Changing it to flatter the owner would quietly
+ *     block may be placed. Changing it to flatter the owner would quietly
  *     rewrite what every visitor experiences.
  *   - Reverting is deleting this block, not hunting for a constant someone
  *     changed in a file that had other reasons to change.

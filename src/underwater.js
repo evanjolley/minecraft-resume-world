@@ -379,25 +379,6 @@ export function installUnderwater(noa, { fluids }) {
     get fogDensity() { return scene.fogDensity },
     get fogMode() { return scene.fogMode },
 
-    /**
-     * The fog a dry player sees. Set by src/dimensions.js on entering a
-     * dimension; see the long note at `baseDensity` for the arbitration rule.
-     *
-     * Applied immediately when dry so a dimension change is visible in the
-     * frame it happens, and held back while submerged so it does not fight
-     * the water ramp mid-dive. The `submerged` branch is not a nicety -- a
-     * dimension change while swimming is reachable the moment /dimension
-     * exists.
-     */
-    setBaseFog({ color, density }) {
-      if (color) baseColor.set(color[0], color[1], color[2])
-      baseDensity = density
-      if (!submerged) {
-        scene.fogColor = baseColor
-        scene.fogDensity = baseDensity
-      }
-    },
-    get baseFogDensity() { return baseDensity },
     get overlayEnabled() { return plane.isEnabled() },
     get overlayAlpha() { return mat.alpha },
     dispose() {

@@ -297,14 +297,12 @@ test('screenshot: the two of them standing together, side on', async ({ page }) 
  * ------------------------------------------------------------------ */
 
 /*
- * `/world mountains` does not rebuild anything -- it reassigns the world name
- * and noa re-requests every chunk. His column was computed once at boot
- * against the superflat's voxels, so before this pass he kept the overworld's
- * altitude in a world whose ground is somewhere else entirely: buried in rock
- * in the mountains, standing on nothing in the Nether.
+ * A world change reassigns the world name and noa re-requests every chunk.
+ * His column was computed once at boot against the hub's voxels, so he has
+ * to be re-dropped in the new world rather than keep the hub's spot.
  *
  * WHAT DISCRIMINATES, and it is not "he is somewhere plausible". The failure
- * is quiet by construction -- an NPC at y=136 in the mountains looks fine in
+ * is quiet by construction -- an NPC left at the hub's spot looks fine in
  * every number except the one nobody prints. So each world is asked the two
  * questions that are only both true if he actually landed there:
  *
@@ -351,7 +349,7 @@ test.describe('a world change moves him with it', () => {
     }
   })
 
-  for (const world of ['mountains', 'nether']) {
+  for (const world of ['poi:omaha', 'poi:the-climb']) {
     test(`he lands on real ground in the ${world}, not inside it`, async ({ page }) => {
       const before = await standing(page)
       expect(before.world).toBe('overworld')
@@ -364,12 +362,11 @@ test.describe('a world change moves him with it', () => {
       expect(after.world).toBe(world)
 
       /*
-       * HE MOVED. The overworld's floor and the mountains' are sixty blocks
-       * apart and the Nether's is sixty below that, so staying put is the
-       * bug and this is the assertion that used to fail.
+       * HE MOVED. POI worlds sit at coordinates disjoint from the hub's
+       * (src/poi.js), so staying put is the bug.
        */
-      expect(Math.abs(after.pos[1] - before.pos[1]),
-        `he kept the overworld's altitude in the ${world}`).toBeGreaterThan(5)
+      expect(Math.hypot(after.pos[0] - before.pos[0], after.pos[1] - before.pos[1], after.pos[2] - before.pos[2]),
+        `he stayed where he was in the hub while the visitor went to ${world}`).toBeGreaterThan(5)
 
       // Ground under him, air at his feet: he is ON the world, not IN it.
       expect(after.grounded, `he never landed in the ${world}`).toBe(true)
@@ -394,7 +391,7 @@ test.describe('a world change moves him with it', () => {
   test('and he comes home again', async ({ page }) => {
     const home = await standing(page)
 
-    expect((await enterWorld(page, 'mountains')).ok).toBe(true)
+    expect((await enterWorld(page, 'poi:omaha')).ok).toBe(true)
     await settleEvan(page)
     expect((await enterWorld(page, 'overworld')).ok).toBe(true)
     await settleEvan(page)
@@ -414,7 +411,7 @@ test.describe('a world change moves him with it', () => {
      * relocate path rebuilds nothing -- but it does touch the body, so this
      * is the cheap guard that says it did not touch the SIZE of it.
      */
-    expect((await enterWorld(page, 'mountains')).ok).toBe(true)
+    expect((await enterWorld(page, 'poi:omaha')).ok).toBe(true)
     await settleEvan(page)
     const { evan, player } = await bodies(page)
     expect(evan.boxHeight / player.boxHeight).toBeCloseTo(EXPECTED_SCALE, 6)

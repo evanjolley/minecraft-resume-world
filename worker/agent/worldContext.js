@@ -30,7 +30,7 @@
  */
 import { PLACE_IDS, TOUR_PLACES } from '../../src/evanToolDefs.js'
 
-const DIMENSIONS = ['overworld', 'nether', 'mountains']
+const DIMENSIONS = ['overworld']
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator']
 const WEATHER = ['clear', 'rain', 'thunder', 'snow']
 const TIMES = ['dawn', 'day', 'dusk', 'night']
