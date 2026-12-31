@@ -1,5 +1,9 @@
 # Status
 
+## 2026-12-31, hub-atlas (branch, not merged or deployed)
+
+The hub is Atlas (`docs/hub-redesign.md` concept A). Spawn stays at (0, 11) but the plaza moved north and the first frame is pitched up 14 degrees (`HUB.pitch`, applied on a fresh boot and by `/hub`). A radius 8 globe over the fountain on a glass-cased water column, tilted 62 degrees so North America faces spawn, with a lit glass pip per place; two gold rings with froglight studs; six quartz gates in POIS order (sign in an alcove, concrete letter, lit glass cornice, roof miniature, beacon behind). New `beacon` block (id 5957, diamond texture, emits 15) and `src/beam.js` (one thin-instanced emissive mesh, no light). The globe's inside is an empty room with one froglight, reached by swimming up the column. Spec 194. Hub flood pops at boot about doubled (63k to 130k) and hub draw calls went from about 113 to 129; every budget spec still passes. Portrait phones still get the rotate prompt.
+
 ## 2026-12-30, integrate-final (not deployed yet)
 
 One branch with main plus the Harvard, Omaha and Bilibili rebuild, the night lighting, the painting slots and photos (paintings-photos), the SF and NY city volumes, the sign glyph fix, the render-stall fix, no Visited line on hub signs, and the climb's easy and hard modes (192, poi-the-climb, 61, 70, 76-hub, 99-poi-rows and 172 all pass in both browsers after that merge).
