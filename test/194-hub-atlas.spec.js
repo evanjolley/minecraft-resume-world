@@ -7,8 +7,9 @@
  *   - every gate's travel sign is what the crosshair lands on from the gate's
  *     threshold, and a right click there travels to that POI
  *   - one beam per gate, all in one mesh, each in its gate's colour
- *   - the globe floats over the fountain: a shell, a room inside, gold rings
- *   - at midnight the cornices, letters and ring studs carry block light
+ *   - the globe floats over the fountain behind the gates: a shell, a room
+ *     inside, gold rings
+ *   - at midnight the signs, letters and cornices carry block light
  */
 import { test, expect } from './fixtures.js'
 import { SURFACE_Y, bootWorld, waitTicks, waitFrames, leaveWorld, teleport, aim, targetedBlock, settleOnGround } from './helpers/world.js'
@@ -93,26 +94,27 @@ test.describe('Atlas hub', () => {
     }
   })
 
-  test('one beam per gate, in its colour, all in one mesh', async ({ page }) => {
+  test('one beam per gate, in its colour, two draws for all of them', async ({ page }) => {
     await waitFrames(page, 15)
     const out = await page.evaluate(async () => {
       const { HUB_MARKS, HUB_BEACONS } = await window.__src('builds/hub.js')
       const { BEACON_ID } = await window.__src('blocks.js')
       const list = window.game.beams.list()
-      const m = window.game.beams.mesh
+      const ms = window.game.beams.meshes
       return {
         list, marks: HUB_MARKS,
         beacons: HUB_BEACONS.map(b => window.noa.getBlock(...b.at) === BEACON_ID),
-        instances: m.thinInstanceCount, enabled: m.isEnabled(),
-        meshes: window.noa.rendering.getScene().meshes.filter(x => x.name === 'beacon-beams').length,
+        instances: ms.map(m => m.thinInstanceCount), enabled: ms.every(m => m.isEnabled()),
+        meshes: window.noa.rendering.getScene().meshes.filter(x => x.name.startsWith('beacon-')).length,
       }
     })
     expect(out.list.map(b => b.id)).toEqual(POIS.map(p => p.id))
     for (const b of out.list) expect(b.colour, b.id).toEqual(out.marks[b.id].beam)
     expect(out.beacons.every(Boolean)).toBe(true)
-    expect(out.instances).toBe(POIS.length)
+    /* Two meshes (core and glow), whatever the number of beams: two draws. */
+    expect(out.instances).toEqual([POIS.length, POIS.length])
     expect(out.enabled).toBe(true)
-    expect(out.meshes).toBe(1)
+    expect(out.meshes).toBe(2)
     /* Mining a beacon puts its beam out; putting it back lights it again. */
     const at = out.list[0].at
     const id = await page.evaluate((at) => { const id = window.noa.getBlock(...at); window.noa.setBlock(0, ...at); return id }, at)
@@ -128,40 +130,37 @@ test.describe('Atlas hub', () => {
     expect(await page.evaluate(() => window.game.beams.list().length)).toBe(0)
   })
 
-  test('the globe floats over the fountain, hollow, with two gold rings', async ({ page }) => {
+  test('the globe floats over the fountain behind the gates, hollow, with two gold rings', async ({ page }) => {
     const out = await page.evaluate(async () => {
       const { BLOCK_BY_ID } = await window.__src('blocks.js')
+      const { GLOBE: G } = await window.__src('builds/hub.js')
       const key = (x, y, z) => BLOCK_BY_ID.get(window.noa.getBlock(x, 136 + y, z))?.key ?? 'air'
-      const C = [0, 16, -14]
-      let shell = 0, gold = 0, studs = 0
-      for (let y = 0; y <= 30; y++) {
-        for (let z = -28; z <= 0; z++) {
-          for (let x = -14; x <= 14; x++) {
+      let shell = 0, gold = 0
+      for (let y = 0; y <= G.y + G.r + 4; y++) {
+        for (let z = G.z - G.r - 4; z <= G.z + G.r + 4; z++) {
+          for (let x = G.x - G.r - 4; x <= G.x + G.r + 4; x++) {
             const k = key(x, y, z)
-            const r = Math.hypot(x - C[0], y - C[1], z - C[2])
-            if (r > 7.5 && r <= 8.5 && k !== 'air') shell++
+            const r = Math.hypot(x - G.x, y - G.y, z - G.z)
+            if (r > G.r - 0.5 && r <= G.r + 0.5 && k !== 'air') shell++
             if (k === 'gold_block') gold++
-            if (k === 'pearlescent_froglight' && r > 10) studs++
           }
         }
       }
       return {
-        shell, gold, studs,
-        room: key(...C), column: key(0, 4, -14), under: key(0, 6, -10),
-        front: key(0, 16, -6),
+        G, shell, gold, room: key(G.x, G.y, G.z), column: key(G.x, 4, G.z),
+        under: key(G.x + 4, G.y - G.r - 2, G.z), front: key(G.x, G.y, G.z + G.r),
       }
     })
-    expect(out.shell, 'globe surface blocks').toBeGreaterThan(600)
+    expect(out.G.z, 'behind the back row of gates').toBeLessThan(-40)
+    expect(out.shell, 'globe surface blocks').toBeGreaterThan(400)
     expect(out.room, 'the room inside').toBe('air')
     expect(out.column, 'the water column').toBe('water')
     expect(out.under, 'clear under the globe').toBe('air')
     expect(out.front).not.toBe('air')
     expect(out.gold, 'ring blocks').toBeGreaterThan(100)
-    /* Eight a ring; the upright ring's lowest one is inside the water column. */
-    expect(out.studs).toBe(15)
   })
 
-  test('at midnight the cornices, letters and ring studs carry block light', async ({ page }) => {
+  test('at midnight the signs, letters and cornices carry block light', async ({ page }) => {
     await page.evaluate(() => window.game.sky.setTime(18000))
     await waitFrames(page, 10)
     const out = await page.evaluate(async () => {
@@ -179,7 +178,7 @@ test.describe('Atlas hub', () => {
           letter: bl.getBlockLight(x + ox, y + 4, z + oz),   // the air in front of the letter's middle
           cornice: bl.getBlockLight(x + ox, y + 8, z + oz),  // and of the cornice
         }
-      }).concat([{ id: 'stud', sign: 15, letter: 15, cornice: bl.getBlockLight(12, 136 + 16, -14) }])
+      })
     })
     for (const r of out) {
       expect(r.sign, `${r.id} sign`).toBeGreaterThanOrEqual(12)

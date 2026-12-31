@@ -1,8 +1,8 @@
 # Building a place
 
 The world is hub and spoke. Every visitor lands on the spawn hub (Atlas,
-`docs/hub-redesign.md`): a plaza with a block globe over a fountain and a U
-of quartz gates, one per place, each with a travel sign in its alcove, a
+`docs/hub-redesign.md`): a U of quartz gates round a plaza with a block
+globe floating behind it, one per place, each with a travel sign in its alcove, a
 miniature of the place on its roof and a beacon beam in its colour. Each sign
 (or `/tp <poi>`) takes them to one place in Evan's life. Each place is its own small generated
 world, built the first time somebody goes there. This is how you build one.

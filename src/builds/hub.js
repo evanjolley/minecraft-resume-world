@@ -38,7 +38,7 @@ export function travelSignLines(poi) {
 /** The plaza: a circle round C, plus the strip behind the back row. */
 const C = [0, -14]
 const R_PLAZA = 30
-const BACK_Z = -47
+const BACK_Z = -62
 
 /**
  * The block letter and colour of each POI's gate. `colour` is the letter's
@@ -78,7 +78,9 @@ const SLOTS = {
   3: back([13, 0, -13]),
   4: back([21, 7, -7, -21]),
   5: back([26, 13, 0, -13, -26]),
-  6: [SIDE_L[0], ...back([21, 7, -7, -21]), SIDE_R[0]],
+  /* Six: the middle two wide enough apart that their beams rise either side
+   * of the globe from spawn, not across it. */
+  6: [SIDE_L[0], ...back([25, 9, -9, -25]), SIDE_R[0]],
   7: [SIDE_L[0], ...back([26, 13, 0, -13, -26]), SIDE_R[0]],
   8: [SIDE_L[0], SIDE_L[1], ...back([26, 13, 0, -13, -26]), SIDE_R[0]],
   9: [SIDE_L[0], SIDE_L[1], ...back([26, 13, 0, -13, -26]), SIDE_R[1], SIDE_R[0]],
@@ -131,18 +133,22 @@ function inPoly(lon, lat, poly) {
 }
 const isLand = (lon, lat) => lat < -68 || LAND.some(p => inPoly(lon, lat, p))
 
-/* The globe's centre, radius and which longitude faces spawn (+z). */
-/* Low enough that its top clears the top of a 70 degree frame from spawn
- * at pitch -14 (centre 29 degrees up, 17 across, so 46 against 49). */
-const GLOBE = { x: 0, y: 16, z: C[1], r: 8, faceLon: -98 }
+/*
+ * THE GLOBE stands behind the back row of gates, so the first frame reads
+ * in three bands with nothing stacked: gates low, the globe in the middle
+ * with sky round it, beams above. From spawn its centre is about 28 degrees
+ * up and it is about 15 across; the gates' roofs top out under its rim, the
+ * middle gates' beams rise either side of it, and the water column climbs
+ * between those two gates.
+ */
+export const GLOBE = { x: 0, y: 35, z: -51, r: 9, faceLon: -98 }
 
 /*
- * The globe's tilt: its north pole leans away from spawn by TILT degrees
- * about the x axis. Spawn looks UP at the globe (its centre is 29 degrees
- * up), so upright the point facing you would be 29 south, off Chile; tilted
- * 62 it is 33 north, and North America faces spawn.
+ * Its tilt: the north pole leans away from spawn about the x axis, so the
+ * point turned toward spawn's eye is 33 north and North America faces you.
  */
-const TILT = 62 * Math.PI / 180
+const EYE_Y = 1.6, EYE_Z = HUB.spawnZ + 0.5
+const TILT = Math.atan2(GLOBE.y - EYE_Y, EYE_Z - GLOBE.z) + 33 * Math.PI / 180
 const toGlobe = ([x, y, z]) => [x, y * Math.cos(TILT) + z * Math.sin(TILT), -y * Math.sin(TILT) + z * Math.cos(TILT)]
 const fromGlobe = ([x, y, z]) => [x, y * Math.cos(TILT) - z * Math.sin(TILT), y * Math.sin(TILT) + z * Math.cos(TILT)]
 
@@ -162,6 +168,20 @@ function dirOf(lat, lon) {
   return fromGlobe([-Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)])
 }
 
+/*
+ * One colour per kind of surface, no dither: noise at this size read as a
+ * mosaic. Deserts in sand, other land green, open ocean dark blue, the ocean
+ * within a few degrees of a coast light blue (it draws the outline), ice.
+ */
+const DESERT = (lat, lon) => (lat > 15 && lat < 33 && lon > -15 && lon < 60) || (lat < -20 && lat > -30 && lon > 120 && lon < 140)
+function surface(lat, lon) {
+  if (Math.abs(lat) > 70) return 'white_concrete'
+  if (isLand(lon, lat)) return DESERT(lat, lon) ? 'sand' : 'lime_concrete'
+  const k = 6 / Math.max(0.3, Math.cos(lat * Math.PI / 180))
+  const coast = isLand(lon + k, lat) || isLand(lon - k, lat) || isLand(lon, lat + 6) || isLand(lon, lat - 6)
+  return coast ? 'light_blue_concrete' : 'blue_concrete'
+}
+
 export function hubPatch() {
   const slots = SLOTS[POIS.length]
   if (!slots) {
@@ -170,12 +190,12 @@ export function hubPatch() {
   HUB_BEACONS.length = 0
   const W = HUB.sizeX, D = HUB.sizeZ
   const cx = HUB.originX, cz = HUB.originZ
-  /* The flat ground: the plaza and its gates, plus a margin. Patch coords. */
-  const flat = { x0: cx - 36, z0: cz + BACK_Z - 4, x1: cx + 36, z1: cz + 20 }
+  /* The flat ground: the plaza, the gates and the globe, plus a margin. Patch coords. */
+  const flat = { x0: cx - 36, z0: Math.max(0, cz + BACK_Z - 3), x1: cx + 36, z1: cz + 20 }
   const { world } = generateSpace({
     W, D, surfaceY: POI_GROUND_Y, ceilingY: POI_GROUND_Y + 64, biome: 'plains',
     flat, blend: 20, seed: 434,
-    keepClear: [{ x0: flat.x0 - 2, z0: flat.z0 - 2, x1: flat.x1 + 2, z1: flat.z1 + 2 }],
+    keepClear: [{ x0: flat.x0 - 2, z0: flat.z0, x1: flat.x1 + 2, z1: flat.z1 + 2 }],
   })
   /* One stamper over the whole patch, with (0,0,0) at the centre. */
   const all = { id: 'hub', label: 'Spawn hub', x0: 0, z0: 0, x1: W - 1, z1: D - 1 }
@@ -213,11 +233,10 @@ export function hubPatch() {
   spoke([0, 15], [0, 1], 30)        // south, past spawn
   spoke([30, C[1]], [1, 0], 24)     // west, behind Omaha's gate
   spoke([-30, C[1]], [-1, 0], 24)   // east, behind the Climb's
-  spoke([0, BACK_Z + 1], [0, -1], 16) // north, behind the back row
 
   /* The plaza floor: stone bricks, weathered (the same hash as ever, so the
    * ground round spawn is what the specs that mine it expect), a polished
-   * andesite rim and inner ring, calcite round the basin. */
+   * andesite rim, and two inlaid rings at its centre. */
   for (let z = BACK_Z; z <= C[1] + R_PLAZA; z++) {
     for (let x = -32; x <= 32; x++) {
       if (!inPlaza(x, z)) continue
@@ -243,47 +262,45 @@ export function hubPatch() {
   }
   band(18, -10, 20, -34); band(-18, -10, -20, -34); band(20, -34, -20, -36)
 
-  /* The fountain basin round C, and the still-water column out of it into
-   * the globe's south pole, cased in glass so it never spreads. */
-  for (let z = C[1] - 6; z <= C[1] + 6; z++) {
-    for (let x = -6; x <= 6; x++) {
-      const r = rC(x, z)
+  /* The fountain basin under the globe, and the still-water column out of
+   * it into the globe's south pole, sleeved in glass so it never spreads. */
+  const G = GLOBE
+  const rG = (x, z) => Math.hypot(x - G.x, z - G.z)
+  for (let z = G.z - 6; z <= G.z + 6; z++) {
+    for (let x = G.x - 6; x <= G.x + 6; x++) {
+      const r = rG(x, z)
       if (r > 6.4) continue
       if (r > 5.4) { s.set(x, 0, z, 'chiseled_stone_bricks'); s.set(x, -1, z, 'stone_bricks') }
       else if (r > 3.4) { s.set(x, -1, z, 'water'); s.set(x, -2, z, 'prismarine_bricks') }
       else {
         /* Two deep under the column, so a swimmer fits under its glass
-         * casing (y 0) and can rise into it: the way into the globe. */
+         * sleeve (y 0) and can rise into it: the way into the globe. */
         s.set(x, -1, z, 'water'); s.set(x, -2, z, 'water'); s.set(x, -3, z, 'prismarine_bricks')
       }
     }
   }
-  /* One block of water in a sleeve of light blue glass: a blue pillar from
-   * spawn (in clear glass it read as a cage with nothing in it). */
-  const colTop = GLOBE.y - 5  // the water rises through the globe's floor
+  const colTop = G.y - 4  // the water rises through the globe's floor
+  const inColumn = (x, y, z) => x === G.x && z === G.z && y <= colTop
   for (let y = 0; y <= colTop; y++) {
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
-        const x = dx, z = C[1] + dz
+        const x = G.x + dx, z = G.z + dz
         if (!dx && !dz) s.set(x, y, z, 'water')
-        else if (Math.hypot(x - GLOBE.x, y - GLOBE.y, z - GLOBE.z) > GLOBE.r - 0.5) s.set(x, y, z, 'light_blue_stained_glass')
+        else if (Math.hypot(dx, y - G.y, dz) > G.r - 0.5) s.set(x, y, z, 'light_blue_stained_glass')
       }
     }
   }
 
-  /* The globe: a shell 2 thick round a small hollow room. Ocean dithered
-   * blue, land by latitude, ice at the poles, North America toward spawn. */
-  const G = GLOBE
-  /* A light per place: a sea lantern in the surface with a pip of its
-   * gate's coloured glass on top, so at night it shows as a coloured point.
-   * (Glass flush in the surface with the lantern behind it read as grey.) */
+  /* The globe: a shell round a small hollow room. A light per place: a sea
+   * lantern in the surface with a pip of its gate's coloured glass on top,
+   * so at night it shows as a coloured point. */
   const lamps = new Set()   // "x,y,z" of each surface lantern
   const pips = []           // [x, y, z, glass colour]
+  const cen = [G.x, G.y, G.z]
   for (const poi of POIS) {
     const at = PLACES[poi.id]
     if (!at) continue
     const d = dirOf(...at)
-    const cen = [G.x, G.y, G.z]
     let p = d.map((v, i) => Math.round(cen[i] + v * (G.r - 0.3)))
     let q = d.map((v, i) => Math.round(cen[i] + v * (G.r + 0.9)))
     /* Two places in one block (New York and Boston are 4 degrees apart):
@@ -297,27 +314,15 @@ export function hubPatch() {
       for (let x = G.x - G.r - 1; x <= G.x + G.r + 1; x++) {
         const dx = x - G.x, dy = y - G.y, dz = z - G.z
         const r = Math.hypot(dx, dy, dz)
-        if (r > G.r + 0.5) continue
-        const inCol = x === 0 && z === C[1] && y <= colTop
-        if (inCol) continue
+        if (r > G.r + 0.5 || inColumn(x, y, z)) continue
         if (r <= G.r - 2.5) {
           /* The room: a floor at the column's top, air above it. */
           s.set(x, y, z, y <= colTop ? 'smooth_quartz' : 'air')
           continue
         }
-        const k = `${x},${y},${z}`
-        if (lamps.has(k)) { s.set(x, y, z, 'sea_lantern'); continue }
+        if (lamps.has(`${x},${y},${z}`)) { s.set(x, y, z, 'sea_lantern'); continue }
         if (r <= G.r - 0.5) { s.set(x, y, z, 'smooth_quartz'); continue }
-        const [lat, lon] = latLon(dx, dy, dz)
-        const u = hash(x * 7 + y, z, 23)
-        let key
-        if (Math.abs(lat) > 72) key = 'white_concrete'
-        else if (isLand(lon, lat)) {
-          if (Math.abs(lat) > 15 && Math.abs(lat) < 34 && (lon > -20 && lon < 75 || lon > 115 && lon < 145 && lat < 0)) key = 'sand'
-          else if (Math.abs(lat) > 55) key = u < 0.5 ? 'green_terracotta' : 'white_concrete'
-          else key = u < 0.55 ? 'lime_terracotta' : 'green_terracotta'
-        } else key = u < 0.7 ? 'blue_concrete' : 'light_blue_concrete'
-        s.set(x, y, z, key)
+        s.set(x, y, z, surface(...latLon(dx, dy, dz)))
       }
     }
   }
@@ -325,20 +330,18 @@ export function hubPatch() {
   /* The room's one light, soft, set flush in its floor. */
   s.set(G.x + 1, colTop, G.z + 2, 'pearlescent_froglight')
 
-  /* Two gold rings round the globe, radius 11: the equator tilted 23
-   * degrees, and an upright meridian turned 45 degrees off north (straight
-   * north to south it is a single gold line from spawn, seen edge on). A
-   * froglight stud every 45 degrees. */
+  /* Two thin gold rings round the globe, three blocks off its surface: the
+   * equator tilted 23 degrees, and an upright meridian turned 45 degrees
+   * off north (straight north to south it is one gold line from spawn).
+   * About one sample per block, so a ring is a single block thick. */
+  const R_RING = G.r + 3
   const ring = (u, v) => {
-    const at = (a) => [0, 1, 2].map(k => Math.round([G.x, G.y, G.z][k] + 11 * (Math.cos(a) * u[k] + Math.sin(a) * v[k])))
-    const clearOfColumn = (p) => !(Math.abs(p[0]) <= 1 && Math.abs(p[2] - C[1]) <= 1 && p[1] <= colTop + 1)
-    for (let i = 0; i < 720; i++) {
-      const p = at(i / 720 * Math.PI * 2)
-      if (clearOfColumn(p)) s.set(p[0], p[1], p[2], 'gold_block')
-    }
-    for (let k = 0; k < 8; k++) {
-      const p = at(k * Math.PI / 4)
-      if (clearOfColumn(p)) s.set(p[0], p[1], p[2], 'pearlescent_froglight')
+    const n = Math.ceil(2 * Math.PI * R_RING * 1.15)
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2
+      const p = [0, 1, 2].map(k => Math.round(cen[k] + R_RING * (Math.cos(a) * u[k] + Math.sin(a) * v[k])))
+      if (Math.abs(p[0] - G.x) <= 1 && Math.abs(p[2] - G.z) <= 1 && p[1] <= colTop + 1) continue // the column
+      s.set(p[0], p[1], p[2], 'gold_block')
     }
   }
   const t = 23 * Math.PI / 180
@@ -370,13 +373,15 @@ export function hubPatch() {
     s.set(x, 1, z, 'oak_wall_sign_south')
     setSignText(...s.toWorld(x, 1, z), lines)
   }
-  /* Spawn is at z = HUB.spawnZ looking north, so these sit just to its
-   * sides at arm's length, text toward the spawn point. */
-  const sz = HUB.spawnZ - 3
-  plaque(3, sz, ['Talk to AI Evan', 'Press T', 'and type', ''])
-  plaque(-3, sz, ['Your agents can', 'talk to him at', 'evanjolley.com', ''])
-  plaque(4, sz, ['Right-click a', 'sign to travel', '/hub returns', 'you here'])
-  plaque(-4, sz, ['', '/help lists', 'commands', ''])
+  /* Spawn is at z = HUB.spawnZ looking north. These sit a few steps to its
+   * sides, text toward the spawn point, wide enough apart (60 degrees off
+   * the view) that they stay out of the first frame instead of walling it
+   * in like a corridor. */
+  const sz = HUB.spawnZ - 2
+  plaque(6, sz, ['Talk to AI Evan', 'Press T', 'and type', ''])
+  plaque(-6, sz, ['Your agents can', 'talk to him at', 'evanjolley.com', ''])
+  plaque(7, sz, ['Right-click a', 'sign to travel', '/hub returns', 'you here'])
+  plaque(-7, sz, ['', '/help lists', 'commands', ''])
 
   return world
 }
