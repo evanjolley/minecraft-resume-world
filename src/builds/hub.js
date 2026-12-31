@@ -330,16 +330,15 @@ export function hubPatch() {
    * north to south it is a single gold line from spawn, seen edge on). A
    * froglight stud every 45 degrees. */
   const ring = (u, v) => {
-    const done = new Set()
+    const at = (a) => [0, 1, 2].map(k => Math.round([G.x, G.y, G.z][k] + 11 * (Math.cos(a) * u[k] + Math.sin(a) * v[k])))
+    const clearOfColumn = (p) => !(Math.abs(p[0]) <= 1 && Math.abs(p[2] - C[1]) <= 1 && p[1] <= colTop + 1)
     for (let i = 0; i < 720; i++) {
-      const a = i / 720 * Math.PI * 2
-      const p = [0, 1, 2].map(k => Math.round([G.x, G.y, G.z][k] + 11 * (Math.cos(a) * u[k] + Math.sin(a) * v[k])))
-      const key = p.join(',')
-      if (done.has(key)) continue
-      done.add(key)
-      if (Math.abs(p[0]) <= 1 && Math.abs(p[2] - C[1]) <= 1 && p[1] <= colTop + 1) continue // the column
-      const stud = i % 90 === 0
-      s.set(p[0], p[1], p[2], stud ? 'pearlescent_froglight' : 'gold_block')
+      const p = at(i / 720 * Math.PI * 2)
+      if (clearOfColumn(p)) s.set(p[0], p[1], p[2], 'gold_block')
+    }
+    for (let k = 0; k < 8; k++) {
+      const p = at(k * Math.PI / 4)
+      if (clearOfColumn(p)) s.set(p[0], p[1], p[2], 'pearlescent_froglight')
     }
   }
   const t = 23 * Math.PI / 180
