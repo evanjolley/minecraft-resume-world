@@ -1598,7 +1598,7 @@ export const PASS_THROUGH_SHAPES = new Set([
   ...Object.values(PLANT_SHAPES),
 ])
 
-/** Minecraft's player step height: onto a slab, never onto a full block. */
+/** Minecraft's player step height: any rise up to 0.6, so a slab or a half-block, never a full 1.0. */
 const STEP_HEIGHT = 0.6
 
 /*
@@ -1837,6 +1837,56 @@ function resolveBody(noa, shapeById, body, prevBase, scratch) {
   const support = findSupport(boxes, base, max)
   if (support !== null) body.resting[1] = -1
   return support
+}
+
+/*
+ * STEPPING ONTO A FULL CUBE, from a feet height that is not a whole number.
+ *
+ * resolveBody climbs sub-boxes, and nothing climbed cubes, because from a
+ * whole-number floor a cube is a 1.0 rise and that is a wall. Stand on a
+ * slab and the next cube is only 0.5 above your feet -- the Bilibili stair
+ * goes slab, block, slab, block -- and noa's sweep, which owns cubes, stopped
+ * you dead at it. Vanilla's maxUpStep is 0.6 for every obstacle whatever
+ * height the feet start at, so this is the cube half of the same rule.
+ *
+ * Done the way Entity.collide does it: only for a body that was on the
+ * ground when the tick began and was blocked horizontally by it; move up
+ * first (headroom over where you stand), then across the rest of the blocked
+ * move (clear at the new height), and only if the move was actually blocked
+ * at the old height. A 1.0 rise is never tried, because the only height
+ * offered is the top of the voxel row the feet are in.
+ *
+ * `move` is the horizontal displacement the tick would have made had nothing
+ * been in the way. Returns the new feet height, or null.
+ */
+function stepOntoCube(noa, shapeById, body, move, scratch) {
+  const { base, max } = body.aabb
+  const top = Math.floor(base[1] + EPS) + 1
+  const rise = top - base[1]
+  if (rise <= EPS || rise > STEP_HEIGHT) return null
+  const blocked = [0, 2].filter(a => body.resting[a] !== 0 && move[a] !== 0 &&
+    Math.sign(move[a]) === body.resting[a])
+  if (blocked.length === 0) return null
+  // Only the blocked axes are carried forward: noa already moved the others.
+  const d = [0, 0, 0]
+  for (const a of blocked) d[a] = move[a]
+  const mBase = [base[0] + d[0], base[1], base[2] + d[2]]
+  const mMax = [max[0] + d[0], max[1], max[2] + d[2]]
+  const lo = [
+    Math.floor(Math.min(base[0], mBase[0]) - EPS), Math.floor(base[1] - EPS) - 1,
+    Math.floor(Math.min(base[2], mBase[2]) - EPS)]
+  const hi = [
+    Math.floor(Math.max(max[0], mMax[0]) + EPS), Math.floor(top + (max[1] - base[1]) + EPS),
+    Math.floor(Math.max(max[2], mMax[2]) + EPS)]
+  const boxes = collectBoxes(noa, shapeById, lo, hi, scratch)
+  // A real step: in the way at the feet, clear one rise up, room to rise into.
+  if (fitsAt(noa, boxes, mBase, mMax, base[1] + EPS)) return null
+  if (!fitsAt(noa, boxes, base, max, top)) return null
+  if (!fitsAt(noa, boxes, mBase, mMax, top)) return null
+  base[1] = top
+  max[1] = top + (mMax[1] - mBase[1])
+  for (const a of blocked) { base[a] += d[a]; max[a] += d[a] }
+  return top
 }
 
 /**
@@ -2621,6 +2671,8 @@ export function installNonCubeCollision(noa, shapeById, passThrough = new Set(),
   solidTestSeen = realSolidTest
 
   const prev = new WeakMap()
+  /** body -> [grounded, vx, vz]: what the tick began with, for stepOntoCube. */
+  const before = new WeakMap()
   /** body -> the sub-box top it was resting on at the end of the last tick. */
   const support = new WeakMap()
   const propped = new Set()
@@ -2634,6 +2686,18 @@ export function installNonCubeCollision(noa, shapeById, passThrough = new Set(),
       p[0] = body.aabb.base[0]
       p[1] = body.aabb.base[1]
       p[2] = body.aabb.base[2]
+      /*
+       * The horizontal velocity this tick will integrate to, captured now
+       * because noa zeroes a blocked axis. It is not body.velocity alone:
+       * pressed against a wall that axis is already 0, and what is pushing
+       * you into the step is this tick's movement force.
+       */
+      let s = before.get(body)
+      if (!s) before.set(body, s = [false, 0, 0])
+      const m = body.mass > 0 ? body.mass : 1
+      s[0] = body.resting[1] < 0
+      s[1] = body.velocity[0] + body._forces[0] / m * (dt / 1000) + body._impulses[0] / m
+      s[2] = body.velocity[2] + body._forces[2] / m * (dt / 1000) + body._impulses[2] / m
 
       /*
        * THE NORMAL FORCE, and the subtlest thing in this file.
@@ -2681,7 +2745,24 @@ export function installNonCubeCollision(noa, shapeById, passThrough = new Set(),
     const dvFromGravity = physics.gravity[1] * (dt / 1000)
     for (const body of physics.bodies) {
       if (body.mass <= 0) continue
-      const h = resolveBody(noa, collideById, body, prev.get(body), scratch)
+      let h = resolveBody(noa, collideById, body, prev.get(body), scratch)
+      const s = before.get(body)
+      if (s[0] && body.velocity[1] <= 0) {
+        const sec = dt / 1000
+        const stepped = stepOntoCube(noa, collideById, body, [s[1] * sec, 0, s[2] * sec], scratch)
+        if (stepped !== null) {
+          // Carry on at the speed you had, standing on the step. Holding the
+          // new height as `support` props the body for one tick, so it cannot
+          // dip back below the cube's top before it is over it.
+          for (const a of [0, 2]) {
+            const v = s[a === 0 ? 1 : 2]
+            if (body.resting[a] !== 0 && body.resting[a] === Math.sign(v)) { body.velocity[a] = v; body.resting[a] = 0 }
+          }
+          body.resting[1] = -1
+          body._markActive?.()
+          h = stepped
+        }
+      }
       if (h === null) support.delete(body)
       else support.set(body, h)
       if (propped.has(body)) applyStandingFriction(body, dvFromGravity * body.gravityMultiplier)

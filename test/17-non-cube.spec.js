@@ -301,6 +301,24 @@ test.describe('walking on slabs and stairs', () => {
       // own z lane, clear of the slab floor, so walking into it is the only
       // thing the last check can be measuring.
       for (let z = 7; z < 10; z++) noa.world.setBlockID(stone, bx + 4, by + 1, bz + z)
+      /*
+       * Bilibili's stair in miniature: slab, block, slab, block, half a block
+       * a step, climbing +X in the z = 0..1 lane. Every other step is a rise
+       * from a slab top onto a FULL CUBE, which is what Evan stopped at.
+       */
+      for (let i = 0; i < 8; i++) for (let z = 0; z < 2; z++) {
+        const h = (i + 1) / 2, full = Math.floor(h) - 1
+        for (let f = 0; f <= full; f++) noa.world.setBlockID(stone, bx + 6 + i, by + 1 + f, bz + z)
+        if (h % 1) noa.world.setBlockID(id('stone_brick_slab'), bx + 6 + i, by + 2 + full, bz + z)
+      }
+      for (let x = 14; x < 20; x++) for (let z = 0; z < 2; z++) {
+        for (let f = 0; f < 4; f++) noa.world.setBlockID(stone, bx + x, by + 1 + f, bz + z)
+      }
+      // The same half-block rise with a cube one block over the step: no
+      // headroom, so the slab is as far as you get.
+      noa.world.setBlockID(id('stone_brick_slab'), bx + 15, by + 1, bz + 8)
+      noa.world.setBlockID(stone, bx + 16, by + 1, bz + 8)
+      noa.world.setBlockID(stone, bx + 16, by + 3, bz + 8)
     }, { ...RIG, stone: STONE })
   })
 
@@ -375,6 +393,25 @@ test.describe('walking on slabs and stairs', () => {
     const want = RIG.y + 8
     expect(Math.abs(p[1] - want), `came to rest at y=${p[1].toFixed(4)}, want ${want}`)
       .toBeLessThan(TOLERANCE)
+  })
+
+  test('climbs slab, block, slab, block without jumping', async ({ page }) => {
+    const from = await standAt(page, RIG.x + 4.5, RIG.y + 1, RIG.z + 1)
+    const p = await walkEast(page, 2600)
+    const top = RIG.y + 5
+    const trace = `(${from[0].toFixed(1)}, ${from[1].toFixed(1)})`
+      + ` -> (${p[0].toFixed(2)}, ${p[1].toFixed(3)}), top is ${top}`
+    expect(p[1], `stopped on the stair: ${trace}`).toBeGreaterThanOrEqual(top - 0.02)
+    expect(p[0], `stalled on the stair: ${trace}`).toBeGreaterThan(RIG.x + 14)
+  })
+
+  test('a slab-to-cube step needs headroom', async ({ page }) => {
+    await standAt(page, RIG.x + 14.5, RIG.y + 1, RIG.z + 8.5)
+    const p = await walkEast(page, 1500)
+    const want = RIG.y + 1.5
+    expect(Math.abs(p[1] - want), `ended at y=${p[1].toFixed(3)}, want ${want}`)
+      .toBeLessThan(TOLERANCE)
+    expect(p[0], `squeezed under the ceiling to x=${p[0].toFixed(3)}`).toBeLessThan(RIG.x + 16)
   })
 
   /* The parkour invariant: a full cube is a wall, not a step. Every autostep
