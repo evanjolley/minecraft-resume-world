@@ -9,7 +9,7 @@
  * the school turns up. Everything below about where it hangs still holds.
  *
  * It lived on the old chapter 1 plaza until the overworld became the hub;
- * now it stands on the lawn in front of src/builds/poi/omaha.js, facing the
+ * now it stands on the lawn in front of src/builds/poi/millard-north.js, facing the
  * street, so the arrival view holds the picture and the built entrance.
  *
  * ------------------------------------------------------------------------
@@ -116,14 +116,18 @@ const FRONT_X = 44
 
 /** Plot-local -> the coordinates noa answers in. `voxelAt`, `getBlock` and
  *  the painting registry all speak this one. */
+/* Millard North sits at this x offset inside the Omaha district plot
+ * (src/builds/poi/omaha.js MILLARD); the numbers above are the
+ * school's own plot-local ones. */
+const MX = 340
 const W = (lx, ly, lz) => [
-  G.plot.x0 + lx - G.originX,
+  G.plot.x0 + MX + lx - G.originX,
   SURFACE_Y + ly,
   G.plot.z0 + lz - G.originZ,
 ]
 
 /** Plot-local -> world x/z for a teleport, which takes no y. */
-const L = (lx, lz) => [G.plot.x0 + lx - G.originX, G.plot.z0 + lz - G.originZ]
+const L = (lx, lz) => [G.plot.x0 + MX + lx - G.originX, G.plot.z0 + lz - G.originZ]
 /** Cell u along the picture (viewer's right, -z) and h up from the anchor. */
 const CELL = (u, h) => W(PIC.x, PIC.y + h, PIC.z - u)
 
@@ -333,9 +337,8 @@ test.describe('what a visitor sees', () => {
     test.setTimeout(180_000)
     await waitTicks(page, 8)
 
-    /* THE APPROACH: where /tp omaha puts you, on 144th St. looking west. */
-    const sp = POI_BY_ID.omaha.spawn
-    await frameAt(page, '88-approach', [sp.x, sp.z], { heading: HEADING.westPlusX, pitch: -0.05 })
+    /* THE APPROACH: on 144th St. looking west at the entry. */
+    await frameAt(page, '88-approach', [5, 122], { heading: HEADING.westPlusX, pitch: -0.05 })
 
     /*
      * THE DELIVERABLE: the photograph and the built entrance in one frame,

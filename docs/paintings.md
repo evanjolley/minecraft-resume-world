@@ -60,7 +60,7 @@ Four POIs have a framed, lit wall section for a picture. Bilibili's holds
 one of Evan's own video frames. Harvard, Patronus and No Logo hold a photo of
 the real building, so a visitor can compare it with the build. Omaha has its
 own freestanding photo wall on the school lawn (`millard_north`, hung
-directly by `src/builds/poi/omaha.js`, not through `paintingSlot()`), which
+directly by `src/builds/poi/millard-north.js`, not through `paintingSlot()`), which
 holds a photo of the Millard water tower. All four photos are
 freely licensed Wikimedia Commons photos, credited in
 `paintings-src/credits.json` (see "Third-party photos" below), and any of
