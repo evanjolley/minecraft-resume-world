@@ -80,10 +80,11 @@ export const POIS = [
   },
   {
     id: 'nologo-ny', name: 'No Logo', label: '611 Broadway',
-    size: { w: 130, d: 112 }, biome: 'plains',
+    size: { w: 170, d: 252 }, biome: 'plains',
     load: () => import('./builds/poi/nologo-ny.js'),
     // On the Broadway sidewalk across from the portico, looking at it.
-    spawn: { x: 10, z: 31, facing: 90 },
+    // (The plot grew 20 each side and 70 north and south; PAD in the build.)
+    spawn: { x: 30, z: 101, facing: 90 },
   },
   {
     id: 'patronus-sf', name: 'Patronus AI', label: 'One Post St',
