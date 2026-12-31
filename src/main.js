@@ -82,6 +82,7 @@ import { HUB, poiOfDimension } from './poi.js'
 import { installBugReport, installAutoReport } from './bugReport.js'
 import { installTitles, installTitleCommand } from './titles.js'
 import { installDimensions, prepare as prepareDimension } from './dimensions.js'
+import { installVista } from './vista.ts'
 import { createRoster, GUEST_NAME } from './identity.js'
 import { installNPC } from './npc.js'
 import { installDebugScreen } from './debugScreen.js'
@@ -741,6 +742,9 @@ const dimensions = installDimensions(noa, {
   sky, underwater, authority,
   teleport: movePlayer,
 })
+
+/* Far landmarks past the chunks, per POI (src/vista.ts). */
+const vista = installVista(noa, { dimensions, sky })
 
 installHotbarControls(noa, inventory, inputLock)
 // `gamemode` decides which screen E opens: the survival inventory or the
@@ -1745,7 +1749,7 @@ window.game = {
    * three pieces of state that must agree, exposed separately so a spec can
    * catch them disagreeing rather than take dimensions.js's word for it.
    */
-  dimensions,
+  dimensions, vista,
   /*
    * The generator itself, for the console and the test suite.
    *

@@ -50,6 +50,7 @@ const POI_SPACING = 2048
  *   size      { w, d } of the build plot; the build's own SIZE export wins
  *   biome     src/builds/terrain.js BIOMES key for the surroundings
  *   load      () => import of the build module; it exports build(s)
+ *   vista     optional () => import of a far-landmark definition (src/vista.ts)
  *   spawn     where you land, plot-local [x, z] (may be outside the plot,
  *             negative = north of it), and `facing` in degrees
  *             (0 = looking south, +z, toward the build)
@@ -89,6 +90,7 @@ export const POIS = [
     id: 'patronus-sf', name: 'Patronus AI', label: 'One Post St',
     size: { w: 170, d: 168 }, biome: 'meadow',
     load: () => import('./builds/poi/patronus-sf.js'),
+    vista: () => import('./vistas/patronus-sf.ts'),
     // On Montgomery by the flatiron tip, looking across the plaza at the
     // tower, tilted up so the shaft reads on arrival, not just its base.
     spawn: { x: 50, z: 70, facing: 64, pitch: -20 },
