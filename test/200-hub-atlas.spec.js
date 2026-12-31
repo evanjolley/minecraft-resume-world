@@ -9,7 +9,7 @@
  *   - one beam per gate, all in one mesh, each in its gate's colour
  *   - the globe floats over the fountain behind the gates: a shell, a room
  *     inside, gold rings
- *   - at midnight the signs, letters and cornices carry block light
+ *   - at midnight the signs, windows and cornices carry block light
  */
 import { test, expect } from './fixtures.js'
 import { SURFACE_Y, bootWorld, waitTicks, waitFrames, leaveWorld, teleport, aim, targetedBlock, settleOnGround } from './helpers/world.js'
@@ -106,6 +106,7 @@ test.describe('Atlas hub', () => {
         beacons: HUB_BEACONS.map(b => window.noa.getBlock(...b.at) === BEACON_ID),
         instances: ms.map(m => m.thinInstanceCount), enabled: ms.every(m => m.isEnabled()),
         meshes: window.noa.rendering.getScene().meshes.filter(x => x.name.startsWith('beacon-')).length,
+        portals: { n: window.game.beams.portals.thinInstanceCount, on: window.game.beams.portals.isEnabled() },
       }
     })
     expect(out.list.map(b => b.id)).toEqual(POIS.map(p => p.id))
@@ -115,6 +116,8 @@ test.describe('Atlas hub', () => {
     expect(out.instances).toEqual([POIS.length, POIS.length])
     expect(out.enabled).toBe(true)
     expect(out.meshes).toBe(2)
+    /* One shimmer mesh frames all six portal windows. */
+    expect(out.portals).toEqual({ n: POIS.length, on: true })
     /* Mining a beacon puts its beam out; putting it back lights it again. */
     const at = out.list[0].at
     const id = await page.evaluate((at) => { const id = window.noa.getBlock(...at); window.noa.setBlock(0, ...at); return id }, at)
@@ -128,6 +131,7 @@ test.describe('Atlas hub', () => {
     await waitForPlace(page, 'omaha')
     await waitFrames(page, 15)
     expect(await page.evaluate(() => window.game.beams.list().length)).toBe(0)
+    expect(await page.evaluate(() => window.game.beams.portals.isEnabled())).toBe(false)
   })
 
   test('the globe floats over the fountain behind the gates, hollow, with two gold rings', async ({ page }) => {
@@ -160,7 +164,7 @@ test.describe('Atlas hub', () => {
     expect(out.gold, 'ring blocks').toBeGreaterThan(100)
   })
 
-  test('at midnight the signs, letters and cornices carry block light', async ({ page }) => {
+  test('at midnight the signs, windows and cornices carry block light', async ({ page }) => {
     await page.evaluate(() => window.game.sky.setTime(18000))
     await waitFrames(page, 10)
     const out = await page.evaluate(async () => {
@@ -175,14 +179,14 @@ test.describe('Atlas hub', () => {
         return {
           id: s.id,
           sign: bl.getBlockLight(x, y, z),
-          letter: bl.getBlockLight(x + ox, y + 4, z + oz),   // the air in front of the letter's middle
+          window: bl.getBlockLight(x + ox, y + 4, z + oz),   // the air in front of the window
           cornice: bl.getBlockLight(x + ox, y + 8, z + oz),  // and of the cornice
         }
       })
     })
     for (const r of out) {
       expect(r.sign, `${r.id} sign`).toBeGreaterThanOrEqual(12)
-      expect(r.letter, `${r.id} letter`).toBeGreaterThanOrEqual(9)
+      expect(r.window, `${r.id} window`).toBeGreaterThanOrEqual(9)
       expect(r.cornice, `${r.id} cornice`).toBeGreaterThanOrEqual(12)
     }
   })

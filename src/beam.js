@@ -30,7 +30,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import '@babylonjs/core/Meshes/thinInstanceMesh.js'
-import { HUB_BEACONS } from './builds/hub.js'
+import { HUB_BEACONS, HUB_PORTALS } from './builds/hub.js'
 import { BEACON_ID } from './blocks.js'
 
 /** How tall a beam is, in blocks above its beacon. */
@@ -84,9 +84,73 @@ function layer(noa, name, half, additive) {
   return mesh
 }
 
+/*
+ * THE PORTAL SHIMMER round each gate's window (HUB_PORTALS): a band just in
+ * front of the picture's edge, purple at the edge and black half a block in,
+ * drawn additively so black adds nothing and the purple fades into the
+ * picture. One thin-instanced mesh for all six, one draw; the shimmer is the
+ * material's alpha breathing, set once a frame, no texture and no light.
+ */
+const PORTAL_W = 5, PORTAL_H = 3, PORTAL_FADE = 0.55, PORTAL_LIP = 0.12
+const PORTAL_RGB = [0.62, 0.3, 1]
+
+function portalBand() {
+  const positions = [], colors = [], indices = []
+  const ox = PORTAL_W / 2 + PORTAL_LIP, oy = PORTAL_H / 2 + PORTAL_LIP
+  const ix = PORTAL_W / 2 - PORTAL_FADE, iy = PORTAL_H / 2 - PORTAL_FADE
+  const outer = [[-ox, -oy], [ox, -oy], [ox, oy], [-ox, oy]]
+  const inner = [[-ix, -iy], [ix, -iy], [ix, iy], [-ix, iy]]
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4, b = positions.length / 3
+    for (const [x, y] of [outer[i], outer[j], inner[j], inner[i]]) positions.push(x, y, 0)
+    colors.push(...PORTAL_RGB, 1, ...PORTAL_RGB, 1, 0, 0, 0, 1, 0, 0, 0, 1)
+    indices.push(b, b + 1, b + 2, b, b + 2, b + 3)
+  }
+  return { positions, colors, indices }
+}
+
+function portalLayer(noa) {
+  const mesh = new Mesh('portal-shimmer', noa.rendering.getScene())
+  const g = portalBand()
+  const vd = new VertexData()
+  vd.positions = new Float32Array(g.positions)
+  vd.colors = new Float32Array(g.colors)
+  vd.indices = new Uint32Array(g.indices)
+  vd.applyToMesh(mesh, false)
+  const mat = noa.rendering.makeStandardMaterial('portal-shimmer-mat')
+  mat.disableLighting = true
+  mat.emissiveColor = new Color3(1, 1, 1)
+  mat.diffuseColor = new Color3(0, 0, 0)
+  mat.specularColor = new Color3(0, 0, 0)
+  mat.ambientColor = new Color3(0, 0, 0)
+  mat.backFaceCulling = false
+  mat.alphaMode = Constants.ALPHA_ADD
+  mat.disableDepthWrite = true
+  mesh.useVertexColors = true
+  mesh.material = mat
+  mesh.isPickable = false
+  mesh.alwaysSelectAsActiveMesh = true
+  noa.rendering.addMeshToScene(mesh)
+  return mesh
+}
+
+/* Instances: columns right, up, normal; nudged 0.1 off the wall, in front of the picture (which stands 1/16 proud of it). Built
+ * when the hub is stamped, which may be after install. */
+function placePortals(mesh) {
+  const m = new Float32Array(Math.max(1, HUB_PORTALS.length) * 16)
+  HUB_PORTALS.forEach((p, i) => {
+    const [rx, , rz] = p.right, [nx, , nz] = p.normal
+    const [cx, cy, cz] = p.centre
+    m.set([rx, 0, rz, 0, 0, 1, 0, 0, nx, 0, nz, 0, cx + nx * 0.1, cy, cz + nz * 0.1, 1], i * 16)
+  })
+  mesh.thinInstanceSetBuffer('matrix', m, 16, true)
+  mesh.thinInstanceCount = HUB_PORTALS.length
+}
+
 export function installBeams(noa, { dimensions }) {
   const core = layer(noa, 'beacon-beams', CORE, false)
   const glow = layer(noa, 'beacon-glow', GLOW, true)
+  const portals = portalLayer(noa)
   const meshes = [core, glow]
 
   let live = []          // the beacons drawn now
@@ -96,6 +160,7 @@ export function installBeams(noa, { dimensions }) {
   function refresh() {
     const inHub = dimensions.active === 'overworld'
     const next = inHub ? HUB_BEACONS.filter(b => noa.getBlock(...b.at) === BEACON_ID) : []
+    if (portals.thinInstanceCount !== HUB_PORTALS.length) placePortals(portals)
     if (frame > 1 && next.length === live.length && next.every((b, i) => b === live[i])) return
     live = next
     const n = Math.max(1, live.length)
@@ -116,10 +181,17 @@ export function installBeams(noa, { dimensions }) {
   noa.on('beforeRender', () => {
     if (frame++ % CHECK_EVERY === 0) refresh()
     const on = live.length > 0
-    if (on) noa.globalToLocal(ORIGIN, null, originLocal)
+    const inHub = dimensions.active === 'overworld' && HUB_PORTALS.length > 0
+    if (on || inHub) noa.globalToLocal(ORIGIN, null, originLocal)
     for (const m of meshes) {
       if (on) m.position.set(originLocal[0], originLocal[1], originLocal[2])
       m.setEnabled(on)
+    }
+    portals.setEnabled(inHub)
+    if (inHub) {
+      portals.position.set(originLocal[0], originLocal[1], originLocal[2])
+      const t = performance.now() / 1000
+      portals.material.alpha = 0.55 + 0.3 * Math.sin(t * 2.1) * Math.sin(t * 0.73 + 1)
     }
   })
 
@@ -127,5 +199,6 @@ export function installBeams(noa, { dimensions }) {
     /** The beams drawn now: [{ id, at, colour }]. */
     list: () => live.map(b => ({ id: b.id, at: [...b.at], colour: [...b.colour] })),
     meshes,
+    portals,
   }
 }

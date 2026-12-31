@@ -7,7 +7,7 @@
  * still water, crossed by two gold rings. Round the back of the plaza six
  * quartz gates stand in an open U, one per row of src/poi.js in its order, so
  * left to right reads Evan's life in order. Each gate has its travel sign in
- * an alcove, a block letter in its colour, a coloured glass cornice, a
+ * an alcove, a window onto the place framed in its colour, a coloured glass cornice, a
  * miniature of its place on the roof, and a beacon behind it whose beam
  * (src/beam.js) goes up in the same colour. Nothing else carries text: the
  * repo's rule of no trivia signs holds.
@@ -20,7 +20,8 @@ import { generateSpace } from './terrain.js'
 import { stamper } from './stamp.js'
 import { setSignText } from '../signText.js'
 import { hash } from './noise.js'
-import { GLYPHS } from './font.js'
+import { PAINTINGS } from '../paintings.js'
+import { hangPainting } from '../paintingArt.js'
 import { HUB, POIS, POI_GROUND_Y } from '../poi.js'
 
 /** World key "x,y,z" -> POI id, for every travel sign. Read by src/travel.js. */
@@ -29,6 +30,9 @@ export const TRAVEL_SIGNS = new Map()
 /** Every beacon the hub stamps: { id, at: [x, y, z] world, colour: [r, g, b] }.
  *  Read by src/beam.js, which draws their beams. */
 export const HUB_BEACONS = []
+/** The portal windows, for src/beam.js's shimmer: { id, centre, right, normal }
+ * in world coordinates, centre the middle of the 5x3 picture's face. */
+export const HUB_PORTALS = []
 
 /** A travel sign's four lines: the place and what it was. */
 export function travelSignLines(poi) {
@@ -41,21 +45,21 @@ const R_PLAZA = 30
 const BACK_Z = -62
 
 /**
- * The block letter and colour of each POI's gate. `colour` is the letter's
- * concrete (76-hub counts it), `glass` the cornice and globe dot, `beam` the
- * beam's RGB. No Logo's letter is black; a black beam or cornice would not
- * read at night, so those two are white.
+ * Each POI's gate colours. `colour` is the window frame's concrete (76-hub
+ * checks it), `glass` the cornice and globe dot, `beam` the beam's RGB. No
+ * Logo's frame is black; a black beam or cornice would not read at night,
+ * so those two are white.
  */
 export const HUB_MARKS = {
-  omaha: { letter: 'O', colour: 'blue', glass: 'blue', beam: [0.25, 0.45, 1] },
-  harvard: { letter: 'H', colour: 'red', glass: 'red', beam: [1, 0.22, 0.18] },
-  bilibili: { letter: 'B', colour: 'light_blue', glass: 'light_blue', beam: [0.4, 0.82, 1] },
-  'nologo-ny': { letter: 'N', colour: 'black', glass: 'white', beam: [0.95, 0.95, 0.95] },
-  'patronus-sf': { letter: 'P', colour: 'purple', glass: 'purple', beam: [0.72, 0.36, 1] },
-  'the-climb': { letter: 'C', colour: 'orange', glass: 'orange', beam: [1, 0.58, 0.12] },
+  omaha: { colour: 'blue', glass: 'blue', beam: [0.25, 0.45, 1] },
+  harvard: { colour: 'red', glass: 'red', beam: [1, 0.22, 0.18] },
+  bilibili: { colour: 'light_blue', glass: 'light_blue', beam: [0.4, 0.82, 1] },
+  'nologo-ny': { colour: 'black', glass: 'white', beam: [0.95, 0.95, 0.95] },
+  'patronus-sf': { colour: 'purple', glass: 'purple', beam: [0.72, 0.36, 1] },
+  'the-climb': { colour: 'orange', glass: 'orange', beam: [1, 0.58, 0.12] },
 }
 const markOf = (poi) => HUB_MARKS[poi.id]
-  ?? { letter: poi.name[0].toUpperCase(), colour: 'white', glass: 'white', beam: [1, 1, 1] }
+  ?? { colour: 'white', glass: 'white', beam: [1, 1, 1] }
 
 /** Where each place is on the globe, [lat, lon]. The Climb has no place. */
 const PLACES = {
@@ -188,6 +192,7 @@ export function hubPatch() {
     throw new Error(`hub: ${POIS.length} POIs and gate slots for 1 to 9. Add a layout to SLOTS in src/builds/hub.js.`)
   }
   HUB_BEACONS.length = 0
+  HUB_PORTALS.length = 0
   const W = HUB.sizeX, D = HUB.sizeZ
   const cx = HUB.originX, cz = HUB.originZ
   /* The flat ground: the plaza, the gates and the globe, plus a margin. Patch coords. */
@@ -390,16 +395,16 @@ export function hubPatch() {
  * ONE GATE: 7 wide, 3 deep, 10 tall, white quartz, front elevation as in
  * docs/hub-redesign.md. In the gate's own frame `c` runs across it (-3..3,
  * the viewer's left to right), `d` goes back from the front face (0..2) and
- * y is up. The sign hangs in a 3x3 alcove at the foot, the letter is the
- * only `<colour>_concrete` within reach of it (76-hub counts that), colour
- * elsewhere is glass, terracotta or wool, and the miniature sits on the roof
+ * y is up. The sign hangs in a 3x3 alcove at the foot, the portal window
+ * over it is framed in `<colour>_concrete` (76-hub checks the frame and the
+ * picture), colour elsewhere is glass, terracotta or wool, and the miniature sits on the roof
  * at y 11 and up. A beacon on an iron base stands three blocks behind.
  */
 function gate(s, poi, { x: sx, z: sz, facing }) {
   const [bx, bz] = BACK[facing]
   /* Seen from the plaza the viewer looks along BACK, and their right is
    * (bz, -bx) in noa's left-handed frame (checked by screenshot when the
-   * letters were walls; B, N, P and C are the asymmetric ones). */
+   * gates wore letters; B, N, P and C were the asymmetric ones). */
   const right = [bz, -bx]
   const P = (c, d) => [sx + right[0] * c + bx * d, sz + right[1] * c + bz * d]
   const g = (c, y, d, key) => { const [x, z] = P(c, d); s.set(x, y, z, key) }
@@ -423,18 +428,39 @@ function gate(s, poi, { x: sx, z: sz, facing }) {
     for (let y = 0; y <= 2; y++) g(c, y, 0, 'air')
     g(c, -1, 0, `${mark.glass}_glazed_terracotta`)
   }
-  g(0, 3, 0, 'sea_lantern')                     // lights the letter and the sign
+  g(0, 3, 0, 'sea_lantern')                     // lights the sign
   /* The cornice: coloured glass, lit from behind. */
   for (let c = -2; c <= 2; c++) {
     g(c, 9, 0, `${mark.glass}_stained_glass`)
     /* Behind it, wool of the same colour so it reads by day, and two sea
-     * lanterns so it glows by night. y 9 is above the letter test's box. */
+     * lanterns so it glows by night. y 9 is above the window's frame. */
     g(c, 9, 1, Math.abs(c) === 1 ? 'sea_lantern' : `${mark.glass}_wool`)
   }
-  /* The letter, y 4..8 straight over the sign. Column 0 is the viewer's left. */
-  const glyph = GLYPHS[mark.letter]
-  for (let r = 0; r < 5; r++) {
-    for (let c = 0; c < 3; c++) if (glyph[r][c] === '#') g(c - 1, 8 - r, 0, `${mark.colour}_concrete`)
+  /* The portal window, y 5..7 over the sign: a 5x3 picture of the place
+   * (scripts/hub-previews.mjs renders it from the arrival view) hung flat on
+   * the panel inside a frame in the gate's colour. Flat, not recessed: set a
+   * block deep, the side gates' pictures hid behind their own frames from
+   * spawn. Paintings are unlit (src/paintingArt.js), so by night it glows
+   * like a lit place seen through a doorway. src/beam.js adds the purple
+   * shimmer at its edges. */
+  for (let c = -3; c <= 3; c++) {
+    for (let y = 4; y <= 8; y++) {
+      const edge = Math.abs(c) === 3 || y === 4 || y === 8
+      if (edge) g(c, y, 0, `${mark.colour}_concrete`)
+    }
+  }
+  const pic = `hub_${poi.id.replace(/-/g, '_')}`
+  if (PAINTINGS.has(pic)) {
+    const [px, pz] = P(-2, -1)
+    hangPainting(s, [px, 5, pz], facing, pic)
+    const [cx, cz] = P(0, -1)
+    const centre = s.toWorld(cx, 5, cz)
+    HUB_PORTALS.push({
+      id: poi.id,
+      centre: [centre[0] + 0.5 + bx * 0.5, centre[1] + 1.5, centre[2] + 0.5 + bz * 0.5],
+      right: [right[0], 0, right[1]],
+      normal: [-bx, 0, -bz],
+    })
   }
   /* The sign. */
   const [wx, wz] = P(0, 0)

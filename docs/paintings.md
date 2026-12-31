@@ -109,6 +109,14 @@ A warning rather than an error, because sharp decodes it correctly either way.
 The three things that *do* stop the build are a missing source, an undecodable
 source, and a crop that would destroy the picture — each names the file.
 
+## Hub windows
+
+The six `hub_<id>` rows are the hub gates' portal windows: our own renders of
+each place's arrival view, made by `scripts/hub-previews.mjs` from the deploy
+build (free textures, so no Mojang art) and committed in `paintings-src/`.
+They need no credit. They use the row's `px` knob at 48 pixels a block, as
+they are only ever seen from across the plaza.
+
 ## Third-party photos
 
 The four photos come from Wikimedia Commons, and each licence was

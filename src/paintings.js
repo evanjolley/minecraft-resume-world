@@ -191,6 +191,14 @@ export const CUSTOM_PAINTINGS = [
     w: 3,
     h: 2,
   },
+  /* The hub gates' portal previews: our own renders of each place's arrival
+   * view, from the free texture set (scripts/hub-previews.mjs makes them).
+   * No credit needed. One per POI, named hub_<id> with - as _. `px` is
+   * pixels per block for this row: seen from 20 to 50 blocks away, 48 is
+   * plenty, and six of them cost about 0.5 MB of GPU, not 5.7. */
+  ...['omaha', 'harvard', 'bilibili', 'nologo_ny', 'patronus_sf', 'the_climb'].map(id => ({
+    name: `hub_${id}`, title: '', source: `hub_${id}.png`, w: 5, h: 3, px: 48,
+  })),
 ]
 
 /** name -> { name, w, h, custom:true, ... } */

@@ -32,15 +32,18 @@ research and every number it uses), then the build itself in
    and tells you to grow the row.
 4. **Travel.** `src/travel.js` swaps `noa.worldName` to the place's dimension
    and drops the visitor at its spawn. The hub's signs are drawn by
-   `src/builds/hub.js` from `POIS`, in table order, under a block letter in
-   that place's colour (`HUB_MARKS`).
+   `src/builds/hub.js` from `POIS`, in table order, under a window onto
+   that place framed in its colour (`HUB_MARKS`).
 
 The hub is the same shape. It is a 128 × 128 space (`HUB` in `src/poi.js`)
 built by `src/builds/hub.js` on terrain from the same generator. Gates fill
 `SLOTS` in `POIS` order and the table has layouts for one to nine places, so
 a new row gets a gate without moving the globe. A new place also wants a
-`HUB_MARKS` row (letter, colour, beam), a `PLACES` row (its spot on the
-globe) and a roof miniature in `MINIATURES`. Beams are drawn by `src/beam.js`
+`HUB_MARKS` row (colour, glass, beam), a `PLACES` row (its spot on the
+globe), a roof miniature in `MINIATURES` and a window picture: add its id
+to the `hub_` rows in `src/paintings.js`, then run `npm run build:deploy`,
+`NO_GL_FLAGS=1 node scripts/hub-previews.mjs <id>` and `npm run paintings
+-- --custom`. Re-run the last two whenever a place's arrival view changes. Beams are drawn by `src/beam.js`
 from the beacons the hub records; they are not light sources.
 
 ## The three minute version
