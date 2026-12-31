@@ -20,7 +20,7 @@ export type Ring = { y: number; rx: number; rz: number }
 export type Part =
   | { kind: 'loft'; x: number; z: number; rings: Ring[]; sides: number; color: string; turn?: number }
   | { kind: 'tube'; a: V3; b: V3; r: number | [number, number]; sides: number; color: string }
-  | { kind: 'light'; at: V3; size: number; color: string; light: LightKind; phase: number }
+  | { kind: 'light'; at: V3; size: number | V3; color: string; light: LightKind; phase: number }
 
 export type Kit = {
   /** Axis-aligned box: centre x/z, bottom y, full sizes. */
@@ -31,7 +31,8 @@ export type Kit = {
   tube(a: V3, b: V3, r: number | [number, number], color: string, sides?: number): Part
   /** Stacked n-gon rings: hills, towers that taper. */
   loft(x: number, z: number, rings: Ring[], sides: number, color: string): Part
-  light(x: number, y: number, z: number, size: number, color: string, light: LightKind, phase?: number): Part
+  /** A lit cube, or a box when size is [w, h, d] (a row of windows). */
+  light(x: number, y: number, z: number, size: number | V3, color: string, light: LightKind, phase?: number): Part
 }
 
 export type Ctx = { rand: () => number }
@@ -60,7 +61,8 @@ export type VistaDef = {
   landmarks: Landmark[]
 }
 
-type Drawn = { id: string; center: V3; bearing: number; distance: number }
+/** What was drawn, next to what the definition asked for. */
+type Drawn = { id: string; center: V3; bearing: number; distance: number; declared: { bearing: number; distance: number } }
 
 const LIGHT_KIND: Record<LightKind, number> = { steady: 0, blink: 1, wave: 2, flash: 3 }
 const SQ2 = Math.SQRT2
@@ -150,15 +152,15 @@ uniform mat4 worldViewProjection; varying vec4 vC; varying vec2 vL;
 void main() { vC = color; vL = uv; gl_Position = worldViewProjection * vec4(position, 1.0); }`
 const SOLID = `precision highp float; varying vec4 vC; varying vec2 vL;
 uniform float dark; uniform vec3 fog;
-void main() { gl_FragColor = vec4(mix(vC.rgb * dark, fog, vC.a), 1.0); }`
+void main() { gl_FragColor = vec4(mix(vC.rgb * max(dark, 0.32), fog, vC.a), 1.0); }`
 const LIGHTS = `precision highp float; varying vec4 vC; varying vec2 vL;
 uniform float dark; uniform vec3 fog; uniform float night; uniform float time;
 void main() {
   float k = 1.0, p = vL.y;
   if (vL.x > 0.5 && vL.x < 1.5) k = step(0.5, fract(time * 0.5 + p));
-  else if (vL.x > 1.5 && vL.x < 2.5) k = 0.35 + 0.65 * (0.5 + 0.5 * sin(time * 2.4 - p));
+  else if (vL.x > 1.5 && vL.x < 2.5) k = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(time * 3.0 - p), 2.0);
   else if (vL.x > 2.5) k = pow(max(0.0, sin(time * 1.2566 + p)), 24.0);
-  vec3 on = vC.rgb * k, off = vC.rgb * 0.6 * dark;
+  vec3 on = vC.rgb * k * 1.4, off = vC.rgb * 0.6 * dark;
   gl_FragColor = vec4(mix(mix(off, fog, vC.a), on, night), 1.0);
 }`
 
@@ -192,9 +194,10 @@ export function buildVista(def: VistaDef) {
     const grow = (q: Quad) => q.forEach(p => p.forEach((v, i) => { lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v) }))
     for (const part of l.build(kit, { rand })) {
       if (part.kind === 'light') {
-        const c = place(part.at), h = part.size / 2
+        const c = place(part.at)
+        const [w, h, d] = (typeof part.size === 'number' ? [part.size, part.size, part.size] : part.size).map(v => v / 2)
         const box = partQuads({ kind: 'loft', x: c[0], z: c[2], sides: 4, turn: 45, color: part.color,
-          rings: [{ y: c[1] - h, rx: h * SQ2, rz: h * SQ2 }, { y: c[1] + h, rx: h * SQ2, rz: h * SQ2 }] })
+          rings: [{ y: c[1] - h, rx: w * SQ2, rz: d * SQ2 }, { y: c[1] + h, rx: w * SQ2, rz: d * SQ2 }] })
         for (const q of box) lights.quad(q, hex(part.color), p => haze(p) * 0.5, [LIGHT_KIND[part.light], part.phase])
         continue
       }
@@ -206,7 +209,8 @@ export function buildVista(def: VistaDef) {
       }
     }
     const center: V3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]
-    drawn.push({ id: l.id, center, bearing: bearingOf(center[0], center[2]), distance: Math.hypot(center[0], center[2]) })
+    drawn.push({ id: l.id, center, bearing: bearingOf(center[0], center[2]), distance: Math.hypot(center[0], center[2]),
+      declared: { bearing: l.bearing, distance: l.distance } })
   }
   return { solid, lights, drawn }
 }

@@ -72,6 +72,10 @@ const P = {
   asphalt: 'gray_concrete',
 }
 
+/** The lookout deck on 33 New Montgomery's roof, full plot coordinates.
+ *  Heading looks toward the Golden Gate in the vista. */
+export const LOOKOUT = { y: 45, stand: { x: 4, y: 45, z: 118, heading: 4.36 } }
+
 /** One car in the lobby is open; this is its floor box. */
 const LOBBY_CAR = { x0: 84, x1: 86, z0: 44, z1: 45 }
 
@@ -88,6 +92,8 @@ export const meta = {
     lobby: sh({ x: 85, y: 0, z: 56, heading: Math.PI }),
     office: sh({ x: 92, y: OFFICE_Y, z: 52, heading: Math.PI }),
     bart: sh({ x: 56, y: -6, z: 34, heading: 0 }),
+    // The roof deck on 33 New Montgomery, facing the bay (src/vistas/patronus-sf.ts).
+    lookout: { ...LOOKOUT.stand },
   },
   /*
    * Elevator links for the registry: standing in `from` sends the player to
@@ -98,6 +104,10 @@ export const meta = {
       to: sh({ x: 92, y: OFFICE_Y, z: 51, heading: Math.PI }) },
     { id: 'one-post-down', from: { min: shBox([91, OFFICE_Y, 53]), max: shBox([93, OFFICE_Y + 2, 55]) },
       to: sh({ x: 85, y: 0, z: 49, heading: 0 }) },
+    // The lookout's elevator: a lit pad in the lane off New Montgomery, a head house on the roof.
+    { id: 'lookout-up', from: { min: [25, 0, 123], max: [27, 2, 124] }, to: LOOKOUT.stand },
+    { id: 'lookout-down', from: { min: [20, LOOKOUT.y, 136], max: [21, LOOKOUT.y + 2, 137] },
+      to: { x: 26, y: 0, z: 128, heading: 0 } },
   ],
 }
 
@@ -108,6 +118,27 @@ const hash = (x, y, z) => {
 }
 
 /* ------------------------------------------------------------ the ground */
+
+/** A roof deck with a glass rail, benches and lamps, and the two elevator ends. */
+function lookout(s) {
+  const y = LOOKOUT.y
+  s.rect([1, 109], [23, 139], y - 1, 'spruce_planks')
+  for (let x = 0; x <= 24; x++) for (const z of [108, 140]) s.set(x, y, z, 'glass_pane')
+  for (let z = 108; z <= 140; z++) for (const x of [0, 24]) s.set(x, y, z, 'glass_pane')
+  for (const [x, z] of [[4, 112], [20, 112], [4, 136], [12, 112], [12, 136]]) {
+    s.set(x, y, z, 'oak_fence'); s.set(x, y + 1, z, 'lantern')
+  }
+  for (const z of [116, 130]) s.box([6, y, z], [8, y, z], 'polished_andesite_slab')
+  // Head house over the down pad in the south-west corner, behind the view, open to the north.
+  s.box([18, y, 134], [23, y + 3, 139], 'polished_blackstone')
+  s.box([19, y, 135], [22, y + 2, 138], 'air')
+  s.box([20, y, 134], [21, y + 1, 134], 'air')
+  s.set(20, y + 2, 137, 'sea_lantern')
+  // The street end: a lit pad in the lane beside the Palace, under a canopy.
+  s.rect([25, 123], [27, 124], -1, 'sea_lantern')
+  for (const z of [122, 125]) { s.pillar(25, z, 0, 2, 'polished_blackstone'); s.pillar(27, z, 0, 2, 'polished_blackstone') }
+  s.box([25, 3, 122], [27, 3, 125], 'polished_blackstone')
+}
 
 function ground(s) {
   for (let z = -PAD.z; z < FULL.d - PAD.z; z++) {
@@ -252,7 +283,7 @@ function lobby(s) {
   // Reception desk, granite with an oak top, facing the plaza door.
   s.box([76, 0, 36], [76, 0, 41], 'polished_blackstone')
   s.box([77, 0, 36], [77, 0, 41], 'polished_blackstone')
-  s.box([76, 1, 36], [77, 1, 41], 'spruce_slab')
+  s.box([76, 1, 36], [77, 1, 41], 'polished_andesite_slab')
   // Turnstiles between the desk and the cars: posts with gaps.
   for (let x = 79; x <= 94; x += 2) s.set(x, 0, 50, 'smooth_quartz')
   // A feature tree in a moss planter.
@@ -458,4 +489,5 @@ export function build(s, { towerH = 88 } = {}) {
   tower(lot, towerH)
   lobby(lot)
   office(lot)
+  lookout(s)
 }

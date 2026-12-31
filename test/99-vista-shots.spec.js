@@ -1,7 +1,6 @@
 /*
- * VISTA EVIDENCE: Patronus SF's far landmarks from the One Post roof at noon,
- * sunset and midnight, NW toward the Golden Gate and E toward the Bay
- * Bridge, plus draw calls and frame time with the vista off and on.
+ * VISTA EVIDENCE: Patronus SF's far landmarks from the lookout deck and the street
+ * spawn at noon, sunset and midnight, plus draw calls and frame time with the vista off and on.
  * Real GPU, opt-in:
  *
  *   NO_GL_FLAGS=1 SHOTS=1 WORLD_PORT=5401 npx playwright test -c test/playwright.config.js \
@@ -20,7 +19,9 @@ const OUT = process.env.OUT_DIR
   ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'pois', 'shots', 'vista')
 /** Compass bearing to look() heading: heading 0 looks +z (south), PI/2 +x (west). */
 const heading = (b) => (b + 180) * Math.PI / 180
-const VIEWS = [['nw-golden-gate', 304, 0.02, [150, 34, -30]], ['e-bay-bridge', 66, 0.04, [-30, 34, 60]]]
+/* From the lookout deck at eye height, and from the street at spawn. */
+const DECK = [4, 45, 118]
+const VIEWS = [['lookout-golden-gate', 70, 0.05, DECK], ['lookout-bay-bridge', 125, 0.05, DECK], ['street-spawn', 64 + 180, -0.2, [50, 0, 70]]]
 const TIMES = [['noon', 6000], ['sunset', 12200], ['midnight', 18000]]
 
 const frameCost = (page) => page.evaluate(() => new Promise((resolve) => {
@@ -58,11 +59,11 @@ test('vista shots and cost at Patronus SF', async ({ page }) => {
     scene.onBeforeRenderObservable.add(() => {
       scene.getTransformNodeByName('viewmodel')?.setEnabled(false); scene.getTransformNodeByName('fp-arm-root')?.setEnabled(false)
     })
-  }, toPoiWorld('patronus-sf', [106, 52, 70]))
+  }, toPoiWorld('patronus-sf', DECK))
   await waitTicks(page, 60)
 
   const cost = {}
-  await look(page, { heading: heading(304), pitch: 0.02 })
+  await look(page, { heading: heading(70), pitch: 0.05 })
   await page.evaluate(() => window.game.sky.setTime(6000))
   for (const on of [false, true]) {
     await page.evaluate((on) => window.noa.rendering.getScene().meshes

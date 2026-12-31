@@ -32,6 +32,10 @@ The kit makes parts, a discriminated union on `kind`:
 
 `ctx.rand` is a seeded random per landmark, so the scene is the same each load.
 
+Placement is composition, not geography: put each landmark where it makes the
+best picture from the POI's viewing spot (Evan, 2026-12-31). Keep it past
+chunk range (about 200 blocks or more from the anchor).
+
 Orientation: +x is west, +z is south. Bearing b points along (-sin b, -cos b).
 `yaw` turns local +x toward world (cos yaw, sin yaw).
 
@@ -53,11 +57,20 @@ moves them and the octree culls them.
 Depth: `camera.minZ` is 0.01, so precision at 1000 blocks is several blocks.
 Keep parts of one landmark apart by more than that, and avoid coplanar faces.
 
+## Patronus SF
+
+The anchor is the lookout deck on 33 New Montgomery's roof (`meta.places.lookout`
+in src/builds/poi/patronus-sf.js), reached by the lit pad in the lane between it
+and the Palace Hotel. The skyline walls off the west and north from the deck, so
+the bay is composed into its open arc, north-east round to south: Golden Gate,
+Alcatraz, Coit Tower, the Bay Bridge, Marin and the East Bay. Shots:
+docs/pois/shots/vista/ (test/99-vista-shots.spec.js).
+
 ## Debug
 
 `game.vista.state()` gives the dimension, mesh count and vertex count.
 `game.vista.landmarks()` gives each drawn centre relative to the anchor, with
-its bearing and distance. test/194-vista.spec.js checks both.
+its bearing and distance. test/197-vista.spec.js checks both.
 
 ## Not done
 
