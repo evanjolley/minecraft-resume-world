@@ -31,6 +31,7 @@
 import { wallSign, tree, paintingSlot } from '../kit.js'
 import { buildCity, buildExtension, tank, fireEscape, stair } from './ny-city.js'
 import { buildStreets, buildPlaces } from './ny-places.js'
+import { deskPod, meeting, lounge, kitchen, plant, hang, seat } from './interiors.js'
 
 /* ---------------------------------------------------------------- layout */
 
@@ -411,36 +412,50 @@ function stairs(s) {
   for (const lv of LEVELS.slice(0, -1)) s.box([89, lv, 13], [89, lv + 2, 13], 'air')
 }
 
-/* ------------------------------------------------- No Logo's floor */
+/* ------------------------------------------------- the office floors */
 
+/** Every office floor: desk pods in the north and Houston wings, a meeting
+ *  table and a lounge on the Broadway side, a kitchen on the Mercer side. */
+function tenants(s) {
+  const rugs = ['gray_carpet', 'light_gray_carpet', 'blue_carpet', 'cyan_carpet', 'brown_carpet', 'green_carpet', 'black_carpet']
+  LEVELS.slice(1, -1).forEach((y, i) => {
+    const rug = rugs[i % rugs.length], mine = y === OFFICE
+    for (const x of [37, 45, 53, 61, 69, 77]) {
+      deskPod(s, x, y, 15, 6, { rug })
+      if (!mine || x > 53) deskPod(s, x, y, 41, 6, { rug })
+    }
+    if (y < 11) for (const x of [58, 67]) for (const z of [25, 32]) deskPod(s, x, y, z, 6, { rug })
+    if (!mine) {
+      meeting(s, 38, 48, y, 26)
+      lounge(s, 39, y, 36, 5, { back: 'south', cloth: ['gray', 'blue', 'green'][i % 3] })
+    }
+    kitchen(s, 79, y, 37, 9, 'south')
+    lounge(s, 80, y, 25, 5, { back: 'north', cloth: 'light_gray' })
+    for (const [px, pz] of [[35, 23], [35, 38], [86, 23], [92, 30], [35, 48], [88, 48]]) plant(s, px, y, pz)
+  })
+}
+
+/** No Logo's floor on top of the shared fit-out: reception, the sample wall,
+ *  a glass meeting room and the picture. */
 function office(s) {
   const y = OFFICE
   // Reception just inside the portico side, a long desk of birch.
   s.box([38, y, 27], [38, y, 35], 'birch_planks')
   s.box([39, y, 27], [41, y, 27], 'birch_planks')
-  // Benching desks in the north wing, monitors along them, chairs either side.
-  for (const dz of [16, 20]) {
-    for (let x = 40; x <= 84; x++) {
-      if (x % 12 === 3) continue                                   // aisles
-      s.set(x, y, dz, 'birch_planks')
-      if (x % 4 === 0) s.set(x, y + 1, dz, 'black_concrete')
-      if (x % 4 === 1) { s.set(x, y, dz - 1, 'spruce_slab'); s.set(x, y, dz + 1, 'spruce_slab') }
-    }
-  }
+  s.box([39, y, 28], [44, y, 34], 'red_carpet')
+  for (const z of [29, 31, 33]) s.set(40, y, z, seat('dark_oak', 'east'))
+  lounge(s, 45, y, 36, 5, { back: 'south', cloth: 'red' })
   // The sample wall along the court: what the company makes is physical.
   for (let z = CZ0; z <= CZ1; z++) {
     const k = ['chiseled_bookshelf_south', 'barrel', 'bookshelf', 'barrel'][z % 4]
     s.set(CX0 - 2, y, z, k)
     s.set(CX0 - 2, y + 1, z, z % 3 ? 'barrel' : 'chiseled_bookshelf_south')
   }
-  // A glass meeting room in the Houston wing, a long table in it.
+  // A glass meeting room in the Houston wing, a long table and a screen in it.
   s.hollow([40, y, 40], [54, y + 2, 48], { walls: 'glass' })
   s.clear([46, y, 40], [47, y + 1, 40])
-  s.box([43, y, 44], [51, y, 44], 'spruce_slab_top')
-  for (let x = 43; x <= 51; x += 2) { s.set(x, y, 43, 'gray_wool'); s.set(x, y, 45, 'gray_wool') }
-  // The kitchen counter, Mercer side.
-  s.box([80, y, 47], [90, y, 47], 'smooth_quartz')
-  s.set(82, y + 1, 47, 'barrel'); s.set(86, y + 1, 47, 'barrel')
+  meeting(s, 43, 51, y, 43, { rug: 'gray_carpet' })
+  s.box([53, y, 43], [53, y + 1, 45], 'black_concrete')
   // A picture slot on the plain brick of the north wall, between the
   // monitors of the benching rows (x 49..51 has none) and under a ceiling
   // lamp: a dark oak frame, sea lanterns either side, the caption under it.
@@ -449,25 +464,25 @@ function office(s) {
   s.box([48, y, 12], [52, y + 2, 12], 'dark_oak_planks')
   for (const x of [47, 53]) s.set(x, y + 2, 12, 'sea_lantern')
   paintingSlot(s, { name: 'nologo_ny', w: 3, h: 2, at: [51, y + 1, 13], facing: 'south', sign: [50, y, 13] })
-  // A sofa and plants by the west windows.
-  s.box([90, y, 28], [90, y, 33], 'light_gray_wool')
-  for (const [px, pz] of [[85, 25], [85, 36], [36, 46], [36, 24]]) {
-    s.set(px, y, pz, 'moss_block'); s.set(px, y + 1, pz, 'oak_leaves')
-  }
 }
 
 /* ---------------------------------------------------- ground floor */
 
 function groundFloor(s) {
-  // The shop: tables and shelving in the double-height arcade.
+  // The shop: display tables on rugs in the double-height arcade.
   for (let x = 40; x <= 80; x += 8) {
     for (let z = 20; z <= 44; z += 8) {
-      if (x >= 82 && z >= 40) continue
+      s.box([x - 1, 0, z - 1], [x + 3, 0, z + 2], 'brown_carpet')
       s.box([x, 0, z], [x + 2, 0, z + 1], 'smooth_quartz')
       s.set(x + 1, 1, z, 'white_concrete')
     }
   }
-  for (let x = 36; x <= 84; x += 3) s.box([x, 0, BZ0 + 1], [x + 1, 2, BZ0 + 1], 'spruce_planks')
+  for (let x = 36; x <= 84; x += 3) {
+    s.box([x, 0, BZ0 + 1], [x + 1, 2, BZ0 + 1], 'spruce_planks')
+    s.set(x, 0, BZ0 + 2, 'barrel')
+  }
+  // Pendants between the ceiling lights, so the tall shop is lit at night.
+  for (let x = BX0 + 6; x < BX1 - 1; x += 6) for (let z = BZ0 + 6; z < BZ1 - 1; z += 6) if (inside(x, z)) hang(s, x, 3, z, 5)
 }
 
 /* ------------------------------------------------------------ the roof */
@@ -618,6 +633,7 @@ export function build(root) {
   houstonDetails(s)
   stairs(s)
   groundFloor(s)
+  tenants(s)
   office(s)
   roof(s)
   streetFurniture(s)

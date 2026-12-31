@@ -217,3 +217,7 @@ is still in the old local coordinates. New work, in full coordinates
 
 The far skyline (Woolworth, One WTC, Midtown) is left to the vista work;
 the Broadway roadway is kept clear end to end as its sightline.
+
+## Room pass
+
+Every office floor of the Cable Building has the same generic fit-out (src/builds/poi/interiors.js): desk pods with monitors, a meeting table, a lounge, a kitchen and planters. The ground-floor shop has rugs, stock barrels and pendant lanterns. No Logo's floor adds reception, the sample wall and a glass meeting room with a screen. `node scripts/room-audit.mjs nologo-ny` reports every room reachable, furnished and lit.

@@ -30,7 +30,8 @@
  * corner diagonally to the south-east, meeting both at the flatiron tip.
  */
 import { wallSign, tree, streetLamp, paintingSlot } from '../kit.js'
-import { buildCity } from './sf-city.js'
+import { buildCity, GALLERIA_LIFT } from './sf-city.js'
+import { deskPod, lounge, kitchen, plant, hang, seat } from './interiors.js'
 
 const W = 130, D = 120
 /*
@@ -106,6 +107,7 @@ export const meta = {
       to: sh({ x: 85, y: 0, z: 49, heading: 0 }) },
     // The lookout's elevator: a lit pad in the lane off New Montgomery, a head house on the roof.
     { id: 'lookout-up', from: { min: [25, 0, 123], max: [27, 2, 124] }, to: LOOKOUT.stand },
+    ...GALLERIA_LIFT,
     { id: 'lookout-down', from: { min: [20, LOOKOUT.y, 136], max: [21, LOOKOUT.y + 2, 137] },
       to: { x: 26, y: 0, z: 128, heading: 0 } },
   ],
@@ -134,10 +136,12 @@ function lookout(s) {
   s.box([19, y, 135], [22, y + 2, 138], 'air')
   s.box([20, y, 134], [21, y + 1, 134], 'air')
   s.set(20, y + 2, 137, 'sea_lantern')
+  s.box([19, y, 135], [22, y, 138], 'gray_carpet')
   // The street end: a lit pad in the lane beside the Palace, under a canopy.
   s.rect([25, 123], [27, 124], -1, 'sea_lantern')
   for (const z of [122, 125]) { s.pillar(25, z, 0, 2, 'polished_blackstone'); s.pillar(27, z, 0, 2, 'polished_blackstone') }
   s.box([25, 3, 122], [27, 3, 125], 'polished_blackstone')
+  s.set(25, 2, 123, 'lantern_hanging'); s.set(27, 2, 124, 'lantern_hanging')
 }
 
 function ground(s) {
@@ -241,7 +245,7 @@ function tower(s, H) {
     }
   }
   // Mechanical penthouse, set back.
-  s.hollow([TX0 + 10, H, TZ0 + 10], [TX1 - 10, H + 2, TZ1 - 10], { walls: P.pierAlt, ceiling: P.pier })
+  s.hollow([TX0 + 10, H, TZ0 + 10], [TX1 - 10, H + 2, TZ1 - 10], { walls: P.pierAlt, ceiling: P.pier, inside: P.pierAlt })
   // Lobby ceiling.
   for (let z = TZ0; z <= TZ1; z++) for (let x = TX0; x <= TX1; x++) {
     if (inTower(x, z) && !towerEdge(x, z)) {
@@ -293,9 +297,18 @@ function lobby(s) {
     if (Math.abs(dx) + Math.abs(dz) <= 3) s.set(74 + dx, 4, 51 + dz, 'oak_leaves')
     if (Math.abs(dx) + Math.abs(dz) <= 1) s.set(74 + dx, 5, 51 + dz, 'oak_leaves')
   }
-  // Benches.
-  s.box([96, 0, 50], [100, 0, 50], 'stripped_oak_wood')
-  s.box([96, 0, 30], [100, 0, 30], 'stripped_oak_wood')
+  // Seating either side of the core, runners from both doors, planters.
+  lounge(s, 96, 0, 52, 4, { back: 'south', cloth: 'gray', rug: 'light_gray_carpet' })
+  lounge(s, 96, 0, 29, 4, { back: 'north', cloth: 'gray', rug: 'light_gray_carpet' })
+  s.box([72, -0, 42], [75, 0, 44], 'gray_carpet')
+  s.box([83, 0, 51], [87, 0, 57], 'gray_carpet')
+  s.box([80, 0, 47], [94, 0, 48], 'gray_carpet')
+  for (const [x, z] of [[72, 29], [72, 56], [101, 40], [101, 46], [95, 33], [95, 46]]) plant(s, x, 0, z)
+  // Pendants between the ceiling lights.
+  for (let x = 72; x <= 101; x += 5) for (let z = 28; z <= 57; z += 5) {
+    const core = x >= 79 && x <= 94 && z >= 32 && z <= 49, tree = Math.abs(x - 74) + Math.abs(z - 51) <= 4
+    if (inTower(x, z) && !towerEdge(x, z) && !core && !tree) hang(s, x, 3, z, 6)
+  }
 }
 
 /* ----------------------------------------------------------- the office */
@@ -328,22 +341,18 @@ function office(s) {
   s.set(OX1 - 1, y - 1, 55, 'polished_blackstone')
   s.clear([91, y, 52], [93, y + 2, 52])
   s.set(94, y + 1, 54, 'smooth_quartz')
-  // Two rows of bench desks, monitors, chairs.
-  for (const dz of [35, 41]) {
-    for (let x = OX0 + 3; x <= OX1 - 4; x++) {
-      if (x % 9 === 0) continue
-      s.set(x, y, dz, 'birch_planks')
-      if (x % 2 === 0) s.set(x, y + 1, dz, 'black_concrete')
-      if (x % 3 === 1) { s.set(x, y, dz - 1, 'gray_wool'); s.set(x, y, dz + 1, 'gray_wool') }
-    }
-  }
-  // Glass meeting rooms along the west side; one with a whiteboard wall
-  // carrying an abstract chart of bars.
+  // Desk pods in the open plan, monitors at every seat.
+  for (const x of [76, 83]) for (const z of [34, 40]) deskPod(s, x, y, z, 6, { rug: 'gray_carpet' })
+  // Glass meeting rooms along the west side, a table and chairs in each;
+  // one with a whiteboard wall carrying an abstract chart of bars.
   for (const [z0, z1] of [[OZ0 + 1, OZ0 + 7], [OZ0 + 8, OZ0 + 14]]) {
     s.hollow([OX1 - 8, y, z0], [OX1 - 1, y + 2, z1], { walls: 'glass' })
     s.clear([OX1 - 8, y, z0 + 3], [OX1 - 8, y + 1, z0 + 3])
+    s.box([OX1 - 7, y, z0 + 1], [OX1 - 2, y, z1 - 1], 'light_gray_carpet')
     s.box([OX1 - 5, y, z0 + 2], [OX1 - 4, y, z1 - 2], 'spruce_slab_top')
+    for (let z = z0 + 2; z <= z1 - 2; z++) { s.set(OX1 - 6, y, z, seat('dark_oak', 'east')); s.set(OX1 - 3, y, z, seat('dark_oak', 'west')) }
   }
+  s.box([OX1 - 1, y, OZ0 + 10], [OX1 - 1, y + 1, OZ0 + 12], 'black_concrete')          // the second room's screen
   s.box([OX1 - 1, y, OZ0 + 2], [OX1 - 1, y + 2, OZ0 + 6], 'white_concrete')
   for (const [i, h] of [[0, 1], [1, 2], [2, 2], [3, 3]]) {
     for (let k = 0; k < h; k++) s.set(OX1 - 1, y + k, OZ0 + 2 + i, ['cyan_concrete', 'lime_concrete', 'light_blue_concrete', 'purple_concrete'][i])
@@ -359,13 +368,10 @@ function office(s) {
   s.box([OX0, y, 36], [OX0, y + 2, 40], 'stripped_oak_wood')
   for (const z of [35, 41]) s.set(OX0, y + 2, z, 'sea_lantern')
   paintingSlot(s, { name: 'patronus_sf', w: 3, h: 2, at: [OX0 + 1, y + 1, 37], facing: 'west', sign: [OX0 + 1, y, 38] })
-  // Kitchen: a quartz counter with the cold brew (a barrel) on it.
-  s.box([OX0 + 2, y, OZ1 - 1], [OX0 + 10, y, OZ1 - 1], 'smooth_quartz')
-  s.set(OX0 + 4, y + 1, OZ1 - 1, 'barrel'); s.set(OX0 + 7, y + 1, OZ1 - 1, 'barrel')
-  // Plants.
-  for (const [px, pz] of [[OX0 + 1, OZ0 + 1], [OX0 + 1, OZ1 - 3], [OX1 - 10, OZ1 - 1]]) {
-    s.set(px, y, pz, 'moss_block'); s.set(px, y + 1, pz, 'oak_leaves')
-  }
+  // Kitchen: a fridge, a quartz counter with the cold brew (a barrel) on it, an island.
+  kitchen(s, OX0 + 2, y, OZ1 - 1, 9, 'south')
+  lounge(s, 78, y, 47, 4, { back: 'north', cloth: 'cyan' })
+  for (const [px, pz] of [[OX0 + 1, OZ0 + 1], [OX0 + 1, OZ1 - 3], [OX1 - 10, OZ1 - 1], [OX1 - 10, OZ0 + 1]]) plant(s, px, y, pz)
 }
 
 /* ------------------------------------------------------------ the plaza */

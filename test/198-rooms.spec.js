@@ -9,6 +9,8 @@ import { POIS } from '../src/poi.js'
 import { audit, markdown } from '../scripts/room-audit.mjs'
 
 const IDS = ['hub', ...POIS.map(p => p.id)]
+/* POIs whose room pass has landed. */
+const DONE = new Set(['nologo-ny', 'patronus-sf', 'bilibili'])
 
 test.describe('rooms', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'node only, once')
@@ -27,9 +29,15 @@ test.describe('rooms', () => {
     expect(floor?.area).toBeGreaterThan(1000)
   })
 
+  test('trapdoor monitors never drop a room: every No Logo office floor is found', async () => {
+    const r = await audit('nologo-ny')
+    expect(r.rooms.filter(m => m.area > 1500).map(m => m.layer)).toEqual([0, 6, 11, 15, 19, 23, 28, 32, 36])
+  })
+
   for (const id of IDS) {
-    // TODO(room pass): drop fixme once the fix pass lands; every POI fails today.
-    test.fixme(`${id}: every room reachable, furnished and lit`, async () => {
+    // TODO(room pass): add each POI to DONE as its fix pass lands.
+    const run = DONE.has(id) ? test : test.fixme
+    run(`${id}: every room reachable, furnished and lit`, async () => {
       const r = await audit(id)
       const bad = r.rooms.filter(m => m.issues.length)
       expect(bad.length, markdown({ ...r, rooms: bad })).toBe(0)

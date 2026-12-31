@@ -25,6 +25,7 @@
  *                  section, but it is about 1,110 km NNW of Shanghai. Only the
  *                  bearing is true. Nothing here says it is in Shanghai.
  */
+import { hang } from './interiors.js'
 import { volume, WARM_ONLY } from '../city.js'
 import { cellHash } from '../night.js'
 
@@ -380,7 +381,12 @@ function greatWall(s) {
     for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
       if ((Math.abs(dx) === 4 || Math.abs(dz) === 4) && (dx + dz) % 2 === 0) s.set(c + dx, y1 + 1, zc + dz, 'stone_bricks')
     }
-    if (i % 2 === 0) s.set(c + 3, y0 + 1, zc + 3, 'lantern')   // in a corner, out of the way
+    // a guard room either side of the walkway: rugs, stores, a lantern on a chain
+    for (const x of [c - 3, c + 3]) {
+      s.box([x, y0 + 1, zc - 2], [x, y0 + 1, zc + 2], 'red_carpet')
+      s.set(x, y0 + 1, zc - 3, 'barrel'); s.set(x, y0 + 1, zc + 3, i % 2 ? 'chest' : 'hay_block')
+    }
+    for (const dz of [-2, 2]) hang(s, c, y0 + 4, zc + dz, y1)
   })
 }
 
