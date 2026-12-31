@@ -36,6 +36,8 @@ Evan, 2026-12-30: choose easy or hard at the start; no catcher blocks under the 
 - **No catchers.** The water nets dug into each island under the route are gone, and so is the pool under stage 1. The moat at ground level stays: it is the landscape and the dive pool under the summit's board. Once you stand on the summit the run is done and falls are free, so the dive works; landing back on the ground starts a fresh attempt in the same mode.
 - **No teleport bugs.** The reset is the same in-world move /tp uses (src/main.js movePlayer: same dimension, fall tracking cleared, floor hold), not a trip, so it never fades, never changes world, never tells AI Evan you travelled. It does nothing during a trip's fade, while the floor hold has you, or while dead. A reload mid-run saves your checkpoint (or the start) as your position, so you come back on it even if you were mid-air. test/192-climb-modes.spec.js proves all of this.
 
+Shots (real GPU): `shots/climb-mode-signs.png` (the signs from the walk in) and `shots/climb-checkpoint-anchor.png` (an anchor just after it was set).
+
 ## Recommended scale and form
 
 1 block = 1 m for the platforms (that is what jump physics is calibrated to). A spiral round a central mast, about 40 x 40 at the base, as ch6 already does; each stage occupies a quarter turn. The mast carries a colour band per stage so the whole climb reads from the hub as a striped tower of Evan's interests.
