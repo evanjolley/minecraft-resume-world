@@ -1,8 +1,10 @@
 # Building a place
 
-The world is hub and spoke. Every visitor lands on the spawn hub, a round
-stone brick plaza with a ring of travel signs, and each sign (or `/tp <poi>`)
-takes them to one place in Evan's life. Each place is its own small generated
+The world is hub and spoke. Every visitor lands on the spawn hub (Atlas,
+`docs/hub-redesign.md`): a plaza with a block globe over a fountain and a U
+of quartz gates, one per place, each with a travel sign in its alcove, a
+miniature of the place on its roof and a beacon beam in its colour. Each sign
+(or `/tp <poi>`) takes them to one place in Evan's life. Each place is its own small generated
 world, built the first time somebody goes there. This is how you build one.
 
 Read this, then `docs/pois/<id>.md` for the place you are building (the
@@ -34,7 +36,12 @@ research and every number it uses), then the build itself in
    that place's colour (`HUB_MARKS`).
 
 The hub is the same shape. It is a 128 × 128 space (`HUB` in `src/poi.js`)
-built by `src/builds/hub.js` on terrain from the same generator.
+built by `src/builds/hub.js` on terrain from the same generator. Gates fill
+`SLOTS` in `POIS` order and the table has layouts for one to nine places, so
+a new row gets a gate without moving the globe. A new place also wants a
+`HUB_MARKS` row (letter, colour, beam), a `PLACES` row (its spot on the
+globe) and a roof miniature in `MINIATURES`. Beams are drawn by `src/beam.js`
+from the beacons the hub records; they are not light sources.
 
 ## The three minute version
 
