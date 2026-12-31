@@ -433,7 +433,8 @@ function office(s) {
   // A picture slot on the plain brick of the north wall, between the
   // monitors of the benching rows (x 49..51 has none) and under a ceiling
   // lamp: a dark oak frame, sea lanterns either side, the caption under it.
-  // Evan's picture hangs only once 'nologo_ny' is a row in src/paintings.js.
+  // The picture (a photo of the Cable Building) hangs only while 'nologo_ny'
+  // is a row in src/paintings.js.
   s.box([48, y, 12], [52, y + 2, 12], 'dark_oak_planks')
   for (const x of [47, 53]) s.set(x, y + 2, 12, 'sea_lantern')
   paintingSlot(s, { name: 'nologo_ny', w: 3, h: 2, at: [51, y + 1, 13], facing: 'south', sign: [50, y, 13] })

@@ -107,7 +107,8 @@ const FORBIDDEN = [
    * removes dist/terrain; this is the assertion that notices when somebody
    * edits that line.
    *
-   * NOT the custom paintings. public/paintings/*.png is Evan's own art,
+   * NOT the custom paintings. public/paintings/*.png is Evan's own art or a
+   * credited free photo (paintings-src/credits.json),
    * committed on purpose, and a deployed world is meant to have it -- that
    * is the whole point of the pipeline. What a deploy does NOT get is
    * vanilla's art, so every vanilla variant draws a blank canvas there.

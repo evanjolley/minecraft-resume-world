@@ -56,9 +56,13 @@ that table, which is most of the point of having them.
 
 ## Slots waiting for art
 
-Every POI has a framed, lit wall section waiting for one of Evan's own
-pictures (never stock or someone else's photo). The frame and its lamps are
-always built. The picture and its caption are hung by `paintingSlot()` in
+Four POIs have a framed, lit wall section for a picture. Bilibili's holds
+one of Evan's own video frames. Harvard, Patronus and No Logo hold a photo of
+the real building, so a visitor can compare it with the build; those are
+freely licensed Wikimedia Commons photos, credited in
+`paintings-src/credits.json` (see "Third-party photos" below), and any of
+them can be swapped for Evan's own picture. Never a stock photo or anything
+without a clear free licence. The frame and its lamps are always built. The picture and its caption are hung by `paintingSlot()` in
 `src/builds/kit.js`, and only when a row with the slot's name is in
 `CUSTOM_PAINTINGS`. With no row, nothing hangs and nothing breaks.
 
@@ -70,10 +74,13 @@ does not match the slot, the build throws and says so.
 | POI | name | size (w x h) | aspect | where |
 | --- | --- | --- | --- | --- |
 | bilibili | `bilibili_video` (hung) | 5 x 3 | 5:3, a 16:9 frame crops 6% | studio, on the accent wall above the desk, pink frame, seen through the screen opening from the walk in |
-| harvard | `harvard_science_center` | 5 x 3 | 5:3 landscape | lecture hall, as the slide on the projection screen behind the stage; caption on the chalkboard |
-| nologo-ny | `nologo_ny` | 3 x 2 | 3:2 landscape | office floor (y 15), north brick wall between the benching desks, dark oak frame |
-| patronus-sf | `patronus_sf` | 3 x 2 | 3:2 landscape | office, east wall facing into the room between the two desk rows, oak frame |
-| the-climb | `the_climb` | 3 x 2 | 3:2 landscape | start, a short cobblestone wall left of the walk in; no caption, this POI has no signs |
+| harvard | `harvard_science_center` (hung, photo) | 5 x 3 | 5:3 landscape | lecture hall, as the slide on the projection screen behind the stage; caption on the chalkboard |
+| nologo-ny | `nologo_ny` (hung, photo, swappable) | 3 x 2 | 3:2 landscape | office floor (y 15), north brick wall between the benching desks, dark oak frame |
+| patronus-sf | `patronus_sf` (hung, photo) | 3 x 2 | 3:2 landscape | office, east wall facing into the room between the two desk rows, oak frame |
+
+The hub and the-climb have no slot. The climb had a short cobblestone wall
+for one by the walk in; it was taken out rather than left as an empty frame,
+because the course and its name plaque are the whole of that POI.
 
 The hub has no slot. Its signs and paths are the whole of it, and a picture
 there would compete with the arrival view.
@@ -97,6 +104,29 @@ probes every source for its **real** format and says when the extension lies:
 A warning rather than an error, because sharp decodes it correctly either way.
 The three things that *do* stop the build are a missing source, an undecodable
 source, and a crop that would destroy the picture — each names the file.
+
+## Third-party photos
+
+The three building photos come from Wikimedia Commons, and each licence was
+checked on its file page. `paintings-src/credits.json` has one entry per
+photo (author, licence, file page, what was changed), and `src/credits.js`
+turns it into the "Paintings" lines on the title screen's Credits panel,
+Options > Credits & Attribution and `/credits`.
+
+| painting | file page | author | licence | changes |
+| --- | --- | --- | --- | --- |
+| `harvard_science_center` | [Harvard Science Center (54941166095).jpg](https://commons.wikimedia.org/wiki/File:Harvard_Science_Center_(54941166095).jpg) | Ajay Suresh | CC BY 4.0 | cropped to 5:3, scaled |
+| `patronus_sf` | [McKesson Plaza 2021.jpg](https://commons.wikimedia.org/wiki/File:McKesson_Plaza_2021.jpg) | Dead.rabbit | CC BY-SA 4.0 | cropped from portrait to the tower's base at 3:2, scaled |
+| `nologo_ny` | [Cable Building May 2022.jpg](https://commons.wikimedia.org/wiki/File:Cable_Building_May_2022.jpg) | Kidfly182 | CC BY-SA 4.0 | cropped to 3:2, scaled |
+
+McKesson Plaza is the old name of One Post Street; the crop keeps the "One
+Post" lettering and the Montgomery / Post street sign. The two CC BY-SA
+photos make their painting textures (`public/paintings/patronus_sf.png`,
+`nologo_ny.png`) CC BY-SA 4.0 as well, and the credit line says so. The
+sources were re-encoded without EXIF, which drops the phones' GPS tags.
+
+To swap one: replace the file, update its `credits.json` entry (or delete
+the entry if the new picture is Evan's own), run `npm run paintings`.
 
 ## Licensing — open, and Evan's call
 

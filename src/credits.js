@@ -5,6 +5,8 @@
  *   textures-src/credits.json      the two texture packs (CC BY-SA 4.0)
  *   sounds-src/free/credits.json   one entry per sound recording, written
  *                                  alongside the files build-sounds.mjs copies
+ *   paintings-src/credits.json     one entry per third-party photograph hung
+ *                                  as a custom painting (src/paintings.js)
  *
  * Three places show these lines: the title screen's Credits panel, Options >
  * Credits & Attribution (src/menu.js) and the /credits chat command. A line is
@@ -17,6 +19,7 @@
  */
 import TEXTURES from '../textures-src/credits.json' with { type: 'json' }
 import SOUNDS from '../sounds-src/free/credits.json' with { type: 'json' }
+import PAINTINGS from '../paintings-src/credits.json' with { type: 'json' }
 
 const needsCredit = (s) => !/^CC0/i.test(s.licence)
 
@@ -49,6 +52,13 @@ export function creditLines() {
   lines.push({ text: 'Every sound file, its source and licence', href: '/sounds/credits.json' })
   const cc0 = [...new Set(SOUNDS.filter((s) => !needsCredit(s)).map((s) => s.author))]
   if (cc0.length) lines.push(`Also used, CC0: ${cc0.join(', ')}`)
+  /* Photographs hung as paintings. A CC BY-SA photo makes the painting
+   * texture built from it CC BY-SA too, and the line says so. */
+  if (PAINTINGS.length) lines.push('', 'Paintings')
+  for (const p of PAINTINGS) {
+    const sa = p.shareAlike ? `; this painting is ${p.licence} too` : ''
+    lines.push({ text: `${p.title} photo by ${p.author}, ${p.licence}, ${p.modified}${sa}`, href: p.url })
+  }
   return lines
 }
 

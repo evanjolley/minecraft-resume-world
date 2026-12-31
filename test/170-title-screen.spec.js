@@ -192,7 +192,7 @@ test.describe('title screen, phones', () => {
 
 /* The Credits panel's lines come from src/credits.js; test/181 checks every
  * line against the data files. Here: the panel carries them, with links. */
-test('the Credits panel credits the free textures and sounds', async ({ browser }) => {
+test('the Credits panel credits the free textures, sounds and photos', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 854, height: 480 } })
   await bootTitle(page)
   await page.click('#title [data-title="credits"]')
@@ -205,5 +205,8 @@ test('the Credits panel credits the free textures and sounds', async ({ browser 
   const hrefs = await page.locator('#title-panel .tp-body a').evaluateAll((as) => as.map((a) => a.href))
   expect(hrefs).toContain('https://github.com/MysticTempest/REFI_Textures')
   expect(hrefs).toContain('https://github.com/Athemis/PixelPerfectionCE')
+  // The building photos hung as paintings (paintings-src/credits.json).
+  expect(body).toContain('Harvard Science Center photo by Ajay Suresh, CC BY 4.0')
+  expect(hrefs).toContain('https://commons.wikimedia.org/wiki/File:McKesson_Plaza_2021.jpg')
   await page.close()
 })

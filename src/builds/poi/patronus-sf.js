@@ -311,8 +311,8 @@ function office(s) {
   }
   // A picture slot on the east wall facing into the room, between the
   // ends of the two desk rows: an oak frame, sea lanterns either side and
-  // the caption under it. Evan's picture hangs only once 'patronus_sf' is a
-  // row in src/paintings.js.
+  // the caption under it. The picture (a photo of One Post Street) hangs
+  // only while 'patronus_sf' is a row in src/paintings.js.
   s.box([OX0, y, 36], [OX0, y + 2, 40], 'stripped_oak_wood')
   for (const z of [35, 41]) s.set(OX0, y + 2, z, 'sea_lantern')
   paintingSlot(s, { name: 'patronus_sf', w: 3, h: 2, at: [OX0 + 1, y + 1, 37], facing: 'west', sign: [OX0 + 1, y, 38] })
