@@ -106,6 +106,12 @@ const PLAN = {
     await frame(page, 'harvard', 'harvard-memorial-hall', [150, 6, 150], E - 0.5, -0.25)
     await frame(page, 'harvard', 'harvard-memorial-west', [135, 3, 97], E, -0.3)
     await frame(page, 'harvard', 'harvard-holworthy', [222, 3, 192], N - 0.3, -0.15)
+    // the Yard additions (docs/pois/harvard-additions.md)
+    await frame(page, 'harvard', 'harvard-yard', [235, 2, 205], N + 1.9, -0.1)
+    await frame(page, 'harvard', 'harvard-tercentenary', [175, 2, 238], N, -0.35)
+    await frame(page, 'harvard', 'harvard-widener-steps', [175, 7, 266], N, -0.05)
+    await frame(page, 'harvard', 'harvard-roof-lookout', [25 + X, 46, 84], S - 0.7, -0.05)
+    await frame(page, 'harvard', 'harvard-square', [318, 2, 258], S, -0.1)
   },
   bilibili: async (page) => {
     await corners(page, 'bilibili', 'bilibili', { cx: 45, cz: 40, h: 35, out: 15 })
