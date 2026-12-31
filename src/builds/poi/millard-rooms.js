@@ -12,7 +12,6 @@ import { hangPainting } from '../../paintingArt.js'
 /** @typedef {{ set(x: number, y: number, z: number, k: string): any, box(a: number[], b: number[], k: string): any, clear(a: number[], b: number[]): any }} S */
 /** @typedef {{ x0: number, x1: number, z0: number, z1: number, y: number, ceil: number }} Room  inclusive interior, floor at y, ceiling block at ceil */
 
-export const LAMP = 'sea_lantern'
 
 /** @param {string} wood @param {Facing} f */
 export const stairs = (wood, f) => (f === 'north' ? `${wood}_stairs` : `${wood}_stairs_${f}_bottom`)
@@ -23,7 +22,7 @@ export const panel = (wood, f) => `${wood}_trapdoor_${f}_bottom_open`
  * Lamps in a regular grid, centred in the room, at height y.
  * @param {S} s @param {number} x0 @param {number} x1 @param {number} z0 @param {number} z1 @param {number} y
  */
-export function lightGrid(s, x0, x1, z0, z1, y, step = 4, key = LAMP) {
+export function lightGrid(s, x0, x1, z0, z1, y, step = 4, key = 'lantern_hanging') {
   const sx = x0 + Math.min(step >> 1, (x1 - x0) >> 1), sz = z0 + Math.min(step >> 1, (z1 - z0) >> 1)
   for (let x = sx; x <= x1; x += step) for (let z = sz; z <= z1; z += step) s.set(x, y, z, key)
 }
@@ -161,7 +160,8 @@ export function stairwell(s, r, rise) {
   s.box([xa - 2, y, z0], [xa - 2, y, z0 + 2], 'barrel')
   lightGrid(s, r.x0, xa - 2, r.z0, r.z1, r.ceil - 1)
   lightGrid(s, xa, x1, z0 + rise, r.z1, r.ceil - 1, 3)
-  s.set(x1 - 1, y + rise + 3, z0 + 3, LAMP)
+  s.set(x1 - 1, y + rise + 3, z0 + 3, 'lantern_hanging')
+  s.set(x1 - 1, r.ceil - 1, z0, 'lantern_hanging')
 }
 
 /** Lockers: open iron trapdoors along a wall line, two high, skipping openings. @param {S} s @param {number[]} a @param {number[]} b @param {Facing} face */

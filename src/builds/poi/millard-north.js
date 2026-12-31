@@ -33,7 +33,7 @@
  */
 import { wallSign, tree, streetLamp } from '../kit.js'
 import { hangPainting } from '../../paintingArt.js'
-import { LAMP, stairs, spans, lightGrid, pendants, hall, classroom, lab, restroom, office, stairwell, lockerRoom, storage, cafeteria, kitchen, library, music, weights } from './millard-rooms.js'
+import { stairs, spans, lightGrid, pendants, hall, classroom, lab, restroom, office, stairwell, lockerRoom, storage, cafeteria, kitchen, library, music, weights } from './millard-rooms.js'
 
 /* Ground: y = -1 is the top solid block (grass), feet stand at y = 0. */
 export const meta = {
@@ -159,9 +159,9 @@ function volume(s, x0, x1, z0, z1, { slab = true, skinSides = 'nsew' } = {}) {
   if (slab) s.rect([x0 + 1, z0 + 1], [x1 - 1, z1 - 1], FLOOR2, P.slab)
 }
 
-function lights(s, x0, x1, z0, z1, y, step = 6) {
+function lights(s, x0, x1, z0, z1, y, step = 6, key = P.lamp) {
   for (let x = x0 + 2; x <= x1 - 2; x += step)
-    for (let z = z0 + 2; z <= z1 - 2; z += step) s.set(x, y, z, P.lamp)
+    for (let z = z0 + 2; z <= z1 - 2; z += step) s.set(x, y, z, key)
 }
 
 /** Rooftop mechanical units: the flat roof is not empty in the aerials. */
@@ -219,7 +219,7 @@ function landing(s, r) {
   s.box([x1 - 3, y, z0], [x1 - 3, y, z0 + FLOOR2], 'iron_bars')
   s.box([x0, y, z0 + 1], [x0, y, z1 - 1], 'spruce_slab')
   lightGrid(s, x0, x1 - 4, z0, z1, r.ceil - 1)
-  s.set(x1 - 1, r.ceil - 1, z1 - 1, LAMP)
+  s.set(x1 - 1, r.ceil - 1, z1 - 1, 'lantern_hanging')
 }
 
 /**
@@ -637,7 +637,7 @@ function pavilion(s) {
     s.box([xf, 3, dz], [xf, 3, dz + 1], P.dark)
   }
   lights(s, xf, xb, z0 + 2, z1 - 2, H - 1, 3)
-  lights(s, xf, xb, z0 + 2, z1 - 2, FLOOR2 - 1, 4)
+  lights(s, xf, xb, z0 + 2, z1 - 2, FLOOR2 - 1, 4, 'lantern_hanging')
   // The canopy: a flat slab at y 4 flying 6 out, on two square columns.
   const cx = xf - 6
   s.box([cx, 4, z0 + 2], [xf - 1, 4, z1 - 2], P.soffit)
