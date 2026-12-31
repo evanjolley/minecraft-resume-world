@@ -3122,7 +3122,13 @@ export const placementVariant = (base, facing, normal = null, heading = 0, pitch
  * draws its beam. Taken here, after part 6, because ids must stay contiguous.
  */
 export const BEACON_ID = part3Take(1)
-PART3.push({ id: BEACON_ID, key: 'beacon', name: 'Beacon', all: 'diamond_block', hardness: T(3, false) })
+/* `faces`, like every other full cube's (FACING AND AXIS CUBES): noa's up
+ * frame is vanilla's turned 180, so the top is the turned-back copy. */
+const BEACON_FACE = 'diamond_block'
+PART3.push({
+  id: BEACON_ID, key: 'beacon', name: 'Beacon', all: BEACON_FACE, hardness: T(3, false),
+  faces: orientCube({ west: BEACON_FACE, east: BEACON_FACE, up: BEACON_FACE, down: BEACON_FACE, south: BEACON_FACE, north: BEACON_FACE }),
+})
 
 // The part 3 loop that copies PART3_SUPPORT ran above this section; part 6's rows too.
 for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
