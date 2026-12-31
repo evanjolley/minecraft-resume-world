@@ -26,7 +26,7 @@
  * Plan x in the research (east, from the building's west end) maps to
  * engine x = 153 - planX here.
  */
-import { wallSign } from '../kit.js'
+import { wallSign, streetLamp } from '../kit.js'
 
 export const meta = {
   size: { x: 200, y: 64, z: 195 },
@@ -174,9 +174,14 @@ function plaza(s) {
   truck(s, 70, 140, 'white_concrete')
   truck(s, 112, 140, 'red_concrete')
   // lamps
-  for (const [x, z] of [[40, 95], [80, 110], [110, 120], [140, 100], [60, 132], [130, 140]]) {
+  for (const [x, z] of [[40, 95], [80, 110], [110, 120], [140, 100], [60, 132], [130, 140],
+    [20, 130], [52, 96], [84, 134], [120, 128], [156, 96], [160, 120], [150, 142], [24, 145]]) {
     s.pillar(x, z, 0, 3, 'polished_andesite'); s.set(x, 4, z, P.lamp)
   }
+  // street lights on Oxford St. and Kirkland St.
+  const Z = meta.size.z - 1
+  for (let z = 6; z <= Z - 4; z += 14) streetLamp(s, 9, z, { post: 'andesite_wall', head: 'lantern', h: 4 })
+  for (let x = 20; x <= 156; x += 14) streetLamp(s, x, 2, { post: 'andesite_wall', head: 'lantern', h: 4 })
 }
 
 /** Tanner Fountain (Peter Walker, 1984): a ring of boulders round a mist bed. */
@@ -407,6 +412,13 @@ function lectureHall(s) {
     const t = (a / 2) * (Math.PI / 3)
     s.set(Math.round(cx + rr * Math.cos(t)), H - 1, Math.round(cz + rr * Math.sin(t)), P.lamp)
   }
+  // lights hung on rods over the rake, between the ceiling rings: the seats
+  // and aisles read black at night with only the ceiling lamps
+  for (let a = -1.5; a <= 1.5; a += 1) for (const rr of [14, 22]) {
+    const t = (a / 2) * (Math.PI / 3)
+    const x = Math.round(cx + rr * Math.cos(t)), z = Math.round(cz + rr * Math.sin(t))
+    s.box([x, H - 3, z], [x, H - 1, z], 'iron_bars'); s.set(x, H - 4, z, P.lamp)
+  }
   // nine trusses radiating from the centre of the semicircle
   for (let i = 0; i < 9; i++) {
     const t = -Math.PI / 2 + (i / 8) * Math.PI
@@ -442,7 +454,8 @@ function yard(s) {
     s.set(x, 0, YARD_EDGE, pier ? 'bricks' : 'polished_blackstone_brick_slab')
     if (pier) { s.set(x, 1, YARD_EDGE, 'bricks'); s.set(x, 2, YARD_EDGE, 'stone_brick_slab') }
   }
-  for (const x of [GATE[0] - 1, GATE[1] + 1]) { s.pillar(x, YARD_EDGE, 0, 3, 'bricks'); s.set(x, 4, YARD_EDGE, 'stone_brick_slab') }
+  // the gate piers carry lanterns, the first light the arrival sees
+  for (const x of [GATE[0] - 1, GATE[1] + 1]) { s.pillar(x, YARD_EDGE, 0, 3, 'bricks'); s.set(x, 4, YARD_EDGE, 'lantern') }
   // brick path south from the gate
   s.rect([GATE[0] + 2, YARD_EDGE], [GATE[1] - 2, Z], -1, 'bricks')
   s.rect([20, 170], [160, 172], -1, 'bricks')
@@ -450,6 +463,9 @@ function yard(s) {
   holworthy(s, 30, 154, 76, 165)
   // elms
   for (const [x, z] of [[84, 160], [104, 158], [120, 180], [140, 160], [70, 182], [20, 182]]) elm(s, x, z)
+  // Yard path lamps: black posts with lanterns along the brick walks
+  for (let z = YARD_EDGE + 6; z <= Z - 3; z += 10) for (const x of [GATE[0], GATE[1]]) streetLamp(s, x, z)
+  for (let x = 24; x <= 156; x += 16) streetLamp(s, x, 169)
 }
 
 function holworthy(s, x0, z0, x1, z1) {

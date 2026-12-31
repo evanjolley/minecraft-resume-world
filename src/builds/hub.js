@@ -91,6 +91,17 @@ export function hubPatch() {
         s.clear([x, 0, z], [x, 1, z])
       }
     }
+    /* Path lights: a lantern on a fence post either side, every eight
+     * blocks, so the spokes read at night as well as the plaza. */
+    for (let t = R_PLAZA + 6; t < R_PLAZA + 22; t += 8) {
+      for (const w of [-3, 3]) {
+        const x = dx * t + dz * w, z = dz * t + dx * w
+        s.clear([x, 0, z], [x, 3, z])
+        s.pillar(x, z, -3, -2, 'dirt'); s.set(x, -1, z, 'grass')
+        s.pillar(x, z, 0, 1, 'dark_oak_fence')
+        s.set(x, 2, z, 'lantern')
+      }
+    }
   }
 
   /* The plaza floor: stone bricks, weathered, with two rings of trim. */

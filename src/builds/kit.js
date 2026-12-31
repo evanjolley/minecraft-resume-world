@@ -99,3 +99,16 @@ export function litWindows(s, a, b, { step = [2, 3], light = WINDOW_LIGHT.cool, 
   }
   return s
 }
+
+/**
+ * A street or path lamp: a post `h` blocks tall with a light on top, the way
+ * a Minecraft city map does it. `head` is 'lantern' (warm, campus and homes)
+ * or 'sea_lantern' (cool, offices and plazas). Space them about 10 to 12
+ * apart along a walk so the ground between them never drops to light 0.
+ * Writes y = 0..h; the ground under it is left as built.
+ */
+export function streetLamp(s, x, z, { post = 'dark_oak_fence', head = 'lantern', h = 3 } = {}) {
+  s.pillar(x, z, 0, h - 1, post)
+  s.set(x, h, z, head)
+  return s
+}

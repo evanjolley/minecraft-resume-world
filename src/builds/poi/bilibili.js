@@ -89,6 +89,8 @@ function ground(s) {
   s.rect([43, 45], [47, 66], -1, C.white)
   // Lamps along the forecourt's back edge light the screen at night.
   for (let x = 16; x <= 74; x += 6) s.set(x, -1, 24, C.lamp)
+  // Path lights flush in the walk's edges, from the arrival to the forecourt.
+  for (let z = 48; z <= 66; z += 6) { s.set(42, -1, z, C.lamp); s.set(48, -1, z, C.lamp) }
 }
 
 /** Inside a rounded rectangle with corner radius r. */
@@ -195,7 +197,10 @@ function stair(s) {
       if (full >= 0) s.box([x, 0, z], [x, full, z], 'smooth_quartz')
       if (h % 1) s.set(x, full + 1, z, 'smooth_quartz_slab')
     }
-    if (i % 4 === 1) { s.set(STAIR.x0 - 1, Math.max(0, full + 1), z, C.pink); s.set(STAIR.x1 + 1, Math.max(0, full + 1), z, C.pink) }
+    // Pink markers up both sides; every other one glows, so the stair
+    // reads at night and no step is in the dark.
+    const mark = i % 8 === 1 ? 'pearlescent_froglight' : C.pink
+    if (i % 4 === 1) { s.set(STAIR.x0 - 1, Math.max(0, full + 1), z, mark); s.set(STAIR.x1 + 1, Math.max(0, full + 1), z, mark) }
   }
   // The threshold through the rim, level with the floor.
   s.box([STAIR.x0, TV.y0, TV.z1 - 1], [STAIR.x1, top, TV.z1], 'smooth_quartz')
