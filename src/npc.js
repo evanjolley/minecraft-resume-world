@@ -1276,9 +1276,14 @@ export function installNPC(noa, {
 
     /* Talking: one turn toward the visitor, then that heading is held, the
      * way a player's view stays put while the chat screen is open. The body
-     * comes round with the head so he faces you square. */
+     * comes round with the head so he faces you square. An explicit lookAt
+     * (a spec, the console) is the one thing that still aims him: the mind
+     * clears its own when it holds itself for the talk, and its behaviours
+     * do not run while held. */
     if (frozen) {
-      if (!talkLook) talkLook = aim(pp, MC.EYE_HEIGHT)
+      if (!talkLook || talkLook.src !== pose.lookAt) {
+        talkLook = { ...(pose.lookAt ? aim(pose.lookAt, 0) : aim(pp, MC.EYE_HEIGHT)), src: pose.lookAt }
+      }
       const yStep = HEAD_YAW_STEP * mcTicks
       const pStep = HEAD_PITCH_STEP * mcTicks
       headYaw += Math.max(-yStep, Math.min(yStep, angleDelta(headYaw, talkLook.yaw)))
@@ -1697,6 +1702,9 @@ export function installNPC(noa, {
     /** Force a conversation from a test or the console, without walking. */
     /* Specs: false also makes him a stranger again, greeting included. */
     _setTalking(v) { talking = !!v; remote = false; if (!v) { greeted = false; endConversation() } },
+    /** Specs: count the page's one hello as said, so a walk past the
+     *  visitor is not stopped by it (he stands still to talk). */
+    _setGreeted(v) { greeted = !!v },
     /** Feed one agent event (say, delta, retract, stream_end) straight to
      *  his mouth, for the spec that checks the line queue keeps order. */
     _speak(ev) { handle(ev) },
