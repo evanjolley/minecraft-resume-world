@@ -64,8 +64,8 @@ test.describe('the command line', () => {
     // same predicate, so the two can never disagree.
     // /nick is open to everyone (src/profileScreen.js): it only renames you.
     // Travel is open to everyone too (src/travel.js): /hub, /spawn, /pois, /tp <place>.
-    // So are /bug and /privacy (src/bugReport.js).
-    expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'time', 'hub', 'spawn', 'pois', 'tp', 'bug', 'privacy', 'nick'])
+    // So are /bug, /privacy (src/bugReport.js) and /credits (src/credits.js).
+    expect(await visibleCommands(page)).toEqual(['help', 'op', 'kill', 'time', 'hub', 'spawn', 'pois', 'tp', 'bug', 'privacy', 'credits', 'nick'])
   })
 
   test('/kill is open to everyone and kills only the caller', async ({ page }) => {
