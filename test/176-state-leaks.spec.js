@@ -150,6 +150,13 @@ async function session(page) {
    * trip it was still alive at 1.5 s, so whether the snapshot counted it
    * came down to how fast the hub settled. */
   await page.waitForTimeout(2500)
+  /* A landing's puff or a block's burst can still be in the air at 2.5 s
+   * under load (chromium once read an extra `particles-stone_bricks`). Those
+   * are transient, not state: src/particles.js keeps one pooled mesh per
+   * texture and disables it the frame its last particle dies, and disabled
+   * meshes are not counted. So wait for the last particle, and a system
+   * that never empties still fails below as an extra mesh. */
+  await page.waitForFunction(() => window.game.particles.live === 0, null, { timeout: 10_000 }).catch(() => {})
 }
 
 test.describe('a session leaves no state behind', () => {

@@ -47,7 +47,7 @@ test.afterEach(async ({ page }) => {
 })
 
 test('with a slow reply in flight and while its lines are said, he neither walks nor turns, then moves again', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(90_000)
   const posts = []
   await page.route('**/api/evan', async (route) => {
     posts.push(route.request().postDataJSON())
@@ -89,12 +89,19 @@ test('with a slow reply in flight and while its lines are said, he neither walks
     /* After the beat the mind has him back: a goal is taken and he moves. */
     const accepted = g.evanMind.setGoal({ goal: 'wander_near' })
     const p0 = [...e.position]
-    const end = performance.now() + 8000
-    let moved = 0
-    while (performance.now() < end && moved < 1) {
-      await new Promise((res) => setTimeout(res, 100))
-      moved = Math.hypot(e.position[0] - p0[0], e.position[2] - p0[2])
+    /* Waited on in game ticks, not wall time: under a loaded suite the ticks
+     * come slower and 8 s of wall clock was sometimes too few of them for
+     * him to get going. The furthest he got counts, and the wall clock is
+     * only a ceiling for a mind that never lets him go. */
+    let moved = 0, ticks = 0
+    const count = () => {
+      ticks++
+      moved = Math.max(moved, Math.hypot(e.position[0] - p0[0], e.position[2] - p0[2]))
     }
+    window.noa.on('tick', count)
+    const end = performance.now() + 40_000
+    while (performance.now() < end && moved < 1 && ticks < 600) await new Promise((res) => setTimeout(res, 50))
+    window.noa.off('tick', count)
     window.noa.off('tick', f)
     const said = [...document.querySelectorAll('.chat-line')].map((n) => n.textContent).filter((t) => /<Evan>/.test(t)).slice(-2)
     return { samples, heardAt, quietAt, accepted, moved, said }

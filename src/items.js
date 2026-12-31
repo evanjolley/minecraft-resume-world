@@ -874,6 +874,7 @@ const DROP_RULES = [
   [/^glowstone$/, NOTHING, '2-4 glowstone dust in vanilla; no dust item'],
   [/^sea_lantern$/, NOTHING, '2-3 prismarine crystals in vanilla; no crystal item'],
   [/^melon$/, NOTHING, '3-7 melon slices in vanilla; no slice item'],
+  [/^beacon$/, self, 'loot_table/blocks/beacon.json: the beacon drops itself, to any tool or a hand'],
 
   /* ---- never obtainable, with or without silk touch ---- */
   [/^budding_amethyst$/, NOTHING, 'vanilla destroys it rather than let you move it'],

@@ -302,11 +302,13 @@ test.describe('the default world is the hub and the timeline lives elsewhere', (
       const v = window.game.voxelAt, names = window.game.ids
       const signIds = new Set(Object.entries(names).filter(([k]) => k.includes('sign')).map(([, n]) => n))
       let n = 0
-      for (let z = -20; z <= 20; z++) for (let x = -20; x <= 20; x++)
+      /* The Atlas plaza: six gates in a U back to z -36, four plaques by
+       * spawn at z 9 (src/builds/hub.js). */
+      for (let z = -40; z <= 20; z++) for (let x = -32; x <= 32; x++)
         for (let y = 136; y < 142; y++) if (signIds.has(v(x, y, z))) n++
       return n
     })
-    expect(signs, 'travel signs around the plaza').toBeGreaterThanOrEqual(6)
+    expect(signs, 'six travel signs and four plaques round the plaza').toBeGreaterThanOrEqual(10)
   })
 
   test(`the eight stages are standing in ${BUILT_WORLD}`, async ({ page }) => {
