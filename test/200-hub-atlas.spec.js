@@ -7,8 +7,8 @@
  *   - every gate's travel sign is what the crosshair lands on from the gate's
  *     threshold, and a right click there travels to that POI
  *   - one beam per gate, all in one mesh, each in its gate's colour
- *   - the globe floats over the fountain behind the gates: a shell, a room
- *     inside, gold rings
+ *   - the globe floats over the fountain behind the gates: solid, on a water
+ *     column, gold rings
  *   - at midnight the signs, windows and cornices carry block light
  */
 import { test, expect } from './fixtures.js'
@@ -134,7 +134,7 @@ test.describe('Atlas hub', () => {
     expect(await page.evaluate(() => window.game.beams.portals.isEnabled())).toBe(false)
   })
 
-  test('the globe floats over the fountain behind the gates, hollow, with two gold rings', async ({ page }) => {
+  test('the globe floats over the fountain behind the gates, solid, with two gold rings', async ({ page }) => {
     const out = await page.evaluate(async () => {
       const { BLOCK_BY_ID } = await window.__src('blocks.js')
       const { GLOBE: G } = await window.__src('builds/hub.js')
@@ -157,7 +157,7 @@ test.describe('Atlas hub', () => {
     })
     expect(out.G.z, 'behind the back row of gates').toBeLessThan(-40)
     expect(out.shell, 'globe surface blocks').toBeGreaterThan(400)
-    expect(out.room, 'the room inside').toBe('air')
+    expect(out.room, 'solid inside, no hidden room').toBe('smooth_quartz')
     expect(out.column, 'the water column').toBe('water')
     expect(out.under, 'clear under the globe').toBe('air')
     expect(out.front).not.toBe('air')

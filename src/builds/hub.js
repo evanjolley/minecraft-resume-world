@@ -280,12 +280,12 @@ export function hubPatch() {
       else if (r > 3.4) { s.set(x, -1, z, 'water'); s.set(x, -2, z, 'prismarine_bricks') }
       else {
         /* Two deep under the column, so a swimmer fits under its glass
-         * sleeve (y 0) and can rise into it: the way into the globe. */
+         * sleeve (y 0) and can rise into it. */
         s.set(x, -1, z, 'water'); s.set(x, -2, z, 'water'); s.set(x, -3, z, 'prismarine_bricks')
       }
     }
   }
-  const colTop = G.y - 4  // the water rises through the globe's floor
+  const colTop = G.y - 4  // the water rises into the globe's south pole
   const inColumn = (x, y, z) => x === G.x && z === G.z && y <= colTop
   for (let y = 0; y <= colTop; y++) {
     for (let dz = -1; dz <= 1; dz++) {
@@ -297,7 +297,8 @@ export function hubPatch() {
     }
   }
 
-  /* The globe: a shell round a small hollow room. A light per place: a sea
+  /* The globe: solid, with the column's water showing where it meets the
+   * south pole and stopping just inside it. A light per place: a sea
    * lantern in the surface with a pip of its gate's coloured glass on top,
    * so at night it shows as a coloured point. */
   const lamps = new Set()   // "x,y,z" of each surface lantern
@@ -320,12 +321,7 @@ export function hubPatch() {
       for (let x = G.x - G.r - 1; x <= G.x + G.r + 1; x++) {
         const dx = x - G.x, dy = y - G.y, dz = z - G.z
         const r = Math.hypot(dx, dy, dz)
-        if (r > G.r + 0.5 || inColumn(x, y, z)) continue
-        if (r <= G.r - 2.5) {
-          /* The room: a floor at the column's top, air above it. */
-          s.set(x, y, z, y <= colTop ? 'smooth_quartz' : 'air')
-          continue
-        }
+        if (r > G.r + 0.5 || (inColumn(x, y, z) && r > G.r - 1.5)) continue
         if (lamps.has(`${x},${y},${z}`)) { s.set(x, y, z, 'sea_lantern'); continue }
         if (r <= G.r - 0.5) { s.set(x, y, z, 'smooth_quartz'); continue }
         s.set(x, y, z, surface(...latLon(dx, dy, dz)))
@@ -333,8 +329,6 @@ export function hubPatch() {
     }
   }
   for (const [x, y, z, colour] of pips) s.set(x, y, z, `${colour}_stained_glass`)
-  /* The room's one light, soft, set flush in its floor. */
-  s.set(G.x + 1, colTop, G.z + 2, 'pearlescent_froglight')
 
   /* Two thin gold rings round the globe, three blocks off its surface: the
    * equator tilted 23 degrees, and an upright meridian turned 45 degrees

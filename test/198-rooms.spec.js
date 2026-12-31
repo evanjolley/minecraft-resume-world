@@ -10,7 +10,7 @@ import { audit, markdown } from '../scripts/room-audit.mjs'
 
 const IDS = ['hub', ...POIS.map(p => p.id)]
 /* POIs whose room pass has landed. */
-const DONE = new Set(['harvard', 'omaha', 'nologo-ny', 'patronus-sf', 'bilibili'])
+const DONE = new Set(['hub', 'harvard', 'omaha', 'nologo-ny', 'patronus-sf', 'bilibili'])
 
 test.describe('rooms', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'node only, once')
