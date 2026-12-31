@@ -1,6 +1,6 @@
 # POI: omaha (district) — a compressed collage of Omaha landmarks
 
-Status: research notes, 2026-12-31. No code yet. This turns the `omaha` POI (today only Millard North High School, see `docs/pois/omaha.md` and `src/builds/poi/omaha.js`) into a walkable west-to-east strip of Omaha landmarks. Everything is at 1 block = 1 m on plan unless a section says otherwise. Heights are 1:1 where they fit under the POI ceiling (ground + 96, `src/builds/poiWorld.js` `ceilingY: POI_GROUND_Y + 96`) and compressed where they do not, the way `sf-city.js` does it.
+Status: built 2026-12-31 as `src/builds/poi/omaha.js` (one 900 x 288 POI, Option 1 below; Millard North called unchanged at x 700), checked by `test/194-omaha-district.spec.js`. Below are the research notes it follows. This turns the `omaha` POI (today only Millard North High School, see `docs/pois/omaha.md` and `src/builds/poi/millard-north.js`) into a walkable west-to-east strip of Omaha landmarks. Everything is at 1 block = 1 m on plan unless a section says otherwise. Heights are 1:1 where they fit under the POI ceiling (ground + 96, `src/builds/poiWorld.js` `ceilingY: POI_GROUND_Y + 96`) and compressed where they do not, the way `sf-city.js` does it.
 
 Two corrections to the brief, found while measuring:
 

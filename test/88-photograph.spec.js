@@ -9,7 +9,7 @@
  * the school turns up. Everything below about where it hangs still holds.
  *
  * It lived on the old chapter 1 plaza until the overworld became the hub;
- * now it stands on the lawn in front of src/builds/poi/omaha.js, facing the
+ * now it stands on the lawn in front of src/builds/poi/millard-north.js, facing the
  * street, so the arrival view holds the picture and the built entrance.
  *
  * ------------------------------------------------------------------------
@@ -117,7 +117,7 @@ const FRONT_X = 44
 /** Plot-local -> the coordinates noa answers in. `voxelAt`, `getBlock` and
  *  the painting registry all speak this one. */
 /* Millard North sits at this x offset inside the Omaha district plot
- * (src/builds/poi/omaha-district.js MILLARD); the numbers above are the
+ * (src/builds/poi/omaha.js MILLARD); the numbers above are the
  * school's own plot-local ones. */
 const MX = 700
 const W = (lx, ly, lz) => [

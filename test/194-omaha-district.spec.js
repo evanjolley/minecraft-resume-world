@@ -1,5 +1,5 @@
 /*
- * THE OMAHA DISTRICT: src/builds/poi/omaha-district.js, west to east from
+ * THE OMAHA DISTRICT: src/builds/poi/omaha.js, west to east from
  * Millard North to the river. Builds the POI's patch in node (the same code
  * the page runs) and checks that every landmark is where the layout says,
  * is a real 3D thing of the right height, carries its own light for night,
@@ -10,7 +10,7 @@
 import { test, expect } from './fixtures.js'
 import { POI_BY_ID } from '../src/poi.js'
 import { poiPatch } from '../src/builds/poiWorld.js'
-import * as district from '../src/builds/poi/omaha-district.js'
+import * as district from '../src/builds/poi/omaha.js'
 
 const { TOWER, DOME, MARKET, MUTUAL, BRIDGE, XWAY } = district
 

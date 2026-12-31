@@ -87,7 +87,7 @@ async function go(page, id) {
 
 const PLAN = {
   omaha: async (page) => {
-    // Millard North sits at x 700 in the district (omaha-district.js MILLARD).
+    // Millard North sits at x 700 in the district (omaha.js MILLARD).
     const M = 700
     const at = (from, to) => Math.atan2(to[0] - from[0], to[2] - from[2])
     const pitchTo = (from, to) => Math.atan2(from[1] - to[1], Math.hypot(to[0] - from[0], to[2] - from[2]))

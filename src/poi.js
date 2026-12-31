@@ -59,8 +59,8 @@ export const POIS = [
     id: 'omaha', name: 'Omaha', label: 'Nebraska',
     size: { w: 900, d: 288 }, biome: 'plains',
     // West to east: Millard North, the expressway, the zoo, the Old Market,
-    // downtown and the river (src/builds/poi/omaha-district.js).
-    load: () => import('./builds/poi/omaha-district.js'),
+    // downtown and the river (src/builds/poi/omaha.js).
+    load: () => import('./builds/poi/omaha.js'),
     // on S. 144th St., looking west at Millard North's entry (+x is west)
     spawn: { x: 705, z: 122, facing: 90 },
   },
