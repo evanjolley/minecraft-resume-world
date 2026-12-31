@@ -30,6 +30,7 @@ import { wallSign, streetLamp, paintingSlot } from '../kit.js'
 import { cellHash } from '../night.js'
 import { memorialHall, holworthy } from './harvard-neighbours.js'
 import { harvardYard } from './harvard-yard.js'
+import { stairwell, storey, door } from './harvard-rooms.js'
 
 /*
  * The Science Center and its plaza are drawn in their own frame, `sc`, which
@@ -117,6 +118,7 @@ export function build(plot) {
   holworthy(s)
   roofDeck(s)
   harvardYard(plot)
+  interiors(s)
   // the one name plaque, on the wall beside the passage's plaza entrance
   wallSign(s, 115, 2, BELLOWS[1].z1 + 1, 'south', ['', 'Science Center', '', ''])
 }
@@ -375,6 +377,11 @@ function cabot(s) {
     s.box([x + 1, 0, z + 5], [x + 3, 2, z + 5], P.wall)
     s.box([x + 1, 1, z], [x + 3, 2, z], 'black_concrete')
     s.box([x, 0, z + 2], [x, 1, z + 3], 'air')
+    // a table for four under a ceiling light
+    s.box([x + 2, 0, z + 2], [x + 2, 0, z + 3], 'birch_slab')
+    s.set(x + 3, 0, z + 2, 'birch_stairs_east_bottom'); s.set(x + 3, 0, z + 3, 'birch_stairs_east_bottom')
+    s.set(x + 2, 0, z + 1, 'birch_stairs'); s.set(x + 2, 0, z + 4, 'birch_stairs_south_bottom')
+    s.set(x + 2, 3, z + 2, 'ochre_froglight')
   }
   // Clover cafe counter at the plaza side
   s.box([56, 0, 90], [66, 0, 90], P.wall)
@@ -446,7 +453,8 @@ function lectureHall(s) {
       const h = Math.min(11, Math.max(0, Math.floor((r - 7) / 2)))
       if (h > 0) s.box([x, 0, z], [x, h - 1, z], 'dark_oak_planks')
       if (h > 0 && Math.floor(r - 7) % 2 === 0 && Math.abs(z - cz) > 1) s.set(x, h, z, 'red_wool')
-      for (let y = h + (h > 0 && Math.floor(r - 7) % 2 === 0 ? 1 : 0); y < H; y++) s.set(x, y, z, 'air')
+      else if (h > 0) s.set(x, h, z, 'red_carpet')   // the carpeted step in front of each row
+      for (let y = h + (h > 0 ? 1 : 0); y < H; y++) s.set(x, y, z, 'air')
     }
   // chalkboard and projection screen on the inside of the flat wall
   s.box([cx, 1, cz - 8], [cx, 4, cz + 4], 'black_concrete')
@@ -582,6 +590,7 @@ function roofDeck(s) {
   s.hollow([cx0, y, cz0], [cx1, y + 3, cz1], { walls: 'glass', ceiling: P.steel, inside: 'air' })
   for (const [x, z] of [[cx0, cz0], [cx1, cz0], [cx0, cz1], [cx1, cz1]]) s.pillar(x, z, y, y + 3, P.steel)
   s.box([cx0 + 1, y, cz0], [cx1 - 1, y + 2, cz0], 'air')
+  s.box([cx0 + 1, y, cz0 + 1], [cx1 - 1, y, cz1 - 1], 'gray_carpet')
   s.set((cx0 + cx1) >> 1, y + 3, (cz0 + cz1) >> 1, P.lamp)
   wallSign(s, cx1 + 1, y + 1, cz0 + 1, 'west', ['', 'Boston', 'to the', 'south-east'])
   // the car below, inside the plaza door: a lit glass box with a gap to step in
@@ -589,4 +598,54 @@ function roofDeck(s) {
   s.hollow([lx0, 0, lz0], [lx1, 3, lz1], { walls: 'glass', ceiling: P.steel, inside: 'air' })
   s.box([lx0 + 1, 0, lz1], [lx1 - 1, 2, lz1], 'air')
   s.set((lx0 + lx1) >> 1, 3, (lz0 + lz1) >> 1, P.lamp)
+}
+
+/* ---------------------------------------------------------------------- */
+/* Inside: one stairwell in the slab, doors through to every mass          */
+/* ---------------------------------------------------------------------- */
+
+const feet = (/** @type {number} */ n) => Array.from({ length: n }, (_, k) => 5 * k)
+const inner = (/** @type {{ x0: number, x1: number, z0: number, z1: number }} */ m) => ({ x0: m.x0 + 1, x1: m.x1 - 1, z0: m.z0 + 1, z1: m.z1 - 1 })
+const HALL_DOORS = { z0: 14, z1: 17 }   // an east-west corridor through every storey
+
+function interiors(s) {
+  const L = 'ochre_froglight'
+  const bar = { x0: RING.x0, x1: RING.x1, z0: N, z1: COURT.z0 - 1 }
+  const sides = [{ x0: RING.x0, x1: COURT.x0 - 1, z0: COURT.z0, z1: COURT.z1 }, { x0: COURT.x1 + 1, x1: RING.x1, z0: COURT.z0, z1: COURT.z1 }]
+  const well = stairwell(s, SLAB.x0 + 1, 9, feet(SLAB.n), { fam: 'polished_andesite' })
+  const corridor = { x0: SLAB.x0, x1: BELLOWS[1].x1, ...HALL_DOORS }
+  // doors between the masses, storey by storey
+  const joins = [[SLAB.x1, 8], [RING.x1, 6], [BELLOWS[0].x1, 4]]
+  for (const [x, n] of joins) for (const y of feet(n)) door(s, [x, y, 15], [x + 1, y, 16])
+  const sideDoors = sides.map(m => m.x0 + 2)
+  for (const x of sideDoors) for (const y of feet(3)) door(s, [x, y, COURT.z0 - 1], [x + 1, y, COURT.z0])
+  for (const x of sideDoors) for (const y of [0, 10]) door(s, [x, y, CABOT.z0 - 1], [x + 1, y, CABOT.z0])
+  const sideKeep = sideDoors.map(x => ({ x0: x - 1, x1: x + 2, z0: COURT.z0 - 4, z1: COURT.z0 + 2 }))
+  const lift = { x0: 22, x1: 30, z0: 86, z1: 93 }
+  const oxford = { x0: SLAB.x0 + 1, x1: SLAB.x0 + 4, z0: 46, z1: 54 }
+  const ground = { x0: BELLOWS[0].x0, x1: ARCADE.x1, z0: 68, z1: 74 }
+  const plazaDoors = [{ x0: 80, x1: 86, z0: 84, z1: 90 }, { x0: 102, x1: 108, z0: 80, z1: 86 }]
+  const keep = [well, corridor, ...sideKeep, lift, oxford, ground, ...plazaDoors]
+  feet(SLAB.n).forEach((y, k) => storey(s, inner(SLAB), y, y + 4, k === 0 ? 'common' : k % 2 ? 'office' : 'lab', { keep, lamps: k > 0, light: L }))
+  feet(8).forEach((y, k) => storey(s, inner(bar), y, y + 4, 'lab', { keep, lamps: k > 0, light: L }))
+  for (const m of sides) feet(3).forEach((y) => storey(s, inner(m), y, y + 4, 'office', { keep, size: 4, light: L }))
+  storey(s, inner(CABOT), 10, 14, 'library', { keep, light: L })
+  BELLOWS.forEach((b, i) => feet(b.n).forEach((y, k) =>
+    storey(s, inner(b), y, y + 4, k === 0 && i === 1 ? 'dining' : 'classroom', { keep, light: L })))
+  // a board at the front of every classroom storey
+  for (const b of BELLOWS) for (const y of feet(b.n).slice(1)) s.box([b.x0 + 3, y + 1, N + 1], [b.x1 - 3, y + 2, N + 1], 'black_concrete')
+  // the Clover cafe end of Cabot: tables under low lamps
+  storey(s, { x0: CABOT.x0 + 1, x1: 54, z0: 86, z1: CABOT.z1 - 1 }, 0, 9, 'common', { keep: [{ x0: 47, x1: 55, z0: 89, z1: 93 }], size: 5, light: L })
+  observatory(s)
+}
+
+/** The two rooftop domes: a door in each, a telescope and a floor light. */
+function observatory(s) {
+  const y = top(SLAB.n) + 2
+  for (const [cx, cz] of [[20, 24], [28, 70]]) {
+    s.set(cx + 3, y, cz, 'air'); s.set(cx + 3, y + 1, cz, 'air'); s.set(cx + 2, y + 1, cz, 'air')
+    s.set(cx, y - 1, cz + 1, 'ochre_froglight')
+    s.set(cx, y, cz, 'polished_andesite_slab'); s.set(cx - 1, y, cz, 'polished_andesite_stairs_east_bottom')
+    for (const [dx, dz] of [[1, -1], [1, 1], [-1, 1], [-1, -1], [0, -1]]) s.set(cx + dx, y, cz + dz, 'gray_carpet')
+  }
 }

@@ -17,6 +17,7 @@
  */
 import { cellHash, litWindows, entranceLight } from '../night.js'
 import { streetLamp } from '../kit.js'
+import { stairwell, storey, pendants, fireplace, stair } from './harvard-rooms.js'
 
 const BRICK = 'bricks'
 const TRIM = 'smooth_quartz'
@@ -55,6 +56,7 @@ export function harvardYard(p) {
   square(p)
   for (const [x, z] of ELMS) elm(p, x, z)
   lamps(p)
+  interiors(p)
 }
 
 /* ---------------------------------------------------------------------- */
@@ -192,7 +194,8 @@ function memorialChurch(p) {
   }
   gableRoof(p, x0 - 1, x1 + 1, z0 - 1, z1 + 1, H + 1, 'z')
   // pews and chandeliers inside
-  for (let z = z0 + 4; z <= z1 - 12; z += 3) { p.box([x0 + 3, 0, z], [((x0 + x1) >> 1) - 2, 0, z], 'dark_oak_planks'); p.box([((x0 + x1) >> 1) + 2, 0, z], [x1 - 3, 0, z], 'dark_oak_planks') }
+  const pew = stair('dark_oak', 'south')
+  for (let z = z0 + 4; z <= z1 - 12; z += 3) { p.box([x0 + 3, 0, z], [((x0 + x1) >> 1) - 2, 0, z], pew); p.box([((x0 + x1) >> 1) + 2, 0, z], [x1 - 3, 0, z], pew) }
   for (let z = z0 + 5; z <= z1 - 8; z += 8) { p.box([(x0 + x1) >> 1, 8, z], [(x0 + x1) >> 1, H - 1, z], 'iron_bars'); p.set((x0 + x1) >> 1, 7, z, LAMP) }
 
   // the portico: six columns under a pediment, on a stone porch
@@ -511,4 +514,95 @@ function lamps(p) {
   }
   for (let z = 156; z <= 228; z += 12) L(263, z)
   for (const [x, z] of [[160, 192], [120, 228], [175, 250], [150, 250], [290, 150]]) L(x, z)
+}
+
+/* ---------------------------------------------------------------------- */
+/* Inside: floors to the walls, a stair to every storey, furniture, lamps  */
+/* ---------------------------------------------------------------------- */
+
+/** Feet heights and ceilings of a shellWithReveals building. */
+function levels(H, storeys) {
+  const sh = Math.floor((H - 1) / storeys)
+  const ys = Array.from({ length: storeys }, (_, k) => k ? k * sh + 1 : 0)
+  return { ys, ceils: ys.map((_, k) => k < storeys - 1 ? (k + 1) * sh : H) }
+}
+
+/** A doorway through a reveal wall: the wall line, the glass behind it, the pier or sill before it. */
+function opening(p, axis, at, a) {
+  if (axis === 'x') p.clear([a, 0, at - 1], [a, 2, at + 1])
+  else p.clear([at - 1, 0, a], [at + 1, 2, a])
+}
+
+/**
+ * One building: `doors` as [axis, wall, a], ground floor `first`, upper floors `rest`.
+ */
+function fitOut(p, { x0, x1, z0, z1 }, H, storeys, doors, first, rest, at = [x0 + 3, z0 + 5]) {
+  const { ys, ceils } = levels(H, storeys)
+  ys.slice(1).forEach(y => p.box([x0 + 1, y - 1, z0 + 1], [x1 - 1, y - 1, z1 - 1], 'spruce_planks'))
+  const well = stairwell(p, at[0], at[1], ys, { fam: 'spruce' })
+  const keep = [well]
+  for (const [axis, wall, a] of doors) {
+    opening(p, axis, wall, a)
+    const inX = axis === 'z' ? [Math.min(wall + 1, x1 - 1), Math.max(wall - 1, x0 + 1)] : [a - 1, a + 1]
+    const inZ = axis === 'x' ? [Math.min(wall + 1, z1 - 1), Math.max(wall - 1, z0 + 1)] : [a - 1, a + 1]
+    keep.push({ x0: Math.min(...inX) - (axis === 'z' ? 1 : 0), x1: Math.max(...inX) + (axis === 'z' ? 1 : 0), z0: Math.min(...inZ) - (axis === 'x' ? 1 : 0), z1: Math.max(...inZ) + (axis === 'x' ? 1 : 0) })
+  }
+  const r = { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1 }
+  ys.forEach((y, k) => storey(p, r, y, ceils[k], k ? rest : first, { keep, wood: 'dark_oak' }))
+  return keep
+}
+
+function interiors(p) {
+  for (const c of YARD.canaday) {
+    const mx = (c.x0 + c.x1) >> 1
+    fitOut(p, c, 17, 5, [['x', c.z0, mx], ['x', c.z1, mx]], 'common', 'dorm')
+  }
+  const st = YARD.stoughton
+  fitOut(p, st, 16, 4, [['z', st.x0, st.z0 + 8], ['z', st.x0, st.z1 - 8]], 'common', 'dorm', [st.x0 + 3, st.z0 + 14])
+  const pbh = YARD.pbh
+  fitOut(p, pbh, 12, 3, [['x', pbh.z1, (pbh.x0 + pbh.x1) >> 1]], 'common', 'office')
+  fireplace(p, pbh.x1 - 1, 0, pbh.z0 + 6, 'z')
+  const uh = YARD.universityHall, mz = (uh.z0 + uh.z1) >> 1
+  fitOut(p, uh, 14, 3, [['z', uh.x1, mz], ['z', uh.x0, mz]], 'office', 'office', [uh.x0 + 3, uh.z0 + 5])
+  church(p)
+  widenerInside(p)
+  kioskInside(p)
+}
+
+/** Memorial Church: a red runner up the aisle, the altar rail, low lamps over the pews. */
+function church(p) {
+  const { x0, x1, z0, z1 } = YARD.church
+  const mx = (x0 + x1) >> 1
+  p.box([mx - 1, 0, z0 + 4], [mx + 1, 0, z1 - 2], 'red_carpet')
+  p.box([x0 + 4, 0, z0 + 2], [x1 - 4, 0, z0 + 2], 'smooth_quartz_slab')
+  p.box([mx - 2, 0, z0 + 1], [mx + 2, 0, z0 + 1], 'smooth_quartz')
+  for (let x = x0 + 4; x <= x1 - 4; x++) if (Math.abs(x - mx) > 1) p.set(x, 0, z0 + 3, 'red_carpet')
+  pendants(p, { x0: x0 + 2, x1: x1 - 2, z0: z0 + 2, z1: z1 - 2 }, 14, undefined, 7)
+}
+
+/** Widener: open the bronze doors, a reading room above and the stacks below. */
+function widenerInside(p) {
+  const { x0, x1, z0, z1 } = YARD.widener
+  const POD = 6, mid = (x0 + x1) >> 1
+  const keep = []
+  for (const mx of [mid - 8, mid, mid + 8]) {
+    p.box([mx - 1, POD + 1, z0 + 2], [mx + 1, POD + 3, z0 + 2], 'air')
+    keep.push({ x0: mx - 2, x1: mx + 2, z0: z0 + 1, z1: z0 + 4 })
+  }
+  keep.push(stairwell(p, x0 + 3, z0 + 4, [0, POD], { fam: 'spruce' }))
+  const r = { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1 }
+  storey(p, r, 0, POD - 1, 'library', { keep, wood: 'dark_oak', lamps: false })
+  storey(p, r, POD, POD + 5, 'dining', { keep, wood: 'dark_oak', lamps: false })
+  for (let x = x0 + 2; x <= x1 - 2; x++) if (x % 8) p.box([x, POD, z1 - 1], [x, POD + 2, z1 - 1], 'bookshelf')
+  pendants(p, r, POD - 1, () => 0, 4)
+  pendants(p, r, 30, () => POD, 4)
+}
+
+/** The kiosk: a door that reaches the inside, racks and a counter, lit. */
+function kioskInside(p) {
+  const { x: cx, z: cz } = YARD.kiosk
+  p.box([cx + 4, 0, cz], [cx + 5, 2, cz], 'air')
+  for (const dz of [-4, 4]) { p.set(cx, 3, cz + dz, LIT); p.set(cx + 1, 0, cz + dz, 'barrel') }
+  for (const dz of [-3, -2, 2, 3]) p.set(cx - 3, 0, cz + dz, 'bookshelf')
+  p.box([cx - 1, 0, cz - 1], [cx + 2, 0, cz + 1], 'brown_carpet')
 }

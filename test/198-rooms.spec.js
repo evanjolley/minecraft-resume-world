@@ -9,6 +9,8 @@ import { POIS } from '../src/poi.js'
 import { audit, markdown } from '../scripts/room-audit.mjs'
 
 const IDS = ['hub', ...POIS.map(p => p.id)]
+/* POIs whose room pass has landed. */
+const DONE = new Set(['harvard'])
 
 test.describe('rooms', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'node only, once')
@@ -28,8 +30,9 @@ test.describe('rooms', () => {
   })
 
   for (const id of IDS) {
-    // TODO(room pass): drop fixme once the fix pass lands; every POI fails today.
-    test.fixme(`${id}: every room reachable, furnished and lit`, async () => {
+    // TODO(room pass): add each POI to DONE as its fix pass lands.
+    const run = DONE.has(id) ? test : test.fixme
+    run(`${id}: every room reachable, furnished and lit`, async () => {
       const r = await audit(id)
       const bad = r.rooms.filter(m => m.issues.length)
       expect(bad.length, markdown({ ...r, rooms: bad })).toBe(0)

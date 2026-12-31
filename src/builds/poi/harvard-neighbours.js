@@ -17,6 +17,7 @@
  * roof, at the north edge of Harvard Yard just south of the plaza.
  */
 import { cellHash } from '../night.js'
+import { stairwell, storey, pendants, portraits, fireplace, stair, door } from './harvard-rooms.js'
 
 const BRICK = 'bricks'
 const LAMP = 'sea_lantern'
@@ -38,6 +39,7 @@ export function memorialHall(p) {
   transept(p)
   sanders(p)
   tower(p)
+  memorialInside(p)
 }
 
 /** A closed brick box: floor, walls, a ceiling slab at the eaves. */
@@ -140,16 +142,19 @@ function transept(p) {
   }
 }
 
+/** Half an octagon east of cx, a rectangle from cx to the transept. */
+function sandersInside(x, z, r) {
+  const { cx, cz, x1 } = SANDERS
+  const dz = Math.abs(z - cz)
+  if (dz > r) return false
+  if (x >= cx) return x <= x1
+  const dx = cx - x
+  return dx <= r && dx + dz <= r * 1.414
+}
+
 function sanders(p) {
   const { cx, cz, R, x1, eave } = SANDERS
-  // half an octagon east of cx, a rectangle from cx to the transept
-  const inside = (x, z, r) => {
-    const dz = Math.abs(z - cz)
-    if (dz > r) return false
-    if (x >= cx) return x <= x1
-    const dx = cx - x
-    return dx <= r && dx + dz <= r * 1.414
-  }
+  const inside = sandersInside
   for (let x = cx - R; x <= x1; x++) {
     for (let z = cz - R; z <= cz + R; z++) {
       if (!inside(x, z, R)) continue
@@ -260,4 +265,90 @@ export function holworthy(s) {
   for (let i = 0; z0 + i <= z1 - i; i++) s.box([x0 + i, H + 1 + i, z0 + i], [x1 - i, H + 1 + i, z1 - i], 'deepslate_tiles')
   // chimneys
   for (const x of [108, 140]) s.box([x, H + 1, 160], [x + 1, H + 12, 163], BRICK)
+  // inside: a common room on the ground floor, suites of dorm rooms above
+  const ys = [0, 5, 9, 13], ceils = [4, 8, 12, H]
+  const keep = [stairwell(s, x0 + 3, z0 + 5, ys, { fam: 'spruce' }), ...[112, 124, 136].map(x => ({ x0: x - 2, x1: x + 2, z0: z1 - 3, z1: z1 - 1 }))]
+  const r = { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1 }
+  ys.forEach((y, k) => storey(s, r, y, ceils[k], k ? 'dorm' : 'common', { keep, wood: 'dark_oak' }))
+  fireplace(s, 118, 0, z0 + 1, 'x'); fireplace(s, 130, 0, z0 + 1, 'x')
 }
+
+/* ---------------------------------------------------------------------- */
+/* Inside Memorial Hall                                                    */
+/* ---------------------------------------------------------------------- */
+
+const SANDERS_STAGE = { x: 47, z: 97 }
+/** Sanders' tiers: one block up every three out from the stage, five at most. */
+const tier = (/** @type {number} */ x, /** @type {number} */ z) => Math.max(0, Math.min(4, Math.floor((Math.hypot(x - SANDERS_STAGE.x, z - SANDERS_STAGE.z) - 6) / 3)))
+
+function memorialInside(p) {
+  const mz = 97
+  // doors from the transept into Annenberg and into Sanders
+  door(p, [NAVE.x0 - 1, 0, mz - 1], [NAVE.x0, 0, mz + 1])
+  door(p, [SANDERS.x1, 0, mz - 1], [TRANS.x0, 0, mz + 1])
+  annenberg(p)
+  memorialTransept(p)
+  sandersSeats(p)
+  towerStair(p)
+}
+
+/** Annenberg: long tables down the hall, portraits between the lancets, chandeliers. */
+function annenberg(p) {
+  const { x0, x1, z0, z1, eave } = NAVE, mz = (z0 + z1) >> 1
+  const keep = [{ x0: x0 + 1, x1: x0 + 3, z0: mz - 2, z1: mz + 2 }, { x0: x1 - 3, x1: x1 - 1, z0: mz - 2, z1: mz + 2 }]
+  storey(p, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1 }, 0, eave, 'dining', { keep, wood: 'dark_oak' })
+  const cells = []
+  for (let x = x1 - 2; x >= x0 + 4; x -= 5) cells.push(x)
+  portraits(p, cells.map(x => [x, z0 + 1]), 4, 'south')
+  portraits(p, cells.map(x => [x, z1 - 1]), 4, 'north')
+}
+
+/** The Memorial Transept: a runner between the porches, benches on the walls, lamps. */
+function memorialTransept(p) {
+  const { x0, x1, z0, z1, eave } = TRANS, mx = (x0 + x1) >> 1
+  p.box([mx - 1, 0, z0 + 1], [mx + 1, 0, z1 - 1], 'red_carpet')
+  for (let z = z0 + 3; z <= z1 - 3; z += 2) {
+    if (Math.abs(z - 97) <= 2) continue
+    p.set(x0 + 1, 0, z, stair('dark_oak', 'west')); p.set(x1 - 1, 0, z, stair('dark_oak', 'east'))
+  }
+  for (const z of [z0 + 2, z1 - 2]) for (const x of [x0 + 2, x1 - 2]) p.set(x, 0, z, 'barrel')
+  pendants(p, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1 }, eave)
+}
+
+/** Sanders Theatre: a stage by the transept, curved tiers of seats facing it. */
+function sandersSeats(p) {
+  const { cx, cz, R, x1, eave } = SANDERS, { x: sx, z: sz } = SANDERS_STAGE
+  for (let x = cx - R + 1; x < x1; x++) for (let z = cz - R + 1; z < cz + R; z++) {
+    const d = Math.hypot(x - sx, z - sz)
+    if (!sandersInside(x, z, R - 1)) continue
+    const h = tier(x, z)
+    if (d < 6) { p.set(x, -1, z, 'spruce_planks'); continue }
+    if (h) p.box([x, 0, z], [x, h - 1, z], 'dark_oak_planks')
+    if (Math.floor(d) % 3 === 1) {
+      const dx = x - sx, dz = z - sz
+      p.set(x, h, z, stair('dark_oak', Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'west' : 'east') : (dz < 0 ? 'north' : 'south')))
+    }
+  }
+  pendants(p, { x0: cx - R + 2, x1: x1 - 1, z0: cz - R + 2, z1: cz + R - 2 }, eave, tier)
+}
+
+/** A square spiral up the tower's inside from the transept floor to the clock room. */
+function towerStair(p) {
+  const { x0, x1, z0, z1 } = TOWER
+  const ring = []
+  for (let z = z0 + 1; z < z1 - 1; z++) ring.push([x0 + 1, z, 'south'])
+  for (let x = x0 + 1; x < x1 - 1; x++) ring.push([x, z1 - 1, 'east'])
+  for (let z = z1 - 1; z > z0 + 1; z--) ring.push([x1 - 1, z, 'north'])
+  for (let x = x1 - 1; x > x0 + 1; x--) ring.push([x, z0 + 1, 'west'])
+  for (let i = 0; i <= 34; i++) {
+    const [x, z, f] = ring[i % ring.length]
+    p.set(x, i, z, stair('stone_brick', f))
+    p.clear([x, i + 1, z], [x, i + 3, z])
+  }
+  const cx = (x0 + x1) >> 1, cz = (z0 + z1) >> 1
+  p.box([cx, 18, cz], [cx, 27, cz], 'iron_bars'); p.set(cx, 17, cz, WARM_LAMP)
+  p.set(cx, 38, cz + 3, LAMP)
+  for (const [x, z] of [[x1 - 2, z0 + 2], [x0 + 2, z0 + 2], [x1 - 2, z0 + 3]]) p.set(x, 35, z, 'barrel')
+  p.box([cx - 1, 35, cz - 1], [cx + 1, 35, cz + 1], 'brown_carpet')
+}
+const WARM_LAMP = 'shroomlight'
