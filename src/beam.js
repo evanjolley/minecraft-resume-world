@@ -28,6 +28,7 @@
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
+import { Matrix } from '@babylonjs/core/Maths/math.vector'
 import { Constants } from '@babylonjs/core/Engines/constants'
 import '@babylonjs/core/Meshes/thinInstanceMesh.js'
 import { HUB_BEACONS, HUB_PORTALS } from './builds/hub.js'
@@ -80,6 +81,17 @@ function layer(noa, name, half, additive) {
   mesh.isPickable = false
   mesh.applyFog = false
   mesh.alwaysSelectAsActiveMesh = true
+  /*
+   * COMPILE THE SHADER NOW, at boot. Its variant (thin instances with a
+   * per-instance colour) is used by nothing else, and a beam first draws when
+   * its beacon's chunk arrives, after the world is up: under software GL that
+   * compile was a 300 to 500 ms frame, which landed on a new visitor's first
+   * jump and threw the camera a block (test/177). One placeholder instance
+   * so the mesh has the defines it will draw with; refresh() replaces it.
+   */
+  mesh.thinInstanceSetBuffer('matrix', Matrix.Identity().toArray(), 16, false)
+  mesh.thinInstanceSetBuffer('color', new Float32Array([1, 1, 1, 1]), 4, false)
+  mat.forceCompilation(mesh, undefined, { useInstances: true })
   noa.rendering.addMeshToScene(mesh)
   return mesh
 }

@@ -1,4 +1,5 @@
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js'
 import { Color3 } from '@babylonjs/core/Maths/math.color.js'
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
@@ -510,7 +511,14 @@ function materialFor(name, custom) {
   let mat = ctx.materials.get(name)
   if (mat) return mat
   mat = ctx.noa.rendering.makeStandardMaterial(`painting-${name}`)
-  mat.diffuseTexture = textureFor(name, custom)
+  styleArt(mat, textureFor(name, custom))
+  mat.freeze()
+  ctx.materials.set(name, mat)
+  return mat
+}
+
+function styleArt(mat, tex) {
+  mat.diffuseTexture = tex
   /*
    * PAINTINGS ARE UNLIT, and this is a known divergence rather than an
    * oversight, so it is written down where somebody will find it.
@@ -563,9 +571,24 @@ function materialFor(name, custom) {
    */
   mat.zOffsetUnits = ART_DEPTH_UNITS
   mat.zOffset = ART_DEPTH_FACTOR
-  mat.freeze()
-  ctx.materials.set(name, mat)
-  return mat
+}
+
+/*
+ * COMPILE THE PAINTING SHADER AT BOOT. A painting's material can only
+ * compile once its picture has loaded, which for the hub's gate windows is
+ * after the world is up, and under software GL that compile was a 300 ms
+ * frame on a new visitor's first jump (test/177). Babylon caches a compiled
+ * shader by its defines, so a 1x1 stand-in texture styled the same way
+ * compiles the one every painting then reuses.
+ */
+function warmArtShader() {
+  const tex = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, ctx.scene, false, false)
+  const mat = ctx.noa.rendering.makeStandardMaterial('painting-warmup')
+  styleArt(mat, tex)
+  const mesh = new Mesh('painting-warmup', ctx.scene)
+  artVertexData({ w: 1, h: 1 }, [1, 0, 0]).applyToMesh(mesh)
+  mesh.setEnabled(false)
+  mat.forceCompilation(mesh, () => { mesh.dispose(); mat.dispose(); tex.dispose() })
 }
 
 /**
@@ -680,6 +703,7 @@ export function installPaintingArt(noa) {
     textures: new Map(),
     materials: new Map(),
   }
+  warmArtShader()
 
   const originalSetBlock = noa.setBlock.bind(noa)
   /*

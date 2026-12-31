@@ -64,6 +64,13 @@ const snapshot = (page) => page.evaluate(() => {
   const scene = noa.rendering.getScene()
   const body = noa.ents.getPhysics(noa.playerEntity).body
   const fade = document.getElementById('travel-fade')
+  /* noa's per-block-type base meshes for custom block shapes (slabs, walls,
+   * trapdoors): built the first time a chunk holds that type, kept for
+   * reuse, drawn only through thin instances (src/blocks.js LAZY_MESH). One
+   * per type, so bounded by the palette; listed apart from the live meshes,
+   * and an idle one is not counted as a live mesh. */
+  const template = (m) => !!m.metadata?.noa_object_base_mesh
+  const idleTemplate = (m) => template(m) && !m.thinInstanceCount
   const listeners = {}
   for (const [k, set] of window.__leak.live) if (set.size) listeners[k] = set.size
   return {
@@ -75,8 +82,9 @@ const snapshot = (page) => page.evaluate(() => {
     sceneAfter: scene.onAfterRenderObservable.observers.length,
     /* Sign text included: it lives exactly as long as its chunk
      * (src/signText.js), so it is the same after every pass (test/179). */
-    nonChunkMeshes: scene.meshes.filter(m => !/^chunk_/.test(m.name) && m.isEnabled())
+    nonChunkMeshes: scene.meshes.filter(m => !/^chunk_/.test(m.name) && m.isEnabled() && !idleTemplate(m))
       .reduce((o, m) => { const k = m.name.replace(/[\d_.:-]+$/, ''); o[k] = (o[k] ?? 0) + 1; return o }, {}),
+    templates: scene.meshes.filter(template).map(m => m.name).sort(),
     /* Far landmarks (src/vista.ts): only while in a POI that has them. */
     vista: scene.meshes.filter(m => m.name.startsWith('vista')).length
       + scene.materials.filter(m => m.name.startsWith('vista')).length,
@@ -102,9 +110,15 @@ const snapshot = (page) => page.evaluate(() => {
 
 /* The session: every kind of trip, a flight, every screen, a death. */
 async function session(page) {
+  /* Each POI's chunks finish loading before the next trip. Arriving is not
+   * loaded: under webkit's timing pass one could leave a POI before the
+   * chunks holding some block types were set, and pass two, finding them,
+   * built those types' base meshes. Waiting makes both passes see the same
+   * blocks, so pass two building any new template is a real leak. */
   for (const p of POIS) {
     await typeCommand(page, `/tp ${p.id}`)
     await arrivedAt(page, p.id)
+    await waitForChunksIdle(page, 30_000).catch(() => {})
   }
   await typeCommand(page, '/hub'); await arrivedAt(page, 'hub')
   await clickSign(page, 'bilibili'); await arrivedAt(page, 'bilibili')
@@ -195,7 +209,9 @@ test.describe('a session leaves no state behind', () => {
     await session(page)
     const second = await snapshot(page)
 
-    /* Pass two leaks nothing pass one did not already create. */
+    /* Pass two leaks nothing pass one did not already create, templates
+     * included: with every POI loaded in both passes, a second pass that
+     * builds one more is a cache that grows, not a warm one. */
     expect(second, `second pass grew state\nfirst  ${JSON.stringify(first)}\nsecond ${JSON.stringify(second)}`).toEqual(first)
 
     /* And these were never allowed to change at all. */
