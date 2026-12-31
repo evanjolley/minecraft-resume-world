@@ -40,6 +40,7 @@
  */
 import { wordRows, wordWidth } from '../lettering.js'
 import { cellHash } from '../night.js'
+import { hangPainting } from '../../paintingArt.js'
 
 export const SIZE = { w: 90, d: 80 }
 export const meta = {
@@ -175,6 +176,8 @@ function studio(s) {
   s.box([42, f + 1, z0 + 1], [44, f + 1, z0 + 1], C.black)
   s.set(43, f + 2, z0 + 1, C.black)
   s.set(43, f, z0 + 4, 'pink_wool'); s.set(43, f + 1, z0 + 5, 'pink_wool'); s.set(43, f, z0 + 5, 'pink_wool')
+  // A frame from one of the real videos, on the accent wall beside the desk.
+  hangPainting(s, [46, f + 1, z0 + 1], 'south', 'bilibili_video')
   // A shelf of books on one side wall, a plant on it.
   s.box([x1 - 1, f, z0 + 2], [x1 - 1, f + 2, z0 + 5], 'bookshelf')
   s.set(x1 - 1, f + 3, z0 + 3, 'oak_leaves')

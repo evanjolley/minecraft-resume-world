@@ -148,6 +148,15 @@ export const CUSTOM_PAINTINGS = [
     w: 3,
     h: 2,
   },
+  {
+    // A frame from one of Evan's own Bilibili videos, danmu and all, cropped
+    // from his screenshot of the watch page. 16:9 into 5x3 is 6% off.
+    name: 'bilibili_video',
+    title: 'Hey everybody, it\'s Evan again',
+    source: 'bilibili_video.png',
+    w: 5,
+    h: 3,
+  },
 ]
 
 /** name -> { name, w, h, custom:true, ... } */
