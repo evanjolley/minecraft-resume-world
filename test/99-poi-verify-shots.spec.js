@@ -123,15 +123,15 @@ const PLAN = {
     await corners(page, 'the-climb', 'climb', { cx: 37, cz: 38, h: 50, out: 20, look: 25 })
   },
   'nologo-ny': async (page) => {
-    await corners(page, 'nologo-ny', 'ny', { cx: 58, cz: 40, h: 45, out: 15, look: 15 })
-    await frame(page, 'nologo-ny', 'ny-spawn', [10, 1, 31], W, -0.35)
-    await frame(page, 'nologo-ny', 'ny-portico', [24, 1, 31], W, -0.2)
-    await frame(page, 'nologo-ny', 'ny-houston', [63, 1, 74], N, -0.45)
-    await frame(page, 'nologo-ny', 'ny-mercer', [104, 1, 18], E + 0.35, -0.4)
-    await frame(page, 'nologo-ny', 'ny-angelika', [104, 2, 62], -2.4, -0.15)
-    await frame(page, 'nologo-ny', 'ny-houston-south', [40, 1, 60], S + 0.4, -0.3)
-    await frame(page, 'nologo-ny', 'ny-court', [65, 24, 30], S, 0.2)
-    await frame(page, 'nologo-ny', 'ny-office', [45, 16, 30], W, 0.1)
+    await corners(page, 'nologo-ny', 'ny', { cx: 78, cz: 110, h: 45, out: 15, look: 15 })
+    await frame(page, 'nologo-ny', 'ny-spawn', [30, 1, 101], W, -0.35)
+    await frame(page, 'nologo-ny', 'ny-portico', [44, 1, 101], W, -0.2)
+    await frame(page, 'nologo-ny', 'ny-houston', [83, 1, 144], N, -0.45)
+    await frame(page, 'nologo-ny', 'ny-mercer', [124, 1, 88], E + 0.35, -0.4)
+    await frame(page, 'nologo-ny', 'ny-angelika', [124, 2, 132], -2.4, -0.15)
+    await frame(page, 'nologo-ny', 'ny-houston-south', [60, 1, 130], S + 0.4, -0.3)
+    await frame(page, 'nologo-ny', 'ny-court', [85, 24, 100], S, 0.2)
+    await frame(page, 'nologo-ny', 'ny-office', [65, 16, 100], W, 0.1)
   },
   'patronus-sf': async (page) => {
     // The plot is padded 20 east and 48 north (PAD in patronus-sf.js).

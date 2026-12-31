@@ -29,11 +29,22 @@
  * Nothing about clients, factories or margins.
  */
 import { wallSign, tree, paintingSlot } from '../kit.js'
-import { buildCity } from './ny-city.js'
+import { buildCity, buildExtension, tank, fireEscape, stair } from './ny-city.js'
+import { buildStreets, buildPlaces } from './ny-places.js'
 
 /* ---------------------------------------------------------------- layout */
 
+/*
+ * The corner was a 130 x 112 plot. It grew to 170 x 252 (70 north, 70
+ * south, 20 each side) for Washington Square, Grace Church, Prince St and
+ * the Haughwout Building (ny-places.js). poiGeometry centres the plot, so
+ * the corner keeps its world coordinates: everything in this file is still
+ * written in the old local coordinates and build() draws it at PAD.
+ */
 const W = 130, D = 112
+export const PAD = { x: 20, z: 70 }
+export const FULL = { w: 170, d: 252 }
+const sh = (p) => ({ ...p, x: p.x + PAD.x, z: p.z + PAD.z })
 // The building's footprint, inclusive.
 const BX0 = 33, BX1 = 93, BZ0 = 12, BZ1 = 50
 // Broadway: sidewalks and roadway along z, east (low x) of the building.
@@ -79,17 +90,23 @@ const P = {
 export const meta = {
   id: 'nologo-ny',
   title: 'No Logo, New York',
-  size: { x: W, y: 60, z: D },
+  size: { x: FULL.w, y: 60, z: FULL.d },
   groundY: 0,
   minY: -4,
   // On the Broadway sidewalk across from the portico, looking at it.
-  spawn: { x: 10, y: 0, z: 31, heading: Math.PI / 2 },
-  /** Places worth a /tp or a look, local coordinates. */
+  spawn: sh({ x: 10, y: 0, z: 31, heading: Math.PI / 2 }),
+  /** Places worth a /tp or a look, full plot coordinates. */
   places: {
-    portico: { x: 30, y: 0, z: 31, heading: Math.PI / 2 },
-    office: { x: 45, y: OFFICE, z: 30, heading: Math.PI / 2 },
-    roof: { x: 70, y: 40, z: 44, heading: Math.PI },
-    citibike: { x: 74, y: 0, z: 54, heading: Math.PI },
+    portico: sh({ x: 30, y: 0, z: 31, heading: Math.PI / 2 }),
+    office: sh({ x: 45, y: OFFICE, z: 30, heading: Math.PI / 2 }),
+    roof: sh({ x: 70, y: 40, z: 44, heading: Math.PI }),
+    roof_deck: sh({ x: 44, y: 42, z: 42, heading: -Math.PI / 4 }),
+    citibike: sh({ x: 74, y: 0, z: 54, heading: Math.PI }),
+    grace_church: { x: 40, y: 0, z: 30, heading: Math.PI },
+    arch: { x: 152, y: 0, z: 22, heading: Math.PI },
+    fountain: { x: 152, y: 0, z: 46, heading: Math.PI },
+    prince_st: { x: 40, y: 0, z: 190, heading: 0 },
+    haughwout: { x: 40, y: 0, z: 233, heading: -Math.PI / 2 },
   },
 }
 
@@ -302,15 +319,8 @@ function angelika(s) {
 
 function houstonDetails(s) {
   const z = BZ1 + 1
-  // Fire escape on bays 2-3: landings every storey, a rail on each.
-  for (const y of [13, 17, 21, 25, 30, 34]) {
-    for (let x = BX0 + 18; x <= BX0 + 33; x++) {
-      s.set(x, y - 1, z, 'polished_blackstone_brick_slab_top')
-      s.set(x, y - 1, z + 1, 'polished_blackstone_brick_slab_top')
-      s.set(x, y, z + 1, 'polished_blackstone_brick_slab')
-    }
-  }
-  for (let y = 12; y <= 34; y++) s.set(BX0 + 33, y, z + 1, 'polished_blackstone_brick_slab_top')
+  // Fire escape on bays 2-3.
+  fireEscape(s, (u, k) => [u, BZ1 + k], [BX0 + 18, BX0 + 33], [13, 17, 21, 25, 30, 34], 'x')
   // Box awnings over the shop bays.
   for (let u = 0; u < BX1 - BX0 + 1; u++) {
     const b = bayOf(u, BX1 - BX0 + 1, 7)
@@ -463,23 +473,32 @@ function groundFloor(s) {
 /* ------------------------------------------------------------ the roof */
 
 function roof(s) {
-  // A timber water tank on steel legs, the NoHo skyline's one object.
-  const cx = 82, cz = 24, r = 3
-  for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) s.pillar(cx + dx, cz + dz, 40, 42, 'polished_blackstone')
-  for (let y = 43; y <= 48; y++) {
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        const d = Math.hypot(dx, dz)
-        if (d <= r + 0.3) s.set(cx + dx, y, cz + dz, y === 43 ? 'spruce_planks' : d > r - 0.8 ? 'spruce_planks' : 'air')
-      }
-    }
-  }
-  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.abs(dx) + Math.abs(dz) <= 3) s.set(cx + dx, 49, cz + dz, 'spruce_slab')
-  s.set(cx, 50, cz, 'spruce_slab')
+  tank(s, 82, 24, 40)
   // The stair's head house.
   s.hollow([88, 39, 13], [92, 43, 21], { walls: 'bricks', ceiling: 'stone_bricks' })
   s.clear([89, 40, 21], [90, 41, 21])
   s.clear([89, 40, 14], [91, 42, 20])
+  // A timber deck by the Broadway/Houston corner, standing at y 42 so the
+  // copper parapet (y 39..41) is below eye level. Half steps up its north side.
+  const [x0, x1, z0, z1] = [37, 50, 37, 47]
+  s.box([x0, 40, z0], [x1, 41, z1], 'spruce_planks')
+  for (const x of [48, 49]) {
+    s.set(x, 40, 34, 'spruce_slab')
+    s.set(x, 40, 35, 'spruce_planks')
+    s.set(x, 40, 36, 'spruce_planks'); s.set(x, 41, 36, 'spruce_slab')
+  }
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) {
+      const edge = x === x0 || x === x1 || z === z0 || z === z1
+      if (!edge || (z === z0 && (x === 48 || x === 49))) continue
+      s.set(x, 42, z, 'spruce_fence')
+      if ((x - x0) % 4 === 0 && (z === z0 || z === z1)) s.set(x, 43, z, 'lantern')
+      if ((z - z0) % 5 === 0 && (x === x0 || x === x1)) s.set(x, 43, z, 'lantern')
+    }
+  }
+  // Benches facing the view: south down Houston, east across Broadway.
+  for (let x = 40; x <= 46; x++) s.set(x, 42, 45, stair('spruce', 'north'))
+  for (let z = 39; z <= 43; z++) s.set(x0 + 1, 42, z, stair('spruce', 'west'))
 }
 
 /* --------------------------------------------------------------- street */
@@ -583,9 +602,14 @@ function streetFurniture(s) {
 
 /* ---------------------------------------------------------------- build */
 
-export function build(s) {
+export function build(root) {
+  root.box([0, -1, 0], [FULL.w - 1, -1, FULL.d - 1], P.walk)
+  buildStreets(root)
+  const s = root.at(PAD.x, 0, PAD.z, 'nologo-ny/corner')
   streets(s)
-  buildCity(s, { W, D })
+  buildCity(s, { W, D, off: [PAD.x, PAD.z] })
+  buildExtension(root, { W: FULL.w, D: FULL.d })
+  buildPlaces(root)
   floors(s)
   court(s)
   facades(s)

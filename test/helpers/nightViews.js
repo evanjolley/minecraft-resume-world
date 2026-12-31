@@ -51,9 +51,9 @@ export const NIGHT_VIEWS = {
   ],
   'nologo-ny': [
     spawn('nologo-ny', 'ny-spawn'),
-    { name: 'ny-office', kind: 'interior', at: [45, 16, 30], heading: W, pitch: 0.1 },
-    { name: 'ny-houston', kind: 'outdoor', at: [63, 1, 74], heading: N, pitch: -0.45 },
-    { name: 'ny-aerial', kind: 'outdoor', at: [115, 45, 89], heading: Math.atan2(-57, -49), pitch: 0.35 },
+    { name: 'ny-office', kind: 'interior', at: [65, 16, 100], heading: W, pitch: 0.1 },
+    { name: 'ny-houston', kind: 'outdoor', at: [83, 1, 144], heading: N, pitch: -0.45 },
+    { name: 'ny-aerial', kind: 'outdoor', at: [135, 45, 159], heading: Math.atan2(-57, -49), pitch: 0.35 },
   ],
   'patronus-sf': [
     spawn('patronus-sf', 'sf-spawn'),
