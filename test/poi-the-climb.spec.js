@@ -3,8 +3,8 @@
  *
  * Node side: the route obeys the measured jump table (checkJumps), every pad
  * stands on something with four blocks of air over it, every water block is
- * held in, and every pad from the second of a stage on has water under it
- * or is a crossing pad over the moat.
+ * held in, and nothing above the ground is there to catch a fall (the run
+ * in src/climbRun.js resets a miss instead; test/192-climb-modes.spec.js).
  *
  * Browser side: every jump played from a standstill in the test-only preview
  * world (test/helpers/previewWorld.js, id 'climb'), with the same player as
@@ -19,6 +19,11 @@ import { fakeStamper } from './helpers/fakeStamper.js'
 import * as climb from '../src/builds/poi/the-climb.js'
 
 const gaps = climb.gaps
+/** The moat: the two corridors, dug at ground level. */
+const isMoat = (k) => {
+  const [x, , z] = k.split(',').map(Number)
+  return (x >= 35 && x <= 37) || (z >= 38 && z <= 40)
+}
 
 nodeTest.describe('the climb POI, measured', () => {
   nodeTest('no jump breaks the measured table', () => {
@@ -26,7 +31,7 @@ nodeTest.describe('the climb POI, measured', () => {
     expect(climb.JUMPS.length).toBeGreaterThan(80)
   })
 
-  nodeTest('pads, headroom, held water, nets', () => {
+  nodeTest('pads, headroom, held water, no catchers', () => {
     const s = fakeStamper(climb.meta.size)
     climb.build(s)
     const at = s.get
@@ -47,26 +52,14 @@ nodeTest.describe('the climb POI, measured', () => {
         if (at(x + dx, y + dy, z + dz) === 'air') bad.push(`water leaks at (${x}, ${y}, ${z})`)
       }
     }
-    /* A net under every pad more than three above its island, except the
-     * crossing pad at the end of a stage, whose miss goes down the corridor
-     * into the moat. */
-    for (const r of climb.ROUTE.slice(1)) {
-      for (const pad of r.pads.slice(1, -1)) {
-        /* A fall of three or less onto the island costs nothing anyway. */
-        if (pad.y - r.start.y <= 3) continue
-        /* A pad on the island's rim beside a corridor cannot sit over water
-         * (the rim has air on its outer side); a miss there falls into the
-         * corridor and the moat, or a few blocks onto the rim. */
-        const nearCorridor = (pad.x1 >= 33 && pad.x0 <= 41) || (pad.z1 >= 36 && pad.z0 <= 42)
-        if (nearCorridor) continue
-        let found = false
-        for (let y = pad.y - 1; y >= pad.y - 14 && !found; y--) {
-          const k = at(pad.x0, y, pad.z0)
-          if (k === 'water') found = true
-          else if (k !== 'air' && y < pad.y - 1) break
-        }
-        if (!found) bad.push(`stage ${r.stage} pad ${JSON.stringify(pad)} has no net under it`)
-      }
+    /* NO CATCHERS: the course reads clean. Nothing under any pad that is
+     * there to break a fall (water, hay, slime, honey, cobweb, powder snow)
+     * anywhere above the ground; src/climbRun.js resets a fall instead. The
+     * moat at ground level (y < 0) is landscape and the summit's dive pool. */
+    const CATCH = new Set(['water', 'hay_block', 'slime_block', 'honey_block', 'cobweb', 'powder_snow'])
+    for (const [k, v] of s.map) {
+      const [, y] = k.split(',').map(Number)
+      if (CATCH.has(v) && y >= -1 && !(v === 'water' && y < 0 && isMoat(k))) bad.push(`catcher ${v} at (${k})`)
     }
     expect(bad.slice(0, 15).join('\n'), `${bad.length} problems`).toBe('')
   })

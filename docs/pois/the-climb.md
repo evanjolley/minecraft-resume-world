@@ -23,10 +23,18 @@ Status: design complete. This is not a real place, so the "research" is the corp
 | stages 1-2 | walking jumps only: flat gaps <= 2, rising gaps <= 1 | anyone who has never pressed sprint gets started |
 | stages 3-8 | sprint: flat gaps <= 3, rising gaps <= 2 | the real Minecraft parkour feel |
 | everywhere | no 4-gaps, no neo/ladder tricks, no blind jumps | fair to first-time visitors |
-| checkpoint | at the end of every stage, a 3x3 landing with a light and a respawn point | falling never costs more than one stage |
+| checkpoint | at the end of every stage, a lit landing with a respawn anchor in its floor | in easy mode, falling never costs more than one stage |
 | height | 7 blocks per stage, 9 stages, summit at y ~63 | inside the 64-block air budget (ground 136, ceiling 200) |
 
-Fall safety: a `hay_block` or water pool under each stage's lowest jumps, so a fall in the first stages lands soft; later stages drop you to the last checkpoint by respawn.
+## Easy and hard (src/climbRun.js)
+
+Evan, 2026-12-30: choose easy or hard at the start; no catcher blocks under the sections in either mode.
+
+- **Choosing.** Two standing oak signs on the gravel just in front of the start pad, reading Easy and Hard, facing the walk in. Right-click one to start a run in that mode; the checkpoint goes back to the start. Clicking a sign again later starts over, which is also how you switch. A trip into the climb (hub sign, /tp, AI Evan) clears the run, so every visit starts at the signs. Before any choice the course behaves as hard.
+- **Checkpoints (easy).** Every landing (the lit square a stage ends on) has a respawn anchor set flush into its floor, so it never blocks a jump. Right-click it and it becomes your checkpoint: the action bar says "Checkpoint set", with the anchor's place sound and a puff of its particles. In hard mode the anchor only says "No checkpoints in Hard mode".
+- **Falls.** The route never goes down, so a body in the air more than two blocks under the last block it stood on has missed. It is put back on its checkpoint (easy) or the start pad (hard), in the middle of the pad, velocity zeroed, facing the stage's first jump. That happens before fall damage could start, so a miss costs time and never health, in adventure and survival alike. Falls from ground level (walking into the moat) do not count. Creative, spectator and flying players are left alone.
+- **No catchers.** The water nets dug into each island under the route are gone, and so is the pool under stage 1. The moat at ground level stays: it is the landscape and the dive pool under the summit's board. Once you stand on the summit the run is done and falls are free, so the dive works; landing back on the ground starts a fresh attempt in the same mode.
+- **No teleport bugs.** The reset is the same in-world move /tp uses (src/main.js movePlayer: same dimension, fall tracking cleared, floor hold), not a trip, so it never fades, never changes world, never tells AI Evan you travelled. It does nothing during a trip's fade, while the floor hold has you, or while dead. A reload mid-run saves your checkpoint (or the start) as your position, so you come back on it even if you were mid-air. test/192-climb-modes.spec.js proves all of this.
 
 ## Recommended scale and form
 

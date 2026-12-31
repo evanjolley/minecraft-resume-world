@@ -76,6 +76,7 @@ import { entitiesInBox } from './entityBox.js'
 import { installGamemode } from './gamemode.js'
 import { installCommands } from './commands.js'
 import { installTravel, useTravelSign } from './travel.js'
+import { installClimbRun } from './climbRun.js'
 import { installRenderWatchdog } from './renderWatchdog.js'
 import { HUB, poiOfDimension } from './poi.js'
 import { installBugReport } from './bugReport.js'
@@ -560,6 +561,8 @@ const gamemode = installGamemode({ flight: movement.flight, perspective, held })
  */
 /* Every far move ends held in the air until the floor under it is live
  * (src/floorHold.js); respawn.js uses the same hold. */
+/* src/climbRun.js, installed once titles exist; read by the right-click seam. */
+let climbRun = null
 const floorHold = installFloorHold(noa, {
   isFlying: () => movement.flight.flying, isDead: () => survival.dead,
 })
@@ -689,6 +692,8 @@ const interaction = installInteraction(noa, inventory,
     useBlock: (id, pos) => inventoryScreen.useBlock(id, pos)
       // A hub travel sign is a door, not text to edit: it goes first.
       || useTravelSign(pos)
+      // The climb's Easy and Hard signs and its checkpoint anchors.
+      || (climbRun?.use(pos) ?? false)
       // Fence gates and wooden trapdoors open and close (blocks.js part 3).
       || (authority.caps().mayBuild && usePart3Block(noa, id, pos))
       // A chest opens its 27 or 54 slots, and its lid with them.
@@ -1015,6 +1020,14 @@ const commands = installCommands(chat, authority, {
 const titles = installTitles(noa)
 installTitleCommand(chat, titles, {
   playerName: () => roster.displayNameOf(LOCAL_ID), isOperator: () => authority.isOperator(),
+})
+
+/* The climb's easy and hard modes, checkpoints and fall resets
+ * (src/climbRun.js). Assigned to the `let` the right-click seam reads. */
+climbRun = installClimbRun(noa, {
+  dimensions, travel, teleport: movePlayer, survival, floorHold,
+  flying: () => movement.flight.flying, gamemode: () => authority.gamemode,
+  titles, sounds, particles,
 })
 
 /*
@@ -1383,6 +1396,7 @@ travel.onTravel(() => {
 const { restored } = persist.attach({
   inventory, sky, authority, dimensions, teleport: movePlayer, spawn: SPAWN,
   playerEntity: () => noa.playerEntity, camera: noa.camera,
+  placeOverride: () => climbRun?.savedPlace() ?? null,
 })
 // A fresh visitor lands in the hub looking at the sign ring, not at the grass.
 if (!restored) noa.camera.heading = HUB.facing * Math.PI / 180
@@ -1496,6 +1510,8 @@ noa.on('beforeRender', function dropLoadingCard() {
 
 window.noa = noa
 window.game = {
+  /* src/climbRun.js: mode, checkpoint, layout(), reset(), _reset(). */
+  climb: climbRun,
   /* src/floorHold.js: { hold, floorLive, holding }, for the specs. */
   floorHold,
   /*
