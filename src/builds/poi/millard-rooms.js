@@ -32,12 +32,12 @@ export function lightGrid(s, x0, x1, z0, z1, y, step = 4, key = LAMP) {
  * Pendant lamps hung on rods from a high ceiling, the lamp at y.
  * @param {S} s @param {Room} r @param {number} y
  */
-export function pendants(s, r, y, step = 4) {
+export function pendants(s, r, y, step = 4, key = 'lantern_hanging') {
   const { x0, x1, z0, z1, ceil } = r
   const sx = x0 + Math.min(step >> 1, (x1 - x0) >> 1), sz = z0 + Math.min(step >> 1, (z1 - z0) >> 1)
   for (let x = sx; x <= x1; x += step) for (let z = sz; z <= z1; z += step) {
     s.box([x, y + 1, z], [x, ceil - 1, z], 'iron_bars')
-    s.set(x, y, z, LAMP)
+    s.set(x, y, z, key)
   }
 }
 

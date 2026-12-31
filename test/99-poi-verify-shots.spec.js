@@ -71,9 +71,10 @@ async function go(page, id) {
   if (process.env.CITY_LIT_SCALE) await page.evaluate((v) => { globalThis.__cityLitScale = v }, Number(process.env.CITY_LIT_SCALE))
   await page.evaluate(() => window.game.chat?.close?.())
   await page.keyboard.press('Slash')
-  await page.keyboard.type(`tp ${id}`)
+  const place = id.replace(/-rooms$/, '')
+  await page.keyboard.type(`tp ${place}`)
   await page.keyboard.press('Enter')
-  await expect.poll(() => page.evaluate(() => window.game.travel.currentPlace()), { timeout: 20000 }).toBe(id)
+  await expect.poll(() => page.evaluate(() => window.game.travel.currentPlace()), { timeout: 20000 }).toBe(place)
   await waitTicks(page, 30)
   await photoMode(page)
   // TIME=midnight, noon or a tick count. Set straight on the sky so no chat
@@ -109,6 +110,27 @@ const PLAN = {
     await aim('omaha-bridge', [140, 12, 260], [40, 25, 207])
     await aim('omaha-bridge-approach', [150, 2, 140], [150, 12, 190])
     await frame(page, 'omaha', 'omaha-state-line', [48, 17, 207], E, 0.25)
+  },
+  // Inside Millard North and the district's other interiors (POI=omaha-rooms, TIME=midnight).
+  'omaha-rooms': async (page) => {
+    const M = 340
+    const at = (from, to) => Math.atan2(to[0] - from[0], to[2] - from[2])
+    const aim = async (name, from, to, pitch = -0.08) => frame(page, 'omaha', name, from, at(from, to), pitch)
+    await aim('rooms-gym', [M + 73, 0, 22], [M + 106, 0, 44])
+    await aim('rooms-classroom', [M + 50, 0, 24], [M + 46, 0, 16])
+    await aim('rooms-hallway', [M + 55, 0, 18], [M + 55, 0, 60], 0)
+    await aim('rooms-cafeteria', [M + 68, 0, 78], [M + 100, 0, 56])
+    await aim('rooms-library', [M + 119, 0, 78], [M + 142, 0, 56])
+    await aim('rooms-lab', [M + 77, 0, 106], [M + 70, 0, 87])
+    await aim('rooms-auditorium', [M + 156, 6, 62], [M + 190, 2, 62], 0.1)
+    await aim('rooms-back-hall', [M + 70, 0, 82], [M + 140, 0, 82], 0)
+    await aim('rooms-commons', [M + 44, 0, 124], [M + 60, 3, 113], -0.15)
+    await aim('rooms-stairwell', [M + 59, 0, 100], [M + 64, 3, 106], -0.25)
+    await aim('rooms-aux-gym', [M + 77, 0, 189], [M + 136, 2, 197])
+    await aim('rooms-band', [M + 120, 0, 184], [M + 104, 0, 160])
+    await aim('rooms-pool', [M + 118, 0, 21], [M + 143, 0, 41])
+    await aim('rooms-kingdoms', [235, -9, 170], [235, -9, 200])
+    await aim('rooms-mutual-lobby', [167, 0, 54], [180, 2, 70])
   },
   harvard: async (page) => {
     const X = 106   // harvard.js DX: the Science Center frame sits 106 in, Memorial Hall east of it

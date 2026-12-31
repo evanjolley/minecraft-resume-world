@@ -324,9 +324,12 @@ function northBlock(s) {
  * west from the wing (z 49..52 and 81..84), one north-south (x 143..147).
  */
 function northRooms(s) {
-  const C = TOP
-  s.box([70, 0, 16], [145, C - 1, 18], P.panel)                 // dead space round the gym and pool
-  s.box([110, 0, 19], [115, C - 1, 47], P.panel)
+  const C = FLOOR2
+  // a drop ceiling at the wing's height everywhere but the tall rooms
+  for (const [a, b] of [[[67, 16], [69, 48]], [[70, 49], [109, 53]], [[110, 44], [146, 53]], [[147, 16], [195, 44]],
+    [[193, 45], [195, 79]], [[105, 54], [117, 79]], [[67, 80], [195, 107]], [[146, 54], [146, 79]]]) s.box([a[0], C, a[1]], [b[0], TOP - 1, b[1]], P.roof)
+  s.box([70, 0, 16], [145, TOP - 1, 18], P.panel)                 // dead space round the gym and pool
+  s.box([110, 0, 19], [115, TOP - 1, 47], P.panel)
   // walls
   wall(s, [110, 48], [146, 48]); wall(s, [67, 53], [146, 53])
   wall(s, [146, 16], [146, 47]); wall(s, [146, 54], [146, 80])
@@ -350,9 +353,9 @@ function northRooms(s) {
   lockerRoom(s, R(153, 173, 16, 39)); lockerRoom(s, R(175, 195, 16, 39))
   wall(s, [174, 16], [174, 39])
   storage(s, R(193, 195, 46, 79))
-  s.rect([67, 54], [104, 79], -1, P.commons); cafeteria(s, R(67, 104, 54, 79))
+  s.rect([67, 54], [104, 79], -1, P.commons); cafeteria(s, { ...R(67, 104, 54, 79), ceil: TOP })
   kitchen(s, R(106, 116, 54, 79))
-  library(s, R(118, 145, 54, 79))
+  library(s, { ...R(118, 145, 54, 79), ceil: TOP })
   const kinds = [lab, classroom, art, lab, music, classroom, lab, classroom, art, classroom]
   row.forEach(([x0, x1], i) => { kinds[i % kinds.length](s, R(x0, x1, 86, 107), i); door(s, ((x0 + x1) >> 1), 0, 85, 'z', 2) })
   weights(s, { x0: 117, x1: 147, z0: 3, z1: 14, y: 0, ceil: 5 })
@@ -393,8 +396,8 @@ function gym(s, x0, z0) {
     s.box([x, 11, z0], [x + 2, 12, z0], P.glass)
     s.box([x, 11, z1], [x + 2, 12, z1], P.glass)
   }
-  pendants(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 5, z1: z1 - 5, y: 0, ceil: H }, 4)
-  pendants(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1, y: 0, ceil: H }, 7, 8)
+  pendants(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 5, z1: z1 - 5, y: 0, ceil: H }, 5)
+  for (const z of [z0 + 2, z1 - 2]) pendants(s, { x0: x0 + 3, x1: x1 - 3, z0: z, z1: z, y: 0, ceil: H }, 7)
 }
 
 /** Court lines: boundary, centre line, centre circle. */
@@ -438,7 +441,7 @@ function natatorium(s, x0, z0) {
   for (let z = pz0; z <= pz1; z += 3) s.set(px0 - 2, 0, z, 'smooth_quartz_slab')
   s.box([x1 - 2, 0, z1 - 2], [x1 - 2, 1, z1 - 2], 'iron_bars'); s.set(x1 - 2, 2, z1 - 2, stairs('spruce', 'west'))
   for (let x = x0 + 4; x < x1 - 2; x += 5) s.set(x, 6, z1 - 1, 'blue_wall_banner_north')
-  pendants(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1, y: 0, ceil: H }, 4)
+  pendants(s, { x0: x0 + 1, x1: x1 - 1, z0: z0 + 1, z1: z1 - 1, y: 0, ceil: H }, 5)
 }
 
 /** Auditorium: a raked hall facing a stage on its west end. */
@@ -462,7 +465,7 @@ function auditorium(s, x0, z0) {
   for (let x = x0 + 2; x < x1 - 1; x += 4) for (let z = z0 + 3; z < z1 - 1; z += 4) {
     const y = feet(x) + 4
     s.box([x, y + 1, z], [x, H - 1, z], 'iron_bars')
-    s.set(x, y, z, LAMP)
+    s.set(x, y, z, 'lantern_hanging')
   }
   s.box([x0 + 1, 0, z0 + 2], [x0 + 1, 0, z1 - 2], stairs('spruce', 'east'))
   s.box([x0 + 2, 0, z0 + 2], [x0 + 3, 0, z1 - 2], 'red_carpet')
@@ -494,7 +497,8 @@ function southWing(s) {
  * the aux gym in the tail, the weight room, band room and choir room.
  */
 function southRooms(s) {
-  const C = TOP
+  const C = FLOOR2
+  s.box([67, C, 134], [148, TOP - 1, 185], P.roof)                 // drop ceiling
   const R = (x0, x1, z0, z1) => ({ x0, x1, z0, z1, y: 0, ceil: C })
   wall(s, [67, 151], [148, 151]); wall(s, [67, 156], [148, 156])
   wall(s, [95, 157], [95, 185]); wall(s, [100, 157], [100, 185]); wall(s, [124, 157], [124, 185])
@@ -517,7 +521,7 @@ function southRooms(s) {
     s.box([80, 2 - r, 199 - r], [133, 2 - r, 199 - r], stairs('spruce', 'south'))
   }
   for (let x = 78; x < 136; x += 6) s.set(x, 6, 187, 'blue_wall_banner_south')
-  pendants(s, g, 4)
+  pendants(s, g, 5)
   door(s, 97, 0, 186, 'z', 2, 3)
 }
 

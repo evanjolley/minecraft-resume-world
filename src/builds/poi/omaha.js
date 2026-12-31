@@ -492,12 +492,10 @@ function kingdoms(s, cx, cz) {
     s.pillar(cx + dx, cz + dz, FLOOR + 1, FLOOR + 4, 'mangrove_log')
     s.box([cx + dx - 1, FLOOR + 5, cz + dz - 1], [cx + dx + 1, FLOOR + 5, cz + dz + 1], 'mangrove_leaves')
   }
-  // moonlight: green glow lamps hung low on rods from the cave roof, a boardwalk
-  // loop with rails, ferns on the mud
-  for (let dx = -Rk + 2; dx <= Rk - 2; dx += 4) for (let dz = -Rk + 2; dz <= Rk - 2; dz += 4) {
-    if (Math.hypot(dx, dz) > Rk - 1) continue
-    s.box([cx + dx, FLOOR + 4, cz + dz], [cx + dx, CEIL - 1, cz + dz], 'iron_bars')
-    s.set(cx + dx, FLOOR + 3, cz + dz, 'verdant_froglight')
+  // moonlight: glowing patches set flush in the mud, the only light down here
+  for (let dx = -Rk + 3; dx <= Rk - 3; dx += 7) for (let dz = -Rk + 3; dz <= Rk - 3; dz += 7) {
+    if (Math.hypot(dx, dz) > Rk - 2) continue
+    s.set(cx + dx, FLOOR, cz + dz, 'verdant_froglight')
   }
   for (let a = 0; a < Math.PI * 2; a += 0.01) for (const r of [14, 15, 16]) {
     const x = cx + Math.round(Math.cos(a) * r), z = cz + Math.round(Math.sin(a) * r)
