@@ -173,11 +173,13 @@ export async function audit(id, { root = process.cwd() } = {}) {
   /* ROOMS: floor-level cells with a ceiling overhead, grouped per layer; a group counts when walls ring most of it. */
   const { x0, z0, x1, z1 } = g.area
   const roofed = (x, y, z) => { for (let yy = y + 2; yy <= y + LIMITS.ceiling; yy++) if (at(x, yy, z).roof) return true; return false }
-  const shut = (x, y, z) => [y, y + 1].some(yy => at(x, yy, z).wall || at(x, yy, z).kind === 'door')
+  /* Furniture (decor) is part of the room, never its wall: furnishing a room must not split or drop it. */
+  const solid = (/** @type {Cell} */ c) => c.fill && !c.decor
+  const shut = (x, y, z) => [y, y + 1].some(yy => (at(x, yy, z).wall && !at(x, yy, z).decor) || at(x, yy, z).kind === 'door')
   const doorway = (x, y, z) => (shut(x - 1, y, z) && shut(x + 1, y, z)) || (shut(x, y, z - 1) && shut(x, y, z + 1))
   const covered = (x, y, z) => {
     const c = at(x, y, z), b = at(x, y - 1, z)
-    return !c.fill && c.kind !== 'door' && c.kind !== 'water' && !at(x, y + 1, z).fill && b.kind === 'block' && b.hi >= 1
+    return !solid(c) && c.kind !== 'door' && c.kind !== 'water' && !solid(at(x, y + 1, z)) && b.kind === 'block' && b.hi >= 1
       && roofed(x, y, z) && !doorway(x, y, z)
   }
   const placeNames = Object.entries(g.places)
@@ -196,11 +198,12 @@ export async function audit(id, { root = process.cwd() } = {}) {
     const edges = cells.flatMap(([cx, cz]) => DIRS.map(([dx, dz]) => [cx + dx, cz + dz]))
       .filter(([nx, nz]) => nx < x0 || nz < z0 || nx > x1 || nz > z1 || !taken[ix(nx, y, nz)] || !covered(nx, y, nz))
     if (cells.length < LIMITS.minArea || edges.filter(([nx, nz]) => shut(nx, y, nz)).length < LIMITS.walled * edges.length) continue
-    let decor = 0, dark = 0, reach = false, dry = false
+    let decor = 0, dark = 0, floor = 0, reach = false, dry = false
     for (const [cx, cz] of cells) {
       for (let yy = y; yy <= y + 5; yy++) { const k = at(cx, yy, cz); decor += k.decor ? 1 : 0; if (k.fill && !k.decor) break }
       const i = ix(cx, y, cz)
-      dark += light[i] < LIMITS.lit ? 1 : 0
+      const open = !at(cx, y, cz).opaque   // a bookshelf is furniture, not a dark patch of floor
+      floor += open ? 1 : 0; dark += open && light[i] < LIMITS.lit ? 1 : 0
       reach ||= reachedAll[i] === 1; dry ||= reachedDry[i] === 1
     }
     const xs = cells.map(c => c[0]), zs = cells.map(c => c[1])
@@ -208,7 +211,7 @@ export async function audit(id, { root = process.cwd() } = {}) {
     const mid = { x: (min.x + max.x) / 2, y: min.y, z: (min.z + max.z) / 2 }
     const near = placeNames.map(([n, p]) => [n, Math.hypot(p.x - mid.x, (p.y ?? 0) - mid.y, p.z - mid.z)])
       .sort((a, b) => Number(a[1]) - Number(b[1]))[0]
-    const density = decor / cells.length, darkPct = Math.round(100 * dark / cells.length)
+    const density = decor / cells.length, darkPct = Math.round(100 * dark / Math.max(1, floor))
     rooms.push({ id: `${id}#${rooms.length + 1}`, layer: min.y, bounds: { min, max }, area: cells.length,
       reachable: reach, swimOnly: reach && !dry, decor, density: Math.round(density * 100) / 100, darkPct,
       near: near ? `${near[0]} (${Math.round(Number(near[1]))})` : '-',

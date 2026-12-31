@@ -28,6 +28,12 @@ test.describe('rooms', () => {
     } finally { LIMITS.walled = walled }
   })
 
+  test('furniture never drops a room: the Science Center slab floor is still found', async () => {
+    const r = await audit('harvard')
+    const floor = r.rooms.find(m => m.layer === 5 && m.bounds.min.x === 119 && m.bounds.min.z === 7)
+    expect(floor?.area).toBeGreaterThan(1000)
+  })
+
   for (const id of IDS) {
     // TODO(room pass): drop fixme per POI as its fix pass lands.
     const run = id === 'omaha' ? test : test.fixme
