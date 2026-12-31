@@ -87,10 +87,11 @@ export function build(s) {
 }
 
 /*
- * THE PHOTOGRAPH OF THE REAL SCHOOL, for comparison. Evan asked for a
- * painting of millardnorth2.webp hung beside the build "so that people can
- * compare what AI built to the real thing". It hung on the old chapter 1
- * plaza; this is its home now.
+ * THE HOMETOWN PHOTOGRAPH. Evan first asked for a photo of the real school
+ * hung beside the build "so that people can compare what AI built to the
+ * real thing". That photo had no licence, so the frame now holds a public
+ * domain photo of the Millard water tower (docs/paintings.md, Licensing).
+ * It hung on the old chapter 1 plaza; this is its home now.
  *
  * WHERE: a freestanding wall on the lawn north of the drop-off loop, facing
  * the street (east), so from the arrival point the picture sits about 33
@@ -114,7 +115,7 @@ function photograph(s) {
     s.set(x, 3, z, z === z0 || z === z1 ? P.lamp : 'polished_andesite')
   }
   hangPainting(s, PHOTO.pic, 'east', 'millard_north')
-  wallSign(s, ...PHOTO.sign, 'east', ['', 'The real', 'Millard North', ''])
+  wallSign(s, ...PHOTO.sign, 'east', ['', 'Millard,', 'Omaha', ''])
 }
 
 /* ---------------------------------------------------------------------- */

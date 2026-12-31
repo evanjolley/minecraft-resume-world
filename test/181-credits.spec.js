@@ -54,9 +54,10 @@ test('every attributed asset has a credit entry with a URL and a licence', () =>
   expect(TEXTURES.length).toBeGreaterThanOrEqual(2)
   for (const p of PHOTOS) {
     expect(p.author, p.title).toBeTruthy()
-    expect(p.licence, p.title).toMatch(/^CC(0| BY)/)
+    expect(p.licence, p.title).toMatch(/^(CC(0| BY)|public domain$)/)
     expect(p.url, p.title).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/)
-    expect(p.modified, p.title).toBeTruthy()
+    // A CC BY photo must say what was changed; a public-domain one need not.
+    if (p.licence !== 'public domain') expect(p.modified, p.title).toBeTruthy()
     for (const f of p.files) expect(() => readFileSync(new URL(`../paintings-src/${f}`, import.meta.url)), f).not.toThrow()
   }
   for (const s of SOUNDS) {

@@ -1,12 +1,19 @@
 /*
- * THE PHOTOGRAPH OF THE REAL SCHOOL, HUNG AT THE OMAHA POI.
+ * THE HOMETOWN PHOTOGRAPH, HUNG AT THE OMAHA POI.
+ *
+ * It began as a photo of the real school, for comparison with the build.
+ * That photo had no licence, so the frame now holds a public-domain photo
+ * of the Millard water tower (Dmartin969, Wikimedia Commons) captioned
+ * "Millard, Omaha". It is a hometown picture, not the school: the side by
+ * side comparison the owner first asked for is gone until a free photo of
+ * the school turns up. Everything below about where it hangs still holds.
  *
  * It lived on the old chapter 1 plaza until the overworld became the hub;
  * now it stands on the lawn in front of src/builds/poi/omaha.js, facing the
  * street, so the arrival view holds the picture and the built entrance.
  *
  * ------------------------------------------------------------------------
- * The owner's ask was a comparison: "a painting of millardnorth2.webp in
+ * The owner's first ask was a comparison: "a painting of millardnorth2.webp in
  * front of the build so that people can compare what AI built to the real
  * thing." So there are two claims here and they fail in different ways.
  *
@@ -37,6 +44,8 @@ import {
   bootWorld, resetWorld,
 } from './helpers/world.js'
 import { POI_BY_ID, poiGeometry, POI_GROUND_Y } from '../src/poi.js'
+import { CUSTOM_PAINTINGS } from '../src/paintings.js'
+import PHOTO_CREDITS from '../paintings-src/credits.json' with { type: 'json' }
 
 /* ------------------------------------------------------------------ *
  * THIS FILE BOOTS ITS OWN PAGE, and it is the only one in the suite that
@@ -129,7 +138,7 @@ const keyAt = (page, [x, y, z]) => page.evaluate(
 const paintingAt = (page, [x, y, z]) => page.evaluate(
   ([a, b, c]) => window.game.paintings.paintingAt(a, b, c), [x, y, z])
 
-test.describe('the photograph of the real school', () => {
+test.describe('the hometown photograph', () => {
   test('hangs on a wall of its own, on the lawn', async ({ page }) => {
     await waitTicks(page, 5)
 
@@ -158,7 +167,7 @@ test.describe('the photograph of the real school', () => {
     }, [SURFACE_Y, x0, x1, z0, z1])
 
     // The sample, before the claim. Six cells for a 3x2 and not one more.
-    expect(cells.length, 'six painting cells in front of the school').toBe(PIC.w * PIC.h)
+    expect(cells.length, 'six painting cells in front of the school building').toBe(PIC.w * PIC.h)
 
     /* All six face EAST, toward the street the visitor arrives on. */
     expect([...new Set(cells.map(c => c.key))], 'all six face east')
@@ -200,6 +209,12 @@ test.describe('the photograph of the real school', () => {
       const hung = await paintingAt(page, anchor)
       expect(hung, `a painting is registered at ${anchor}`).not.toBeNull()
       expect(hung.name).toBe('millard_north')
+      /* What hangs there is the Millard water tower, a hometown photo, not the
+       * school: the row says so and so does its credit. */
+      const row = CUSTOM_PAINTINGS.find(p => p.name === hung.name)
+      expect(row?.title, 'captioned as the hometown').toBe('Millard, Omaha')
+      expect(PHOTO_CREDITS.find(c => c.painting === hung.name)?.licence,
+        'and the photo is credited, public domain').toBe('public domain')
       expect(hung.facing, 'the picture looks east, at the street').toBe('east')
       expect(hung.anchor, 'and the anchor is the bottom-left cell')
         .toBe(anchor.join(','))
@@ -361,7 +376,7 @@ test.describe('what a visitor sees', () => {
     expect(Math.max(mesh.hi[0] - mesh.lo[0], mesh.hi[2] - mesh.lo[2]),
       'three blocks across').toBeCloseTo(PIC.w, 5)
     expect(mesh.hi[1] - mesh.lo[1], 'two blocks up').toBeCloseTo(PIC.h, 5)
-    expect(mesh.texture, "and it is the owner's photograph")
+    expect(mesh.texture, "and it is the Millard photograph")
       .toContain('paintings/millard_north.png')
   })
 })

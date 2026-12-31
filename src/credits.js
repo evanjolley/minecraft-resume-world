@@ -57,7 +57,10 @@ export function creditLines() {
   if (PAINTINGS.length) lines.push('', 'Paintings')
   for (const p of PAINTINGS) {
     const sa = p.shareAlike ? `; this painting is ${p.licence} too` : ''
-    lines.push({ text: `${p.title} photo by ${p.author}, ${p.licence}, ${p.modified}${sa}`, href: p.url })
+    /* A public-domain photo has no changes to declare, so `modified` is
+     * optional and its clause is left out when absent. */
+    const mod = p.modified ? `, ${p.modified}` : ''
+    lines.push({ text: `${p.title} photo by ${p.author}, ${p.licence}${mod}${sa}`, href: p.url })
   }
   return lines
 }

@@ -126,11 +126,11 @@ const VANILLA_VARIANTS = new Map(
  *
  * SIZE IS AN ASPECT RATIO DECISION, and it is the one that goes wrong. The
  * source is cropped to w:h, never squashed, so a landscape photograph in a
- * portrait frame loses its ends. millardnorth2.webp is 2000x1276 -- 1.568:1,
- * a hair wider than 3:2 -- so it hangs 3 WIDE by 2 HIGH and gives up 43
- * pixels off each side. "2x3" was the request and 2x3 is the portrait
- * reading of those numbers; a landscape photograph in a 2-wide, 3-tall frame
- * would have been cropped to its middle third.
+ * portrait frame loses its ends. The first Millard photo was 2000x1276 --
+ * 1.568:1, a hair wider than 3:2 -- so it hung 3 WIDE by 2 HIGH. "2x3" was
+ * the request and 2x3 is the portrait reading of those numbers; a landscape
+ * photograph in a 2-wide, 3-tall frame would have been cropped to its
+ * middle third.
  *
  * AND VANILLA HAS NEITHER 2x3 NOR 3x2. Check the table above: the sizes are
  * 1x1, 1x2, 2x1, 2x2, 3x3, 3x4, 4x2, 4x3, 4x4, and there is no 6-block
@@ -142,9 +142,12 @@ const VANILLA_VARIANTS = new Map(
  */
 export const CUSTOM_PAINTINGS = [
   {
+    // Public domain, Dmartin969. The Millard water tower, Evan's hometown,
+    // in place of an unlicensed photo of the school. The name stays
+    // millard_north because the slot is the Millard North POI's.
     name: 'millard_north',
-    title: 'Millard North High School',
-    source: 'millardnorth2.webp',
+    title: 'Millard, Omaha',
+    source: 'millard_water_tower.jpg',
     w: 3,
     h: 2,
   },

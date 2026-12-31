@@ -31,5 +31,14 @@
     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
     "modified": "cropped to 3:2 and scaled",
     "shareAlike": true
+  },
+  {
+    "files": ["millard_water_tower.jpg"],
+    "painting": "millard_north",
+    "title": "Millard water tower",
+    "author": "Dmartin969",
+    "url": "https://commons.wikimedia.org/wiki/File:Millard_water_tower_cropped.jpg",
+    "licence": "public domain",
+    "shareAlike": false
   }
 ]

@@ -208,5 +208,7 @@ test('the Credits panel credits the free textures, sounds and photos', async ({ 
   // The building photos hung as paintings (paintings-src/credits.json).
   expect(body).toContain('Harvard Science Center photo by Ajay Suresh, CC BY 4.0')
   expect(hrefs).toContain('https://commons.wikimedia.org/wiki/File:McKesson_Plaza_2021.jpg')
+  expect(body).toContain('Millard water tower photo by Dmartin969, public domain')
+  expect(hrefs).toContain('https://commons.wikimedia.org/wiki/File:Millard_water_tower_cropped.jpg')
   await page.close()
 })
