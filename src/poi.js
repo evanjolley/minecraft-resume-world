@@ -80,18 +80,18 @@ export const POIS = [
   },
   {
     id: 'nologo-ny', name: 'No Logo', label: '611 Broadway',
-    size: { w: 116, d: 90 }, biome: 'plains',
+    size: { w: 130, d: 112 }, biome: 'plains',
     load: () => import('./builds/poi/nologo-ny.js'),
     // On the Broadway sidewalk across from the portico, looking at it.
     spawn: { x: 10, z: 31, facing: 90 },
   },
   {
     id: 'patronus-sf', name: 'Patronus AI', label: 'One Post St',
-    size: { w: 130, d: 120 }, biome: 'meadow',
+    size: { w: 170, d: 168 }, biome: 'meadow',
     load: () => import('./builds/poi/patronus-sf.js'),
     // On Montgomery by the flatiron tip, looking across the plaza at the
     // tower, tilted up so the shaft reads on arrival, not just its base.
-    spawn: { x: 30, z: 22, facing: 64, pitch: -20 },
+    spawn: { x: 50, z: 70, facing: 64, pitch: -20 },
   },
   {
     id: 'the-climb', name: 'The Climb', label: 'Parkour',
