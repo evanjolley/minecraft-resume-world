@@ -87,26 +87,28 @@ async function go(page, id) {
 
 const PLAN = {
   omaha: async (page) => {
-    // Millard North sits at x 700 in the district (omaha.js MILLARD).
-    const M = 700
+    // Millard North sits at x 340 in the district (omaha.js MILLARD).
+    const M = 340
     const at = (from, to) => Math.atan2(to[0] - from[0], to[2] - from[2])
     const pitchTo = (from, to) => Math.atan2(from[1] - to[1], Math.hypot(to[0] - from[0], to[2] - from[2]))
     const aim = async (name, from, to) => frame(page, 'omaha', name, from, at(from, to), pitchTo(from, to))
+    await frame(page, 'omaha', 'omaha-spawn', [330, 1, 127], E, -0.12)
+    await aim('omaha-spawn-high', [345, 30, 127], [200, 25, 127])
     await frame(page, 'omaha', 'omaha-arrival', [M + 5, 1, 122], W, -0.12)
-    await frame(page, 'omaha', 'omaha-canopy', [M + 30, 1, 125], W, -0.25)
-    await aim('omaha-water-tower', [835, 12, 236], [884, 28, 246])
-    await aim('omaha-expressway', [690, 22, 70], [620, 10, 127])
-    await frame(page, 'omaha', 'omaha-expressway-deck', [655, 13, 115], E, 0.02)
-    await aim('omaha-desert-dome', [551, 8, 140], [551, 25, 215])
-    await frame(page, 'omaha', 'omaha-dome-inside', [551, 1, 190], S, -0.35)
-    await frame(page, 'omaha', 'omaha-kingdoms', [559, -9, 215], S - 0.5, 0)
-    await frame(page, 'omaha', 'omaha-old-market', [503, 2, 127], E, 0.02)
-    await aim('omaha-mutual', [265, 2, 62], [370, 60, 62])
-    await aim('omaha-mutual-far', [235, 35, 200], [370, 50, 62])
-    await aim('omaha-slides', [285, 3, 76], [300, 2, 74])
-    await aim('omaha-bridge', [235, 10, 175], [123, 25, 127])
-    await frame(page, 'omaha', 'omaha-state-line', [130, 17, 127], E, 0.25)
-    await aim('omaha-skyline', [600, 40, 20], [350, 45, 120])
+    await aim('omaha-water-tower', [290, 3, 127], [230, 28, 127])
+    await aim('omaha-water-tower-letters', [262, 31, 127], [230, 31, 127])
+    await aim('omaha-expressway', [150, 14, 160], [100, 6, 127])
+    await frame(page, 'omaha', 'omaha-expressway-ramp', [138, 1, 115], E, -0.1)
+    await aim('omaha-desert-dome', [235, 8, 140], [235, 25, 190])
+    await frame(page, 'omaha', 'omaha-dome-inside', [235, 1, 165], S, -0.35)
+    await frame(page, 'omaha', 'omaha-kingdoms', [243, -9, 190], S - 0.5, 0)
+    await frame(page, 'omaha', 'omaha-old-market', [247, 2, 258], E, 0.02)
+    await aim('omaha-mutual', [120, 2, 62], [205, 60, 62])
+    await aim('omaha-mutual-letters', [205, 58, 120], [205, 58, 79])
+    await aim('omaha-slides', [120, 3, 76], [135, 2, 74])
+    await aim('omaha-bridge', [140, 12, 260], [40, 25, 207])
+    await aim('omaha-bridge-approach', [150, 2, 140], [150, 12, 190])
+    await frame(page, 'omaha', 'omaha-state-line', [48, 17, 207], E, 0.25)
   },
   harvard: async (page) => {
     const X = 106   // harvard.js DX: the Science Center frame sits 106 in, Memorial Hall east of it

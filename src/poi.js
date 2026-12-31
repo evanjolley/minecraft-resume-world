@@ -48,6 +48,9 @@ const POI_SPACING = 2048
  *   name      the place, as the hub sign and /pois print it
  *   label     a short line for the sign's last line (the chapter of life)
  *   size      { w, d } of the build plot; the build's own SIZE export wins
+ *   frame     optional { w, d, x, z }: the plot size (and the plot-local x, z
+ *             of its old corner) the world origin is computed from, so a
+ *             plot that grows or moves its old build keeps saved positions
  *   biome     src/builds/terrain.js BIOMES key for the surroundings
  *   load      () => import of the build module; it exports build(s)
  *   spawn     where you land, plot-local [x, z] (may be outside the plot,
@@ -57,12 +60,15 @@ const POI_SPACING = 2048
 export const POIS = [
   {
     id: 'omaha', name: 'Omaha', label: 'Nebraska',
-    size: { w: 900, d: 288 }, biome: 'plains',
-    // West to east: Millard North, the expressway, the zoo, the Old Market,
-    // downtown and the river (src/builds/poi/omaha.js).
+    size: { w: 540, d: 288 }, biome: 'plains',
+    // was Millard North alone (200 x 268); the school now starts at x 700
+    frame: { w: 200, d: 268, x: 340, z: 0 },
+    // Millard North with the dome, the Mutual tower, the Old Market, the
+    // expressway and the river around it (src/builds/poi/omaha.js).
     load: () => import('./builds/poi/omaha.js'),
-    // on S. 144th St., looking west at Millard North's entry (+x is west)
-    spawn: { x: 705, z: 122, facing: 90 },
+    // at Millard North's front door, looking east at the water tower with
+    // the Mutual tower and the Desert Dome either side of it
+    spawn: { x: 330, z: 127, facing: 270 },
   },
   {
     id: 'harvard', name: 'Science Center', label: 'Harvard',
@@ -122,8 +128,14 @@ export function poiGeometry(poi) {
   const sizeX = w + 2 * M, sizeZ = d + 2 * M
   const plot = { id: poi.id, label: poi.name, x0: M, z0: M, x1: M + w - 1, z1: M + d - 1 }
   const cx = slot * POI_SPACING
-  const originX = Math.floor(sizeX / 2) - cx       // world x = patch x - originX
-  const originZ = Math.floor(sizeZ / 2)
+  /*
+   * With `frame`, the origin is the one the old plot had, shifted by where
+   * the old plot's corner now sits, so every saved world position lands on
+   * the same block (omaha grew from the school alone to a district).
+   */
+  const F = poi.frame ?? { ...poi.size, x: 0, z: 0 }
+  const originX = Math.floor((F.w + 2 * M) / 2) + F.x - cx       // world x = patch x - originX
+  const originZ = Math.floor((F.d + 2 * M) / 2) + F.z
   const spawnPatchX = M + poi.spawn.x, spawnPatchZ = M + poi.spawn.z
   return {
     sizeX, sizeZ, originX, originZ, surfaceY: POI_GROUND_Y, drop: 1,

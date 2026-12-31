@@ -119,7 +119,7 @@ const FRONT_X = 44
 /* Millard North sits at this x offset inside the Omaha district plot
  * (src/builds/poi/omaha.js MILLARD); the numbers above are the
  * school's own plot-local ones. */
-const MX = 700
+const MX = 340
 const W = (lx, ly, lz) => [
   G.plot.x0 + MX + lx - G.originX,
   SURFACE_Y + ly,
@@ -337,9 +337,8 @@ test.describe('what a visitor sees', () => {
     test.setTimeout(180_000)
     await waitTicks(page, 8)
 
-    /* THE APPROACH: where /tp omaha puts you, on 144th St. looking west. */
-    const sp = POI_BY_ID.omaha.spawn
-    await frameAt(page, '88-approach', [sp.x - MX, sp.z], { heading: HEADING.westPlusX, pitch: -0.05 })
+    /* THE APPROACH: on 144th St. looking west at the entry. */
+    await frameAt(page, '88-approach', [5, 122], { heading: HEADING.westPlusX, pitch: -0.05 })
 
     /*
      * THE DELIVERABLE: the photograph and the built entrance in one frame,

@@ -12,7 +12,7 @@ import { POI_BY_ID } from '../src/poi.js'
 import { poiPatch } from '../src/builds/poiWorld.js'
 import * as district from '../src/builds/poi/omaha.js'
 
-const { TOWER, DOME, MARKET, MUTUAL, BRIDGE, XWAY } = district
+const { TOWER, DOME, MARKET, MUTUAL, BRIDGE, XWAY, FNB } = district
 
 let world, plot, buildMs
 const LIGHTS = new Set(['sea_lantern', 'ochre_froglight', 'shroomlight', 'pearlescent_froglight',
@@ -51,15 +51,14 @@ function census([x0, z0, x1, z1], y0 = -1, y1 = 95) {
 }
 
 const LANDMARKS = [
-  { name: 'MILLARD water tower', box: [TOWER.x - 13, TOWER.z - 13, TOWER.x + 12, TOWER.z + 13], top: 34, size: 18, lit: 2 },
-  { name: 'West Dodge Expressway', box: [XWAY.eastFoot, XWAY.wb[0] - 2, XWAY.westFoot, XWAY.eb[1] + 2], top: 12, size: 30, lit: 10 },
+  { name: 'MILLARD water tower', box: [TOWER.x - 16, TOWER.z - 16, TOWER.x + 16, TOWER.z + 16], top: 38, size: 26, lit: 6 },
+  { name: 'West Dodge Expressway', box: [XWAY.eastFoot, XWAY.wb[0] - 2, XWAY.westFoot, XWAY.eb[1] + 2], top: 8, size: 30, lit: 4 },
   { name: 'Desert Dome', box: [DOME.x - DOME.r - 1, DOME.z - DOME.r - 1, DOME.x + DOME.r + 1, DOME.z + DOME.r + 1], top: 42, size: 68, lit: 20 },
   { name: 'Old Market', box: [MARKET.x0, MARKET.street[0] - 20, MARKET.x1, MARKET.street[1] + 20], top: 14, size: 40, lit: 20 },
   { name: 'Mutual of Omaha tower', box: [MUTUAL.pod[0], MUTUAL.pod[1], MUTUAL.pod[2], MUTUAL.pod[3]], top: 92, size: 70, lit: 40 },
-  { name: 'Gene Leahy Mall slides', box: [290, 66, 324, 86], top: 5, size: 10, lit: 0 },
-  { name: 'First National Bank Tower', box: [345, 142, 395, 174], top: 86, size: 30, lit: 10 },
-  { name: 'WoodmenLife Tower', box: [282, 144, 321, 175], top: 65, size: 30, lit: 10 },
-  { name: 'Bob Kerrey Pedestrian Bridge', box: [0, 100, 251, 200], top: 61, size: 150, lit: 20 },
+  { name: 'Gene Leahy Mall slides', box: [290 + district.MALL_DX, 66, 324 + district.MALL_DX, 86], top: 5, size: 10, lit: 0 },
+  { name: 'First National Bank Tower', box: [FNB.x0, FNB.z0, FNB.x1, FNB.z1], top: 86, size: 30, lit: 10 },
+  { name: 'Bob Kerrey Pedestrian Bridge', box: [0, 190, 160, 287], top: 61, size: 100, lit: 20 },
 ]
 
 test.describe('the Omaha district', () => {
@@ -126,6 +125,35 @@ test.describe('the Omaha district', () => {
     expect(r.ok, JSON.stringify(r)).toBe(true)
     expect(r.max).toBe(BRIDGE.deckY)
     expect(r.end[1]).toBe(0)
+  })
+
+  /*
+   * Saved positions: the plot grew from the school alone (200 x 268) to the
+   * district with the school at MILLARD.x, and the row's `frame` keeps the
+   * old world origin, so a school block keeps its world coordinate.
+   */
+  test('a saved position at Millard North still lands on the same block', async () => {
+    const { poiGeometry, POI_MARGIN: M, POIS } = await import('../src/poi.js')
+    const row = POI_BY_ID.omaha
+    const g = poiGeometry(row)
+    const cx = (POIS.indexOf(row) + 1) * 2048
+    const oldOriginX = Math.floor((200 + 2 * M) / 2) - cx, oldOriginZ = Math.floor((268 + 2 * M) / 2)
+    // the school's arrival point, school-local (5, 122)
+    for (const [lx, lz] of [[5, 122], [80, 26], [40, 196]]) {
+      const oldWorld = [M + lx - oldOriginX, M + lz - oldOriginZ]
+      const newWorld = [M + district.MILLARD.x + lx - g.originX, M + district.MILLARD.z + lz - g.originZ]
+      expect(newWorld).toEqual(oldWorld)
+    }
+    // and the block there is still the school's: compare a column with the
+    // school built alone
+    const school = await import('../src/builds/poi/millard-north.js')
+    const alone = poiPatch({ ...row, size: { w: 200, d: 268 }, frame: undefined, spawn: { x: 5, z: 122, facing: 90 } }, school)
+    for (const [lx, lz] of [[80, 26], [47, 120]]) {
+      for (let y = 0; y < 20; y++) {
+        const a = alone.palette[alone.cols[(M + lz) * alone.width + M + lx][136 + y - alone.yMin]]
+        expect(key(district.MILLARD.x + lx, y, lz), `school (${lx}, ${y}, ${lz})`).toBe(a)
+      }
+    }
   })
 
   test('every landmark is a named place for AI Evan', () => {

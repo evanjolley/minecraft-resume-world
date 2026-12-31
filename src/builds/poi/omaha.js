@@ -1,87 +1,79 @@
 /*
- * POI omaha: OMAHA, WEST TO EAST. A compressed collage of the city along one
- * walk, from Millard North High School out west to the Missouri River.
+ * POI omaha: a compressed collage of Omaha around Millard North High School.
  *
- * Research and every number: docs/pois/omaha-district.md (the district) and
+ * Research and real numbers: docs/pois/omaha-district.md (the district) and
  * docs/pois/omaha.md (the school). The school is src/builds/poi/millard-north.js,
- * called unchanged at an offset; this file lays out everything else.
+ * called unchanged at MILLARD; this file lays out everything else.
  *
- * ORIENTATION: +x is WEST in this engine, so the west end of Omaha is high x
- * and the walk runs toward x = 0. z runs north to south.
+ * ORIENTATION: +x is WEST in this engine and z runs north to south.
  *
- *   x 700..899  Millard North (the existing build) and the MILLARD water tower
- *   x 554..699  the elevated West Dodge Expressway, ramps at both ends
- *   x 502..601  Henry Doorly Zoo: the Desert Dome, Kingdoms of the Night below
- *   x 422..501  the Old Market on Howard Street
- *   x 252..421  downtown: Mutual of Omaha tower, Gene Leahy Mall, skyline
- *   x   0..251  the riverfront, the Missouri River, the Bob Kerrey bridge, Iowa
- *
- * This is a collage, not a map. The zoo is really south of downtown, the
- * water tower is really in old Millard 5 km south of the school, and the
- * elevated part of West Dodge is east of Millard. No sign here says
- * otherwise: signs name things, they never say where things are.
- *
- * SCALE: plan is 1 block = 1 m. Heights are 1:1 where they fit under the
- * ceiling (ground + 96) and compressed the way sf-city.js does it where they
- * do not: Mutual of Omaha 206 m -> 92, First National 193 -> 87, WoodmenLife
- * 146 -> 66, Union Pacific 93 -> 42 (V = 0.45). The dome, the bridge masts,
- * the expressway and the water tower are 1:1. The gaps between landmarks are
- * what got compressed: 17 km of city fits in 900 blocks.
+ * Composition beats geography here: the landmarks are pulled together so
+ * several read from one spot, and only the gaps between them shrank. The
+ * buildings themselves keep recognisable sizes: the dome, the bridge masts
+ * and the water tower 1:1, the towers compressed (Mutual of Omaha 206 m ->
+ * 92, First National 193 -> 87, WoodmenLife 146 -> 66). Signs name things,
+ * they never say where things really are.
  */
 import { build as millardNorth, meta as millardMeta } from './millard-north.js'
 import { wallSign, streetLamp, tree } from '../kit.js'
-import { volume, gridSkin, chamfered, WARM, WARM_ONLY, COOL } from '../city.js'
+import { volume, gridSkin, chamfered, WARM, WARM_ONLY } from '../city.js'
 import { wordRows } from '../lettering.js'
 
-export const W = 900, D = 288
+export const W = 540, D = 288
 export const SIZE = { w: W, d: D }
 
 /** Where Millard North's own plot-local origin sits in the district. */
-export const MILLARD = { x: 700, z: 0 }
+export const MILLARD = { x: 340, z: 0 }
 
-/* Zone edges, and the lines the walk follows. */
-export const ROAD = { z0: 108, z1: 146 }                 // at-grade West Dodge / downtown street band
+/*
+ * THE LAYOUT, composed for the view, not the map, and inside the ~128 block
+ * draw distance. The spawn is on the street at Millard North's front door,
+ * looking east down it: the MILLARD water tower stands on a roundabout dead
+ * ahead, the Mutual tower rises behind it on the left, the Desert Dome on the
+ * right. Past the tower the expressway climbs off toward the river and the
+ * bridge; the Old Market is behind the dome, Gene Leahy Mall below Mutual.
+ */
+export const ROAD = { z0: 108, z1: 146 }                 // the street band, east to west
+export const STREET = [118, 136]                          // the paved street inside it
 export const XWAY = {
   wb: [108, 122], eb: [130, 144],                        // twin decks, 15 wide each
-  westFoot: 699, westTop: 663, eastTop: 590, eastFoot: 554, deckY: 12,
+  westFoot: 140, westTop: 116, eastTop: 88, eastFoot: 64, deckY: 8,
 }
-export const DOME = { x: 551, z: 215, r: 35, ring: 10, top: 42 }
-export const MARKET = { x0: 422, x1: 501, street: [118, 136] }
-export const MUTUAL = { x0: 335, x1: 404, z0: 45, z1: 79, y0: 18, y1: 92, pod: [330, 20, 410, 105] }
+export const DOME = { x: 235, z: 190, r: 35, ring: 10, top: 42 }
+export const MARKET = { x0: 150, x1: 245, street: [250, 266] }
+export const MUTUAL = { x0: 170, x1: 239, z0: 45, z1: 79, y0: 18, y1: 92, pod: [165, 20, 245, 105] }
+/** Gene Leahy Mall is drawn at its own coordinates and shifted by MALL_DX. */
 export const MALL = { x0: 256, x1: 328, z0: 20, z1: 110 }
-export const BRIDGE = {
-  z: 127, deckY: 16, westMast: 200, eastMast: 46, river: [52, 196], line: 123,
-  rampFoot: 251,
-}
-export const TOWER = { x: MILLARD.x + 184, z: 246 }       // the MILLARD water tower
+export const MALL_DX = -165
+export const BRIDGE = { z: 207, deckY: 16, westMast: 63, eastMast: 15, river: [20, 60], line: 40, foot: { x: 150, z: 147 } }
+export const TOWER = { x: 230, z: 127 }                   // the MILLARD water tower, on a roundabout
+export const FNB = { x0: 70, x1: 120, z0: 155, z1: 187 }   // First National Bank Tower
 
-/* Lifted from the school's meta so the spawn and the photo stay put. */
 const sp = millardMeta.spawn
 export const meta = {
   size: { x: W, y: 96, z: D },
-  spawn: { x: sp.x + MILLARD.x, y: 0, z: sp.z + MILLARD.z, heading: sp.heading },
+  spawn: { x: 330, y: 0, z: 127, heading: -Math.PI / 2 },
   groundY: 0,
   minY: -11,
   /*
    * Named spots, plot local. AI Evan's location awareness (main.js worldNow,
-   * evanMind/hubPois.js) names whichever is within 20 blocks of the visitor,
-   * so the long landmarks get more than one.
+   * evanMind/hubPois.js) names whichever is within 20 blocks of the visitor.
    */
   places: {
-    millard_north: { x: sp.x + MILLARD.x, y: 0, z: sp.z, heading: Math.PI / 2 },
-    millard_water_tower: { x: TOWER.x - 14, y: 0, z: TOWER.z, heading: Math.PI / 2 },
-    west_dodge_expressway: { x: 640, y: 12, z: 115, heading: -Math.PI / 2 },
-    west_dodge_expressway_east: { x: 600, y: 12, z: 137, heading: -Math.PI / 2 },
+    millard_north: { x: sp.x + MILLARD.x, y: 0, z: sp.z + MILLARD.z, heading: Math.PI / 2 },
+    millard_water_tower: { x: TOWER.x + 16, y: 0, z: TOWER.z, heading: -Math.PI / 2 },
+    west_dodge_expressway: { x: 110, y: 8, z: 115, heading: -Math.PI / 2 },
+    west_dodge_expressway_east: { x: 92, y: 8, z: 137, heading: -Math.PI / 2 },
     desert_dome: { x: DOME.x, y: 0, z: DOME.z - DOME.r - 4, heading: 0 },
     desert_dome_inside: { x: DOME.x, y: 0, z: DOME.z, heading: 0 },
     kingdoms_of_the_night: { x: DOME.x, y: -9, z: DOME.z + 18, heading: 0 },
-    old_market: { x: 462, y: 0, z: 127, heading: -Math.PI / 2 },
-    mutual_of_omaha: { x: 322, y: 0, z: 62, heading: Math.PI / 2 },
-    gene_leahy_mall: { x: 292, y: 0, z: 66, heading: Math.PI / 2 },
-    first_national_bank_tower: { x: 370, y: 0, z: 150, heading: 0 },
-    bob_kerrey_bridge: { x: 210, y: 13, z: BRIDGE.z, heading: -Math.PI / 2 },
+    old_market: { x: 200, y: 0, z: 258, heading: -Math.PI / 2 },
+    mutual_of_omaha: { x: MUTUAL.pod[0] - 3, y: 0, z: 62, heading: Math.PI / 2 },
+    gene_leahy_mall: { x: 292 + MALL_DX, y: 0, z: 66, heading: Math.PI / 2 },
+    first_national_bank_tower: { x: 95, y: 0, z: 150, heading: 0 },
+    bob_kerrey_bridge: { x: 75, y: 16, z: BRIDGE.z, heading: -Math.PI / 2 },
     nebraska_iowa_state_line: { x: BRIDGE.line, y: BRIDGE.deckY, z: BRIDGE.z, heading: -Math.PI / 2 },
-    iowa: { x: 16, y: 0, z: 186, heading: Math.PI },
+    iowa: { x: 10, y: 0, z: 150, heading: Math.PI },
   },
 }
 
@@ -107,7 +99,7 @@ function postSign(s, x, z, facing, lines, post = 'dark_oak_planks') {
  * `r` of the centreline takes the height of its nearest sample, so a ramp
  * steps at most one block at a time if the samples do.
  */
-function deck(s, pts, { r, surface, edge, rail, under, lampEvery = 0, lamp = 'sea_lantern', clear = 3 }) {
+function deck(s, pts, { r, surface, slab, edge, edgeSlab, rail, railSlab, under, lampEvery = 0, lamp = 'sea_lantern', clear = 3 }) {
   const cells = new Map()
   const R = Math.ceil(r + 1)
   pts.forEach((p, i) => {
@@ -122,27 +114,41 @@ function deck(s, pts, { r, surface, edge, rail, under, lampEvery = 0, lamp = 'se
       }
     }
   })
+  /*
+   * A feet height of n + 0.5 is a slab at n on a full block at n - 1, so a
+   * ramp climbs in half steps (slab, block, slab) and walks like a slope.
+   */
+  const key = (k, y) => (typeof k === 'function' ? k(y) : k)
   for (const c of cells.values()) {
-    if (c.d <= r) {
-      const y = c.y
-      s.set(c.x, y - 1, c.z, c.d > r - 1 ? edge : surface)
-      if (under) under(s, c.x, y, c.z, c.d > r - 1)
-      s.clear([c.x, y, c.z], [c.x, y + clear - 1, c.z])
-    }
+    if (c.d > r) continue
+    const fl = Math.floor(c.y), half = c.y !== fl, isEdge = c.d > r - 1
+    s.set(c.x, fl - 1, c.z, key(isEdge ? edge : surface, c.y))
+    if (half) s.set(c.x, fl, c.z, key(isEdge ? edgeSlab : slab, c.y))
+    if (under) under(s, c.x, fl, c.z, isEdge)
+    s.clear([c.x, fl + (half ? 1 : 0), c.z], [c.x, fl + clear - 1, c.z])
   }
+  /*
+   * The barrier steps in halves with the deck: full blocks up to the walking
+   * height, a slab on top where the deck is a half step (railSlab), so its
+   * top line climbs as smoothly as the surface.
+   */
   for (const c of cells.values()) {
-    if (c.d > r && c.d <= r + 1) {
-      const y = c.y
-      if (y <= 0) continue                            // no rail at ground level
-      s.set(c.x, y - 1, c.z, edge)
-      const lit = lampEvery && c.i % lampEvery === 0
-      s.set(c.x, y, c.z, rail)
-      if (lit) s.set(c.x, y - 1, c.z, lamp)
-      if (under) under(s, c.x, y, c.z, true)
-    }
+    if (c.d <= r || c.d > r + 1) continue
+    const fl = Math.floor(c.y), half = c.y !== fl
+    if (c.y <= 0) continue                            // no rail at ground level
+    s.set(c.x, fl - 1, c.z, key(edge, c.y))
+    const top = half && !railSlab ? fl + 1 : fl
+    if (half) s.set(c.x, fl, c.z, key(edge, c.y))
+    s.set(c.x, top, c.z, key(rail, c.y))
+    if (half && railSlab) s.set(c.x, fl + 1, c.z, key(railSlab, c.y))
+    if (lampEvery && c.i % lampEvery === 0) s.set(c.x, fl - 1, c.z, lamp)
+    if (under) under(s, c.x, fl, c.z, true)
   }
   return cells
 }
+
+/** Feet height on a 1-in-3 grade in half steps: 0, 0.5, 1 ... up to `top`. */
+const grade = (run, top) => Math.max(0, Math.min(top, Math.floor((2 * run) / 3) / 2))
 
 /** A straight run of samples from x0 to x1 (either direction) at fixed z. */
 function run(x0, x1, z, yAt) {
@@ -169,12 +175,12 @@ function line3(s, a, b, key, skip = () => false) {
 
 export function build(s) {
   millardNorth(s.at(MILLARD.x, 0, MILLARD.z, 'omaha/millard-north'))
-  waterTower(s)
   expressway(s)
   zoo(s)
   oldMarket(s)
   downtown(s)
   riverfront(s)
+  waterTower(s)
   wayfinding(s)
 }
 
@@ -187,60 +193,70 @@ export function build(s) {
  */
 function waterTower(s) {
   const { x: cx, z: cz } = TOWER
-  const RX = 10, RY = 5.5, CY = 29
+  const RX = 14, RY = 7.5, CY = 31, LEG = 11
+  // the roundabout: a stone ring round a lawn the tower stands in
+  for (let dx = -18; dx <= 18; dx++) for (let dz = -18; dz <= 18; dz++) {
+    const d = Math.hypot(dx, dz)
+    if (d <= 13) s.set(cx + dx, -1, cz + dz, 'grass')
+    else if (d <= 14) s.set(cx + dx, 0, cz + dz, 'smooth_stone_slab')
+    else if (d <= 18) s.set(cx + dx, -1, cz + dz, 'gray_concrete')
+  }
   // the tank: a shell of white concrete
   for (let y = Math.floor(CY - RY); y <= Math.ceil(CY + RY); y++) {
     for (let dx = -RX - 1; dx <= RX + 1; dx++) {
       for (let dz = -RX - 1; dz <= RX + 1; dz++) {
         const e = (dx * dx + dz * dz) / (RX * RX) + ((y - CY) * (y - CY)) / (RY * RY)
-        if (e <= 1 && e > 0.62) s.set(cx + dx, y, cz + dz, 'white_concrete')
+        if (e <= 1 && e > 0.7) s.set(cx + dx, y, cz + dz, 'white_concrete')
       }
     }
   }
   // legs (six round the tank) and the wide riser under the middle
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3 + Math.PI / 6
-    const lx = cx + Math.round(Math.cos(a) * 8), lz = cz + Math.round(Math.sin(a) * 8)
+    const lx = cx + Math.round(Math.cos(a) * LEG), lz = cz + Math.round(Math.sin(a) * LEG)
     s.pillar(lx, lz, 0, CY - 2, 'white_concrete')
     // tension rods between neighbours at two heights
     const b = a + Math.PI / 3
-    const nx = cx + Math.round(Math.cos(b) * 8), nz = cz + Math.round(Math.sin(b) * 8)
+    const nx = cx + Math.round(Math.cos(b) * LEG), nz = cz + Math.round(Math.sin(b) * LEG)
     line3(s, [lx, 3, lz], [nx, 11, nz], 'iron_bars')
     line3(s, [lx, 12, lz], [nx, 20, nz], 'iron_bars')
   }
-  s.box([cx - 1, 0, cz - 1], [cx, CY - 3, cz], 'smooth_quartz')
-  // the balcony ring at the equator, a light rail, and the roof rail
+  s.box([cx - 1, 0, cz - 1], [cx + 1, CY - 3, cz + 1], 'smooth_quartz')
+  // the balcony ring under the equator, its rail, and the roof rail
+  const roof = Math.ceil(CY + RY)
   for (let dx = -RX - 2; dx <= RX + 2; dx++) {
     for (let dz = -RX - 2; dz <= RX + 2; dz++) {
       const d = Math.hypot(dx, dz)
-      if (d > RX - 1.5 && d <= RX + 1.2) s.set(cx + dx, CY - 4, cz + dz, 'smooth_quartz_slab')
-      if (d > RX + 1.2 && d <= RX + 2.1) s.set(cx + dx, CY - 3, cz + dz, 'iron_bars')
-      if (d > 1.5 && d <= 2.5) s.set(cx + dx, Math.ceil(CY + RY) + 1, cz + dz, 'iron_bars')
+      if (d > RX - 2.5 && d <= RX + 1.2) s.set(cx + dx, CY - 5, cz + dz, 'smooth_quartz_slab')
+      if (d > RX + 1.2 && d <= RX + 2.1) s.set(cx + dx, CY - 4, cz + dz, 'iron_bars')
+      if (d > 1.5 && d <= 2.5) s.set(cx + dx, roof + 1, cz + dz, 'iron_bars')
     }
   }
-  s.set(cx, Math.ceil(CY + RY) + 1, cz, 'iron_block')
-  s.set(cx, Math.ceil(CY + RY) + 2, cz, 'iron_bars')
+  s.set(cx, roof + 1, cz, 'iron_block')
+  s.set(cx, roof + 2, cz, 'sea_lantern')
   /*
-   * MILLARD on the east side (toward 144th St.). A viewer looking west has
-   * north on the right, so the letters run toward -z. Each column of the word
-   * is set on the tank at its own angle, so the word wraps the curve.
+   * MILLARD in black on the west face, toward the school and the spawn. A
+   * viewer looking east has south (+z) on the right, so the letters run
+   * toward +z. Each column is laid flat across the curve (projected, not
+   * wrapped), so the word reads straight from the street.
    */
   const rows = wordRows('MILLARD')
   const n = rows[0].length
   for (let i = 0; i < n; i++) {
-    const a = ((i - (n - 1) / 2) / n) * 2.5          // radians, ~143 degrees in all
-    const dz = -Math.sin(a), dx = -Math.cos(a)        // east is -x; letters run north
+    const t = i - (n - 1) / 2
     for (let r = 0; r < 5; r++) {
       if (rows[r][i] !== '#') continue
       const y = CY - 2 + (4 - r)
-      const k = Math.sqrt(Math.max(0, 1 - ((y - CY) ** 2) / (RY * RY)))
-      const x = cx + Math.round(dx * RX * k), z = cz + Math.round(dz * RX * k)
-      s.set(x, y, z, 'black_concrete')
+      const rr = RX * Math.sqrt(Math.max(0, 1 - ((y - CY) ** 2) / (RY * RY)))
+      const x = cx + Math.round(Math.sqrt(Math.max(0, rr * rr - t * t)))
+      s.set(x, y, cz + Math.round(t), 'black_concrete')
     }
   }
-  // two floodlights at the foot, aimed (as far as blocks aim) up the legs
-  for (const [dx, dz] of [[-10, 6], [-10, 10]]) s.set(cx + dx, 0, cz + dz, 'sea_lantern')
-  for (const z of [cz - 6, cz + 6]) streetLamp(s, cx + 12, z, { post: 'dark_oak_fence', head: 'lantern', h: 3 })
+  // floodlights in the lawn, washing the legs and the tank
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3
+    s.set(cx + Math.round(Math.cos(a) * 6), -1, cz + Math.round(Math.sin(a) * 6), 'sea_lantern')
+  }
 }
 
 /* ----------------------------------------------------- West Dodge Expressway */
@@ -271,10 +287,13 @@ function expressway(s) {
         s.set(x, y - 3, z, 'tuff')
       } else s.set(x, y - 2, z, 'smooth_stone')
     }
-    deck(s, pts, { r: 7.5, surface: 'gray_concrete', edge: 'gray_concrete', rail: 'light_gray_concrete', under })
+    const ramp = (top) => (y) => (y < deckY ? 'polished_andesite' : top)
+    deck(s, pts, { r: 7.5, surface: ramp('gray_concrete'), slab: 'polished_andesite_slab', edge: ramp('gray_concrete'),
+      edgeSlab: 'polished_andesite_slab', rail: ramp('light_gray_concrete'), railSlab: 'polished_andesite_slab', under })
     // lane lines on the flat and the ramps
     for (const p of pts) {
       const x = p.x
+      if (p.y < deckY) continue                       // paint only on the flat deck
       if (x % 8 < 4) for (const dz of [-2, 2]) s.set(x, p.y - 1, Math.round(zc + dz), 'white_concrete')
       s.set(x, p.y - 1, z0 + 1, 'yellow_concrete')
     }
@@ -321,18 +340,7 @@ function zoo(s) {
   // sphere through the ring top (radius R at y RING) and the apex (y TOP)
   const yc = (TOP * TOP - R * R - RING * RING) / (2 * (TOP - RING))
   const Rs = TOP - yc
-  const S = 6, k = Math.sqrt(3) / 2
-  const strut = (dx, y, dz) => {
-    const phi = Math.asin(Math.max(-1, Math.min(1, (y - yc) / Rs)))
-    const theta = Math.atan2(dz, dx)
-    const u = Rs * theta * Math.cos(phi), v = Rs * phi
-    const m = (t) => ((t % S) + S) % S < 0.9
-    return m(v) || m(v * 0.5 + u * k) || m(v * 0.5 - u * k)
-  }
-  const panel = (x, y, z) => {
-    const h = hash(Math.floor(x / 3), Math.floor(y / 3), Math.floor(z / 3), 5)
-    return h < 0.12 ? 'white_stained_glass' : h < 0.19 ? 'light_gray_stained_glass' : h < 0.23 ? 'light_blue_stained_glass' : 'glass'
-  }
+  const facets = geodesic(4)
   // floor of the desert and the plaza round it
   for (let dx = -R - 4; dx <= R + 4; dx++) for (let dz = -R - 4; dz <= R + 4; dz++) {
     const d = Math.hypot(dx, dz)
@@ -357,7 +365,7 @@ function zoo(s) {
     for (let dx = -Math.ceil(rr) - 1; dx <= Math.ceil(rr) + 1; dx++) for (let dz = -Math.ceil(rr) - 1; dz <= Math.ceil(rr) + 1; dz++) {
       const d = Math.hypot(dx, y - yc, dz)
       if (d > Rs || d <= Rs - 1.15) continue
-      s.set(cx + dx, y, cz + dz, strut(dx, y, dz) ? 'white_concrete' : panel(cx + dx, y, cz + dz))
+      s.set(cx + dx, y, cz + dz, facet(facets, dx / d, (y - yc) / d, dz / d, Rs, (y - RING) / (TOP - RING)))
     }
   }
   s.box([cx - 1, TOP, cz - 1], [cx + 1, TOP, cz + 1], 'smooth_quartz')
@@ -373,8 +381,60 @@ function zoo(s) {
   kingdoms(s, cx, cz)
   // jungle trees to the south where the Lied Jungle would be
   for (const [dx, dz] of [[-20, 44], [-8, 47], [6, 45], [20, 43]]) {
-    if (cz + dz + 2 < D) tree(s, cx + dx, cz + dz, { log: 'jungle_log', leaves: 'jungle_leaves' })
+    if (cz + dz + 2 < D && cx + dx > MARKET.x1 + 4) tree(s, cx + dx, cz + dz, { log: 'jungle_log', leaves: 'jungle_leaves' })
   }
+}
+
+/*
+ * A frequency-f geodesic sphere: an icosahedron with a vertex straight up,
+ * each face cut into f * f triangles pushed out onto the unit sphere. Each
+ * triangle keeps its centre (to find it), the planes of its three edges (to
+ * draw the struts), and whether it points up or down.
+ */
+function geodesic(f) {
+  const t = (1 + Math.sqrt(5)) / 2
+  const raw = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+    [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]]
+  const faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2],
+    [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11],
+    [6, 2, 10], [8, 6, 7], [9, 8, 1]]
+  const norm = (v) => { const n = Math.hypot(...v); return v.map((c) => c / n) }
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  // rotate about z so vertex 0 (-1, t, 0) points straight up
+  const a = Math.atan2(-1, t)
+  const V = raw.map(([x, y, z]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z])
+  const out = []
+  for (const [ia, ib, ic] of faces) {
+    const [A, B, C] = [V[ia], V[ib], V[ic]]
+    const P = (i, j) => norm([0, 1, 2].map((k) => (A[k] * (f - i - j) + B[k] * i + C[k] * j) / f))
+    const tri = (p, q, r, up) => out.push({
+      c: norm([0, 1, 2].map((k) => p[k] + q[k] + r[k])), up,
+      e: [norm(cross(p, q)), norm(cross(q, r)), norm(cross(r, p))],
+    })
+    for (let i = 0; i < f; i++) for (let j = 0; i + j < f; j++) {
+      tri(P(i, j), P(i + 1, j), P(i, j + 1), true)
+      if (i + j < f - 1) tri(P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), false)
+    }
+  }
+  return out.filter((q) => q.c[1] > -0.5)
+}
+
+/*
+ * The block for the shell at unit direction (x, y, z): a white strut within
+ * about 0.6 blocks of its triangle's edge, else a pane. Panes run in calm
+ * height bands, bluer low down and paler toward the top, every other
+ * triangle a shade apart.
+ */
+function facet(facets, x, y, z, Rs, h) {
+  let best = null, bd = -2
+  for (const q of facets) {
+    const d = q.c[0] * x + q.c[1] * y + q.c[2] * z
+    if (d > bd) { bd = d; best = q }
+  }
+  for (const n of best.e) if (Math.abs(n[0] * x + n[1] * y + n[2] * z) * Rs < 0.5) return 'white_concrete'
+  const band = Math.min(3, Math.floor(h * 4))
+  return [['light_blue_stained_glass', 'glass'], ['light_blue_stained_glass', 'light_gray_stained_glass'],
+    ['white_stained_glass', 'light_blue_stained_glass'], ['white_stained_glass', 'light_gray_stained_glass']][band][best.up ? 0 : 1]
 }
 
 /** Red sandstone rock work, dunes, dead bushes and warm lamps in the rocks. */
@@ -452,6 +512,8 @@ function kingdoms(s, cx, cz) {
  */
 function oldMarket(s) {
   const { x0, x1, street: [z0, z1] } = MARKET
+  const GAP = [176, 181]                           // the walk in from the street
+  s.rect([GAP[0] + 1, ROAD.z1 + 1], [GAP[1] - 1, z0 - 1], -1, 'light_gray_concrete')
   s.rect([x0, z0 + 3], [x1, z1 - 3], -1, 'bricks')
   s.rect([x0, z0], [x1, z0 + 2], -1, 'polished_andesite')
   s.rect([x0, z1 - 2], [x1, z1], -1, 'polished_andesite')
@@ -460,6 +522,7 @@ function oldMarket(s) {
   for (const [rowZ0, rowZ1] of [[z0 - 20, z0 - 1], [z1 + 1, z1 + 20]]) {
     let x = x0 + 2
     while (x < x1 - 8) {
+      if (rowZ0 < z0 && x <= GAP[1] && x + 16 >= GAP[0]) { x = Math.max(x + 1, GAP[1] + 1); continue }
       const w = 10 + Math.floor(hash(x, i, 1) * 7)
       const bx1 = Math.min(x + w - 1, x1 - 2)
       const storeys = 3 + Math.floor(hash(x, i, 2) * 4)
@@ -492,20 +555,18 @@ function oldMarket(s) {
 /* --------------------------------------------------------------- downtown */
 
 function downtown(s) {
-  // the street east from the Old Market to the river, with sidewalks
-  const [z0, z1] = MARKET.street
-  // the zoo stretch: at-grade Dodge from the expressway's foot to Howard St.
-  s.rect([MARKET.x1 + 1, z0], [XWAY.eastFoot - 3, z1], -1, 'gray_concrete')
-  s.rect([BRIDGE.rampFoot + 1, z0 + 3], [MARKET.x0 - 1, z1 - 3], -1, 'gray_concrete')
-  s.rect([BRIDGE.rampFoot + 1, z0], [MARKET.x0 - 1, z0 + 2], -1, 'light_gray_concrete')
-  s.rect([BRIDGE.rampFoot + 1, z1 - 2], [MARKET.x0 - 1, z1], -1, 'light_gray_concrete')
-  for (let x = BRIDGE.rampFoot + 4; x < MARKET.x0; x += 12) {
+  // the street, from the riverfront to 144th St., with sidewalks and lamps
+  const [z0, z1] = STREET, xa = BRIDGE.river[1] + 7, xb = MILLARD.x - 1
+  s.rect([xa, z0 + 3], [xb, z1 - 3], -1, 'gray_concrete')
+  s.rect([xa, z0], [xb, z0 + 2], -1, 'light_gray_concrete')
+  s.rect([xa, z1 - 2], [xb, z1], -1, 'light_gray_concrete')
+  for (let x = XWAY.westFoot + 6; x < xb; x += 14) {
     streetLamp(s, x, z0 + 2, { post: 'iron_bars', head: 'sea_lantern', h: 5 })
-    streetLamp(s, x + 6, z1 - 2, { post: 'iron_bars', head: 'sea_lantern', h: 5 })
+    streetLamp(s, x + 7, z1 - 2, { post: 'iron_bars', head: 'sea_lantern', h: 5 })
   }
   mutualPodium(s)
   mutualTower(s)
-  geneLeahyMall(s)
+  geneLeahyMall(s.at(MALL_DX, 0, 0, 'omaha/gene-leahy-mall'))
   skyline(s)
 }
 
@@ -560,21 +621,24 @@ function mutualTower(s) {
     if (inside(x, y1, z) && !inside(x, y1, z + 1)) s.set(x, y1 + 1, z, 'smooth_quartz_slab')
   }
   /*
-   * "Mutual of Omaha" in white near the top of the north face. A viewer on
-   * the north side looks south (+z); their right hand is west (+x), so the
-   * letters run toward +x. Each letter sits on the face cell of its column.
+   * "Mutual of Omaha" in white on two lines, on the south face toward the
+   * street and the spawn. A viewer on the street looks north (-z); their
+   * right hand is east (-x), so the letters run toward -x. Each letter sits
+   * on the face cell of its column.
    */
-  const rows = wordRows('MUTUAL OF OMAHA')
-  const n = rows[0].length
-  const lx0 = Math.round(xc - n / 2)
-  for (let i = 0; i < n; i++) {
-    for (let r = 0; r < 5; r++) {
-      if (rows[r][i] !== '#') continue
-      const x = lx0 + i, y = 82 - r
-      let z = z0 - 2
-      while (z < zc && !inside(x, y, z)) z++
-      s.set(x, y, z - 1, 'white_concrete')
-      s.set(x, y, z, 'sea_lantern')
+  for (const [word, top] of [['MUTUAL', 64], ['OF OMAHA', 56]]) {
+    const rows = wordRows(word)
+    const n = rows[0].length
+    const lx0 = Math.round(xc + (n - 1) / 2)
+    for (let i = 0; i < n; i++) {
+      for (let r = 0; r < 5; r++) {
+        if (rows[r][i] !== '#') continue
+        const x = lx0 - i, y = top - r
+        let z = z1 + 2
+        while (z > zc && !inside(x, y, z)) z--
+        s.set(x, y, z + 1, 'white_concrete')
+        s.set(x, y, z, 'sea_lantern')
+      }
     }
   }
   s.set(Math.round(xc), y1 + 1, Math.round(zc), 'sea_lantern')
@@ -620,7 +684,7 @@ function geneLeahyMall(s) {
   const { x0, x1, z0, z1 } = MALL
   // paths: a promenade along the middle and one along the street side
   s.rect([x0, 60], [x1, 64], -1, 'light_gray_concrete')
-  s.rect([x0 + 30, z0], [x0 + 33, MARKET.street[0] - 1], -1, 'light_gray_concrete')
+  s.rect([x0 + 30, z0], [x0 + 33, STREET[0] - 1], -1, 'light_gray_concrete')
   // the bank: a grassy mound, top on the west, sliding east
   const bx0 = 296, bx1 = 316, bz0 = 68, bz1 = 84, TOP = 6
   for (let x = bx0; x <= bx1; x++) for (let z = bz0; z <= bz1; z++) {
@@ -668,57 +732,43 @@ function geneLeahyMall(s) {
  * (146 m -> 66) and the Union Pacific Center (93 m -> 42).
  */
 function skyline(s) {
-  const z0 = MARKET.street[1] + 6
+  // First National, south of the street by the river, seen from the bridge
+  const { x0: fx0, x1: fx1, z0, z1 } = FNB
   volume(s, {
-    name: 'first-national-bank-tower', box: [345, z0, 395, z0 + 32], y0: 0, y1: 86,
-    inside: (x, y, z) => chamfered(345 + Math.min(6, Math.max(0, y - 60) >> 2), z0, 395 - Math.min(6, Math.max(0, y - 60) >> 2), z0 + 32, 6)(x, y, z),
+    name: 'first-national-bank-tower', box: [fx0, z0, fx1, z1], y0: 0, y1: 86,
+    inside: (x, y, z) => chamfered(fx0 + Math.min(6, Math.max(0, y - 60) >> 2), z0, fx1 - Math.min(6, Math.max(0, y - 60) >> 2), z1, 6)(x, y, z),
     skin: gridSkin({ bay: 3, floor: 3, pier: 'polished_granite', spandrel: 'granite', glass: 'brown_stained_glass', base: 6, baseGlass: 'glass', basePier: 'polished_granite', band: 'granite', top: 2, crown: 'polished_granite', y1: 86 }),
     roof: 'polished_granite', lit: 0.1, litKeys: WARM_ONLY,
   })
-  volume(s, {
-    name: 'woodmenlife-tower', box: [282, z0 + 2, 321, z0 + 33], y0: 0, y1: 65,
-    skin: gridSkin({ bay: 2, floor: 3, pier: 'white_concrete', spandrel: 'white_concrete', glass: 'gray_stained_glass', base: 6, baseGlass: 'glass', basePier: 'white_concrete', band: 'white_concrete', top: 3, crown: 'white_concrete', y1: 65 }),
-    roof: 'white_concrete', lit: 0.1, litKeys: WARM_ONLY,
-  })
-  // WoodmenLife's lit band at the top
-  for (let x = 284; x <= 319; x += 2) { s.set(x, 64, z0 + 2, 'sea_lantern') }
-  volume(s, {
-    name: 'union-pacific-center', box: [398, z0, 420, z0 + 70], y0: 0, y1: 41,
-    skin: gridSkin({ bay: 3, floor: 3, pier: 'light_gray_concrete', spandrel: 'light_gray_concrete', glass: 'light_blue_stained_glass', base: 5, baseGlass: 'glass', basePier: 'light_gray_concrete', band: 'light_gray_concrete', top: 1, crown: 'light_gray_concrete', y1: 41 }),
-    roof: 'smooth_stone', lit: 0.12, litKeys: COOL,
-  })
-  // plazas in front of the towers
-  s.rect([282, z0 - 5], [420, z0 - 1], -1, 'light_gray_concrete')
+  s.rect([fx0, ROAD.z1 + 1], [fx1, z0 - 1], -1, 'light_gray_concrete')
 }
 
 /* ------------------------------------------------------------ the river */
 
 /*
  * The walks, as centreline samples { x, z, y } with y the feet height, so a
- * spec can walk them end to end (test/194-omaha-district.spec.js).
+ * spec can walk them end to end (test/196-omaha-district.spec.js).
  */
 export function expresswayPath(deckZ = (XWAY.wb[0] + XWAY.wb[1]) / 2) {
   const { westFoot, eastFoot, deckY } = XWAY
-  const yAt = (x) => Math.max(0, Math.min(deckY, Math.floor((westFoot - x) / 3), Math.floor((x - eastFoot) / 3)))
+  const yAt = (x) => Math.min(grade(westFoot - x, deckY), grade(x - eastFoot, deckY))
   return run(westFoot, eastFoot, deckZ, yAt)
 }
 
 /** The bridge deck's centreline, west to east: ramp, main span, Iowa bend. */
 export function bridgePath() {
-  const { z: bz, deckY: DY, westMast, eastMast, rampFoot } = BRIDGE
-  const pts = []
-  for (let x = rampFoot; x >= westMast + 3; x--) pts.push({ x, z: bz, y: Math.min(DY, Math.floor((rampFoot - x) / 3)) })
-  for (let x = westMast + 2; x >= eastMast; x--) pts.push({ x, z: bz, y: DY })
-  // the bend: a quarter circle of radius 30 round (eastMast, bz + 30), then south
-  const arc = []
-  for (let L = 1; L <= 47; L++) {
-    const b = L / 30
-    arc.push({ x: eastMast - 30 * Math.sin(b), z: bz + 30 - 30 * Math.cos(b) })
-  }
-  const endX = arc[arc.length - 1].x
-  for (let L = 1; L <= 30; L++) arc.push({ x: endX, z: bz + 30 + L })
-  arc.forEach((p, i) => pts.push({ x: p.x, z: p.z, y: Math.max(0, DY - Math.floor((i + 1) / 4)) }))
-  return pts
+  const { z: bz, deckY: DY, eastMast, foot } = BRIDGE
+  const xy = []
+  // up off the street, south along x = foot.x
+  for (let z = foot.z; z < bz - 10; z++) xy.push([foot.x, z])
+  // a right-hand bend onto the span, heading east (-x)
+  for (let b = 0; b < Math.PI / 2; b += 0.1) xy.push([foot.x - 10 + 10 * Math.cos(b), bz - 10 + 10 * Math.sin(b)])
+  for (let x = foot.x - 10; x >= eastMast - 1; x--) xy.push([x, bz])
+  // and a left-hand bend the other way in Iowa, then down to the lawn
+  for (let b = 0.1; b < Math.PI / 2; b += 0.1) xy.push([eastMast - 1 - 10 * Math.sin(b), bz + 10 - 10 * Math.cos(b)])
+  for (let z = bz + 10; z < bz + 10 + 50; z++) xy.push([eastMast - 11, z])
+  const n = xy.length
+  return xy.map(([x, z], i) => ({ x, z, y: Math.min(grade(i, DY), grade(n - 1 - i, DY)) }))
 }
 
 /*
@@ -729,7 +779,7 @@ export function bridgePath() {
  * to 145.
  */
 function riverfront(s) {
-  const { z: bz, deckY: DY, westMast, eastMast, river: [rx0, rx1], line, rampFoot } = BRIDGE
+  const { z: bz, deckY: DY, westMast, eastMast, river: [rx0, rx1], line } = BRIDGE
   // the Missouri: 5 deep, mud and sand bottom, the full depth of the plot
   for (let x = rx0; x <= rx1; x++) for (let z = 0; z < D; z++) {
     const edge = Math.min(x - rx0, rx1 - x)
@@ -743,7 +793,7 @@ function riverfront(s) {
   s.rect([rx1 + 3, 0], [rx1 + 6, D - 1], -1, 'light_gray_concrete')
   for (let z = 6; z < D; z += 14) streetLamp(s, rx1 + 7, z, { post: 'iron_bars', head: 'sea_lantern', h: 4 })
   // the Iowa side: a wooded lawn with a path
-  for (const [x, z] of [[8, 30], [20, 60], [36, 40], [10, 100], [34, 220], [40, 250], [6, 240], [26, 270]]) tree(s, x, z)
+  for (const [x, z] of [[8, 30], [12, 60], [8, 100], [12, 150], [12, 280]]) tree(s, x, z)
 
   const pts = bridgePath()
 
@@ -777,13 +827,13 @@ function riverfront(s) {
     if (y <= 0) return
     s.set(x, y - 2, z, isEdge ? 'white_concrete' : 'light_gray_concrete')
   }
-  deck(s, pts, { r: 2.5, surface: 'smooth_stone', edge: 'white_concrete', rail: 'iron_bars', under, lampEvery: 8 })
+  deck(s, pts, { r: 2.5, surface: 'smooth_stone', slab: 'smooth_stone_slab', edge: 'white_concrete', edgeSlab: 'smooth_quartz_slab', rail: 'iron_bars', under, lampEvery: 8 })
   // piers under the ramp and the Iowa bend
   pts.forEach((p, i) => {
     if (i % 14 !== 0 || p.y < 3) return
     const x = Math.round(p.x), z = Math.round(p.z)
     if (x >= rx0 - 2 && x <= rx1 + 2) return
-    s.box([x, 0, z], [x, p.y - 3, z], 'white_concrete')
+    s.box([x, 0, z], [x, Math.floor(p.y) - 3, z], 'white_concrete')
   })
   // the state line, across the deck at mid-span, with its sign on a post
   for (let z = bz - 2; z <= bz + 2; z++) s.set(line, DY - 1, z, 'polished_andesite')
@@ -804,7 +854,7 @@ function riverfront(s) {
 function wayfinding(s) {
   postSign(s, XWAY.westFoot - 1, XWAY.wb[1] + 3, 'west', ['', 'West Dodge', 'Expressway', ''])
   postSign(s, DOME.x + 4, ROAD.z1 + 3, 'north', ['', 'Desert Dome', '', ''])
-  postSign(s, MARKET.x1 - 2, MARKET.street[0] + 1, 'west', ['', 'Old Market', 'Howard St', ''])
-  postSign(s, BRIDGE.rampFoot + 3, BRIDGE.z - 4, 'west', ['', 'Bob Kerrey', 'Pedestrian', 'Bridge'])
-  postSign(s, 20, 190, 'south', ['', 'Iowa', '', ''])
+  postSign(s, 179, ROAD.z1 + 3, 'north', ['', 'Old Market', 'Howard St', ''])
+  postSign(s, BRIDGE.foot.x + 4, ROAD.z1 + 2, 'north', ['', 'Bob Kerrey', 'Pedestrian', 'Bridge'])
+  postSign(s, 12, 272, 'north', ['', 'Iowa', '', ''])
 }
