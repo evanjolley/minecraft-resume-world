@@ -26,7 +26,7 @@
  * Plan x in the research (east, from the building's west end) maps to
  * engine x = 153 - planX here.
  */
-import { wallSign, streetLamp } from '../kit.js'
+import { wallSign, streetLamp, paintingSlot } from '../kit.js'
 import { cellHash } from '../night.js'
 import { memorialHall, holworthy } from './harvard-neighbours.js'
 
@@ -210,7 +210,8 @@ function plaza(s) {
   }
   // street lights on Oxford St. and Kirkland St.
   const Z = meta.size.z - 1
-  for (let z = 6; z <= Z - 4; z += 14) streetLamp(s, 9, z, { post: 'andesite_wall', head: 'lantern', h: 4 })
+  // (not at z 132: that one stood in the walk east to Memorial Hall)
+  for (let z = 6; z <= Z - 4; z += 14) if (z < 130 || z > 137) streetLamp(s, 9, z, { post: 'andesite_wall', head: 'lantern', h: 4 })
   for (let x = 20; x <= 156; x += 14) streetLamp(s, x, 2, { post: 'andesite_wall', head: 'lantern', h: 4 })
 }
 
@@ -432,6 +433,11 @@ function lectureHall(s) {
   // chalkboard and projection screen on the inside of the flat wall
   s.box([cx, 1, cz - 8], [cx, 4, cz + 4], 'black_concrete')
   s.box([cx, 6, cz - 6], [cx, 11, cz + 2], 'white_concrete')
+  // A picture slot: Evan's picture as the slide on the projection screen,
+  // the white screen round it as the frame, the stage lights in front of it.
+  // The caption hangs on the chalkboard below. Hangs only once
+  // 'harvard_science_center' is a row in src/paintings.js.
+  paintingSlot(s, { name: 'harvard_science_center', w: 5, h: 3, at: [cx + 1, 8, cz - 4], facing: 'west', sign: [cx + 1, 2, cz - 2] })
   // stage
   s.box([cx + 1, -1, cz - 9], [cx + 5, -1, cz + 9], 'spruce_planks')
   // stage lights hung low on rods: the ceiling lamps are 14 up and left the

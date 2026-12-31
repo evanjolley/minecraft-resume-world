@@ -52,7 +52,7 @@ test.describe('POI shots', () => {
     await useGamemode(page, 'creative')
     await doubleTapFly(page)
     await frame(page, 'bilibili', 'bilibili-arrival', [45, 1.6, 62], Math.PI, -0.1)
-    await expect.poll(() => blockAt(page, W('bilibili', 43, 10, 11)), { timeout: 15_000 }).toBe('black_concrete')
+    await expect.poll(() => blockAt(page, W('bilibili', 40, 11, 10)), { timeout: 15_000 }).toBe('sea_lantern')
     await frame(page, 'bilibili', 'bilibili-front-high', [45, 22, 76], Math.PI, -0.2)
     await frame(page, 'bilibili', 'bilibili-forecourt', [45, 2, 40], Math.PI, -0.35)
     await frame(page, 'bilibili', 'bilibili-studio', [44, 9.5, 20], Math.PI, -0.1)

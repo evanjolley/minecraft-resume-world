@@ -6,6 +6,8 @@
  * buildings would otherwise carry a copy of.
  */
 import { setSignText } from '../signText.js'
+import { PAINTINGS } from '../paintings.js'
+import { hangPainting } from '../paintingArt.js'
 
 /**
  * A wall sign, placed and labelled from one set of numbers.
@@ -19,6 +21,46 @@ import { setSignText } from '../signText.js'
 export function wallSign(s, x, y, z, facing, lines) {
   s.set(x, y, z, `oak_wall_sign_${facing}`)
   setSignText(...s.toWorld(x, y, z), lines)
+}
+
+/*
+ * A SLOT FOR ONE OF EVAN'S PICTURES. The build stamps the framed wall and
+ * its lamps either way; this hangs the picture and its caption only when a
+ * row called `name` is in CUSTOM_PAINTINGS (src/paintings.js). With no row,
+ * nothing hangs, the caption stays off and the frame is a plain lit panel,
+ * so there is never placeholder art. docs/paintings.md "Slots waiting for
+ * art" lists every slot's name and size.
+ *
+ * `at` and `facing` are hangPainting's (bottom-left as the viewer sees it,
+ * the way the picture looks). `sign` is the caption cell, a wall sign facing
+ * the same way; its text is the row's `title`, wrapped to sign lines.
+ */
+export function paintingSlot(s, { name, w, h, at, facing, sign }) {
+  const row = PAINTINGS.get(name)
+  if (!row || !row.custom) return false
+  if (row.w !== w || row.h !== h) {
+    throw new Error(`painting "${name}" is ${row.w}x${row.h} but its slot is ${w}x${h}; `
+      + 'change the row in src/paintings.js to the slot size (docs/paintings.md "Slots waiting for art")')
+  }
+  hangPainting(s, at, facing, name)
+  if (sign) wallSign(s, ...sign, facing, signLines(row.title ?? ''))
+  return true
+}
+
+/** A caption split into four sign lines of at most 15 characters. */
+export function signLines(text) {
+  const lines = []
+  let cur = ''
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = cur ? `${cur} ${word}` : word
+    if (next.length <= 15) cur = next
+    else { if (cur) lines.push(cur); cur = word.slice(0, 15) }
+  }
+  if (cur) lines.push(cur)
+  const out = lines.slice(0, 4)
+  // centre short captions vertically, the way the hand-written signs do
+  const pad = out.length <= 2 ? 1 : 0
+  return [...Array(pad).fill(''), ...out, '', '', '', ''].slice(0, 4)
 }
 
 /** A small street tree: a four-high trunk and a rounded crown. Needs two

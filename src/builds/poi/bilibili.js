@@ -40,7 +40,7 @@
  */
 import { wordRows, wordWidth } from '../lettering.js'
 import { cellHash } from '../night.js'
-import { hangPainting } from '../../paintingArt.js'
+import { paintingSlot } from '../kit.js'
 
 export const SIZE = { w: 90, d: 80 }
 export const meta = {
@@ -171,13 +171,25 @@ function studio(s) {
   for (let x = x0 + 2; x <= x1 - 2; x += 4) s.set(x, y1, z0 + 5, 'glowstone')
 
   const f = y0 + 1                                        // standing height
-  // The desk against the back wall, two monitors, a pink chair.
-  s.box([41, f, z0 + 1], [45, f, z0 + 2], 'spruce_planks')
-  s.box([42, f + 1, z0 + 1], [44, f + 1, z0 + 1], C.black)
-  s.set(43, f + 2, z0 + 1, C.black)
-  s.set(43, f, z0 + 4, 'pink_wool'); s.set(43, f + 1, z0 + 5, 'pink_wool'); s.set(43, f, z0 + 5, 'pink_wool')
-  // A frame from one of the real videos, on the accent wall beside the desk.
-  hangPainting(s, [46, f + 1, z0 + 1], 'south', 'bilibili_video')
+  /* The painting: a frame from one of Evan's real videos, centred on the
+   * accent wall above the desk, where the background of a video would be.
+   * `pic.x, pic.y` is its bottom-left as the viewer sees it; the picture runs
+   * toward low x (the viewer's right, looking -z). Pink frame and two sea
+   * lanterns in the wall plane, so it reads from the forecourt through the
+   * screen opening and at night. */
+  const pic = { x: 46, y: f + 1, z: z0 + 1, w: 5, h: 3 }
+  const fx0 = pic.x - pic.w, fx1 = pic.x + 1                // frame columns
+  for (let x = fx0; x <= fx1; x++) for (let y = pic.y - 1; y <= pic.y + pic.h; y++) {
+    if (x === fx0 || x === fx1 || y === pic.y - 1 || y === pic.y + pic.h) s.set(x, y, z0, C.pink)
+  }
+  for (const x of [fx0 - 1, fx1 + 1]) s.set(x, pic.y + 1, z0, C.lamp)
+  // The desk, pulled a block off the wall so nothing stands in front of the
+  // picture: a laptop on it, a pink chair, the sign on its front.
+  s.box([41, f, z0 + 2], [45, f, z0 + 3], 'spruce_planks')
+  s.set(43, f + 1, z0 + 3, 'polished_blackstone_brick_slab')
+  // a low chair, so its back does not hide the picture from the doorway
+  s.set(43, f, z0 + 4, 'pink_wool'); s.set(43, f, z0 + 5, 'pink_wool')
+  paintingSlot(s, { name: 'bilibili_video', w: pic.w, h: pic.h, at: [pic.x, pic.y, pic.z], facing: 'south', sign: [45, f, z0 + 4] })
   // A shelf of books on one side wall, a plant on it.
   s.box([x1 - 1, f, z0 + 2], [x1 - 1, f + 2, z0 + 5], 'bookshelf')
   s.set(x1 - 1, f + 3, z0 + 3, 'oak_leaves')

@@ -37,9 +37,11 @@ export const NIGHT_VIEWS = {
   ],
   harvard: [
     spawn('harvard', 'harvard-spawn'),
-    { name: 'harvard-lecture-hall', kind: 'interior', at: [128, 1, 52], heading: W, pitch: -0.1 },
-    { name: 'harvard-cabot', kind: 'interior', at: [44, 2, 76], heading: W, pitch: 0.05 },
-    { name: 'harvard-aerial', kind: 'outdoor', at: [199, 45, 194], heading: Math.atan2(-100, -105), pitch: 0.35 },
+    // The Science Center is drawn DX = 106 in from the plot's low-x edge
+    // (src/builds/poi/harvard.js), so its rooms are at frame x + 106.
+    { name: 'harvard-lecture-hall', kind: 'interior', at: [128 + 106, 1, 52], heading: W, pitch: -0.1 },
+    { name: 'harvard-cabot', kind: 'interior', at: [44 + 106, 2, 76], heading: W, pitch: 0.05 },
+    { name: 'harvard-aerial', kind: 'outdoor', at: [199 + 106, 45, 194], heading: Math.atan2(-100, -105), pitch: 0.35 },
   ],
   bilibili: [
     spawn('bilibili', 'bilibili-spawn'),
