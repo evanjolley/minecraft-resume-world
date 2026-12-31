@@ -71,12 +71,12 @@ export const POIS = [
   },
   {
     id: 'bilibili', name: 'Bilibili', label: 'Shanghai',
-    size: { w: 90, d: 80 }, biome: 'dark_forest',
+    size: { w: 192, d: 116 }, biome: 'dark_forest',
     load: () => import('./builds/poi/bilibili.js'),
     // Back down the arrival walk and a little east of it, turned toward the
     // TV and tilted up: the whole screen and the BILIBILI plaque read at
     // once (from the old spot on the walk the plaque hid half of both).
-    spawn: { x: 50, z: 66, facing: 197, pitch: -12 },
+    spawn: { x: 106, z: 102, facing: 197, pitch: -12 },   // the old (50, 66) + PAD
   },
   {
     id: 'nologo-ny', name: 'No Logo', label: '611 Broadway',

@@ -33,7 +33,7 @@
  * "2233" nods to the 22 and 33 mascots, "HHHH" is laughter), never words put
  * in Evan's mouth. AWSL was dropped: a 3-wide W reads as H on the screen.
  *
- * LOCAL COORDINATES, 90 x 80. y = 0 is the first air above the ground. The
+ * LOCAL COORDINATES, 90 x 80 (run at PAD inside the grown plot, see below). y = 0 is the first air above the ground. The
  * visitor arrives at the south (high z) end facing -z. Facing -z, +x is on
  * the viewer's LEFT, so anything read left to right runs toward -x and block
  * lettering on a south-facing wall is mirrored (docs/builds/README.md).
@@ -41,12 +41,32 @@
 import { wordRows, wordWidth } from '../lettering.js'
 import { cellHash } from '../night.js'
 import { paintingSlot } from '../kit.js'
+import { buildSkyline, PROM, TOWERS, wallX, ridgeY } from './bilibili-skyline.js'
 
-export const SIZE = { w: 90, d: 80 }
+/*
+ * THE PLOT GREW (docs/pois/bilibili-additions.md): east for the Huangpu, the
+ * Bund promenade and the Lujiazui skyline across it, north for headroom, west
+ * for the Great Wall ridge. Everything below is still written in the old
+ * 90 x 80 local coordinates; build() runs it at PAD, and meta adds PAD to
+ * every point it exports. bilibili-skyline.js works in full plot coordinates.
+ */
+export const PAD = { x: 56, z: 36 }
+export const SIZE = { w: 192, d: 116 }
+const sh = (p) => ({ ...p, x: p.x + PAD.x, z: p.z + PAD.z })
+const ST = TOWERS.shanghai
 export const meta = {
-  size: { x: 90, y: 64, z: 80 },
-  spawn: { x: 50.5, y: 0, z: 66.5, heading: 197 * Math.PI / 180 },   // matches src/poi.js: toward the TV
+  size: { x: SIZE.w, y: 96, z: SIZE.d },
+  spawn: sh({ x: 50.5, y: 0, z: 66.5, heading: 197 * Math.PI / 180 }),   // matches src/poi.js: toward the TV
   groundY: 0,
+  /* Named spots for AI Evan's "where are we" (src/evanMind/hubPois.js reads
+   * the keys as labels). Plot coordinates, already padded. */
+  places: {
+    'the-bund': { x: PROM.x0 + 3.5, y: PROM.top + 1, z: 80.5, heading: 270 * Math.PI / 180 },
+    'oriental-pearl': { x: TOWERS.pearl.x + 0.5, y: 0, z: TOWERS.pearl.z + 11.5, heading: Math.PI },
+    'shanghai-tower': { x: ST.x + 0.5, y: 0, z: ST.z - 12.5, heading: 0 },
+    'great-wall': { x: Math.round(wallX(34)) + 0.5, y: Math.round(ridgeY(0.5)) + 7, z: 34.5, heading: Math.PI },
+    'studio': sh({ x: 44.5, y: 9, z: 18.5, heading: Math.PI }),
+  },
 }
 
 const C = {
@@ -70,6 +90,11 @@ export const STUDIO = { x0: 37, x1: 52, y0: 8, y1: 14, z0: 10, z1: 20 }
 const STAIR = { x0: 42, x1: 47 }
 
 export function build(s) {
+  buildSkyline(s)
+  set(s.at(PAD.x, 0, PAD.z, 'bilibili/set'))
+}
+
+function set(s) {
   ground(s)
   hq(s)
   tv(s)
