@@ -57,6 +57,7 @@ import { installSounds } from './sounds.js'
 import { installParticles } from './particles.js'
 import { installWeather } from './weather.js'
 import { installItemEntities } from './itemEntity.js'
+import { installBeams } from './beam.js'
 import { installBuckets } from './bucket.js'
 import { installPotions } from './potions.js'
 /*
@@ -741,6 +742,9 @@ const dimensions = installDimensions(noa, {
   sky, underwater, authority,
   teleport: movePlayer,
 })
+
+/* The hub gates' beacon beams: one draw for all of them. src/beam.js. */
+const beams = installBeams(noa, { dimensions })
 
 installHotbarControls(noa, inventory, inputLock)
 // `gamemode` decides which screen E opens: the survival inventory or the
@@ -1441,8 +1445,12 @@ const { restored } = persist.attach({
   playerEntity: () => noa.playerEntity, camera: noa.camera,
   placeOverride: () => climbRun?.savedPlace() ?? null,
 })
-// A fresh visitor lands in the hub looking at the sign ring, not at the grass.
-if (!restored) noa.camera.heading = HUB.facing * Math.PI / 180
+// A fresh visitor lands in the hub looking at the globe and the gates, tilted
+// up so the beams are in frame, not at the grass.
+if (!restored) {
+  noa.camera.heading = HUB.facing * Math.PI / 180
+  noa.camera.pitch = (HUB.pitch ?? 0) * Math.PI / 180
+}
 /* Back where they left off (worldNow above), until their first trip. */
 resumedHere = restored
 travel.onTravel(() => { resumedHere = false })
@@ -1558,6 +1566,8 @@ window.noa = noa
 window.game = {
   /* src/climbRun.js: mode, checkpoint, layout(), reset(), _reset(). */
   climb: climbRun,
+  /* src/beam.js: list() of the beacon beams drawn now. */
+  beams,
   /* src/floorHold.js: { hold, floorLive, holding }, for the specs. */
   floorHold,
   /*

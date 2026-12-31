@@ -3115,6 +3115,15 @@ function installPart6(noa) {
 export const placementVariant = (base, facing, normal = null, heading = 0, pitch = 0, ctx = null) =>
   NON_CUBE_VARIANTS.get(base)?.(facing, 'bottom', normal, heading, pitch, ctx) ?? base
 
+/*
+ * The beacon, a plain full cube. No beacon texture ships in public/textures,
+ * so it wears the diamond block's, the nearest look to vanilla's glass box
+ * round a cyan core. It emits 15 (blockLight.js EMISSION), and src/beam.js
+ * draws its beam. Taken here, after part 6, because ids must stay contiguous.
+ */
+export const BEACON_ID = part3Take(1)
+PART3.push({ id: BEACON_ID, key: 'beacon', name: 'Beacon', all: 'diamond_block', hardness: T(3, false) })
+
 // The part 3 loop that copies PART3_SUPPORT ran above this section; part 6's rows too.
 for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
 if (part3Next - 1 > PART6_LIMIT) throw new Error(`blocks part 6 ran past ${PART6_LIMIT}: ${part3Next - 1}`)

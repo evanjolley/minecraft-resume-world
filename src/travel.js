@@ -305,7 +305,7 @@ function teleportToPoi(id) {
 
 /** Travel back to the spawn hub. */
 function teleportToHub() {
-  return go('overworld', HUB.facing, null)
+  return go('overworld', HUB.facing, null, HUB.pitch ?? 0)
 }
 
 /** Where the player is: a POI id, 'hub', or another dimension's name. */
