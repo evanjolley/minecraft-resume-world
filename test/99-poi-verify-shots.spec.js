@@ -114,10 +114,10 @@ const PLAN = {
     await frame(page, 'harvard', 'harvard-square', [318, 2, 258], S, -0.1)
   },
   bilibili: async (page) => {
-    await corners(page, 'bilibili', 'bilibili', { cx: 45, cz: 40, h: 35, out: 15 })
-    await frame(page, 'bilibili', 'bilibili-arrival', [50, 1.6, 66], Math.PI + 0.3, -0.2)
-    await frame(page, 'bilibili', 'bilibili-studio', [44, 9.5, 20], N, -0.1)
-    await frame(page, 'bilibili', 'bilibili-chart', [44, 6, 50], S, -0.1)
+    await corners(page, 'bilibili', 'bilibili', { cx: 96, cz: 58, h: 60, out: 15 })
+    await frame(page, 'bilibili', 'bilibili-arrival', [101, 1.6, 84], Math.PI + 0.3, -0.2)
+    await frame(page, 'bilibili', 'bilibili-studio', [95, 9.5, 38], N, -0.1)
+    await frame(page, 'bilibili', 'bilibili-chart', [95, 6, 68], S, -0.1)
   },
   'the-climb': async (page) => {
     await corners(page, 'the-climb', 'climb', { cx: 37, cz: 38, h: 50, out: 20, look: 25 })

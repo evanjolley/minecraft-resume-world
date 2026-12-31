@@ -23,7 +23,8 @@ test('bilibili: the slab and block stair walks to the top without jumping', asyn
     // The foot of the stair: one past its lowest step, centred on its width.
     const steps = (mod.STUDIO.y0 + 1) * 2
     const footZ = mod.TV.z1 + steps + 1
-    return [g.plot.x0 + 45 - g.originX, POI_GROUND_Y + 1, g.plot.z0 + footZ - g.originZ + 0.5,
+    const pad = mod.PAD ?? { x: 0, z: 0 }                    // the set sits at PAD in the grown plot
+    return [g.plot.x0 + pad.x + 45 - g.originX, POI_GROUND_Y + 1, g.plot.z0 + pad.z + footZ - g.originZ + 0.5,
       POI_GROUND_Y, POI_GROUND_Y + mod.STUDIO.y0 + 1]
   })
   await teleport(page, x, y, z)
