@@ -252,7 +252,7 @@ test.describe('the icon draws the block\'s real shape', () => {
 const STAIRS_AT = { x: -2, y: 137, z: -3 }
 
 test('picking stairs from the list places them oriented, four ways',
-  async ({ page, terrain }) => {
+  async ({ page, terrain, browserName }) => {
     await terrain.keep([STAIRS_AT.x, STAIRS_AT.y, STAIRS_AT.z],
       [STAIRS_AT.x + 3, STAIRS_AT.y, STAIRS_AT.z])
 
@@ -266,8 +266,15 @@ test('picking stairs from the list places them oriented, four ways',
     })
     const box = await page.locator('.creative-cell').nth(nth).boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await page.mouse.down({ button: 'middle' })   // middle-click: a full stack
-    await page.mouse.up({ button: 'middle' })
+    if (browserName === 'webkit') {
+      /* Playwright's WebKit sends no middle-button events at all (1.63: a
+       * middle press reaches the page as nothing), so the cell gets the
+       * mousedown its handler listens for. */
+      await page.locator('.creative-cell').nth(nth).dispatchEvent('mousedown', { button: 1 })
+    } else {
+      await page.mouse.down({ button: 'middle' })   // middle-click: a full stack
+      await page.mouse.up({ button: 'middle' })
+    }
     await page.mouse.move(400, 600)               // drop it into hotbar slot 0
     await page.locator('#creative-panel .gui-slot-main').first().click()
     await closeScreen(page)

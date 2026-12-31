@@ -503,9 +503,16 @@ test.describe('the damage path', () => {
     expect(drained, `four seconds under water left ${drained} of 300 ticks`).toBeLessThan(300)
 
     await give(page, 'water_breathing', 60, 0)
-    await page.evaluate(() => window.game.survival.breathe(4, true))
-    expect(await page.evaluate(() => window.game.survival.air),
-      'Water Breathing holds the meter rather than topping it up').toBe(drained)
+    /* Read and breathe in one task: the game's own ticks between two
+     * evaluates are out of water, so they refill the meter (webkit read 223
+     * against 220). */
+    const [held, after] = await page.evaluate(() => {
+      const s = window.game.survival, a = s.air
+      s.breathe(4, true)
+      return [a, s.air]
+    })
+    expect(held, 'still drained when the effect starts').toBeLessThan(300)
+    expect(after, 'Water Breathing holds the meter rather than topping it up').toBe(held)
   })
 })
 
