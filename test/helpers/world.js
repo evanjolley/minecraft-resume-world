@@ -194,14 +194,16 @@ export async function bootWorld(page) {
  * same way instead of re-deriving them. Persistence tests need exactly this:
  * localStorage only proves anything across a real navigation.
  */
-export async function waitForWorld(page) {
+export async function waitForWorld(page, { deploy = false } = {}) {
   await page.waitForFunction(() => !!(window.noa && window.game), null,
     { timeout: 30_000, polling: 100 })
+  /* The deploy build (154-mobile-perf serves dist/) has no __src, and the
+   * specs that boot it never ask for one. */
   // Specs reach src modules through window.__src (src/main.js), never a bare
   // import('/src/...'), which a long-lived dev server can answer with a second,
   // stale module instance. Without the hook every such spec would fail on a
   // TypeError far from the cause, so say it here once.
-  if (!await page.evaluate(() => typeof window.__src === 'function')) {
+  if (!deploy && !await page.evaluate(() => typeof window.__src === 'function')) {
     throw new Error('window.__src is missing: the suite needs a vite DEV server (see src/main.js)')
   }
 

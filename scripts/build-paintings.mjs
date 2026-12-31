@@ -124,8 +124,9 @@ async function buildCustom(p) {
       + '  w/h in src/paintings.js to match the image, or crop the source first.')
   }
 
-  const w = p.w * CUSTOM_PX_PER_BLOCK
-  const h = p.h * CUSTOM_PX_PER_BLOCK
+  const ppb = p.px ?? CUSTOM_PX_PER_BLOCK  // a row may ask for fewer, see `px` in src/paintings.js
+  const w = p.w * ppb
+  const h = p.h * ppb
   mkdirSync(OUT, { recursive: true })
   const file = join(OUT, `${p.name}.png`)
   await sharp(src)
@@ -139,7 +140,7 @@ async function buildCustom(p) {
   const kb = Math.round((w * h * 4) / 1024)
   const cropped = Math.round(Math.abs(meta.width - meta.height * want) / 2)
   console.log(`  ${p.name}: ${meta.width}x${meta.height} ${actual} -> ${w}x${h}`
-    + ` (${p.w}x${p.h} blocks @ ${CUSTOM_PX_PER_BLOCK}px, ${kb} KB on the GPU`
+    + ` (${p.w}x${p.h} blocks @ ${ppb}px, ${kb} KB on the GPU`
     + `${cropped ? `, ${cropped}px trimmed off each side` : ''})`)
   return { name: p.name, bytes: w * h * 4 }
 }

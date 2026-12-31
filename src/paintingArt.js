@@ -778,7 +778,7 @@ export function paintingTextureBytes() {
   for (const name of ctx.textures.keys()) {
     const v = PAINTINGS.get(name)
     if (!v) continue
-    const px = v.custom ? CUSTOM_PX_PER_BLOCK : 16
+    const px = v.custom ? (v.px ?? CUSTOM_PX_PER_BLOCK) : 16
     bytes += v.w * px * v.h * px * 4
   }
   return bytes

@@ -157,6 +157,9 @@ export function poiGeometry(poi) {
 export const HUB = {
   sizeX: 128, sizeZ: 128, originX: 64, originZ: 64, surfaceY: POI_GROUND_Y, drop: 1,
   spawnX: 0, spawnZ: 11, facing: 180,
+  /* Tilted up so the globe and the gates' beams are in the first frame
+   * (docs/hub-redesign.md "The first frame, in numbers"). */
+  pitch: -14,
 }
 
 /* ------------------------------------------------------------------ *

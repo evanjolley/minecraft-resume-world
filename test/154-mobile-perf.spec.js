@@ -216,7 +216,7 @@ test.describe('mobile performance (PERF=1)', () => {
 
       const t0 = Date.now()
       await page.goto(ORIGIN + BOOT_URL, { waitUntil: 'domcontentloaded' })
-      await waitForWorld(page)
+      await waitForWorld(page, { deploy: true })
       const bootMs = Date.now() - t0
       await page.waitForFunction(() => !!window.game.touch, null, { timeout: 30_000 })
       const info = await page.evaluate(() => {
@@ -282,7 +282,7 @@ test.describe('mobile performance (PERF=1)', () => {
     await page.goto(ORIGIN + BOOT_URL, { waitUntil: 'commit' })
     await page.waitForFunction(() => !!window.game?.touch, null, { timeout: 240_000, polling: 50 })
     const touchReadyMs = await page.evaluate(() => Math.round(performance.now()))
-    await waitForWorld(page)
+    await waitForWorld(page, { deploy: true })
     const r = await page.evaluate(() => {
       const chunk = performance.getEntriesByType('resource').find((e) => /\/assets\/touch-[\w-]+\.js$/.test(e.name))
       return {

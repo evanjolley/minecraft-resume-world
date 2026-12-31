@@ -1,0 +1,193 @@
+/*
+ * THE ATLAS HUB (docs/hub-redesign.md concept A): what the first frame and
+ * the gates promise.
+ *
+ *   - a fresh visitor, and anyone sent back with /hub, looks north from the
+ *     rim pitched up 14 degrees, at the globe
+ *   - every gate's travel sign is what the crosshair lands on from the gate's
+ *     threshold, and a right click there travels to that POI
+ *   - one beam per gate, all in one mesh, each in its gate's colour
+ *   - the globe floats over the fountain behind the gates: a shell, a room
+ *     inside, gold rings
+ *   - at midnight the signs, windows and cornices carry block light
+ */
+import { test, expect } from './fixtures.js'
+import { SURFACE_Y, bootWorld, waitTicks, waitFrames, leaveWorld, teleport, aim, targetedBlock, settleOnGround } from './helpers/world.js'
+import { POIS, HUB } from '../src/poi.js'
+
+const place = (page) => page.evaluate(() => window.game.travel.currentPlace())
+const deg = (r) => r * 180 / Math.PI
+const camera = (page) => page.evaluate(() => ({ heading: window.noa.camera.heading, pitch: window.noa.camera.pitch }))
+
+async function waitForPlace(page, want, timeout = 8000) {
+  await expect.poll(() => place(page), { timeout }).toBe(want)
+  await page.waitForFunction(() => !window.game.travel.busy, null, { timeout })
+  await waitTicks(page, 5)
+}
+
+/* The step from a sign out into the plaza, by the way its text faces. */
+const OUT = { east: [-1, 0], west: [1, 0], south: [0, 1], north: [0, -1] }
+
+test.describe('Atlas hub', () => {
+  test.afterEach(async ({ page }) => {
+    await page.evaluate(() => window.game.sky.setTime(6000))
+    await leaveWorld(page)
+  })
+
+  test('a first visit looks north from the rim, pitched up 14 degrees', async ({ browser }) => {
+    test.setTimeout(90_000)
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+    const fresh = await ctx.newPage()
+    try {
+      await bootWorld(fresh)
+      expect(await place(fresh)).toBe('hub')
+      const cam = await camera(fresh)
+      expect(deg(cam.heading)).toBeCloseTo(HUB.facing, 0)
+      expect(deg(cam.pitch)).toBeCloseTo(HUB.pitch, 0)
+      expect(HUB.pitch).toBe(-14)
+      /* Straight ahead and up: the globe, not the floor. */
+      const ahead = await fresh.evaluate(() => {
+        const t = window.noa.targetedBlock
+        return t ? [...t.position] : null
+      })
+      expect(ahead, 'nothing within reach dead ahead at spawn').toBeNull()
+    } finally { await ctx.close() }
+  })
+
+  test('/hub puts you back on the rim at the same pitch', async ({ page }) => {
+    await page.evaluate(() => window.game.travel.teleportToPoi('the-climb'))
+    await waitForPlace(page, 'the-climb')
+    await page.evaluate(() => { window.noa.camera.pitch = 0.4; window.noa.camera.heading = 1 })
+    await page.evaluate(() => window.game.travel.teleportToHub())
+    await waitForPlace(page, 'hub')
+    const cam = await camera(page)
+    expect(deg(cam.heading)).toBeCloseTo(HUB.facing, 0)
+    expect(deg(cam.pitch)).toBeCloseTo(HUB.pitch, 0)
+  })
+
+  test('every gate sign is under the crosshair from its threshold, and a right click travels', async ({ page }) => {
+    test.setTimeout(180_000)
+    const facings = await page.evaluate(async () => {
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
+      return window.game.travel.signs().map(s => ({
+        id: s.id, at: s.at, key: BLOCK_BY_ID.get(window.noa.getBlock(...s.at))?.key,
+      }))
+    })
+    /* In POIS order, left to right from spawn. */
+    expect(facings.map(s => s.id)).toEqual(POIS.map(p => p.id))
+    for (const s of facings) {
+      const facing = s.key.replace('oak_wall_sign_', '')
+      const [ox, oz] = OUT[facing]
+      /* Two blocks out on the threshold, looking straight at the sign. */
+      const feet = [s.at[0] + 0.5 + ox * 2, SURFACE_Y, s.at[2] + 0.5 + oz * 2]
+      await teleport(page, ...feet)
+      await settleOnGround(page)
+      const heading = Math.atan2(-ox, -oz)
+      await aim(page, { heading, pitch: 0.12 })
+      const t = await targetedBlock(page)
+      expect(t?.position, `${s.id}: the crosshair from the threshold`).toEqual(s.at)
+      const { width, height } = page.viewportSize()
+      await page.mouse.click(width / 2, height / 2, { button: 'right' })
+      await waitForPlace(page, s.id)
+      await page.evaluate(() => window.game.travel.teleportToHub())
+      await waitForPlace(page, 'hub')
+    }
+  })
+
+  test('one beam per gate, in its colour, two draws for all of them', async ({ page }) => {
+    await waitFrames(page, 15)
+    const out = await page.evaluate(async () => {
+      const { HUB_MARKS, HUB_BEACONS } = await window.__src('builds/hub.js')
+      const { BEACON_ID } = await window.__src('blocks.js')
+      const list = window.game.beams.list()
+      const ms = window.game.beams.meshes
+      return {
+        list, marks: HUB_MARKS,
+        beacons: HUB_BEACONS.map(b => window.noa.getBlock(...b.at) === BEACON_ID),
+        instances: ms.map(m => m.thinInstanceCount), enabled: ms.every(m => m.isEnabled()),
+        meshes: window.noa.rendering.getScene().meshes.filter(x => x.name.startsWith('beacon-')).length,
+        portals: { n: window.game.beams.portals.thinInstanceCount, on: window.game.beams.portals.isEnabled() },
+      }
+    })
+    expect(out.list.map(b => b.id)).toEqual(POIS.map(p => p.id))
+    for (const b of out.list) expect(b.colour, b.id).toEqual(out.marks[b.id].beam)
+    expect(out.beacons.every(Boolean)).toBe(true)
+    /* Two meshes (core and glow), whatever the number of beams: two draws. */
+    expect(out.instances).toEqual([POIS.length, POIS.length])
+    expect(out.enabled).toBe(true)
+    expect(out.meshes).toBe(2)
+    /* One shimmer mesh frames all six portal windows. */
+    expect(out.portals).toEqual({ n: POIS.length, on: true })
+    /* Mining a beacon puts its beam out; putting it back lights it again. */
+    const at = out.list[0].at
+    const id = await page.evaluate((at) => { const id = window.noa.getBlock(...at); window.noa.setBlock(0, ...at); return id }, at)
+    await waitFrames(page, 15)
+    expect(await page.evaluate(() => window.game.beams.list().length)).toBe(POIS.length - 1)
+    await page.evaluate(([id, at]) => window.noa.setBlock(id, ...at), [id, at])
+    await waitFrames(page, 15)
+    expect(await page.evaluate(() => window.game.beams.list().length)).toBe(POIS.length)
+    /* Away from the hub there are none. */
+    await page.evaluate(() => window.game.travel.teleportToPoi('omaha'))
+    await waitForPlace(page, 'omaha')
+    await waitFrames(page, 15)
+    expect(await page.evaluate(() => window.game.beams.list().length)).toBe(0)
+    expect(await page.evaluate(() => window.game.beams.portals.isEnabled())).toBe(false)
+  })
+
+  test('the globe floats over the fountain behind the gates, hollow, with two gold rings', async ({ page }) => {
+    const out = await page.evaluate(async () => {
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
+      const { GLOBE: G } = await window.__src('builds/hub.js')
+      const key = (x, y, z) => BLOCK_BY_ID.get(window.noa.getBlock(x, 136 + y, z))?.key ?? 'air'
+      let shell = 0, gold = 0
+      for (let y = 0; y <= G.y + G.r + 4; y++) {
+        for (let z = G.z - G.r - 4; z <= G.z + G.r + 4; z++) {
+          for (let x = G.x - G.r - 4; x <= G.x + G.r + 4; x++) {
+            const k = key(x, y, z)
+            const r = Math.hypot(x - G.x, y - G.y, z - G.z)
+            if (r > G.r - 0.5 && r <= G.r + 0.5 && k !== 'air') shell++
+            if (k === 'gold_block') gold++
+          }
+        }
+      }
+      return {
+        G, shell, gold, room: key(G.x, G.y, G.z), column: key(G.x, 4, G.z),
+        under: key(G.x + 4, G.y - G.r - 2, G.z), front: key(G.x, G.y, G.z + G.r),
+      }
+    })
+    expect(out.G.z, 'behind the back row of gates').toBeLessThan(-40)
+    expect(out.shell, 'globe surface blocks').toBeGreaterThan(400)
+    expect(out.room, 'the room inside').toBe('air')
+    expect(out.column, 'the water column').toBe('water')
+    expect(out.under, 'clear under the globe').toBe('air')
+    expect(out.front).not.toBe('air')
+    expect(out.gold, 'ring blocks').toBeGreaterThan(100)
+  })
+
+  test('at midnight the signs, windows and cornices carry block light', async ({ page }) => {
+    await page.evaluate(() => window.game.sky.setTime(18000))
+    await waitFrames(page, 10)
+    const out = await page.evaluate(async () => {
+      const bl = window.blockLight
+      const signs = window.game.travel.signs()
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
+      const OUT = { east: [-1, 0], west: [1, 0], south: [0, 1], north: [0, -1] }
+      return signs.map(s => {
+        const f = BLOCK_BY_ID.get(window.noa.getBlock(...s.at)).key.replace('oak_wall_sign_', '')
+        const [ox, oz] = OUT[f]
+        const [x, y, z] = s.at
+        return {
+          id: s.id,
+          sign: bl.getBlockLight(x, y, z),
+          window: bl.getBlockLight(x + ox, y + 4, z + oz),   // the air in front of the window
+          cornice: bl.getBlockLight(x + ox, y + 8, z + oz),  // and of the cornice
+        }
+      })
+    })
+    for (const r of out) {
+      expect(r.sign, `${r.id} sign`).toBeGreaterThanOrEqual(12)
+      expect(r.window, `${r.id} window`).toBeGreaterThanOrEqual(9)
+      expect(r.cornice, `${r.id} cornice`).toBeGreaterThanOrEqual(12)
+    }
+  })
+})

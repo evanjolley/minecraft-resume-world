@@ -42,30 +42,39 @@ test.describe('hub and spoke', () => {
     }
   })
 
-  test('each travel sign wears a block letter in its colour, readable from the fountain', async ({ page }) => {
+  test('each travel sign has a window onto its own place, framed in its colour', async ({ page }) => {
     const out = await page.evaluate(async () => {
       const { BLOCK_BY_ID } = await window.__src('blocks.js')
       const { HUB_MARKS } = await window.__src('builds/hub.js')
-      const { GLYPHS } = await window.__src('builds/font.js')
+      const { paintingAt } = await window.__src('paintingArt.js')
       const res = []
       for (const s of window.game.travel.signs()) {
         const [x, y, z] = s.at
         const mark = HUB_MARKS[s.id]
-        let n = 0
+        /* Straight over the sign, 4..6 up, hung on the panel's face: the
+         * picture's middle cell is the sign's or the one in front of it. */
+        let pic = null
+        for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) pic ??= paintingAt(x + dx, y + 5, z + dz)
+        let frame = 0
         for (let dy = 3; dy <= 7; dy++) {
-          for (let dx = -2; dx <= 2; dx++) {
-            for (let dz = -2; dz <= 2; dz++) {
-              if (BLOCK_BY_ID.get(window.noa.getBlock(x + dx, y + dy, z + dz))?.key === `${mark.colour}_concrete`) n++
+          for (let dx = -3; dx <= 3; dx++) {
+            for (let dz = -3; dz <= 3; dz++) {
+              if (BLOCK_BY_ID.get(window.noa.getBlock(x + dx, y + dy, z + dz))?.key === `${mark.colour}_concrete`) frame++
             }
           }
         }
-        const want = GLYPHS[mark.letter].join('').split('#').length - 1
-        res.push({ id: s.id, n, want })
+        res.push({ id: s.id, pic: pic?.name ?? null, facing: pic?.facing, sign: BLOCK_BY_ID.get(window.noa.getBlock(x, y, z))?.key, frame })
       }
       return res
     })
     expect(out.length).toBe(POIS.length)
-    for (const r of out) expect(r.n, r.id).toBe(r.want)
+    for (const r of out) {
+      expect(r.pic, r.id).toBe(`hub_${r.id.replace(/-/g, '_')}`)
+      // the picture faces the plaza the way its sign does
+      expect(r.sign, r.id).toBe(`oak_wall_sign_${r.facing}`)
+      // the frame: 7 + 7 across, 3 + 3 up the sides
+      expect(r.frame, r.id).toBe(20)
+    }
   })
 
   test('right-clicking a travel sign teleports to its POI', async ({ page }) => {
