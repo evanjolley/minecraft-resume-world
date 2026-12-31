@@ -1,0 +1,16 @@
+# Pre-commit guardrails (docs/REFACTOR.md). Install once per clone: npx lefthook install
+pre-commit:
+  parallel: false
+  jobs:
+    - name: oxlint
+      glob: "*.{js,mjs,cjs,ts}"
+      exclude:
+        - "public/**"
+        - "dist/**"
+      run: npx oxlint {staged_files}
+    - name: eslint
+      glob: "*.{js,mjs,cjs,ts}"
+      exclude:
+        - "public/**"
+        - "dist/**"
+      run: npx eslint --no-warn-ignored {staged_files}

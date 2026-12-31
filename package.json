@@ -33,8 +33,11 @@
     "redteam:live": "node scripts/eval/redteam/run.mjs --live",
     "mint-api-key": "node scripts/mint-api-key.mjs",
     "messages": "node scripts/messages.mjs",
-    "knip": "npx --yes knip@5 --no-progress",
-    "splashes": "node scripts/build-splashes.mjs"
+    "knip": "knip --no-progress",
+    "splashes": "node scripts/build-splashes.mjs",
+    "lint": "eslint .",
+    "lint:fast": "oxlint",
+    "lint:prune": "eslint . --prune-suppressions"
   },
   "dependencies": {
     "@babylonjs/core": "^6.49.0",
@@ -42,8 +45,20 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.3.0",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-playwright": "^2.12.3",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "eslint-plugin-unicorn": "^81.0.2",
+    "globals": "^17.15.1",
+    "knip": "^6.59.0",
+    "lefthook": "^2.3.3",
+    "oxlint": "^1.100.0",
     "sharp": "^0.35.4",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.79.0",
     "vite": "^8.2.2"
   }
 }

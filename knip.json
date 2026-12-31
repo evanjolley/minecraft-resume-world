@@ -1,14 +1,13 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "index.html",
     "worker/main.js",
     "scripts/**/*.mjs",
     "test/**/*.spec.js",
     "test/helpers/*.mjs"
   ],
   "project": [
-    "src/**/*.js",
+    "src/**/*.{js,ts}",
     "worker/**/*.js",
     "scripts/**/*.{js,mjs}",
     "test/**/*.{js,mjs}"
@@ -19,6 +18,18 @@
     ],
     "/test/*": [
       "test/*"
+    ]
+  },
+  "ignoreBinaries": [
+    "openssl"
+  ],
+  "ignoreExportsUsedInFile": true,
+  "ignoreDependencies": [
+    "lefthook"
+  ],
+  "ignoreIssues": {
+    "worker/agent/worldContext.js": [
+      "exports"
     ]
   }
 }
