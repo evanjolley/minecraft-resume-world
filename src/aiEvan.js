@@ -139,12 +139,15 @@ export function createEvanTools(world) {
  * rewrite of a constant rather than a hunt through branches.
  */
 export const LINES = {
-  greet: 'Hey! I\'m Evan -- well, a Minecraft-shaped version of him. What should I call you?',
+  /* Says he is an AI, in the same words the server's model uses
+   * (worker/agent/frame.js), so the two hellos never disagree. */
+  greet: 'Hey, I\'m an AI version of Evan, built from things he wrote and said. '
+    + 'Explore on your own, or I can show you around. What should I call you?',
   reask: 'Didn\'t catch a name in there. What should I call you?',
-  welcome: (name) => `${name}! Good to meet you. Ask me about my work, or about this place.`,
-  rejected: (why) => `Hm -- ${why}`,
+  welcome: (name) => `${name}! Good to meet you. Wander wherever you like, or say "tour" and I'll show you around.`,
+  rejected: (why) => `Hm, ${why}`,
   booking:
-    'Booking time with the real me isn\'t wired up yet -- that\'s the next thing '
+    'Booking time with the real me isn\'t wired up yet. That\'s the next thing '
     + 'I get a tool for. For now, email me at contact@evanjolley.com.',
   work:
     'I build things that talk to models for a living, and I built this place '
@@ -167,7 +170,7 @@ export const LINES = {
    */
   fallback:
     'That one is past me. There is no model behind this Evan yet, just a short '
-    + 'script -- ask me where you are, about my work, or about booking time, and '
+    + 'script. Ask me where you are, what I do, or about booking time, and '
     + 'the script has an answer.',
   located: (s) =>
     `You're at ${s.position.map(Math.round).join(', ')}, ${Math.round(s.distanceToEvan)} `
@@ -178,7 +181,7 @@ export const LINES = {
   lostYou: 'Lost you back there. Say "tour" when you want to carry on.',
   toured: 'That is every place. Thanks for coming along.',
   arrived: 'Here I am.',
-  cantWalk: (why) => `I can't get there -- ${why}`,
+  cantWalk: (why) => `I can't get there, ${why}`,
 }
 
 /*

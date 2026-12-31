@@ -543,7 +543,8 @@ test('he admits there is no model rather than answering with coordinates',
     // by saying what is actually true: there is nothing behind him yet.
     await chatSay(page, 'what is your favourite colour')
     lines = await chatLines(page)
-    expect(lines[lines.length - 1]).toContain('no model behind this Evan yet')
+    /* A multi-sentence reply may land as several chat lines. */
+    expect(lines.slice(-3).join(' ')).toContain('no model behind this Evan yet')
 
     // Neither of those was worth a tool call. get_player_state is for
     // questions about where YOU are, and neither of these was one.

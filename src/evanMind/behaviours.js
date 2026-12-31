@@ -210,8 +210,6 @@ function inspect(ctx, { poi, feature } = {}) {
 
 function guideTo(ctx, { poi } = {}) {
   const target = ctx.pois.get(poi)
-  /* The goal is picked; if it ends in a trip, the build can start now. */
-  if (target && ctx.pois.canTeleport) ctx.pois.prewarm?.(poi)
   const st = { phase: 'start', going: false, result: null, waitedMs: 0, waveT: 0 }
   return {
     poi,
@@ -221,21 +219,19 @@ function guideTo(ctx, { poi } = {}) {
       const p = ctx.playerPos()
       const here = ctx.npc.position
       if (st.phase === 'start') {
-        /* Far and the hub can teleport: go the way a player would, /tp. */
-        if (flat(here, dest) > 96 && ctx.pois.canTeleport) {
-          st.phase = 'tp'
-          ctx.pois.teleportPlayer(poi).then(() => {
-            ctx.relocateNear(ctx.playerPos())
-            st.phase = 'arrived'
-          }, () => { st.phase = 'failed' })
-          return 'running'
-        }
+        /*
+         * HIS MIND NEVER MOVES THE VISITOR. A place in another world (every
+         * POI is 2048 blocks from the next) is a trip, and a trip happens only
+         * when the visitor asks: a hub sign, /tp, or AI Evan's take_to_place
+         * in answer to what they typed. This used to /tp them itself, and on
+         * the live site the planner's lead_tour_step carried a visitor who was
+         * climbing stairs Omaha -> Harvard -> Bilibili -> New York unasked.
+         */
+        if (flat(here, dest) > 96) return 'failed'
         st.phase = 'walk'
         goTo(ctx, st, [Math.floor(dest[0]), dest[1], Math.floor(dest[2])], { radius: 1.5 })
       }
-      if (st.phase === 'tp') return 'running'
       if (st.phase === 'failed') return 'failed'
-      if (st.phase === 'arrived') return 'done'
       if (st.phase === 'walk') {
         ctx.npc.lookAt(null)
         if (!st.going) return st.result?.arrived ? 'done' : 'failed'
@@ -263,11 +259,14 @@ function guideTo(ctx, { poi } = {}) {
   }
 }
 
+/* The next unseen place, if it is in the world they are both in; a place in
+ * another world is a trip and only the visitor starts trips (guideTo). */
 function leadTourStep(ctx, args, summary) {
-  const next = ctx.pois.list().find((p) => p.id !== 'spawn' && p.id !== 'hub' && !summary.visited.includes(p.id))
+  const here = ctx.npc.position
+  const next = ctx.pois.list().find((p) => p.id !== 'spawn' && p.id !== 'hub'
+    && !summary.visited.includes(p.id) && flat(here, [p.x, 0, p.z]) <= 96)
   if (!next) return emote(ctx, { emote: 'nod' })
-  const g = guideTo(ctx, { poi: next.id })
-  return g
+  return guideTo(ctx, { poi: next.id })
 }
 
 function teleportWithPlayer(ctx) {

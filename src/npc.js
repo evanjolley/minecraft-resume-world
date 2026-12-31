@@ -52,6 +52,8 @@ const GREET_RADIUS = 3.5
  * re-greets you every time the walk bob crosses it.
  */
 const LEAVE_RADIUS = 7
+/* Further than this in one tick is a jump (a trip, a respawn, a /tp), not a walk. */
+const JUMP_BLOCKS = 4
 
 /*
  * HOW TALL A CHARACTER IS, as a multiple of the player's 1.8.
@@ -810,6 +812,10 @@ export function installNPC(noa, {
   let talking = false
   /* Talking because you typed from out of range; see hear(). */
   let remote = false
+  /* The approach greeting has been said on this page (see the tick). */
+  let greeted = false
+  /* Distance to the visitor on the last tick, to tell a jump from a walk. */
+  let lastNear = null
 
   /*
    * GONE: he has left the game (worker/agent/conduct.js). The entity is not
@@ -1284,6 +1290,8 @@ export function installNPC(noa, {
      */
     if (currentDimension() !== seenWorld) {
       seenWorld = currentDimension()
+      /* A world change is a trip, not the visitor walking off. */
+      if (talking) remote = true
       relocate(columnIn(seenWorld), { settle: true })
     }
 
@@ -1425,10 +1433,24 @@ export function installNPC(noa, {
 
     steer(secs)
     const near = distanceTo()
+    /*
+     * A JUMP IS NOT WALKING OFF. A trip, a respawn or a /tp moves the visitor
+     * (or him, on a world change) further in one tick than anyone walks, and
+     * on the live site that ended the conversation mid-reply: the reply's
+     * paced lines were hushed, and the approach greeting played again at
+     * every stop. A jump makes the conversation remote instead, the same as
+     * talking from out of range, so it carries on wherever you land.
+     */
+    if (talking && lastNear != null && Math.abs(near - lastNear) > JUMP_BLOCKS) remote = true
+    lastNear = near
     if (remote && near < GREET_RADIUS) remote = false
     // Not behind the title screen: the visitor would never see the hello.
     if (!talking && near < GREET_RADIUS && !document.body.classList.contains('title-open')) {
       talking = true
+      /* ONE HELLO A PAGE, and none once you have said something: walking
+       * off and back, or the conversation being reset, does not make you a
+       * stranger again. */
+      const fresh = !greeted && !(session?.transcript?.length > 0)
       /*
        * The greeting is emitted locally rather than routed through the agent.
        * A model turn to produce "hi" costs a round trip before the player has
@@ -1437,13 +1459,16 @@ export function installNPC(noa, {
        */
       heardAt = performance.now()
       heardLen = 0
-      if (script.greet) say(script.greet)
-    } else if (talking && !remote && near > LEAVE_RADIUS && !walk && !session?.busy) {
+      if (script.greet && fresh) { greeted = true; say(script.greet) }
+    } else if (talking && !remote && near > LEAVE_RADIUS && !walk && !session?.busy
+      && !composing && !running && queue.length === 0) {
       /* Not while he is walking, and not while a turn is still running --
        * which covers a tour, where he walks ahead and then stands waiting
        * for you at a checkpoint. The gap is HIS doing then, and ending the
        * conversation would reset the very exchange that sent him. This only
-       * ends it once the turn is over and you have actually walked off. */
+       * ends it once the turn is over, every line of it is said (a paced
+       * reply is still being typed after the turn returns), and you have
+       * actually walked off. */
       talking = false
       endConversation()
     }
@@ -1625,7 +1650,8 @@ export function installNPC(noa, {
     /** The tools he actually has, in Anthropic's format. For the console. */
     get toolSchemas() { return tools.schemas },
     /** Force a conversation from a test or the console, without walking. */
-    _setTalking(v) { talking = !!v; remote = false; if (!v) endConversation() },
+    /* Specs: false also makes him a stranger again, greeting included. */
+    _setTalking(v) { talking = !!v; remote = false; if (!v) { greeted = false; endConversation() } },
     /** Feed one agent event (say, delta, retract, stream_end) straight to
      *  his mouth, for the spec that checks the line queue keeps order. */
     _speak(ev) { handle(ev) },

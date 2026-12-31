@@ -100,12 +100,19 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
   setInterval(() => {
     const now = performance.now()
     const el = document.getElementById('travel-fade')
-    const opaque = !!el && parseFloat(el.style.opacity || '0') > 0
+    /* What is ON SCREEN, not only what was asked for: a fade whose style is
+     * back at '0' but whose transition out never finished (Chrome, live) is
+     * still a black screen. */
+    const shown = !!el && el.style.visibility !== 'hidden'
+    const opaque = !!el && (parseFloat(el.style.opacity || '0') > 0
+      || (shown && parseFloat(getComputedStyle(el).opacity || '0') > 0.05))
     if (!opaque || travel?.busy) fadeOpaqueSince = 0
     else if (!fadeOpaqueSince) fadeOpaqueSince = now
     else if (now - fadeOpaqueSince > FADE_ORPHAN_MS) {
-      report('travel fade opaque with no trip under way; lifted')
+      report(`travel fade opaque with no trip under way (style ${el.style.opacity}, drawn ${getComputedStyle(el).opacity}); lifted`)
+      el.style.transition = 'none'
       el.style.opacity = '0'
+      el.style.visibility = 'hidden'
       fadeOpaqueSince = 0
     }
     if (!document.hidden && !noa._paused && lastRenderAt && now - lastRenderAt > 2000 && !stallWarned) {
@@ -128,7 +135,7 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
         heading: r(noa.camera.heading), pitch: r(noa.camera.pitch), zoom: r(noa.camera.currentZoom) },
       framePart: r(noa.positionInCurrentTick),
       paused: !!noa._paused,
-      fade: el ? { opacity: el.style.opacity, computed: getComputedStyle(el).opacity } : null,
+      fade: el ? { opacity: el.style.opacity, computed: getComputedStyle(el).opacity, visibility: el.style.visibility } : null,
       travelling: !!travel?.busy,
       msSinceRender: lastRenderAt ? Math.round(performance.now() - lastRenderAt) : null,
       hidden: document.hidden,

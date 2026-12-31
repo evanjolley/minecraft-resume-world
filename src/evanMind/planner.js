@@ -70,7 +70,6 @@ export function localPlan(s, random = Math.random) {
   const ev = new Set(s.events)
   const recent = s.history ?? []
   const pois = s.pois ?? []
-  const unvisited = pois.filter((p) => !s.visited.includes(p.id))
   const mentioned = ev.has('player_spoke') ? poiMentioned(s.recentChat.at(-1), pois) : null
 
   if (ev.has('player_teleported') && s.player.dist > 24) {
@@ -92,9 +91,6 @@ export function localPlan(s, random = Math.random) {
   if (ev.has('player_too_close')) return { goal: 'give_space', args: {}, reason: 'personal space' }
 
   const followedTwice = recent.slice(-2).every((g) => g === 'follow_loosely') && recent.length >= 2
-  if (s.player.idleS > 20 && unvisited.length) {
-    return { goal: 'lead_tour_step', args: {}, reason: 'they look unsure where to go' }
-  }
   if (s.player.idleS > 8) {
     return random() < 0.5
       ? { goal: 'inspect', args: { poi: s.player.poi ?? s.evan.poi ?? undefined }, reason: 'something to look at' }
