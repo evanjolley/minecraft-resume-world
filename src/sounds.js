@@ -336,7 +336,7 @@ const GROUP_RULES = [
   [/^slime_block$/, 'slime', 'SoundType.SLIME_BLOCK -- the slime mob samples'],
   [/sponge$/, 'sponge', 'SoundType.SPONGE / WET_SPONGE'],
   [/glass$/, 'glass', 'SoundType.GLASS'],
-  [/^(redstone_lamp|sea_lantern)$/, 'glass', 'SoundType.GLASS'],
+  [/^(redstone_lamp|sea_lantern|beacon)$/, 'glass', 'SoundType.GLASS'],
 
   /* ---- metal ---- */
   // The six mineral blocks are METAL; coal and the three RAW blocks are STONE,

@@ -516,15 +516,17 @@ const MINIATURES = {
     g(0, 15, 0, 'gold_block')                                          // the clock
     for (let d = -1; d <= 2; d++) for (let c = -3; c <= 3; c++) g(c, 18, d, 'oxidized_cut_copper')
   },
-  /* One Post: a dark shaft of granite piers with chamfered corners, 16 tall. */
+  /* One Post: a dark shaft of granite piers, its street corners chamfered,
+   * 16 tall. Windows on the street face only, so the shaft is solid behind
+   * them (99-no-flat-facades: a one-block sheet of piers with glass both
+   * sides reads as a facade). */
   'patronus-sf'(g) {
     for (let y = 11; y <= 26; y++) {
       for (let d = 0; d <= 2; d++) {
         for (let c = -2; c <= 2; c++) {
-          if (Math.abs(c) === 2 && d !== 1) continue      // the chamfer
-          const face = d === 0 || Math.abs(c) === 2 || d === 2
-          const pier = c % 2 === 0 || y % 4 === 3
-          g(c, y, d, face && !pier ? 'gray_stained_glass' : 'polished_blackstone')
+          if (Math.abs(c) === 2 && d === 0) continue       // the chamfer
+          const window = d === 0 && Math.abs(c) === 1 && y % 4 !== 2
+          g(c, y, d, window ? 'gray_stained_glass' : 'polished_blackstone')
         }
       }
     }
