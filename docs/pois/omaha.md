@@ -184,3 +184,9 @@ Fixed in this pass:
 - The gym photographed black: its lamps were flush in a 14-high ceiling, which leaves block light 1 on the floor. Gym and natatorium lights now hang low on rods.
 
 Intentional simplifications: the south tail is a shell; interiors past the commons are defaults (no public floor plan).
+
+## Neighbours and skyline (rebuild pass, 2026-12-30)
+
+The stadium scoreboard was a one-block sheet on two posts. It is now a
+cabinet three deep, with two lit digit panels and a lamp row that read at
+night. No new facts about the school were added.

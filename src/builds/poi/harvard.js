@@ -9,7 +9,7 @@
  * a glass-roofed passage straight through, and a courtyard cut into the east
  * half. The plaza (Stoss, 2012) lies along its south face with Tanner
  * Fountain, a ginkgo grove, fixed benches and food trucks; Harvard Yard is
- * beyond its south edge and Memorial Hall to the west.
+ * beyond its south edge and Memorial Hall east of it across Oxford St.
  *
  * SCALE: 1 block = 1 m on plan, 5 blocks per storey (slab + 4 air), axis-
  * aligned (the real 15 degree skew is dropped, per the research).
@@ -27,10 +27,20 @@
  * engine x = 153 - planX here.
  */
 import { wallSign } from '../kit.js'
+import { cellHash } from '../night.js'
+import { memorialHall, holworthy } from './harvard-neighbours.js'
+
+/*
+ * The Science Center and its plaza are drawn in their own frame, `sc`, which
+ * sits DX blocks in from the plot's low-x (east) edge. The strip east of it
+ * holds Memorial Hall, which OpenStreetMap puts 17 m east of the Science
+ * Center across Oxford St. (docs/pois/harvard.md, "Neighbours and skyline").
+ */
+export const DX = 106
 
 export const meta = {
-  size: { x: 200, y: 64, z: 195 },
-  spawn: { x: 93, y: 0, z: 152, heading: Math.PI },   // at the Yard gate, facing the plaza (north)
+  size: { x: 200 + DX, y: 64, z: 195 },
+  spawn: { x: 93 + DX, y: 0, z: 152, heading: Math.PI },   // at the Yard gate, facing the plaza (north)
   groundY: 0,
 }
 export const SIZE = { w: meta.size.x, d: meta.size.z }
@@ -50,6 +60,7 @@ const P = {
   grid: 'polished_andesite',
   lamp: 'sea_lantern',
   steel: 'polished_deepslate',
+  lit: 'shroomlight',              // a lit room behind a window at night
 }
 
 /* Building masses, engine coordinates. */
@@ -70,7 +81,8 @@ const YARD_EDGE = 148
 
 const top = (n) => 5 * n - 1      // roof slab of an n-storey mass
 
-export function build(s) {
+export function build(plot) {
+  const s = plot.at(DX, 0, 0, 'harvard/science-center')
   site(s)
   plaza(s)
   slab(s)
@@ -82,7 +94,11 @@ export function build(s) {
   lectureHall(s)
   groundFloorLinks(s)
   yard(s)
-  memorialHall(s)
+  // the lawn west of the plaza, where the old (wrongly placed) Memorial Hall stood
+  s.rect([171, 0], [199, 194], -1, 'grass')
+  eastSide(plot)
+  memorialHall(plot)
+  holworthy(s)
   // the one name plaque, on the wall beside the passage's plaza entrance
   wallSign(s, 115, 2, BELLOWS[1].z1 + 1, 'south', ['', 'Science Center', '', ''])
 }
@@ -134,6 +150,18 @@ function mass(s, { x0, x1, z0, z1, n }, faces = 'nsew') {
   if (faces.includes('s')) skin((a, y, k) => s.set(a, y, z1, k), x0, x1, H, 2)
   if (faces.includes('e')) skin((a, y, k) => s.set(x0, y, a, k), z0, z1, H, 1)
   if (faces.includes('w')) skin((a, y, k) => s.set(x1, y, a, k), z0, z1, H, 3)
+  /* Night: a scattered share of the upper-floor windows lit from inside. */
+  const lit = (face, a0, a1, phase, cell) => {
+    const cols = columns(a1 - a0 + 1, phase)
+    for (let a = a0; a <= a1; a++) {
+      if (cols[a - a0] !== 'W') continue
+      for (let y = 7; y < H; y += 5) if (cellHash(a >> 1, y, face.charCodeAt(0) + x0 * 3 + z0, 5) < 0.22) cell(a, y)
+    }
+  }
+  if (faces.includes('n')) lit('n', x0 + 1, x1 - 1, 0, (a, y) => s.set(a, y, z0 + 1, P.lit))
+  if (faces.includes('s')) lit('s', x0 + 1, x1 - 1, 2, (a, y) => s.set(a, y, z1 - 1, P.lit))
+  if (faces.includes('e')) lit('e', z0 + 1, z1 - 1, 1, (a, y) => s.set(x0 + 1, y, a, P.lit))
+  if (faces.includes('w')) lit('w', z0 + 1, z1 - 1, 3, (a, y) => s.set(x1 - 1, y, a, P.lit))
   for (let x = x0; x <= x1; x++) { s.set(x, H + 1, z0, P.cap); s.set(x, H + 1, z1, P.cap) }
   for (let z = z0; z <= z1; z++) { s.set(x0, H + 1, z, P.cap); s.set(x1, H + 1, z, P.cap) }
   // ground-floor lights
@@ -147,8 +175,10 @@ function mass(s, { x0, x1, z0, z1, n }, faces = 'nsew') {
 function site(s) {
   const Z = meta.size.z - 1
   // Oxford St. along the east edge
-  s.rect([0, 0], [7, Z], -1, 'gray_concrete')
-  for (let z = 0; z <= Z; z++) if (z % 6 < 3) s.set(4, -1, z, 'white_concrete')
+  // Oxford St. runs north from Kirkland St. (OSM), so it stops at z 60
+  s.rect([0, 0], [7, 60], -1, 'gray_concrete')
+  for (let z = 0; z <= 51; z++) if (z % 6 < 3) s.set(4, -1, z, 'white_concrete')
+  s.rect([0, 64], [7, 86], -1, P.pave)
   s.rect([8, 0], [10, Z], -1, P.pave)
   // Kirkland St. side: a sidewalk along the north face
   s.rect([11, 1], [160, 4], -1, P.pave)
@@ -256,6 +286,10 @@ function doorway(s, axis, at, a0, a1, h = 3) {
       const [x, z] = axis === 'x' ? [at, a] : [a, at]
       s.set(x, y, z, edge ? P.red : 'air')
     }
+  // a light over the lintel, for night
+  const mid = (a0 + a1) >> 1
+  if (axis === 'x') s.set(at, h + 1, mid, P.lamp)
+  else s.set(mid, h + 1, at, P.lamp)
 }
 
 function ring(s) {
@@ -445,25 +479,9 @@ function yard(s) {
   for (const x of [GATE[0] - 1, GATE[1] + 1]) { s.pillar(x, YARD_EDGE, 0, 3, 'bricks'); s.set(x, 4, YARD_EDGE, 'stone_brick_slab') }
   // brick path south from the gate
   s.rect([GATE[0] + 2, YARD_EDGE], [GATE[1] - 2, Z], -1, 'bricks')
-  s.rect([20, 170], [160, 172], -1, 'bricks')
-  // Holworthy Hall's corner: brick, four storeys, white trim, slate roof
-  holworthy(s, 30, 154, 76, 165)
-  // elms
-  for (const [x, z] of [[84, 160], [104, 158], [120, 180], [140, 160], [70, 182], [20, 182]]) elm(s, x, z)
-}
-
-function holworthy(s, x0, z0, x1, z1) {
-  const H = 15
-  s.hollow([x0, 0, z0], [x1, H, z1], { walls: 'bricks', ceiling: 'bricks' })
-  for (const z of [z0, z1])
-    for (let x = x0 + 2; x < x1 - 1; x += 3)
-      for (const y of [1, 5, 9, 13]) {
-        s.set(x, y, z, 'glass'); s.set(x, y + 1, z, 'glass'); s.set(x, y + 2, z, 'smooth_quartz')
-      }
-  s.box([x0, H, z0], [x1, H, z1], 'smooth_quartz')
-  // a gable roof along x, stepped in deepslate tiles
-  for (let i = 0; i <= (z1 - z0) / 2; i++) s.box([x0, H + 1 + i, z0 + i], [x1, H + 1 + i, z1 - i], 'deepslate_tiles')
-  for (const x of [x0 + 8, x1 - 8]) s.box([x, H + 1, (z0 + z1) >> 1], [x + 1, H + 8, ((z0 + z1) >> 1) + 1], 'bricks')
+  s.rect([20, 178], [160, 180], -1, 'bricks')
+  // elms (Holworthy Hall is drawn in harvard-neighbours.js)
+  for (const [x, z] of [[84, 160], [70, 160], [120, 186], [40, 162], [70, 186], [20, 186], [150, 186]]) elm(s, x, z)
 }
 
 function elm(s, x, z) {
@@ -481,24 +499,23 @@ function elm(s, x, z) {
 }
 
 /**
- * Memorial Hall, west of the plaza: background only. Brick with polychrome
- * bands, a steep slate roof, and the tower over the crossing.
+ * East of Oxford St.: Kirkland St. along the north of Memorial Hall, the
+ * Memorial Hall lawn, and a walk from the plaza to the hall's west door.
+ * Plot coordinates (x 0..DX-1 is this strip).
  */
-function memorialHall(s) {
-  const x0 = 174, x1 = 196, z0 = 60, z1 = 150, H = 18
-  s.hollow([x0, 0, z0], [x1, H, z1], { walls: 'bricks', ceiling: 'bricks' })
-  for (const y of [5, 11, 17]) s.box([x0, y, z0], [x1, y, z1], 'red_nether_bricks')
-  s.box([x0 + 1, 5, z0 + 1], [x1 - 1, 17, z1 - 1], 'air')
-  // tall lancet windows on the east side
-  for (let z = z0 + 4; z < z1 - 2; z += 5) s.box([x0, 7, z], [x0, 15, z], 'gray_stained_glass')
-  const half = (x1 - x0) >> 1
-  for (let i = 0; i <= half; i++) s.box([x0 + i, H + 1 + i, z0], [x1 - i, H + 1 + i, z1], i % 4 === 1 ? 'red_nether_bricks' : 'deepslate_tiles')
-  // tower at the crossing
-  const tz = 100, tx = (x0 + x1) >> 1
-  s.box([tx - 4, 0, tz - 4], [tx + 4, 44, tz + 4], 'bricks')
-  for (const y of [20, 30, 40]) s.box([tx - 4, y, tz - 4], [tx + 4, y, tz + 4], 'red_nether_bricks')
-  for (let i = 0; i <= 4; i++) s.box([tx - 4 + i, 45 + i * 2, tz - 4 + i], [tx + 4 - i, 46 + i * 2, tz + 4 - i], 'deepslate_tiles')
-  s.box([tx - 4, 34, tz - 1], [tx - 4, 38, tz + 1], 'gray_stained_glass')
-  // lawn between the plaza and the hall
-  s.rect([171, 0], [199, 194], -1, 'grass')
+function eastSide(p) {
+  const Z = meta.size.z - 1
+  p.rect([0, 0], [DX - 1, Z], -1, 'grass')
+  // Kirkland St., east-west along the north of the hall
+  p.rect([0, 52], [DX + 7, 60], -1, 'gray_concrete')
+  for (let x = 0; x <= DX + 7; x++) if (x % 6 < 3) p.set(x, -1, 56, 'white_concrete')
+  p.rect([0, 61], [DX + 10, 63], -1, P.pave)
+  // the walk from the plaza's east end to the west door, and round the hall
+  p.rect([102, 94], [DX + 16, 100], -1, P.pave)
+  p.rect([0, 132], [DX + 16, 135], -1, P.pave)
+  // street lights along Kirkland St.
+  for (let x = 4; x <= DX; x += 14) { p.pillar(x, 62, 0, 4, 'polished_andesite'); p.set(x, 5, 62, P.lamp) }
+  for (const [x, z] of [[20, 140], [60, 150], [90, 170], [30, 175]]) elmAt(p, x, z)
 }
+
+const elmAt = (p, x, z) => elm(p, x, z)
