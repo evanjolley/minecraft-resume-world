@@ -147,7 +147,9 @@ so every old block keeps its world coordinate and saved positions still land whe
   row (slab, block), flat through the four watchtowers, so it walks end to end without a jump
   (spec 194 walks it breadth first). It rides high over the saddle as a result. Ranked item 8 (Bund facades, Nanjing Road) is not built.
 
-**The towers move to the vista.** From the promenade the skyline is crowded and close (25 to 45
+**Composition over accuracy (Evan, 2026-12-31).** Positions are chosen to look good, not to be real: the four icons are spread with clear gaps and staggered in depth (SWFC set back), and the fillers flank them or stand low behind the gaps.
+
+**The towers may move to the vista.** From the promenade the skyline is crowded and close (25 to 45
 blocks), because noa's chunk sphere caps how far voxels load. Once the 3D far-landmark system
 (`src/vista.ts`, branch `vista`) lands, move the Pudong towers into it at true distance across a
 wide river, and give the freed strip back to the Bund (ranked item 8).

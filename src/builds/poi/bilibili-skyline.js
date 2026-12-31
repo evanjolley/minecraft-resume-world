@@ -33,20 +33,23 @@ export const PROM = { x0: 44, x1: 50, top: 2, z0: 10, z1: 112 }    // standing a
 export const RIVER = { x0: 28, x1: 42 }
 /* The four icons, plot coordinates of their centres. */
 export const TOWERS = {
-  pearl: { x: 18, z: 46, h: 64 },
-  jinmao: { x: 17, z: 61, h: 58 },
-  swfc: { x: 6, z: 72, h: 68 },
-  shanghai: { x: 19, z: 88, h: 87 },
+  pearl: { x: 18, z: 40, h: 64 },
+  jinmao: { x: 16, z: 60, h: 58 },
+  swfc: { x: 6, z: 77, h: 68 },                               // set back, as it stands behind Jin Mao
+  shanghai: { x: 17, z: 96, h: 87 },
 }
 /* The seven fillers (OSM heights x 0.145). */
 export const FILLERS = [
-  { name: 'two-ifc', box: [21, 30, 27, 36], h: 36 },
-  { name: 'icbc', box: [3, 40, 10, 47], h: 35 },
-  { name: 'hsbc-pudong', box: [2, 52, 8, 58], h: 34 },
-  { name: 'taiping', box: [20, 69, 26, 75], h: 33 },
-  { name: 'riviera-twinstar', box: [1, 82, 7, 88], h: 30 },
-  { name: '21st-century', box: [21, 18, 27, 24], h: 29 },
-  { name: 'oriental-financial', box: [5, 22, 13, 28], h: 28 },
+/* Not to scale or true position (Evan: composition first). They flank the
+ * four icons or stand low behind the gaps, so every icon keeps a clear
+ * silhouette from the promenade and the arrival. */
+  { name: 'two-ifc', box: [18, 18, 24, 24], h: 36 },
+  { name: 'icbc', box: [1, 48, 7, 54], h: 35 },
+  { name: 'hsbc-pudong', box: [0, 62, 5, 67], h: 34 },
+  { name: 'taiping', box: [0, 86, 5, 91], h: 33 },
+  { name: 'riviera-twinstar', box: [0, 106, 6, 112], h: 30 },
+  { name: '21st-century', box: [20, 6, 26, 12], h: 29 },
+  { name: 'oriental-financial', box: [6, 8, 13, 15], h: 28 },
 ]
 /* The Great Wall's path: z 4..70 on the NW, x wandering round 170. */
 export const WALL = { z0: 4, z1: 70, cx: 170 }
@@ -202,7 +205,7 @@ function shanghaiTower(s) {
   const outer = (x, y, z) => {
     const t = y / h
     const th = (120 * t) * Math.PI / 180
-    const R = 8.5 - 4 * t
+    const R = 7.5 - 3.5 * t
     const dx = x - cx, dz = z - cz
     if (!inRoundedTri(dx, dz, R, th)) return false
     // the V-notch up one corner's bisector, twisting with the skin

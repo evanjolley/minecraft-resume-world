@@ -64,7 +64,7 @@ export const meta = {
   /* Named spots for AI Evan's "where are we" (src/evanMind/hubPois.js reads
    * the keys as labels). Plot coordinates, already padded. */
   places: {
-    'the-bund': { x: PROM.x0 + 3.5, y: PROM.top + 1, z: 62.5, heading: 270 * Math.PI / 180 },
+    'the-bund': { x: PROM.x0 + 3.5, y: PROM.top + 1, z: 68.5, heading: 270 * Math.PI / 180 },
     'oriental-pearl': { x: TOWERS.pearl.x + 0.5, y: 0, z: TOWERS.pearl.z + 11.5, heading: Math.PI },
     'shanghai-tower': { x: ST.x + 0.5, y: 0, z: ST.z - 12.5, heading: 0 },
     'great-wall': { x: Math.round(wallX(34)) + 0.5, y: Math.round(ridgeY(0.5)) + 7, z: 34.5, heading: Math.PI },
