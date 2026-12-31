@@ -157,3 +157,28 @@ Fixed in this pass:
 Never shown: which floor the office is on. The office is a sealed room reached by a link from a numberless car; lit windows are scattered at random across the whole shaft. No floor numbers anywhere.
 
 Intentional simplifications: height compressed (161 m drawn in 88 blocks), which puts the crown at cloud level.
+
+## Neighbours and skyline (2026-12-30)
+
+Built in `src/builds/poi/sf-city.js` as closed volumes (`src/builds/city.js`): every one has four sides, a roof, a dark solid core behind the glass and lit windows scattered on a hash. The plot is padded 20 east and 48 north (`PAD` in `patronus-sf.js`, row size 170 x 168) so the blocks across Montgomery and Post and the skyline to the north have room. Plan 1:1, heights at One Post's compression (V = 0.55 a metre). Spec `test/185-city-volumes.spec.js` checks every one is closed and lit.
+
+Positions come from an OpenStreetMap Overpass query (2026-12-30) around way 32946671, read as metres east/north of One Post's centre.
+
+| building | where from One Post | facts used | source |
+|---|---|---|---|
+| 1 Montgomery, the former First National / Crocker banking hall | north across Post, at Montgomery | Willis Polk 1908, built 12 floors, upper floors removed 1982; roof became a public terrace; Italian Renaissance Revival, paired Tuscan columns; OSM way 132125162 height 15 m | https://noehill.com/SF/LANDMARKS/sf297.asp , https://en.wikipedia.org/wiki/One_Montgomery_Tower |
+| Crocker Galleria, 50 Post | north across Post, west of the banking hall | SOM 1982, three levels under a glazed barrel vault modelled on Milan's Galleria; OSM way 132125164, 15 m | https://en.wikipedia.org/wiki/Crocker_Galleria |
+| One Montgomery Tower, 120 Kearny | north-west, at Kearny | 38 floors, 152 m, 1982; red granite on the columns, square windows in aluminium frames, small squares where four windows meet; first two floors black granite and steel; OSM way 148716020 | https://en.wikipedia.org/wiki/One_Montgomery_Tower |
+| 44 Montgomery | east across Montgomery, the corner with Market | 43 floors, 172 m, 1967, aluminium clad; OSM way 32963370 | https://en.wikipedia.org/wiki/44_Montgomery , https://ohp.parks.ca.gov/pages/1067/files/CA_San%20Francisco_Hobart%20Building_DRAFT.pdf |
+| Hobart Building, 582 Market | east of 44 Montgomery on Market | Willis Polk 1914, 21 floors, 86 m (OSM), terra-cotta clad, a lozenge-shaped tower rising from the centre | https://en.wikipedia.org/wiki/Hobart_Building |
+| bank building west of One Post | same lot, west | OSM way 32946665 "First National Bank of Northern California", 43 m. Facade not researched: default stone grid | OSM |
+| 650 Market | same lot, south-west along Market | OSM way 32946667, 22 m. Facade default | OSM |
+| Palace Hotel, 2 New Montgomery | across Market, south-east | Trowbridge & Livingston, opened 1909, 9 floors, 37 m; Garden Court under a glass ceiling (drawn as a glass roof lit from below). Facade colour not found in a source: pale stone default | https://en.wikipedia.org/wiki/Palace_Hotel,_San_Francisco , https://pcad.lib.washington.edu/building/992 |
+| 33 New Montgomery | across Market, east of the Palace | OSM way 79377223, 20 floors, 80 m | OSM |
+| Salesforce Tower | east, across Market, about 510 m | 326 m, 61 floors, tallest in the city; nine-floor LED crown "Day for Night" by Jim Campbell (lit at night here). Tapering rounded-square shape drawn from photos, not a cited source | https://en.wikipedia.org/wiki/Salesforce_Tower , https://www.ledsmagazine.com/articles/2018/06/salesforce-tower-skyscraper-crowned-with-six-floor-led-art-project-in-san-francisco.html |
+| Transamerica Pyramid | north, about 710 m | 260 m, white quartz-aggregate precast panels, aluminium-clad spire (top 65 m), two wings (lift shaft east, stair west) | https://en.wikipedia.org/wiki/Transamerica_Pyramid |
+| 555 California | north-north-west, about 370 m | 237 m, polished red carnelian granite, faceted bronze-tinted bay windows, a sawtooth wall | https://www.som.com/projects/555-california-street/ |
+
+Compression and placement: the ceiling is ground + 96, so the three skyline towers stop at 95 and keep their order (Salesforce, Transamerica, 555 California); their distance is compressed to the plot edge in the right compass direction. Not built: 101 California, 345 California, 181 Fremont, Millennium Tower, Hunter-Dulin (north across Sutter; no room after the pad), the de Young / Chronicle building (west across Kearny, off the plot). Sutter St is drawn north of the banking hall and Galleria.
+
+Unsourced defaults, filed as questions: the Palace's facade colour, the facades of the bank building west of One Post and of 650 Market.

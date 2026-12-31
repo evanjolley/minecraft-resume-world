@@ -173,3 +173,23 @@ Matches the research:
 Fixed in this pass: no geometry mismatches found. The old shot positions for the Broadway and Houston views had drifted inside neighbouring buildings and now stand in the street.
 
 Intentional simplifications: the chamfers are two blocks on the diagonal rather than three; which floor No Logo had is unknown (one floor in the middle stage is the default).
+
+## Neighbours and skyline (2026-12-30)
+
+Built in `src/builds/poi/ny-city.js` as closed volumes (`src/builds/city.js`): four sides, a roof, a solid dark core, scattered lit windows, lit shopfronts, projecting cornices, fire escapes on the brick fronts and timber water tanks. The plot grew to 130 x 112 (south and west, so nothing at the portico moved). 1:1 like the rest of the POI; heights are OSM / NYC DoITT. Spec `test/185-city-volumes.spec.js`.
+
+OSM Overpass query 2026-12-30 around way 247848710, read as metres east/north of the Cable Building.
+
+| building | where | facts used | source |
+|---|---|---|---|
+| Little Cary Building, 620 Broadway | across Broadway (east) | cast iron, 26.7 m (OSM way 247848725) | OSM, https://www.wikipedia.com/wiki/File:Little_Cary_Building_620_Broadway.jpg |
+| lofts north of 620 | across Broadway | 29.5 m and 31 m (OSM ways 247848708, 247848711, 247848713). Fronts default | OSM |
+| 610 Broadway | across Broadway, NE corner of Houston | listing says completed 2004, class A office; facade not found: stone default | https://www.commercialsearch.com/commercial-property/us/ny/new-york/610-broadway/ |
+| loft north of the Cable Building | Broadway, north lot line | 25.1 m (OSM way 247848721) | OSM |
+| 194 Mercer | Mercer, north of the Cable Building | 48.0 m (OSM way 247848733) | OSM |
+| across Mercer | west | 39.1 m (OSM 247850452) and 169 Mercer 28.6 m (OSM 247850435) | OSM |
+| 600-602 Broadway | SE corner, across Houston and Broadway | cast iron, Samuel A. Warner, 1883-84; floors not confirmed | https://www.optimalspaces.com/rent-office-600-602-broadway/ |
+| 599 Broadway | SW corner, across Houston | 12 floors, 1917; its Houston side carries Forrest Myers' "The Wall" (drawn as a grid of protruding bars; colours not from a source); OSM 52 to 56 m on that block, 52 used | https://www.metro-manhattan.com/buildings/599-broadway-soho-international-arts-center/ |
+| lofts across Houston | south | OSM 25 to 30 m | OSM |
+
+Skyline: One World Trade Center (417 m roof, 541 m to the spire tip) is down Broadway to the south, but at this POI's 1:1 scale and a 96-block ceiling it cannot be drawn without looking like a neighbour, so it is left out. The Puck Building (Lafayette and Houston, two blocks east) is off the plot.
