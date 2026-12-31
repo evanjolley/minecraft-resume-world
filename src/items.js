@@ -822,8 +822,8 @@ const DROP_RULES = [
    * own, because the reason is the SAME reason: a fluid has no item. (Added by
    * the fluid-flow change; sounds.js's fluid rule was widened identically.)
    */
-  [/^(water|lava)(_[1-7]|_falling)?$|^(barrier|bedrock)$/, NOTHING,
-    'a fluid has no item (see BLOCK_ITEMS above), and neither the barrier nor bedrock is ever broken -- miningSeconds answers Infinity for bedrock'],
+  [/^(water|lava)(_[1-7]|_falling)?$|^(barrier|bedrock|light)$/, NOTHING,
+    'a fluid has no item (see BLOCK_ITEMS above), and neither the barrier, bedrock nor the invisible light is ever broken -- miningSeconds answers Infinity for bedrock'],
 
   /* ---- ores ---- */
   [ORE_PATTERN, (def) => [ORE_DROPS[def.key.replace(/^deepslate_/, '')]],

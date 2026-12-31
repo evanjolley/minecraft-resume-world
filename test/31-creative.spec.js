@@ -78,7 +78,7 @@ test.describe('the categories, which are rules and not a list', () => {
        * rule rather than the picker's -- none of the three has an ITEM.
        */
       const missing = await page.evaluate(() => window.game.creative.blocksWithoutEntry())
-      expect(missing.sort()).toEqual(['barrier', 'lava', 'water'])
+      expect(missing.sort()).toEqual(['barrier', 'lava', 'light', 'water'])
 
       // One Oak Stairs and one Oak Slab, exactly as vanilla lists them.
       const family = await page.evaluate(() => window.game.creative.PICKER_ITEMS

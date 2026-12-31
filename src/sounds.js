@@ -178,6 +178,8 @@ const GROUP_RULES = [
   // The invisible wall around the patch. You can stand on top of it, so it
   // needs a sound; vanilla's barrier declares no SoundType and inherits stone.
   [/^barrier$/, 'stone', 'vanilla barrier inherits SoundType.STONE'],
+  // The invisible light: no collision and never targeted, so nothing plays it.
+  [/^light$/, null, 'vanilla light block is never stepped on or hit'],
 
   /*
    * Signs and paintings, which arrived after this table and were never added

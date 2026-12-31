@@ -533,7 +533,8 @@ export const fullStack = (id) => ({ id, count: stackMax(id) })
 
 /*
  * Every registered block with no entry in the picker, which should be exactly
- * water, lava and the barrier -- the three that items.js gives no item at all.
+ * water, lava, the barrier and the invisible light -- the four items.js gives
+ * no item at all.
  *
  * Derived rather than asserted against a count, so the spec keeps meaning the
  * same thing as the palette grows. A new block that quietly fails to become
