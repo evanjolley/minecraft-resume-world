@@ -1487,31 +1487,6 @@ export function installSounds(noa, deps = {}) {
     set mood(v) { mood = v },
     moodTick,
     /*
-     * The three potion hooks, bundled here rather than left for main.js to
-     * assemble out of play() calls.
-     *
-     * potions.js already calls `sounds?.drink?.()`, `sounds?.throw?.()` and
-     * `sounds?.shatter?.(at)` -- the seam was cut and nothing was ever passed
-     * into it, which is half of why the potions shipped silent. The shape is
-     * its, the mix is this file's, and putting the adapter here means main.js
-     * hands over `sounds.potions` instead of holding three closures that know
-     * what a splash potion costs in decibels.
-     *
-     * `throw` is a reserved word, which is legal as a property name and not as
-     * a MIX key -- hence potionThrow above.
-     *
-     * SHATTER IS POSITIONAL and the other two are flat. Vanilla plays the
-     * break with playLocalSound at the impact BlockPos, which is the whole
-     * point of a thrown potion: the noise tells you where it landed. Drinking
-     * and throwing both happen at your own head, where a panner would compute
-     * a pan of zero at some cost.
-     */
-    potions: {
-      drink: () => play('drink'),
-      throw: () => play('potionThrow'),
-      shatter: (at = null) => play('shatter', null, at),
-    },
-    /*
      * The mapping itself, for the console and for the test suite. `unmapped`
      * is the one that matters: it is the same list scripts/build-sounds.mjs
      * refuses to build against, asked at runtime, so a block added after the

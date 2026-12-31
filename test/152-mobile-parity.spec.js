@@ -451,25 +451,9 @@ test.describe('desktop parity on a phone', () => {
     await clearHand()
   })
 
-  test('food and drinkable potions are used by holding a finger down, as in Bedrock', async () => {
+  test('food is eaten by holding a finger down, as in Bedrock', async () => {
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, -0.2)
-    await give('potion_swiftness')
     const s = await centre('#game')
-    await down(7, s.x, s.y - 60)
-    await expect.poll(() => page.evaluate(() => window.game.potions.drinking), { timeout: 2000 }).toBe('swiftness')
-    // Vanilla's 32 ticks, 1.6 s, and the bottle comes back.
-    await expect.poll(() => page.evaluate(() => window.game.itemName(window.game.inventory.slots[0]?.id)), { timeout: 4000 }).toBe('Glass Bottle')
-    await up(7, s.x, s.y - 60)
-    expect(await page.evaluate(() => window.game.effects.has(window.noa.playerEntity, 'speed'))).toBe(true)
-    // Let go early and nothing is swallowed.
-    await give('potion_swiftness')
-    await down(7, s.x, s.y - 60)
-    await expect.poll(() => page.evaluate(() => window.game.potions.drinking), { timeout: 2000 }).toBe('swiftness')
-    await up(7, s.x, s.y - 60)
-    await waitTicks(page, 3)
-    expect(await page.evaluate(() => window.game.potions.drinking)).toBe(null)
-    expect(await page.evaluate(() => window.game.itemName(window.game.inventory.slots[0]?.id))).toMatch(/Potion of Swiftness/)
-    await page.evaluate(() => window.game.effects.clear?.(window.noa.playerEntity))
     // Food the same way: a hungry player eats a steak by holding.
     await page.evaluate(() => { window.game.survival.food = 10; window.game.survival.saturation = 0 })
     await give('cooked_beef')
@@ -477,24 +461,6 @@ test.describe('desktop parity on a phone', () => {
     await expect.poll(() => page.evaluate(() => window.game.survival.food), { timeout: 4000 }).toBeGreaterThan(10)
     await up(7, s.x, s.y - 60)
     await page.evaluate(() => { window.game.survival.food = 20 })
-    await clearHand()
-  })
-
-  test('a splash potion is thrown toward the tapped point, 20 degrees up', async () => {
-    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0)
-    await give('splash_potion_swiftness')
-    const vw = page.viewportSize()
-    // Well off the crosshair, up and to the right.
-    const tx = vw.width * 0.72, ty = vw.height * 0.35
-    const ray = await page.evaluate(([x, y]) => window.game.touch.screenRay(x, y), [tx, ty])
-    await page.evaluate(() => { window.__shot = null; const f = window.game.potions.flying; const push = f.push; f.push = function (s) { window.__shot = { ...s }; f.push = push; return push.call(this, s) } })
-    await tapAt(tx, ty)
-    await expect.poll(() => page.evaluate(() => !!window.__shot), { timeout: 3000 }).toBe(true)
-    const shot = await page.evaluate(() => window.__shot)
-    const heading = Math.atan2(shot.vx, shot.vz), want = Math.atan2(ray[0], ray[2])
-    expect(Math.abs(heading - want)).toBeLessThan(0.01)
-    const pitchUp = Math.atan2(shot.vy, Math.hypot(shot.vx, shot.vz))
-    expect(pitchUp - Math.asin(ray[1])).toBeCloseTo(20 * Math.PI / 180, 2)
     await clearHand()
   })
 

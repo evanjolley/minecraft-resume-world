@@ -69,7 +69,6 @@ const TEXT_LINE = 9          // Minecraft's font line height, glyph plus descend
 const HELD_NAME_BOTTOM = 50
 const HIGHLIGHT_TICKS = 40
 const HIGHLIGHT_FADE_TICKS = 10
-const FOOD_HUNGER_FILTER = 'hue-rotate(80deg) saturate(1.2)'
 
 /*
  * The air bubbles share the armor row's height -- Gui.renderPlayerHealth blits
@@ -183,7 +182,8 @@ function paintRow(icons, value, layer = 'fill', suffix = '') {
  *      outline, both toggling on and off every 3 ticks.
  *   2. At 4 half-hearts or less -- two hearts -- every heart jitters one pixel
  *      down or not, a fresh draw of the coin each tick.
- *   3. A regeneration wave -- deliberately absent, see REGEN below.
+ *   3. A regeneration wave -- absent: vanilla draws it only under the
+ *      Regeneration effect, and this world has no status effects.
  *
  * The lagging value in (1) is the point of the whole effect: vanilla holds
  * the PRE-hit health for a second and flashes those hearts, so you see what
@@ -269,7 +269,7 @@ function heartAnimation(hearts) {
    */
   let settledAt = -Infinity
 
-  return (health, tick, nowMs, { regen = false, variant = '' } = {}) => {
+  return (health, tick, nowMs) => {
     const h = Math.ceil(health)
 
     /*
@@ -305,33 +305,12 @@ function heartAnimation(hearts) {
      * order it consumes the random sequence in.
      */
     const flip = tickCoinFlips(tick)
-    /*
-     * Regeneration's travelling bob, now that effects exist: with the
-     * effect on, the heart at index tickCount % ceil(maxHealth + 5) sits
-     * 2 pixels higher (Gui.renderHearts, `if (regen && i == offset) y -= 2`).
-     */
-    const regenAt = regen ? tick % Math.ceil(MAX_HEALTH + 5) : -1
     for (let i = hearts.length - 1; i >= 0; i--) {
       const jitter = h <= JITTER_BELOW ? flip() : 0
-      hearts[i].wrap.style.top = px(jitter - (i === regenAt ? 2 : 0))
-      // Poison and wither swap the heart sprite in vanilla; see HEART_VARIANT.
-      hearts[i].fill.style.filter = HEART_VARIANT[variant] ?? ''
+      hearts[i].wrap.style.top = px(jitter)
     }
   }
 }
-
-/*
- * Poisoned and withered hearts. Vanilla has their own sprites
- * (hud/heart/poisoned_full, withered_full); public/ui carries only the
- * plain set and is not this change's to rebuild, so the live heart is
- * recoloured to the same hues instead: poison's green and wither's near
- * black. Gui.HeartType picks POISONED over WITHERED over NORMAL.
- */
-const HEART_VARIANT = {
-  poisoned: 'hue-rotate(95deg) saturate(1.4) brightness(0.9)',
-  withered: 'grayscale(1) brightness(0.3)',
-}
-const heartVariantFor = (has) => (has('poison') ? 'poisoned' : has('wither') ? 'withered' : '')
 
 /*
  * The bubble row. Not built with iconRow/paintRow above, and that is the
@@ -386,192 +365,7 @@ function airRow(hud) {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Status effect icons, from Gui.renderEffects.
- *
- * GEOMETRY, in GUI pixels, and it is the opposite corner of the screen from
- * everything else in this file:
- *
- *   background   24 x 24, at x = guiWidth - 25 * n, y = 1
- *   icon         18 x 18, at (x + 3, y + 3)
- *   second row   y = 1 + 26 = 27
- *
- * TWO ROWS, SPLIT ON isBeneficial() AND NOT ON "not harmful". Vanilla keeps
- * two counters and chooses with `holder.value().isBeneficial()`, which is
- * `category == BENEFICIAL` exactly -- so the NEUTRAL effects (Glowing, Bad
- * Omen, Trial Omen, Raid Omen) are drawn in the BOTTOM row next to Poison. A
- * three-way split looks more sensible and is wrong.
- *
- * NO DURATION TEXT. This is the detail worth stating because it is easy to
- * "fix": vanilla's HUD row has no numbers on it at all -- the countdown lives
- * in the inventory screen's effect panel, which this world does not have. What
- * the HUD does instead is FADE the icon when the effect is nearly out.
- * ------------------------------------------------------------------ */
-
-const EFFECT_CELL = 24
-const EFFECT_ICON = 18
-const EFFECT_INSET = 3
-const EFFECT_PITCH = 25   // 24 plus a one-pixel gap
-const EFFECT_ROW_PITCH = 26
-const EFFECT_TOP = 1
-
-/**
- * Vanilla's blink, verbatim from Gui.renderEffects, and it is an ALPHA on the
- * icon rather than flashing text:
- *
- *   int n = 10 - m / 20;
- *   f = clamp(m / 10.0F / 5.0F * 0.5F, 0, 0.5F)
- *       + cos(m * PI / 5.0F) * clamp(n / 10.0F * 0.25F, 0, 0.25F);
- *
- * Two halves doing two jobs. The first term is a BASELINE that sags from 0.5
- * toward 0 as the duration runs out, so the icon dims overall. The second is a
- * cosine on a 10-tick period whose AMPLITUDE grows from nothing to 0.25 as the
- * effect nears its end, so the pulse gets stronger exactly when it matters.
- * Writing this as a simple on/off blink loses the second property, which is
- * the one that makes a nearly-expired effect read as urgent.
- *
- * @param ticks  duration remaining. Above 200 there is no blink at all.
- */
-function effectAlpha(ticks) {
-  if (ticks > 200 || ticks < 0) return 1
-  const n = 10 - ticks / 20
-  const a = Math.min(0.5, Math.max(0, (ticks / 10 / 5) * 0.5)) +
-    Math.cos((ticks * Math.PI) / 5) * Math.min(0.25, Math.max(0, (n / 10) * 0.25))
-  return Math.min(1, Math.max(0, a))
-}
-
-const EFFECT_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
-
-/**
- * The effect row, rebuilt on change and repainted for the blink every tick.
- *
- * TWO SEPARATE CADENCES, and that split is the point. The cells are torn down
- * and rebuilt only when the SET of effects changes -- which is rare -- while
- * the alpha is written every frame, which is a style assignment on an element
- * that already exists. Rebuilding the DOM at 30 Hz to animate an opacity is
- * the version that works and quietly costs a frame.
- *
- * THE ICON ART NOW EXISTS, and there are still two ways this draws, because
- * the deployed build cannot have it.
- *
- *   SPRITE MODE. scripts/build-textures.mjs copies all 39
- *   `mob_effect/<name>.png` out of the jar, and the key in effects.js is
- *   the sprite's filename with no mapping in between. Vanilla exactly: the
- *   18x18 sprite, and NO ROMAN NUMERAL -- the level lives in the inventory
- *   panel, and the HUD row has no text on it at all.
- *
- *   SWATCH MODE. `npm run build:deploy` builds textures from CE, and CE is a
- *   pack_format 6 pack with no mob_effect directory -- the same hole that
- *   makes the torch's flame a crop of CE's own torch. Thirty-nine hand-drawn
- *   icons cannot be derived from anything, so the public site keeps the old
- *   drawing: the effect's own colour out of MobEffects.java, plus the roman
- *   numeral, because three unlabelled coloured squares are unreadable and a
- *   numeral is the cheapest thing that makes them distinguishable.
- *
- * HOW IT PICKS, and this is the subtle part. It loads ONE sprite
- * (`speed.png`, which every build that has the directory has) and waits for
- * the Image to resolve. There is no synchronous way to ask whether a URL
- * 404s, and the alternatives are both worse: setting background-image and
- * letting a miss fall through to background-colour silently leaves the
- * numeral on in sprite mode, and shipping a manifest means a second file that
- * can disagree with the directory beside it.
- *
- * The probe resolves in the first few frames, and `rebuild()` runs again when
- * it does -- so a cell built before the answer arrives is a swatch that turns
- * into a sprite. That is one repaint at startup, not a flicker per effect.
- */
-const EFFECT_SPRITE_DIR = '/textures/mob_effect'
-const EFFECT_PROBE = 'speed'
-function effectRows(container, effects, noa) {
-  const rows = [
-    Object.assign(document.createElement('div'), { className: 'effect-row' }),
-    Object.assign(document.createElement('div'), { className: 'effect-row' }),
-  ]
-  rows[1].style.marginTop = px(EFFECT_ROW_PITCH - EFFECT_CELL)
-  container.style.top = px(EFFECT_TOP)
-  container.style.right = px(EFFECT_TOP)
-  container.append(...rows)
-
-  /* Live cells, so the per-frame alpha write does not have to re-query. */
-  let cells = []
-
-  /*
-   * null while the probe is in flight, then true or false forever. Cells
-   * built during the null window draw as swatches and are rebuilt once.
-   */
-  let haveSprites = false
-  const probe = new Image()
-  probe.onload = () => { haveSprites = true; rebuild() }
-  probe.src = `${EFFECT_SPRITE_DIR}/${EFFECT_PROBE}.png`
-
-  function rebuild() {
-    for (const row of rows) row.textContent = ''
-    cells = []
-    for (const inst of effects.active(noa.playerEntity)) {
-      if (inst.hidden) continue
-      const cell = document.createElement('div')
-      cell.className = 'effect-cell'
-      cell.dataset.effect = inst.key
-      cell.style.width = px(EFFECT_CELL)
-      cell.style.height = px(EFFECT_CELL)
-      // The one-pixel gap between cells, which is the 25 pitch minus the 24
-      // sprite. On the row-reverse axis this is the LEFT margin.
-      cell.style.marginLeft = px(EFFECT_PITCH - EFFECT_CELL)
-
-      const icon = document.createElement('div')
-      icon.className = 'effect-icon'
-      icon.style.left = icon.style.top = px(EFFECT_INSET)
-      icon.style.width = icon.style.height = px(EFFECT_ICON)
-      if (haveSprites) {
-        // `contain` rather than a size in pixels: the sprite is 18x18 and the
-        // div is 18 GUI pixels, which is 18 * scale real ones. Letting the
-        // browser fit it means the HUD scale factor is stated in exactly one
-        // place, which is the div's own width.
-        icon.style.backgroundImage = `url(${EFFECT_SPRITE_DIR}/${inst.key}.png)`
-        icon.style.backgroundSize = 'contain'
-      } else {
-        icon.style.background = `#${inst.def.color.toString(16).padStart(6, '0')}`
-      }
-      cell.appendChild(icon)
-
-      // Vanilla's HUD row carries no text. The numeral is swatch mode's crutch
-      // and comes off the moment there is a picture to look at instead.
-      if (!haveSprites && inst.amplifier > 0) {
-        const lv = document.createElement('span')
-        lv.className = 'effect-level'
-        lv.style.fontSize = `${FONT_PX * 0.75}px`
-        lv.textContent = EFFECT_ROMAN[inst.amplifier] ?? String(inst.amplifier + 1)
-        cell.appendChild(lv)
-      }
-
-      // isBeneficial, not `!== HARMFUL`: see the header.
-      rows[inst.def.category === 'beneficial' ? 0 : 1].appendChild(cell)
-      cells.push({ icon, inst })
-    }
-  }
-
-  effects.onChange(rebuild)
-  rebuild()
-
-  noa.on('tick', () => {
-    for (const { icon, inst } of cells) {
-      icon.style.opacity = inst.ticks < 0 ? '1' : effectAlpha(inst.ticks)
-    }
-  })
-
-  /** For the specs: how many icons are drawn, and in which row. */
-  return {
-    get count() { return cells.length },
-    get keys() { return cells.map(c => c.inst.key) },
-    rowKeys: (i) => [...rows[i].children].map(el => el.dataset.effect),
-    /* Which of the two drawings is live. The spec asserts the local build is
-       in sprite mode; without it a 404ed directory looks identical to a CE
-       build and passes. */
-    get sprites() { return haveSprites },
-  }
-}
-
-export function installHUD(noa, { inventory, survival, effects = null }) {
+export function installHUD(noa, { inventory, survival }) {
   const hud = document.getElementById('hud')
   hud.style.width = px(HOTBAR_W)
 
@@ -676,12 +470,6 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
   // Minecraft fills the food bar from the right edge inward.
   const food = iconRow(hungerEl, MAX_FOOD / 2, 'food', true)
 
-  /* Effects, if anything wired them. Optional so hud.js still installs in a
-     world built before effects.js existed -- which is what a bisect boots. */
-  const effectRow = effects
-    ? effectRows(document.getElementById('effects'), effects, noa)
-    : null
-
   const xpBg = document.getElementById('xp-bar')
   xpBg.style.width = px(HOTBAR_W)
   xpBg.style.height = px(5)
@@ -694,14 +482,6 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
 
   const paintAir = airRow(hud)
 
-  /*
-   * REGEN: vanilla's travelling bob (`if (i6 == l2) j4 -= 2`, where l2 is
-   * `updateCounter % ceil(maxHealth + 5)` -- 25 ticks for 20 health) is gated
-   * on `isPotionActive(Potion.regeneration)`, the POTION, not on healing. This
-   * world has no effects system, so wiring the wave to survival.js's food
-   * regen would be a bob vanilla never shows. Left out rather than
-   * approximated; it is four lines the day effects exist.
-   */
   const animateHearts = heartAnimation(hearts)
   /*
    * Per FRAME, with the tick number re-derived from the wall clock rather
@@ -720,23 +500,20 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
    */
   const bootedAt = performance.now()
   let health = MAX_HEALTH
-  const hasEffect = (key) => !!effects?.has?.(noa.playerEntity, key)
   let saturation = 5
   let foodLevel = MAX_FOOD
-  /* The new per-frame pieces (held-name alpha, heart variants, the hunger
+  /* The new per-frame pieces (held-name alpha, the hunger
      shake) also run on noa's tick, so a stalled render loop cannot leave
      them stale. The heart animation stays per frame only, as before. */
   noa.on('beforeRender', () => {
     const now = performance.now()
     const tick = Math.floor((now - bootedAt) / TICK_MS)
-    animateHearts(health, tick, now, { regen: hasEffect('regeneration'), variant: heartVariantFor(hasEffect) })
+    animateHearts(health, tick, now)
     perFrame(now, tick)
   })
   noa.on('tick', () => {
     const now = performance.now()
     const tick = Math.floor((now - bootedAt) / TICK_MS)
-    const variant = heartVariantFor(hasEffect)
-    for (const icon of hearts) icon.fill.style.filter = HEART_VARIANT[variant] ?? ''
     perFrame(now, tick)
   })
   function perFrame(now, tick) {
@@ -752,19 +529,15 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
   /*
    * The hunger shake. Gui.renderFood: with saturation at 0, on ticks where
    * tickCount % (food * 3 + 1) == 0, every drumstick moves by
-   * nextInt(3) - 1 pixels. The Hunger effect swaps the icons for the green
-   * set, recoloured here for the same reason as the hearts.
+   * nextInt(3) - 1 pixels. 
    */
   let lastShakeTick = -1
   function shakeFood(tick) {
     if (tick === lastShakeTick) return
     lastShakeTick = tick
     const shaking = saturation <= 0 && tick % (foodLevel * 3 + 1) === 0
-    const hungry = hasEffect('hunger')
     for (const icon of food) {
       icon.wrap.style.top = px(shaking ? Math.floor(Math.random() * 3) - 1 : 0)
-      icon.fill.style.filter = hungry ? FOOD_HUNGER_FILTER : ''
-      icon.empty.style.filter = hungry ? FOOD_HUNGER_FILTER : ''
     }
   }
 
@@ -797,11 +570,4 @@ export function installHUD(noa, { inventory, survival, effects = null }) {
     coords.textContent = `${Math.floor(p[0])} ${Math.floor(p[1])} ${Math.floor(p[2])}`
   })
 
-  /*
-   * The effect row, for the specs. A screenshot proves the icons LOOK right
-   * and cannot prove which row a neutral effect landed in, because both rows
-   * are coloured squares -- so the split that is easy to get wrong is the one
-   * thing exposed as data rather than left to a pixel assertion.
-   */
-  return { effects: effectRow }
 }

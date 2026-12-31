@@ -1,6 +1,5 @@
 import { createEmitter } from './emitter.js'
 import { SURFACE_PHYSICS } from './blocks.js'
-import { everyBody } from './entityBox.js'
 import { blockMovement, blocksInside, blockUnder } from './blockMovement.js'
 import { settings } from './settings.js'
 import { bodyFitsHeight } from './blockMeshes.js'
@@ -739,8 +738,8 @@ function createLanding() {
  * its own 0.2 on the very next tick.
  *
  * Rejected: switching gravity off (gravityMultiplier 0) while on a ladder.
- * Three other writers already share that field (see the levitation loop
- * below), and vanilla does not switch gravity off either: it lets it act and
+ * Three other writers already share that field (flight, the corpse and
+ * npc.js), and vanilla does not switch gravity off either: it lets it act and
  * overwrites the result.
  */
 const CLIMB_UP = (0.2 - 0.08) * 0.98 * 20   // 2.352 b/s, the wiki's 2.35
@@ -989,35 +988,6 @@ function createFlight(noa, move, drive) {
 }
 
 export function installSpeedModes(noa, move, survival, fluids = null) {
-  /*
-   * THE EFFECTS SEAM.
-   *
-   * Speed, Slowness, Jump Boost, Slow Falling and Levitation all change
-   * movement, and this file's header is explicit that its constants are
-   * fitted backwards from Minecraft and are not to be disturbed. So they are
-   * MULTIPLIERS applied on top of whatever the tick below decided, and nothing
-   * in the table changes: MC.WALK_SPEED is still 4.317 and JUMP_IMPULSE is
-   * still the browser-calibrated 9.82, and Speed I is 4.317 * 1.2.
-   *
-   * A NULL-OBJECT DEFAULT, not an optional chain at four call sites. Physics
-   * is installed long before effects.js exists -- main.js builds the movement
-   * before it has anything to hand it -- so this starts as the identity and is
-   * replaced by `setEffects` once there is something to ask. The tick below
-   * then has no branch in it at all, which matters because it runs 30 times a
-   * second and because a `?.` that silently returns undefined into an
-   * arithmetic expression is how you get a NaN velocity.
-   *
-   * Rejected: reaching into effects.js from here. That makes physics depend on
-   * the status system, and the status system already depends on physics for
-   * MC. Passing the multipliers in keeps the arrow pointing one way.
-   */
-  let effects = {
-    speedMultiplier: () => 1,
-    jumpMultiplier: () => 1,
-    gravityMultiplier: () => 1,
-    levitationSpeed: () => 0,
-  }
-
   noa.inputs.bind('sprint', 'ControlLeft')
   noa.inputs.bind('sneak', 'ShiftLeft')
 
@@ -1181,32 +1151,11 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       : sprinting ? MC.SPRINT_SPEED
       : MC.WALK_SPEED
 
-    /*
-     * Speed and Slowness, applied AFTER the gear is chosen, which is what
-     * makes them compose the way vanilla's ADD_MULTIPLIED_TOTAL does: Speed I
-     * while sprinting is 5.612 * 1.2 = 6.734 and not 4.317 * 1.2 * 1.3. That
-     * is not a rounding difference -- it is 6.734 against 6.735 here by luck,
-     * but at Speed II sprinting it is 7.857 against 7.857 and at Slowness II
-     * SWIMMING the two disagree outright, because the swim branch replaces the
-     * ground speed rather than scaling it.
-     *
-     * FLIGHT IS SCALED TOO, deliberately, and vanilla agrees: flyingSpeed is
-     * multiplied by the movement-speed attribute in Player.travel, so Speed
-     * makes creative flight faster in the real game as well.
-     */
-    const speedEffect = effects.speedMultiplier(noa.playerEntity)
-    move.maxSpeed *= speedEffect
     /** What Minecraft says, before correcting for noa: the surface drive below
      *  writes velocity itself and must not be corrected twice. */
     const gear = move.maxSpeed
 
-    /*
-     * Jump Boost, as a scale on the CALIBRATED impulse rather than a recompute
-     * from an apex. See the header: 9.585 is not sqrt(2gh), it absorbs a full
-     * step of gravity that noa applies on the launch tick, and anything that
-     * re-derived it from a target height would throw that away.
-     */
-    move.jumpImpulse = JUMP_IMPULSE * effects.jumpMultiplier(noa.playerEntity)
+    move.jumpImpulse = JUMP_IMPULSE
       * (blockMovement(blockUnder(noa, noa.ents.getPositionData(noa.playerEntity).position))?.jumpFactor ?? 1)
 
     const body = noa.ents.getPhysics(noa.playerEntity).body
@@ -1237,7 +1186,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      * inside flight.tick, for the reason tick's own docblock gives: the
      * sprint gear change has to land on the tick it happens.
      */
-    flight.tick(dt, S, flySpeed * speedEffect)
+    flight.tick(dt, S, flySpeed)
 
     /*
      * VERTICAL AIR DRAG, LivingEntity.travelInAir's `d0 * 0.98F`:
@@ -1252,8 +1201,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
      * replace the vertical model outright, and not under Levitation, which
      * drives vy itself. The jump impulse below is calibrated WITH this on.
      */
-    if (!flight.flying && swim === null && effects.levitationSpeed(noa.playerEntity) === 0
-        && body.atRestY() >= 0) {
+    if (!flight.flying && swim === null && body.atRestY() >= 0) {
       /*
        * noa ALREADY drags every axis by (1 - airDrag * dt / mass) per step --
        * 0.1/s, a third of a percent a tick -- so that much of vanilla's 0.98
@@ -1649,100 +1597,10 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     else if (groundedNow) fromGround = true
   })
 
-  /*
-   * Slow Falling and Levitation, on every body rather than on the player --
-   * the water-drag and jump fixes both had to be extended past
-   * noa.playerEntity and this is the same shape, so it is written that way
-   * from the start.
-   *
-   * GRAVITY IS A PER-BODY MULTIPLIER in noa, not a global, which is lucky:
-   * installPhysics already sets the player's to 1 to undo noa's default of 2,
-   * so writing it every tick is the same kind of assignment and not a new
-   * mechanism.
-   *
-   * LEVITATION FIGHTS THE INTEGRATOR and this is the honest, partial version.
-   * Vanilla replaces the gravity step outright inside travelInAir:
-   *   deltaY += (0.05 * (amplifier + 1) - deltaY) * 0.2
-   * noa has no such seam -- its solver applies gravity, drag and collision in
-   * one step we do not get between -- so gravity is switched OFF for a
-   * levitating body and the same exponential approach is run here against the
-   * body's velocity. The 0.2 per Minecraft tick is resampled to noa's dt the
-   * same way createDrive does it, because a fixed 0.2 against a variable dt
-   * approaches at whatever the frame rate happens to be.
-   *
-   * AND THIS TICK IS THE LOWEST-RANKED WRITER OF THAT FIELD, which is the
-   * whole of the one `continue` below. Writing gravity every tick is only
-   * "the same kind of assignment" as the one-off further up this file if
-   * nobody else is assigning it too, and three other places are: `setFlying`
-   * (0 while you fly), respawn.js's `stopCorpse` (0 while you are dead), and
-   * npc.js's frozen branch (0 while Evan hangs over an unloaded chunk). This
-   * loop landed after all of them and runs after all of them, so it won, and
-   * creative flight quietly stopped holding anyone up -- you flew and fell at
-   * the same time, at a full 32 b/s^2.
-   *
-   * IT REACHED THE SUITE AS A TARGETING BUG, which is why this comment is
-   * long. Three assertions in 73-targeting.spec.js say "the crosshair is on
-   * nothing" while aiming a level camera at a torch from a block and a half
-   * away, and every one of them had sunk out of the air before the aim was
-   * read. Nothing in targeting.js, highlight.js or blockMeshes.js was wrong;
-   * the rays fired directly at `noa.pick` in the same file never stopped
-   * passing, because those do not need the player to be anywhere.
-   *
-   * npc.js hit exactly this bug against exactly this field one commit later
-   * and fixed it by taking a `gravityFor` provider, so the shape had already
-   * been named here: two owners, one field, no error, later writer wins.
-   *
-   * THE RULE IS "ZERO IS SOMEBODY ELSE'S". Every other owner of this field
-   * writes 0 and only 0 -- they all mean "no gravity at all, and not because
-   * of a potion" -- and each hands ownership back by writing a real
-   * multiplier again (`setFlying(false)` writes 1, `releaseCorpse` restores
-   * what it saved). So a body sitting at 0 that this loop did not zero is not
-   * this loop's to touch. Slow Falling's multiplier is 0.125 and never 0, so
-   * the only 0 written here is Levitation's, and `levitated` is the record of
-   * having written it.
-   *
-   * Rejected: a claim/release registry that respawn.js and npc.js call into.
-   * It is the general answer, and it is three more files edited to say
-   * something the values already say without ambiguity.
-   *
-   * Rejected: remembering the last value written and skipping when the field
-   * has changed since. It reads like the same idea and it wedges -- flight
-   * hands back a literal 1 rather than whatever this loop last wrote, so a
-   * body that flew while under Slow Falling would never be written again.
-   */
-  /** Bodies whose current gravity of 0 is Levitation's, which is to say ours. */
-  const levitated = new WeakSet()
-  noa.on('tick', (dt) => {
-    const dtSec = dt / 1000
-    for (const entity of everyBody(noa)) {
-      const body = noa.ents.getPhysics(entity)?.body
-      if (!body) continue
-      // Flight, death, or the NPC floor guard is driving this body. Leave it
-      // alone entirely: a frozen corpse must not levitate either.
-      if (body.gravityMultiplier === 0 && !levitated.has(body)) continue
-      const lift = effects.levitationSpeed(entity)
-      if (lift > 0) {
-        body.gravityMultiplier = 0
-        levitated.add(body)
-        // 1 - 0.8^(ticks elapsed): the same resampling createDrive uses, so a
-        // 30 Hz frame and a 60 Hz frame reach the target at the same RATE.
-        const k = 1 - 0.8 ** (MC.TICKS_PER_SECOND * dtSec)
-        body.velocity[1] += (lift - body.velocity[1]) * k
-      } else {
-        levitated.delete(body)
-        // Vanilla's gate: Slow Falling only applies while descending, so it
-        // softens the landing without floating the jump.
-        body.gravityMultiplier = effects.gravityMultiplier(entity, body.velocity[1] <= 0)
-      }
-    }
-  })
-
   return {
     isSprinting: () => sprinting,
     flight,
     blockMoves,
-    /** Hand the movement system something that knows about status effects. */
-    setEffects(next) { effects = next },
     ...installMovementFeedback(noa),
   }
 }

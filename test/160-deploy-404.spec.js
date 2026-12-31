@@ -29,7 +29,7 @@
  */
 import { test, expect, chromium, devices } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDeployServer } from './helpers/deployServer.js'
@@ -50,10 +50,6 @@ const ALLOWED = [
   /^https:\/\/127\.0\.0\.1:\d+\/api\//,
 ]
 const allowed = (url) => ALLOWED.some((r) => r.test(url))
-
-/* The effect keys, read out of the source rather than listed again here. */
-const EFFECT_KEYS = [...readFileSync(join(ROOT, 'src', 'effects.js'), 'utf8')
-  .matchAll(/\{ id: \d+,\s+key: '(\w+)'/g)].map((m) => m[1])
 
 const sse = (ev, d) => `event: ${ev}\ndata: ${JSON.stringify(d)}\n\n`
 
@@ -128,22 +124,13 @@ test.describe('the production build serves every file it asks for', () => {
     await idle(page)
     await frames(page, 30)
 
-    // Operator and survival, so every screen and effect is reachable.
+    // Operator and survival, so every screen is reachable.
     await page.evaluate(async () => {
       const a = window.game.authority
       await a.requestOp('diamond-pickaxe')
       await a.requestGamemode('survival')
     })
 
-    // Every status effect, both HUD rows, and the inventory's effect panel.
-    await page.evaluate((keys) => {
-      for (const k of keys) window.game.effects.give(window.noa.playerEntity, k, 30, 1)
-    }, EFFECT_KEYS)
-    await frames(page, 20)
-    await page.keyboard.press('KeyE')
-    await frames(page, 10)
-    await page.keyboard.press('Escape')
-    await page.evaluate(() => window.game.effects.clearAll())
 
     // Containers: crafting table, chest, furnace, then the creative picker.
     await page.evaluate(() => window.game.inventory.screen.openCraftingTable())
@@ -220,9 +207,9 @@ test.describe('the production build serves every file it asks for', () => {
      * Every URL the game can build from its own tables. Each HEAD goes through
      * the page's fetch so the hashed prefix is the bundle's own.
      */
-    const probed = await page.evaluate(async (keys) => {
+    const probed = await page.evaluate(async () => {
       const dirs = await (await fetch('/asset-dirs.json')).json()
-      const urls = new Set(keys.map((k) => `${dirs.textures}/mob_effect/${k}.png`))
+      const urls = new Set()
       const manifest = await (await fetch(`${dirs.sounds}/manifest.json`)).json()
       // The same walk src/sounds.js makes over the manifest.
       const grab = (n) => urls.add(`${dirs.sounds}/${n}.ogg`)
@@ -236,9 +223,9 @@ test.describe('the production build serves every file it asks for', () => {
         if (!r.ok) misses.push(`${r.status} ${u}`)
       }))
       return { count: urls.size, misses }
-    }, EFFECT_KEYS)
+    })
     for (const m of probed.misses) bad.add(`probe ${m}`)
-    expect(probed.count).toBeGreaterThan(EFFECT_KEYS.length)
+    expect(probed.count).toBeGreaterThan(0)
 
     await context.close()
     expect([...bad].sort()).toEqual([])

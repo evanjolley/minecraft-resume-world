@@ -34,8 +34,7 @@ import { createInputLock } from './inputLock.js'
 import { installMenu, requestLockPersistently } from './menu.js'
 import { installChat } from './chat.js'
 import { installHeldItem } from './heldItem.js'
-import { createSkinMaterial, keepMaterialLive } from './playerModel.js'
-import { trackEntityLight } from './entityLight.js'
+import { createSkinMaterial } from './playerModel.js'
 import { createSwing } from './swing.js'
 import { installPerspective } from './perspective.js'
 import * as renderOrder from './renderOrder.js'
@@ -49,8 +48,6 @@ import { installFrameStats, frameStats } from './frameStats.js'
 import { installRenderScale } from './renderScale.js'
 import { patchNoaTerrainPlugin, atlasStats, verifyStrip } from './atlasArray.js'
 import { createArmorReduction } from './armor.js'
-import { createEffects } from './effects.js'
-import { installEffectSwirl } from './effectSwirl.js'
 import { itemName, itemId, dropFor, rollDrops, unmappedDrops, stackMax, item as itemDef, foodOf } from './items.js'
 import { itemModelStats } from './itemModel.js'
 import { installSounds } from './sounds.js'
@@ -59,15 +56,6 @@ import { installWeather } from './weather.js'
 import { installItemEntities } from './itemEntity.js'
 import { installBeams } from './beam.js'
 import { installBuckets } from './bucket.js'
-import { installPotions } from './potions.js'
-/*
- * The potion TABLE, separately from the installed behaviour, and for the same
- * reason `creative` and `inventoryScreen.creative` are two handles: which
- * potions exist and what vanilla says they do is pure data a spec can check
- * without opening a bottle, while `potions` below is the live thing that
- * drinks and throws.
- */
-import * as potionData from './potions.js'
 import { installFurnaceDrops } from './furnace.js'
 import { installMobs } from './mobs.js'
 import { installFood } from './food.js'
@@ -410,60 +398,10 @@ const survival = createSurvival(noa, {
     return true
   },
   allowRegen: () => authority.gamerule('naturalRegeneration'),
-  damageReduction: (amount, cause) =>
-    effects.damageTaken(noa.playerEntity, armorReduction(amount, cause), cause),
-  /*
-   * The three effect gates, as forward closures for the same reason the two
-   * authority ones above are: survival.js must not import effects.js, and
-   * effects.js already calls into survival to heal and hurt. An arrow reads
-   * its binding when it runs, and none of these run before the first tick.
-   */
-  safeFallBlocks: () => effects.safeFallBlocks(noa.playerEntity),
-  canBreathe: () => effects.breathes(noa.playerEntity),
-  fireproof: () => effects.fireproof(noa.playerEntity),
+  damageReduction: (amount, cause) => armorReduction(amount, cause),
 })
 
-/*
- * WHOSE HEALTH IS WHOSE.
- *
- * effects.js never touches health directly -- it asks for a vitals adapter and
- * gets survival.js for the player. Everything that flows through here
- * (poison, regeneration, instant damage, absorption) therefore passes
- * survival's ONE GATE, so a creative player is immune to poison for exactly
- * the same reason they are immune to lava, in exactly the same line of code.
- *
- * EVAN GETS NULL, and that is the right answer rather than a gap: he is a body
- * with no health model at all, so there is nothing for poison to reduce. He
- * still gets Speed, Jump Boost, Slow Falling, Levitation and the particle
- * swirl, all of which are properties of a BODY and all of which work on him
- * today -- see the report. The day npc.js grows health, this is one more case
- * in this switch and nothing in effects.js changes.
- */
-const vitalsFor = (entity) => (entity === noa.playerEntity ? {
-    get health() { return survival.health },
-    get maxHealth() { return survival.maxHealth },
-    get absorption() { return survival.absorption },
-    heal: (n) => survival.heal(n),
-    damage: (n, cause) => survival.damage(n, cause),
-    setAbsorption: (n) => survival.setAbsorption(n),
-    setBonusMaxHealth: (n) => survival.setBonusMaxHealth(n),
-} : null)
-
-/*
- * Named rather than inlined into createEffects, because potions.js needs the
- * SAME adapter. A splashed Instant Damage at half potency cannot go through
- * `effects.give` (there is nowhere to put the magnitude scale -- see the note
- * in potions.js), so it reaches survival.js through this instead. One adapter
- * means one gate: creative and spectator invulnerability is decided in exactly
- * the same line for a thrown Potion of Harming as for a lava dip.
- */
-const effects = createEffects(noa, { vitalsFor })
-
 const movement = installSpeedModes(noa, move, survival, fluids)
-// Speed, Slowness, Jump Boost, Slow Falling and Levitation, handed to the
-// movement system rather than reached for from inside it -- see the seam at
-// the top of installSpeedModes.
-movement.setEffects(effects)
 installFluids(noa, { blockIds: ids, fluids, survival })
 
 /*
@@ -606,15 +544,6 @@ const authority = createAuthority({
     stackMax: (id) => stackMax(id),
     blockName: (id) => itemName(id),
     kill: () => survival.kill(),
-    /*
-     * /effect's two verbs, as the authority's window on the status system.
-     * They sit in the apply half next to kill() and give() for the same
-     * reason: the DECISION (are you an operator, is that a real effect) is
-     * made in authority.js, and this is only how it reaches the world.
-     */
-    giveEffect: (entity, key, seconds, amplifier, hidden) =>
-      effects.give(entity, key, seconds, amplifier, hidden),
-    clearEffect: (entity, key) => effects.clear(entity, key),
     playerEntity: () => noa.playerEntity,
   },
 })
@@ -629,8 +558,6 @@ const entityAim = { targeted: () => null }
 const interaction = installInteraction(noa, inventory,
   // useBlock is a thunk because inventoryScreen is declared further down; it
   // only ever runs on a right-click, long after everything is constructed.
-  // `effects` is here for ONE reason: the dig-speed multiplier. Haste and
-  // Mining Fatigue had no consumer until this line -- see interact.js.
   /*
    * ...and the SECOND thing a right-click can open is a sign.
    *
@@ -654,7 +581,7 @@ const interaction = installInteraction(noa, inventory,
    * priority.
    */
   {
-    crack, held, swing, inputLock, effects,
+    crack, held, swing, inputLock,
     entityTargeted: () => entityAim.targeted() !== null,
     useBlock: (id, pos) => inventoryScreen.useBlock(id, pos)
       // A hub travel sign is a door, not text to edit: it goes first.
@@ -735,7 +662,7 @@ inventoryScreen.openChestAt = (pos) => openChest(noa.getBlock(...pos), pos)
 installRespawn(noa, survival, inputLock, {
   playerName: () => roster.displayNameOf(LOCAL_ID), floorHold,
 })
-const hud = installHUD(noa, { inventory, survival, effects })
+installHUD(noa, { inventory, survival })
 
 /*
  * Feedback listens to interact.js and physics.js rather than reaching into the
@@ -754,15 +681,6 @@ const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds,
 /* Never a black screen with the game still running (src/renderWatchdog.js). */
 const renderWatchdog = installRenderWatchdog(noa, { travel })
 const particles = installParticles(noa, { interaction, movement })
-/*
- * The effect swirl. Still its own file, but only for the SPAWN RULES now --
- * where on a body a mote appears, how often, and what colour. Every pooled
- * mesh, billboard and buffer it used to own moved into particles.js the day
- * that file grew a `vertexColor` spec flag, which is why it takes `particles`
- * as a dependency rather than a scene.
- */
-const effectSwirl = installEffectSwirl(noa, effects, particles)
-
 /*
  * Weather. After `sounds` because the rain bed hangs off its AudioContext, and
  * before installCommands because it registers doWeatherCycle into GAMERULES --
@@ -793,27 +711,7 @@ const drops = installItemEntities(noa, { inventory, authority, sounds, inputLock
  *                     `drops.popResource` is the same scatter a broken block's
  *                     own drop uses, so a furnace's contents land like ore.
  */
-const buckets = installBuckets(noa, { inventory, authority, inputLock, effects })
-/*
- * Potions: the fourth listener on 'alt-fire', and the ordering rule is
- * bucket.js's unchanged -- interact.js runs first and takes the inputLock if
- * it opened a screen, so everything after it is already guarded. A potion's
- * `places` is 0, so interact.js's placement path ignores it as well.
- */
-/*
- * `sounds.potions` is the adapter sounds.js exports for the three hooks
- * potions.js already calls. It was shipped taking `sounds = null` and was
- * never handed one, which is why drinking a potion made no noise.
- */
-const potions = installPotions(noa, {
-  inventory, effects, inputLock, authority, vitalsFor, sounds: sounds.potions,
-  aimRay: () => window.game?.touch?.aimRay ?? null,
-  // The shatter burst. Same shape as `sounds`: breakPotion has always known
-  // the colour vanilla sends as level event 2002's data int and had nowhere
-  // to send it.
-  swirl: effectSwirl,
-  light: { trackEntityLight, keepMaterialLive },
-})
+const buckets = installBuckets(noa, { inventory, authority, inputLock })
 installFurnaceDrops(inventory.furnaces, authority, drops.popResource)
 installChestDrops(inventory.chests, authority, drops.popResource, isChestId)
 
@@ -824,7 +722,7 @@ installChestDrops(inventory.chests, authority, drops.popResource, isChestId)
  */
 const mobs = installMobs(noa, { ids, inventory, authority, sounds, drops, survival })
 entityAim.targeted = mobs.targeted
-const food = installFood(noa, { inventory, survival, inputLock, authority, effects, sounds })
+const food = installFood(noa, { inventory, survival, inputLock, authority, sounds })
 
 /*
  * A torch falls off a wall you mine, and lands as a torch.
@@ -1213,14 +1111,6 @@ const aiEvan = installNPC(noa, {
   roster,
   id: EVAN_ID,
   position: EVAN_DROP,
-  /*
-   * Slow Falling and Levitation reach Evan too, and that is the only reason
-   * npc.js takes this: its fall-through-the-floor guard writes gravity every
-   * tick, so a bare 1 there silently defeated the effect. The freeze still
-   * wins -- see the note at the write site.
-   */
-  gravityFor: (e) => effects.gravityMultiplier(
-    e, noa.ents.getPhysics(e).body.velocity[1] <= 0),
   /*
    * Evan's real appearance, converted from his account's pre-1.8 64x32 sheet
    * by scripts/build-textures.mjs. Only HE wears it -- the player above
@@ -1622,23 +1512,6 @@ window.game = {
   account, persist, profile,
   authority, gamemode, commands, interaction, flight: movement.flight,
   /*
-   * Status effects, for the console and for the test suite. The specs measure
-   * against vanilla's numbers -- a Speed I walk speed, a Regeneration
-   * interval -- and every one of those needs to hand an effect to an entity
-   * without typing a command, which is what `give` is here for.
-   */
-  effects, effectSwirl,
-  /*
-   * The bottles. `potions.applyPotion` and `potions.drinkNow` are the two
-   * seams a spec measures a duration through without waiting 1.6 real seconds
-   * per potion, and `potions.throwSplash` / `potions.splashed` are the same
-   * for the thrown half.
-   */
-  potions, potionData,
-  /* The icon row, so a spec can assert which ROW an effect landed in --
-     something a screenshot of two coloured squares cannot report. */
-  effectHud: hud?.effects ?? null,
-  /*
    * The container screens and the creative picker's tab rules, for the
    * console and for the test suite. `creative` is the RULES -- which tab
    * claims a key, what nothing claims, what a click on the list does -- all
@@ -1771,10 +1644,10 @@ window.game.title = installTitleScreen(noa, { inputLock, menu, held, persist })
 if (TOUCH_UI) {
   import('./touch/index.js').then((m) => m.installTouch(noa, {
     inputLock, chat, aiEvan, mobs, flight: movement.flight, haptic: window.game.mobileUi?.haptic,
-    // What a held finger USES rather than breaks with: eating and drinking.
+    // What a held finger USES rather than breaks with: eating.
     holdUses: () => {
       const s = inventory.selectedStack()
-      return !!s && (!!foodOf(s.id) || potions.potionOf(s)?.form === 'drink')
+      return !!s && !!foodOf(s.id)
     },
   }))
 }

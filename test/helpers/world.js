@@ -727,16 +727,6 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
     game.fluids?.flow?.reset?.()
 
     /*
-     * Status effects, for exactly the reason the fluid queue above is cleared.
-     * They are page-lifetime state on an entity that survives a reset --
-     * infinite ones survive it forever -- and Speed II leaking into the next
-     * spec would break a movement measurement three files away from the spec
-     * that set it. Optional-chained like its neighbours so the harness still
-     * boots worlds from before effects.js existed.
-     */
-    game.effects?.clearAll?.()
-
-    /*
      * Mobs. Natural spawning is off under automation (src/mobs.js), so any
      * here were summoned by a spec, and a cow left standing at spawn is a
      * body the next spec's block placement is refused against.

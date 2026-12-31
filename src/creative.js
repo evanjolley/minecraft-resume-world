@@ -59,11 +59,8 @@ import { ITEMS, stackMax } from './items.js'
  * FOOD & DRINKS WAS THE FOURTH AND IS NOT ANY MORE. Its note used to read
  * "nothing is edible here. survival.js drains a hunger bar; no item restores
  * it, so the tab would be empty" -- which was true and is the right test. It
- * now holds 58 potions and a milk bucket, none of them food and all of them
- * drinks, which is where vanilla files them too: potions are Food & Drinks in
- * 1.19.3's arrangement, not Ingredients and not Brewing (the Brewing tab was
- * one of the nine that reshuffle abolished). The day something edible lands
- * it has a tab to land in.
+ * holds the meats the passive mobs used to drop and the crops, which is where
+ * vanilla files them too.
  *
  *   Spawn Eggs          there are no mobs. The tab would be empty.
  *   Operator Utilities  its entire content here would be the barrier block,
@@ -122,17 +119,15 @@ export const TABS = [
   { id: 'tools_and_utilities', label: 'Tools & Utilities', row: 'bottom', column: 0, icon: 'diamond_pickaxe' },
   { id: 'combat', label: 'Combat', row: 'bottom', column: 1, icon: 'netherite_sword' },
   /*
-   * Vanilla's icon is a Golden Apple, which does not exist here and would not
-   * mean anything if it did -- there is no food. The Potion of Healing is the
-   * closest thing this world has to the idea the apple stands for, and it is
-   * also the single most recognisable item IN the tab.
+   * Vanilla's icon is a Golden Apple, which does not exist here; steak is the
+   * most recognisable item in the tab.
    *
    * Column 2, which is vanilla's own slot for it: Tools & Utilities, Combat,
    * Food & Drinks, Ingredients. Ingredients and Survival Inventory each move
    * right by one, which is the "close up the gaps" rule this list already
    * follows for the absent tabs, run the other way.
    */
-  { id: 'food_and_drinks', label: 'Food & Drinks', row: 'bottom', column: 2, icon: 'potion_healing' },
+  { id: 'food_and_drinks', label: 'Food & Drinks', row: 'bottom', column: 2, icon: 'cooked_beef' },
   { id: 'ingredients', label: 'Ingredients', row: 'bottom', column: 3, icon: 'iron_ingot' },
   // Vanilla: Chest, at the far right of the bottom row. A barrel is the only
   // other container in the palette and it is the one that has a sprite.
@@ -166,23 +161,7 @@ const RULES = [
     'tools_and_utilities',
     'Tools & Utilities: the five tool shapes plus shears, flint and steel, buckets and rods. '
     + 'The filled buckets are spelled out rather than matched as a `_bucket` suffix, because '
-    + 'vanilla files the MILK bucket under Foods -- a suffix rule would be wrong the day it lands'],
-  /*
-   * Potions, first of everything, because they are the one family whose keys
-   * carry another item's name inside them: `potion_water_breathing` contains
-   * `water`, and a rule ordered after the block rules would have to be lucky
-   * rather than right. An anchored prefix on both forms is the whole rule --
-   * potions.js generates every key as `potion_<id>` or `splash_potion_<id>`.
-   *
-   * Vanilla files all three potion items (drinkable, splash, lingering) under
-   * Food & Drinks, alongside the milk bucket. It is a strange tab for a thrown
-   * weapon and it is where the game puts it.
-   */
-  [/^(splash_)?potion_/, 'food_and_drinks',
-    'Food & Drinks, where vanilla lists every potion -- drinkable and splash alike'],
-  [/^milk_bucket$/, 'food_and_drinks',
-    'the milk bucket is Foods in vanilla, which is why the bucket rule below spells '
-    + 'out its three buckets by name instead of matching a `_bucket` suffix'],
+    + 'vanilla files the MILK bucket under Foods'],
   // Blocks part 4. Vanilla: seeds, carrot, potato and saplings in Natural
   // Blocks; beetroot food; doors, lanterns and soul torches in Building /
   // Functional; the lever in Redstone.
@@ -191,9 +170,6 @@ const RULES = [
   [/_door$/, 'building_blocks', 'vanilla lists doors in Building Blocks beside the trapdoors and gates'],
   [/^(soul_)?lantern$|^soul_torch$/, 'functional_blocks', 'Functional Blocks, beside the torch'],
   [/^lever$/, 'redstone_blocks', 'Redstone Blocks, as in vanilla'],
-  [/^glass_bottle$/, 'ingredients',
-    'Ingredients: the empty bottle is a brewing input, not a drink. It is what a '
-    + 'drunk potion hands back'],
   [/^(cooked_)?(beef|porkchop|mutton|chicken)$/, 'food_and_drinks',
     'the meats the passive mobs drop, raw and cooked, are Food & Drinks'],
   [/^egg$/, 'ingredients', 'vanilla files the egg under Ingredients'],

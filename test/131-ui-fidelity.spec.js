@@ -318,41 +318,6 @@ test.describe('HUD against Gui.java', () => {
     expect(await opacityAt(0)).toBe(0)
   })
 
-  test('poison, wither, regeneration and hunger change the bars', async ({ page }) => {
-    const give = (k) => page.evaluate((key) => window.game.effects.give(window.noa.playerEntity, key, 10, 0), k)
-    const clear = () => page.evaluate(() => window.game.effects.clearAll())
-    const heartFilter = () => page.evaluate(() => document.querySelector('#hearts .fill').style.filter)
-
-    await page.evaluate(() => window.game.survival.damage(4))
-    await give('poison')
-    await waitTicks(page, 2)
-    expect(await heartFilter()).toContain('hue-rotate')
-    await shot(page, 'ui-hearts-poison')
-    await clear()
-    await give('wither')
-    await waitTicks(page, 2)
-    expect(await heartFilter()).toContain('grayscale')
-    await clear()
-
-    await give('regeneration')
-    const lifted = await page.evaluate(async () => {
-      let seen = 0
-      for (let i = 0; i < 30; i++) {
-        await new Promise(r => requestAnimationFrame(r))
-        const tops = [...document.querySelectorAll('#hearts .icon-slot')].map(e => parseFloat(e.style.top))
-        if (tops.some(t => t === -4)) seen++
-      }
-      return seen
-    })
-    expect(lifted, 'no heart bobbed 2 GUI px under regeneration').toBeGreaterThan(0)
-    await clear()
-
-    await give('hunger')
-    await waitTicks(page, 2)
-    expect(await page.evaluate(() => document.querySelector('#hunger .fill').style.filter)).toContain('hue-rotate')
-    await clear()
-  })
-
   test('the crosshair is 15 GUI pixels and inverts what is behind it', async ({ page }) => {
     const c = await page.evaluate(() => {
       const el = document.getElementById('crosshair')

@@ -15,7 +15,7 @@ import { MC } from './physics.js'
 const EAT_TICKS = 32
 const EAT_SECONDS = EAT_TICKS / MC.TICKS_PER_SECOND
 
-export function installFood(noa, { inventory, survival, inputLock, authority, effects = null, sounds = null }) {
+export function installFood(noa, { inventory, survival, inputLock, authority, sounds = null }) {
   let eating = null // { id, slot, elapsed }
 
   function finish() {
@@ -24,10 +24,6 @@ export function installFood(noa, { inventory, survival, inputLock, authority, ef
     const food = foodOf(id)
     if (!food) return false
     survival.eat(food.nutrition, food.saturation)
-    // Raw chicken: a 30% chance of Hunger for 30 seconds.
-    if (food.effect && effects && Math.random() < food.effect.chance) {
-      effects.give(noa.playerEntity, food.effect.key, food.effect.seconds, 0)
-    }
     if (!authority.caps().infiniteResources) inventory.consumeSelected()
     // Completion: one more chew (triggerItemUseEffects(16)) and the burp.
     sounds?.play?.('eat')

@@ -111,7 +111,7 @@ const CSS = `
 #title-version { margin-left: env(safe-area-inset-left); }
 #title-copyright { margin-right: env(safe-area-inset-right); }
 body.title-open #hud, body.title-open #crosshair, body.title-open #chat, body.title-open #coords,
-body.title-open #effects, body.title-open #m-top, body.title-open #touch-ui, body.title-open #debug,
+body.title-open body.title-open #m-top, body.title-open #touch-ui, body.title-open #debug,
 body.title-open #tab-list, body.title-open #m-close { visibility: hidden !important; }
 
 /* The placeholder screens: Java's 1.20.5+ list screen, header and footer

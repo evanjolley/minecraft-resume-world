@@ -48,7 +48,6 @@ html.touch #chat-suggest { pointer-events: auto !important; background: #000 !im
 html.touch #chat-suggest .chat-suggestion { line-height: 32px; min-width: 96px; }
 #m-send { position: absolute; right: 0; top: 0; bottom: 0; width: 68px; }
 html.touch #coords { left: calc(10px + var(--sa-left)); }
-html.touch #effects { right: var(--sa-right); top: var(--sa-top); }
 
 /* Pocket Edition's corner buttons. Hidden whenever a screen owns the view. */
 #m-top { position: fixed; z-index: 7; top: calc(6px + var(--sa-top));

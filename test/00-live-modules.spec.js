@@ -32,10 +32,9 @@ test('no spec imports /src/ by bare URL in the page', () => {
 test('window.__src returns the instances the game runs on', async ({ page }) => {
   const same = await page.evaluate(async () => ({
     renderOrder: (await window.__src('renderOrder.js')) === window.game.renderOrder,
-    potions: (await window.__src('potions.js')) === window.game.potionData,
     frameStats: (await window.__src('frameStats.js')).frameStats === window.game.frameStats,
   }))
-  expect(same).toEqual({ renderOrder: true, potions: true, frameStats: true })
+  expect(same).toEqual({ renderOrder: true, frameStats: true })
   /* blocks.js has no namespace on window.game, so prove it through a mutation
    * the game can see: blockKey reads BLOCK_TYPES from the live module. */
   const seen = await page.evaluate(async () => {
