@@ -117,6 +117,19 @@ build (free textures, so no Mojang art) and committed in `paintings-src/`.
 They need no credit. They use the row's `px` knob at 48 pixels a block, as
 they are only ever seen from across the plaza.
 
+## Room art
+
+The `portrait_<n>` and `poster_<name>` rows are wall art for the room passes:
+Annenberg's portraits (fictional sitters, nobody's likeness) and the posters
+in Millard North's back classrooms and the Harvard dorms. `scripts/room-art.mjs`
+draws them as pixel art (24 x 48 portraits, 48 x 48 posters) and writes them
+to `paintings-src/` already scaled up, nearest-neighbour, to the rows' 96 px
+a block, because custom art is sampled trilinear and would blur otherwise.
+Our own work, so no credit. To change one, edit the script, then
+`node scripts/room-art.mjs && npm run paintings -- --custom`. Millard's front
+wings keep pennant banners: test/88 keeps the street's 60 blocks for the
+hometown photograph alone.
+
 ## Third-party photos
 
 The four photos come from Wikimedia Commons, and each licence was

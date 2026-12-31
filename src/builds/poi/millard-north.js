@@ -361,7 +361,7 @@ function northRooms(s) {
   s.rect([67, 54], [104, 79], -1, P.commons); cafeteria(s, { ...R(67, 104, 54, 79), ceil: TOP })
   kitchen(s, R(106, 116, 54, 79))
   library(s, { ...R(118, 145, 54, 79), ceil: TOP })
-  const kinds = [lab, classroom, art, lab, music, classroom, lab, classroom, art, classroom]
+  const kinds = [lab, room, art, lab, music, room, lab, room, art, room]
   row.forEach(([x0, x1], i) => { kinds[i % kinds.length](s, R(x0, x1, 86, 107), i); door(s, ((x0 + x1) >> 1), 0, 85, 'z', 2) })
   weights(s, { x0: 117, x1: 147, z0: 3, z1: 14, y: 0, ceil: 5 })
   // doors
@@ -373,6 +373,9 @@ function northRooms(s) {
   door(s, 163, 0, 40, 'z', 2); door(s, 185, 0, 40, 'z', 2); door(s, 194, 0, 45, 'z')
   door(s, 192, 0, 46, 'x', 2); door(s, 148, 0, 15, 'z', 2, 3)
 }
+
+/** A plain classroom, numbered like the other kinds (its own `n` is an option). @param {any} s @param {import('./millard-rooms.js').Room} r @param {number} n */
+const room = (s, r, n) => classroom(s, r, { n })
 
 /** Art room: big tables, looms and an easel wall. @param {any} s @param {import('./millard-rooms.js').Room} r @param {number} n */
 function art(s, r, n) {
@@ -509,7 +512,7 @@ function southRooms(s) {
     for (let x = r.x0; x <= r.x1; x++) for (let z = r.z0; z <= r.z1; z++) s.set(x, -1, z, (x + z) % 2 ? P.floorA : P.floorB)
     hall(s, { ...r, y: 0, ceil: C }, along)
   }
-  const kinds = [classroom, lab, office, classroom, art, lab]
+  const kinds = [room, lab, office, room, art, lab]
   row.forEach(([x0, x1], i) => { kinds[i % kinds.length](s, R(x0, x1, 134, 150), i + 3); door(s, (x0 + x1) >> 1, 0, 151, 'z', 2) })
   weights(s, R(67, 94, 157, 185)); music(s, R(101, 123, 157, 185)); music(s, R(125, 148, 157, 185))
   door(s, 96, 0, 156, 'z', 4, 3); door(s, 95, 0, 170, 'x', 2); door(s, 100, 0, 165, 'x', 2); door(s, 136, 0, 156, 'z', 2)

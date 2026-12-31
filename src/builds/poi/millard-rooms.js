@@ -6,6 +6,8 @@
  * Facings follow the engine: east is -x, west is +x, north -z, south +z.
  * A furnishing's `face` is the way it points INTO the room.
  */
+import { hangPainting } from '../../paintingArt.js'
+import { MILLARD_POSTERS } from '../../paintings.js'
 
 /** @typedef {'north' | 'south' | 'east' | 'west'} Facing */
 /** @typedef {{ set(x: number, y: number, z: number, k: string): any, box(a: number[], b: number[], k: string): any, clear(a: number[], b: number[]): any }} S */
@@ -60,14 +62,16 @@ export function spans(a, b, size) {
 }
 
 /**
- * Wall art on the inside of a wall: a pennant banner. Not a vanilla painting:
- * their art is Mojang's and never ships (src/paintings.js artUrl), so on the
- * live site each was a blank canvas and a 404 (test/160).
+ * Wall art on the inside of a wall: one of our school posters
+ * (scripts/room-art.mjs) in the back blocks, a pennant banner in the front
+ * wings (test/88 keeps the street's 60 blocks for the hometown photograph alone).
  * @param {S} s @param {number[]} at @param {Facing} face @param {number} i
  */
 export function art(s, at, face, i) {
   const colours = ['blue', 'lime', 'white', 'light_blue']
-  s.set(at[0], at[1], at[2], `${colours[i % colours.length]}_wall_banner_${face}`)
+  // a block lower than a banner: at eye height, under the classroom windows
+  if (at[0] > 60) hangPainting(s, [at[0], at[1] - 1, at[2]], face, MILLARD_POSTERS[i % MILLARD_POSTERS.length])
+  else s.set(at[0], at[1], at[2], `${colours[i % colours.length]}_wall_banner_${face}`)
 }
 
 /**

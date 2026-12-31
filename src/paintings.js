@@ -140,6 +140,11 @@ const VANILLA_VARIANTS = new Map(
  * this file is for.
  * ------------------------------------------------------------------
  */
+/** Room art by scripts/room-art.mjs, hung by the Harvard and Millard room passes. */
+export const ROOM_PORTRAITS = Array.from({ length: 8 }, (_, i) => `portrait_${i + 1}`)
+export const MILLARD_POSTERS = ['world', 'elements', 'read', 'pennant', 'chalk', 'solar'].map(k => `poster_${k}`)
+export const DORM_POSTERS = ['landscape', 'abstract', 'seascape', 'solar'].map(k => `poster_${k}`)
+
 export const CUSTOM_PAINTINGS = [
   {
     // Public domain, Dmartin969. The Millard water tower, Evan's hometown,
@@ -199,6 +204,12 @@ export const CUSTOM_PAINTINGS = [
   ...['omaha', 'harvard', 'bilibili', 'nologo_ny', 'patronus_sf', 'the_climb'].map(id => ({
     name: `hub_${id}`, title: '', source: `hub_${id}.png`, w: 5, h: 3, px: 48,
   })),
+  /* The room passes' wall art, drawn by scripts/room-art.mjs: Annenberg's
+   * portraits of fictional sitters and the school and dorm posters. Our own,
+   * so no credit. Pixel art already scaled 4x / 2x to 96 px a block, so the
+   * build's resize is a no-op and the trilinear sampler keeps it crisp. */
+  ...ROOM_PORTRAITS.map(name => ({ name, title: '', source: `${name}.png`, w: 1, h: 2, px: 96 })),
+  ...[...new Set([...MILLARD_POSTERS, ...DORM_POSTERS])].map(name => ({ name, title: '', source: `${name}.png`, w: 1, h: 1, px: 96 })),
 ]
 
 /** name -> { name, w, h, custom:true, ... } */

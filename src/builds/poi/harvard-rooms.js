@@ -8,6 +8,8 @@
  * its own walls and doors, a stretch of dining table) and one lamp over its
  * middle. `keep` rects (stairwells, doors, corridors) stay clear of both.
  */
+import { hangPainting } from '../../paintingArt.js'
+import { DORM_POSTERS, ROOM_PORTRAITS } from '../../paintings.js'
 import { cellHash } from '../night.js'
 
 /** @typedef {{ set(x: number, y: number, z: number, k: string): any, clear(a: number[], b: number[]): any, box(a: number[], b: number[], k: string): any }} S */
@@ -28,9 +30,6 @@ const inRect = (/** @type {Rect} */ r, /** @type {number} */ x, /** @type {numbe
 export const stair = (/** @type {string} */ fam, /** @type {string} */ facing) => facing === 'north' ? `${fam}_stairs` : `${fam}_stairs_${facing}_bottom`
 const RUGS = ['red_carpet', 'blue_carpet', 'green_carpet', 'brown_carpet', 'gray_carpet', 'cyan_carpet']
 const BEDS = ['red', 'blue', 'green', 'gray', 'brown', 'light_blue']
-/* Banners, not vanilla paintings: their art never ships (src/paintings.js
- * artUrl), so on the live site each was a blank canvas and a 404 (test/160). */
-const POSTERS = ['red', 'white', 'black', 'gray', 'brown', 'blue']
 
 /**
  * A stairwell rising toward +z from (x, z): one flight per storey, the flights
@@ -81,7 +80,8 @@ export function storey(s, r, y, ceil, kind, { keep = [], size = 6, lamps = true,
     /** @type {Put} */
     const put = (x, dy, z, k) => {
       if (!inRect(c, x, z) || !free(x, z) || dy >= ceil - y) return
-      s.set(x, y + dy, z, k)
+      if (k.startsWith('poster:')) hangPainting(s, [x, y + dy, z], 'south', k.slice(7))
+      else s.set(x, y + dy, z, k)
     }
     MODULES[kind](put, c, { r, h: ceil - y, wood, seed: cellHash(c.x0, y, c.z0, 5) })
     const lx = (c.x0 + c.x1 + 1) >> 1, lz = (c.z0 + c.z1 + 1) >> 1
@@ -148,7 +148,7 @@ const MODULES = {
     put(x0 + 1, 0, z0 + 1, 'chest')
     const rug = RUGS[Math.floor(seed * 7) % RUGS.length]
     for (const [dx, dz] of [[2, 3], [3, 3], [2, 4], [3, 4]]) put(x0 + dx, 0, z0 + dz, rug)
-    if (z0 > r.z0) put(x0 + 2, 1, z0 + 1, `${POSTERS[Math.floor(seed * 13) % POSTERS.length]}_wall_banner_south`)
+    if (z0 > r.z0) put(x0 + 2, 1, z0 + 1, `poster:${DORM_POSTERS[Math.floor(seed * 13) % DORM_POSTERS.length]}`)
   },
 }
 
@@ -167,10 +167,9 @@ export function pendants(s, r, ceil, floor = (/** @type {number} */ x, /** @type
 /** Doorway `w` wide and 3 high through the wall(s) between two cells. @param {S} s */
 export function door(s, /** @type {number[]} */ a, /** @type {number[]} */ b) { s.clear(a, [b[0], b[1] + 2, b[2]]) }
 
-/** Hall banners where portraits would hang, at `y` on a wall cell list (see POSTERS on why not paintings). @param {S} s */
-export function portraits(s, /** @type {Array<[number, number]>} */ cells, /** @type {number} */ y, /** @type {string} */ facing) {
-  const colours = ['red', 'white', 'black']
-  cells.forEach(([x, z], i) => s.set(x, y, z, `${colours[i % colours.length]}_wall_banner_${facing}`))
+/** Portraits (scripts/room-art.mjs), one wide and two tall, hung at `y` on a wall cell list from the `from`th sitter. @param {S} s */
+export function portraits(s, /** @type {Array<[number, number]>} */ cells, /** @type {number} */ y, /** @type {string} */ facing, from = 0) {
+  cells.forEach(([x, z], i) => hangPainting(s, [x, y, z], facing, ROOM_PORTRAITS[(from + i) % ROOM_PORTRAITS.length]))
 }
 
 /** A brick fireplace against a wall, its firebox a warm light. @param {S} s */
