@@ -39,7 +39,10 @@ const startFrames = (page) => page.evaluate(() => {
     const r = pd._renderPosition, p = pd.position
     rec.rows.push([r[0] + o[0], r[1] + o[1], r[2] + o[2], p[0], p[1], p[2], window.game.travel.busy ? 1 : 0, performance.now()])
   })
-  rec.tick = () => { const p = noa.ents.getPosition(noa.playerEntity); rec.ticks.push([p[0], p[1], p[2]]) }
+  rec.tick = () => {
+    const p = noa.ents.getPosition(noa.playerEntity); rec.ticks.push([p[0], p[1], p[2]])
+    if (noa.ents.getPhysics(noa.playerEntity).body.velocity[1] < 0) rec.fell = true
+  }
   noa.on('tick', rec.tick)
 })
 const stopFrames = async (page, { ticks = false } = {}) => {
@@ -104,10 +107,11 @@ test.describe('1. the first jump after spawn', () => {
       for (let i = 0; i < 3; i++) {
         await startFrames(page)
         await page.keyboard.down('Space'); await page.waitForTimeout(80); await page.keyboard.up('Space')
-        await page.waitForFunction(() => {
-          const b = window.noa.ents.getPhysics(window.noa.playerEntity).body
-          return b.velocity[1] < 0
-        }, null, { timeout: 5000, polling: 'raf' })
+        /* Falling is seen by the tick recorder, not sampled once a frame: with
+         * the suite's shared page also drawing (after 176, chromium), this
+         * page ran at 8 fps and the whole descent could fall between two
+         * frames, so a per-frame poll never saw it. */
+        await page.waitForFunction(() => window.__frames.fell, null, { timeout: 5000, polling: 50 })
         await page.waitForFunction(() =>
           window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0, null, { timeout: 5000 })
         await waitTicks(page, 3)

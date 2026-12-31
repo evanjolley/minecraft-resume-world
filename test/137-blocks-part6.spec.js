@@ -80,9 +80,11 @@ test('part 6 ids, drops, sounds and creative tabs cover every new block', async 
       items: ['birch_sign', 'oak_hanging_sign', 'red_banner', 'red_bed', 'chest', 'powered_rail', 'detector_rail', 'activator_rail']
         .map(k => items.itemId?.(k) ?? null) }
   })
-  // Part 6 ends at 5956; 5957 is the beacon (blocks.js BEACON_ID, the hub's gates).
-  expect(r.count).toBe(5957 - 5119 + 1)
+  // Part 6 ends at 5956; 5957 is the beacon (blocks.js BEACON_ID, the hub's
+  // gates) and 5958 the invisible light block (LIGHT_ID, test/201).
+  expect(r.count).toBe(5958 - 5119 + 1)
   expect(r.byKey.beacon).toBe(5957)
+  expect(r.byKey.light).toBe(5958)
   expect(r.last).toBeLessThanOrEqual(5999)
   expect(r.byKey.birch_sign).toBe(BIRCH_SIGN)
   expect(r.byKey.oak_hanging_sign).toBe(OAK_HANGING_SIGN)
