@@ -213,8 +213,8 @@ function waterTower(s) {
   for (let dx = -RX - 2; dx <= RX + 2; dx++) {
     for (let dz = -RX - 2; dz <= RX + 2; dz++) {
       const d = Math.hypot(dx, dz)
-      if (d > RX - 0.5 && d <= RX + 1.2) s.set(cx + dx, CY - 1, cz + dz, 'smooth_quartz_slab')
-      if (d > RX + 1.2 && d <= RX + 2.1) s.set(cx + dx, CY, cz + dz, 'iron_bars')
+      if (d > RX - 1.5 && d <= RX + 1.2) s.set(cx + dx, CY - 4, cz + dz, 'smooth_quartz_slab')
+      if (d > RX + 1.2 && d <= RX + 2.1) s.set(cx + dx, CY - 3, cz + dz, 'iron_bars')
       if (d > 1.5 && d <= 2.5) s.set(cx + dx, Math.ceil(CY + RY) + 1, cz + dz, 'iron_bars')
     }
   }
@@ -232,7 +232,7 @@ function waterTower(s) {
     const dz = -Math.sin(a), dx = -Math.cos(a)        // east is -x; letters run north
     for (let r = 0; r < 5; r++) {
       if (rows[r][i] !== '#') continue
-      const y = CY + 2 + (4 - r) - 1
+      const y = CY - 2 + (4 - r)
       const k = Math.sqrt(Math.max(0, 1 - ((y - CY) ** 2) / (RY * RY)))
       const x = cx + Math.round(dx * RX * k), z = cz + Math.round(dz * RX * k)
       s.set(x, y, z, 'black_concrete')
