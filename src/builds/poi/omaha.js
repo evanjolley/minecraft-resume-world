@@ -255,6 +255,8 @@ function nightLights(s, lz0, lz1, lx0, lx1) {
   const Z = meta.size.z - 1
   const post = { post: 'andesite_wall', head: 'lantern', h: 4 }
   for (let z = 4; z <= Z - 2; z += 13) if (Math.abs(z - 122) > 4) streetLamp(s, 11, z, post) // not in the arrival view
+  // the arrival (spawn x 5, z 122) gets a pair either side of its view
+  for (const z of [116, 128]) streetLamp(s, 11, z, post)
   for (const z of [lz0 + 7, lz1 - 7]) { streetLamp(s, lx0 + 7, z, post); streetLamp(s, lx1 - 7, z, post) }
   for (let z = NORTH[0]; z <= SOUTH[1]; z += 12) {
     if (z >= PAV[0] - 2 && z <= PAV[1] + 2) continue

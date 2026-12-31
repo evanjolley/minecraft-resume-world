@@ -451,7 +451,8 @@ function context(s) {
     else { s.pillar(x, z, 0, 6, 'polished_deepslate'); s.set(x, 7, z, 'glowstone') }
   }
   // The same posts down both Post St. sidewalks, so the arrival walk is lit.
-  for (const x of [36, 52, 68, 84, 100]) for (const z of [9, 22]) {
+  for (const [x, z] of [[36, 9], [52, 9], [68, 9], [84, 9], [100, 9], [36, 22], [52, 22], [68, 22],
+    [84, 22], [100, 22], [29, 26], [29, 9]]) {
     s.pillar(x, z, 0, 6, 'polished_deepslate'); s.set(x, 7, z, 'glowstone')
   }
 }

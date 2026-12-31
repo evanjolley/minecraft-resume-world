@@ -2,7 +2,7 @@
  * NIGHT PASS: the hub and every POI at midnight, from the spawn view, the
  * main interiors and a high view, on the real GPU (run with NO_GL_FLAGS=1).
  * Frames go to docs/pois/shots/night/<TAG>-<name>.png. Evidence, not
- * assertions; test/181-night-light.spec.js asserts.
+ * assertions; test/182-night-light.spec.js asserts.
  *
  *   WORLD_PORT=5271 NO_GL_FLAGS=1 SHOTS=1 TAG=after POI=harvard npx playwright test \
  *     -c test/playwright.config.js --project=chromium test/99-night-shots.spec.js
