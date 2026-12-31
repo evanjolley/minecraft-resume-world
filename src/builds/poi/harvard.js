@@ -54,7 +54,7 @@ export const meta = {
   groundY: 0,
   links: [
     { id: 'science-center-roof-up', from: { min: [LIFT_UP.x0, 0, LIFT_UP.z0], max: [LIFT_UP.x1, 2, LIFT_UP.z1] },
-      to: { x: 25 + DX, y: ROOF_Y, z: 84, heading: Math.PI } },
+      to: { x: 15 + DX, y: ROOF_Y, z: 84, heading: -Math.PI / 4 } },   // facing Boston, south-east
     { id: 'science-center-roof-down', from: { min: [LIFT_DOWN.x0, ROOF_Y, LIFT_DOWN.z0], max: [LIFT_DOWN.x1, ROOF_Y + 2, LIFT_DOWN.z1] },
       to: { x: 25 + DX, y: 0, z: 86, heading: 0 } },
   ],

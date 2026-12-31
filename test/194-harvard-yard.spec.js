@@ -81,6 +81,29 @@ async function patch(page) {
       widenerStep: [at(170, 0, Y.widener.steps[0]), at(170, 5, Y.widener.steps[1])],
       roofDeck: { rail: at(106 + 20, 45, 6), lamp: at(106 + 16, 46, 12) },
       links: (mod.meta.links ?? []).map(l => l.id),
+      // a walk from the John Harvard statue out through Johnston Gate into the Square
+      walk: (() => {
+        const pass = (x, z) => at(x, 0, z) === 'air' && at(x, 1, z) === 'air' && at(x, -1, z) !== 'air'
+        const seen = new Set(), q = [[230, 232]]
+        seen.add('230,232')
+        while (q.length) {
+          const [x, z] = q.shift()
+          if (x === 320 && z === 262) return true
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, nz = z + dz, k = nx + ',' + nz
+            if (nx < 220 || nx > 330 || nz < 150 || nz > 325 || seen.has(k) || !pass(nx, nz)) continue
+            seen.add(k); q.push([nx, nz])
+          }
+        }
+        return false
+      })(),
+      // the Tanner fountain's world position, now and on the old 306 x 195 frame
+      fountainWorld: (() => {
+        const M = g.plot.x0, cx = (poiMod.POIS.indexOf(poi) + 1) * 2048
+        const now = [g.plot.x0 + 199 - g.originX, g.plot.z0 + 121 - g.originZ]
+        const old = [M + 199 - (Math.floor((306 + 2 * M) / 2) - cx), M + 121 - Math.floor((195 + 2 * M) / 2)]
+        return { now, old }
+      })(),
       // already built before the growth: spawn ground, Science Center slab, Holworthy, Memorial Hall tower
       spawn: mod.meta.spawn,
       before: { slab: at(106 + 12, 10, 50), holworthy: at(102 + 106, 5, 160), fountainWater: at(93 + 106, -1, 121), mhTower: at(52, 30, 92) },
@@ -127,6 +150,8 @@ test('Harvard Yard: new buildings exist, sit where the doc puts them, are 3D and
   expect(r.widenerStep[0]).toMatch(/slab|quartz/)
   expect(r.roofDeck.rail).toBe('iron_bars'); expect(r.roofDeck.lamp).toMatch(EMIT)
   expect(r.links).toEqual(['science-center-roof-up', 'science-center-roof-down'])
+  expect(r.walk, 'a walk from the statue through Johnston Gate reaches the Square').toBe(true)
+  expect(r.fountainWorld.now, 'saved world positions do not shift: Tanner fountain').toEqual(r.fountainWorld.old)
   // nothing built before moved
   expect(r.spawn).toMatchObject({ x: 199, z: 152 })
   expect(r.before.slab).not.toBe('air')

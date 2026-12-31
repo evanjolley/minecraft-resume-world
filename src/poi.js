@@ -48,6 +48,8 @@ const POI_SPACING = 2048
  *   name      the place, as the hub sign and /pois print it
  *   label     a short line for the sign's last line (the chapter of life)
  *   size      { w, d } of the build plot; the build's own SIZE export wins
+ *   frame     optional { w, d }: the size the world origin is computed from,
+ *             so a plot that grows south or west keeps saved positions
  *   biome     src/builds/terrain.js BIOMES key for the surroundings
  *   load      () => import of the build module; it exports build(s)
  *   spawn     where you land, plot-local [x, z] (may be outside the plot,
@@ -65,6 +67,8 @@ export const POIS = [
   {
     id: 'harvard', name: 'Science Center', label: 'Harvard',
     size: { w: 331, d: 326 }, biome: 'forest',
+    // grew south and west on 2026-12-31; world coordinates stay on the old frame
+    frame: { w: 306, d: 195 },
     load: () => import('./builds/poi/harvard.js'),
     // at the Harvard Yard gate, looking north across Tanner Fountain
     spawn: { x: 199, z: 152, facing: 180 },
@@ -120,8 +124,15 @@ export function poiGeometry(poi) {
   const sizeX = w + 2 * M, sizeZ = d + 2 * M
   const plot = { id: poi.id, label: poi.name, x0: M, z0: M, x1: M + w - 1, z1: M + d - 1 }
   const cx = slot * POI_SPACING
-  const originX = Math.floor(sizeX / 2) - cx       // world x = patch x - originX
-  const originZ = Math.floor(sizeZ / 2)
+  /*
+   * The world origin comes from `frame` when a row has one: the size the plot
+   * had when visitors first saved positions there. A plot that grows keeps
+   * the old origin, so every saved world position still lands on the same
+   * block (harvard grew south and west from 306 x 195).
+   */
+  const F = poi.frame ?? poi.size
+  const originX = Math.floor((F.w + 2 * M) / 2) - cx       // world x = patch x - originX
+  const originZ = Math.floor((F.d + 2 * M) / 2)
   const spawnPatchX = M + poi.spawn.x, spawnPatchZ = M + poi.spawn.z
   return {
     sizeX, sizeZ, originX, originZ, surfaceY: POI_GROUND_Y, drop: 1,
