@@ -13,17 +13,19 @@ const IDS = ['hub', ...POIS.map(p => p.id)]
 test.describe('rooms', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'node only, once')
 
-  test('the audit finds rooms, sealed volumes and the closed Millard gym', async () => {
+  test('the audit finds rooms, sealed volumes and the Millard gym open', async () => {
     const r = await audit('omaha')
     expect(r.counts.rooms).toBeGreaterThan(20)
     expect(r.counts.sealed).toBeGreaterThan(0)
-    const gym = r.rooms.find(m => m.bounds.min.x === 71 && m.bounds.min.z === 20 && m.layer === 0)
-    expect(gym?.issues).toContain('unreachable')
+    // the gym floor, plot local (school x + 340): reached through its doors
+    const gym = r.rooms.find(m => m.layer === 0 && m.bounds.min.x <= 415 && m.bounds.max.x >= 445 && m.bounds.min.z <= 30 && m.bounds.max.z >= 40)
+    expect(gym?.reachable).toBe(true)
   })
 
   for (const id of IDS) {
-    // TODO(room pass): drop fixme once the fix pass lands; every POI fails today.
-    test.fixme(`${id}: every room reachable, furnished and lit`, async () => {
+    // TODO(room pass): drop fixme per POI as its fix pass lands.
+    const run = id === 'omaha' ? test : test.fixme
+    run(`${id}: every room reachable, furnished and lit`, async () => {
       const r = await audit(id)
       const bad = r.rooms.filter(m => m.issues.length)
       expect(bad.length, markdown({ ...r, rooms: bad })).toBe(0)
