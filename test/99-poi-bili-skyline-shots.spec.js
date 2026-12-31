@@ -74,15 +74,15 @@ test('bilibili skyline and wall', async ({ page }) => {
     await page.evaluate((t) => window.game.sky.setTime(t), t)
     await waitTicks(page, 10)
     // from the forecourt's east end, across the promenade and the river
-    await frame(page, `bilibili-skyline-${tag}`, [104, 12, 84], E + 0.1, -0.12)
+    await frame(page, `bilibili-skyline-${tag}`, [104, 12, 66], E + 0.1, -0.12)
     // and on the promenade itself, close under the towers
-    await frame(page, `bilibili-promenade-${tag}`, [48, 4.6, 92], E + 0.35, -0.38)
+    await frame(page, `bilibili-promenade-${tag}`, [48, 4.6, 74], E + 0.35, -0.38)
   }
   await page.evaluate(() => window.game.sky.setTime(6000))
   await waitTicks(page, 10)
   await frame(page, 'bilibili-great-wall', [128, 14, 70], Math.PI * 0.82, -0.1)
-  await frame(page, 'bilibili-great-wall-walk', [170, 20, 50], Math.PI, -0.05)
-  await frame(page, 'bilibili-arrival-new', [106, 1.6, 102], 197 * Math.PI / 180, -0.2)
+  await frame(page, 'bilibili-great-wall-walk', [168, 26, 40], Math.PI, -0.05)
+  await frame(page, 'bilibili-arrival-new', [101, 1.6, 84], 197 * Math.PI / 180, -0.2)
   await page.evaluate(() => window.game.sky.setTime(18000))
   await waitTicks(page, 10)
   await frame(page, 'bilibili-great-wall-midnight', [128, 14, 70], Math.PI * 0.82, -0.1)

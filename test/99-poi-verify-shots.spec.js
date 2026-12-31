@@ -109,9 +109,9 @@ const PLAN = {
   },
   bilibili: async (page) => {
     await corners(page, 'bilibili', 'bilibili', { cx: 96, cz: 58, h: 60, out: 15 })
-    await frame(page, 'bilibili', 'bilibili-arrival', [106, 1.6, 102], Math.PI + 0.3, -0.2)
-    await frame(page, 'bilibili', 'bilibili-studio', [100, 9.5, 56], N, -0.1)
-    await frame(page, 'bilibili', 'bilibili-chart', [100, 6, 86], S, -0.1)
+    await frame(page, 'bilibili', 'bilibili-arrival', [101, 1.6, 84], Math.PI + 0.3, -0.2)
+    await frame(page, 'bilibili', 'bilibili-studio', [95, 9.5, 38], N, -0.1)
+    await frame(page, 'bilibili', 'bilibili-chart', [95, 6, 68], S, -0.1)
   },
   'the-climb': async (page) => {
     await corners(page, 'the-climb', 'climb', { cx: 37, cz: 38, h: 50, out: 20, look: 25 })

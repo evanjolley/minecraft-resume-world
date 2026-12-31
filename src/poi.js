@@ -76,7 +76,7 @@ export const POIS = [
     // Back down the arrival walk and a little east of it, turned toward the
     // TV and tilted up: the whole screen and the BILIBILI plaque read at
     // once (from the old spot on the walk the plaque hid half of both).
-    spawn: { x: 106, z: 102, facing: 197, pitch: -12 },   // the old (50, 66) + PAD
+    spawn: { x: 101, z: 84, facing: 197, pitch: -12 },   // the old (50, 66) + PAD
   },
   {
     id: 'nologo-ny', name: 'No Logo', label: '611 Broadway',

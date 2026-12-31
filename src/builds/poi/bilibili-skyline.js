@@ -19,8 +19,8 @@
  *                  ceiling allows: noa adds chunks inside a SPHERE of 4 chunks
  *                  (main.js chunkAddDistance), so from the arrival, 3 chunks
  *                  away, anything at local y 88+ (4 chunks up) never loads.
- *                  For the same reason every icon sits in plot z 58..115, the
- *                  arrival's own chunk row or the next one (spec 194).
+ *                  For the same reason every icon sits within one chunk row
+ *                  (north or south) of the arrival's (spec 194).
  *   Great Wall     a collage piece. Mutianyu's real ridge profile and wall
  *                  section, but it is about 1,110 km NNW of Shanghai. Only the
  *                  bearing is true. Nothing here says it is in Shanghai.
@@ -29,27 +29,27 @@ import { volume, WARM_ONLY } from '../city.js'
 import { cellHash } from '../night.js'
 
 /* Bands, west to east in plot x (PAD.x = 56 puts the old set at x 56..145). */
-export const PROM = { x0: 44, x1: 50, top: 2, z0: 28, z1: 112 }    // standing at y = 3
+export const PROM = { x0: 44, x1: 50, top: 2, z0: 10, z1: 112 }    // standing at y = 3
 export const RIVER = { x0: 28, x1: 42 }
 /* The four icons, plot coordinates of their centres. */
 export const TOWERS = {
-  pearl: { x: 18, z: 64, h: 64 },
-  jinmao: { x: 17, z: 79, h: 58 },
-  swfc: { x: 6, z: 90, h: 68 },
-  shanghai: { x: 19, z: 106, h: 87 },
+  pearl: { x: 18, z: 46, h: 64 },
+  jinmao: { x: 17, z: 61, h: 58 },
+  swfc: { x: 6, z: 72, h: 68 },
+  shanghai: { x: 19, z: 88, h: 87 },
 }
 /* The seven fillers (OSM heights x 0.145). */
 export const FILLERS = [
-  { name: 'two-ifc', box: [21, 48, 27, 54], h: 36 },
-  { name: 'icbc', box: [3, 58, 10, 65], h: 35 },
-  { name: 'hsbc-pudong', box: [2, 70, 8, 76], h: 34 },
-  { name: 'taiping', box: [20, 87, 26, 93], h: 33 },
-  { name: 'riviera-twinstar', box: [1, 100, 7, 106], h: 30 },
-  { name: '21st-century', box: [21, 36, 27, 42], h: 29 },
-  { name: 'oriental-financial', box: [5, 40, 13, 46], h: 28 },
+  { name: 'two-ifc', box: [21, 30, 27, 36], h: 36 },
+  { name: 'icbc', box: [3, 40, 10, 47], h: 35 },
+  { name: 'hsbc-pudong', box: [2, 52, 8, 58], h: 34 },
+  { name: 'taiping', box: [20, 69, 26, 75], h: 33 },
+  { name: 'riviera-twinstar', box: [1, 82, 7, 88], h: 30 },
+  { name: '21st-century', box: [21, 18, 27, 24], h: 29 },
+  { name: 'oriental-financial', box: [5, 22, 13, 28], h: 28 },
 ]
-/* The Great Wall's path: z 4..64 on the NW, x wandering round 170. */
-export const WALL = { z0: 4, z1: 64, cx: 170 }
+/* The Great Wall's path: z 4..70 on the NW, x wandering round 170. */
+export const WALL = { z0: 4, z1: 70, cx: 170 }
 
 export const registry = []
 
@@ -101,7 +101,7 @@ function promenade(s) {
     s.set(x0, top + 4, z, 'lantern')
   }
   // three flights up from the street, half a block a step (slab, block)
-  for (const zc of [44, 76, 104]) {
+  for (const zc of [32, 58, 86]) {                          // clear of the old set at x 51..56
     for (let i = 0; i < 6; i++) {
       const x = x1 + 6 - i                                        // climbs toward -x
       const h = (i + 1) / 2
@@ -219,7 +219,9 @@ function shanghaiTower(s) {
       // the open crown: the skin only, hollow inside
       return !outer(x + 1, y, z) || !outer(x - 1, y, z) || !outer(x, y, z + 1) || !outer(x, y, z - 1)
     },
-    skin: (c) => c.h % 4 === 0 ? 'light_gray_concrete' : (c.h >> 3) % 2 ? 'light_blue_stained_glass' : 'light_gray_stained_glass',
+    // the crown is one skin thick: an opaque frame with tinted glass in it, so it reads solid by day
+    skin: (c) => c.y >= ROOF ? (c.u % 2 === 0 || c.h % 2 === 0 ? 'light_gray_concrete' : 'cyan_stained_glass')
+      : c.h % 4 === 0 ? 'light_gray_concrete' : (c.h >> 3) % 2 ? 'light_blue_stained_glass' : 'light_gray_stained_glass',
     core: 'cyan_terracotta', roof: 'light_gray_concrete', lit: 0.05, litKeys: WARM_ONLY,
   }, registry)
   // the crown lit from inside at night
@@ -246,7 +248,9 @@ function swfc(s) {
   }
   volume(s, {
     name: 'swfc', box: [cx - 6, cz - 6, cx + 6, cz + 6], y0: 0, y1: top, inside,
-    skin: (c) => c.h % 4 === 0 ? 'gray_concrete' : 'light_gray_stained_glass',
+    // the thin blade at the top gets a frame and darker glass, so it does not read see-through
+    skin: (c) => c.h >= 44 ? (c.u % 2 === 0 || c.h % 2 === 0 ? 'light_gray_concrete' : 'gray_stained_glass')
+      : c.h % 4 === 0 ? 'gray_concrete' : 'light_gray_stained_glass',
     core: 'gray_concrete', roof: 'iron_block', lit: 0.05, litKeys: WARM_ONLY,
   }, registry)
 }
@@ -310,7 +314,6 @@ function jinMao(s) {
 /* Mutianyu's ridge, ground y every 1/14 of the way (research doc table:
  * Copernicus DEM along OSM way 85322148, (elev - 470) x 0.17 + 4). */
 const RIDGE = [33, 35, 24, 19, 19, 19, 15, 8, 9, 9, 13, 11, 5, 11, 22]
-const TOWER_T = [0.07, 0.43, 0.71, 1.0]
 
 export const ridgeY = (t) => {
   const f = Math.max(0, Math.min(1, t)) * (RIDGE.length - 1)
@@ -335,46 +338,92 @@ function greatWall(s) {
       s.set(x, h - 1, z, cellHash(x, 0, z, 9) < 0.2 ? 'coarse_dirt' : 'grass')
     }
   }
-  // the wall along the ridge
-  const walkAt = new Map()
+  // the wall along the ridge, its walkway in half blocks (walkProfile)
+  const H = walkProfile()
+  const brick = (x, y, z) => {
+    const r = cellHash(x, y, z, 4)
+    return r < 0.12 ? 'mossy_stone_bricks' : r < 0.2 ? 'cracked_stone_bricks' : 'stone_bricks'
+  }
   for (let z = WALL.z0; z <= WALL.z1; z++) {
     const c = Math.round(wallX(z))
     const g = Math.round(ridgeY(tOf(z)))
-    const walk = g + 6                                       // the walkway course
-    walkAt.set(z, { c, walk })
-    const brick = (x, y) => {
-      const r = cellHash(x, y, z, 4)
-      return r < 0.12 ? 'mossy_stone_bricks' : r < 0.2 ? 'cracked_stone_bricks' : 'stone_bricks'
-    }
+    const h = H[z - WALL.z0]
+    const stand = Math.ceil(h / 2)                           // first air course over the walk
+    const slab = h % 2 === 1                                 // a half step: the top is a slab
+    const fullTop = slab ? stand - 2 : stand - 1             // the last full course under the walk
     for (let x = c - 4; x <= c + 4; x++) {
       const outerX = Math.abs(x - c) === 4
-      const yTop = outerX ? g + 2 : walk - 1                  // battered base, 9 wide low down
-      for (let y = Math.max(-1, g - 3); y <= yTop; y++) s.set(x, y, z, brick(x, y))
+      const yTop = outerX ? Math.min(g + 2, fullTop) : fullTop      // battered base, 9 wide low down
+      for (let y = Math.max(-1, Math.min(g, fullTop) - 3); y <= yTop; y++) s.set(x, y, z, brick(x, y, z))
+      if (!outerX) s.clear([x, fullTop + 1, z], [x, fullTop + 5, z])   // cut through the hill where it rises
     }
-    for (let x = c - 2; x <= c + 2; x++) s.set(x, walk, z, 'polished_andesite')
+    for (let x = c - 2; x <= c + 2; x++) s.set(x, slab ? stand - 1 : fullTop, z, slab ? 'polished_andesite_slab' : 'polished_andesite')
     for (const x of [c - 3, c + 3]) {
-      s.set(x, walk, z, brick(x, walk))
-      s.set(x, walk + 1, z, brick(x, walk + 1))
-      if (z % 2 === 0) s.set(x, walk + 2, z, brick(x, walk + 2))   // crenellations, both sides
+      for (let y = fullTop + 1; y <= stand; y++) s.set(x, y, z, brick(x, y, z))
+      if (z % 2 === 0) s.set(x, stand + 1, z, brick(x, stand + 1, z))   // crenellations, both sides
     }
   }
-  // watchtowers on the local highs, 9 x 9, a few lit
-  TOWER_T.forEach((t, i) => {
-    const z = Math.round(WALL.z0 + t * (WALL.z1 - WALL.z0))
-    const zc = Math.min(WALL.z1 - 4, Math.max(WALL.z0 + 4, z))
-    const { c, walk } = walkAt.get(zc)
-    const y0 = walk, y1 = walk + 6
-    s.box([c - 4, Math.max(-1, walk - 10), zc - 4], [c + 4, y0, zc + 4], 'stone_bricks')
+  // watchtowers, 9 x 9, the walkway level through them, two lit
+  wallTowers().forEach(({ zc, c, h }, i) => {
+    const y0 = h / 2 - 1, y1 = y0 + 6                         // floor course, roof course
+    s.box([c - 4, Math.max(-1, y0 - 10), zc - 4], [c + 4, y0, zc + 4], 'stone_bricks')
     s.hollow([c - 4, y0, zc - 4], [c + 4, y1, zc + 4], { walls: 'stone_bricks', floor: 'polished_andesite', ceiling: 'stone_bricks', inside: 'air' })
     // the walkway passes through: a doorway on the north and south faces
-    s.clear([c - 1, y0 + 1, zc - 4], [c + 1, y0 + 3, zc - 4])
-    s.clear([c - 1, y0 + 1, zc + 4], [c + 1, y0 + 3, zc + 4])
+    s.clear([c - 2, y0 + 1, zc - 4], [c + 2, y0 + 3, zc - 4])
+    s.clear([c - 2, y0 + 1, zc + 4], [c + 2, y0 + 3, zc + 4])
     // three arched windows on the east and west faces
     for (const dz of [-2, 0, 2]) for (const x of [c - 4, c + 4]) s.clear([x, y0 + 2, zc + dz], [x, y0 + 3, zc + dz])
     // crenellated roof
     for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
       if ((Math.abs(dx) === 4 || Math.abs(dz) === 4) && (dx + dz) % 2 === 0) s.set(c + dx, y1 + 1, zc + dz, 'stone_bricks')
     }
-    if (i % 2 === 0) s.set(c, y0 + 1, zc, 'lantern')        // two of the four lit
+    if (i % 2 === 0) s.set(c + 3, y0 + 1, zc + 3, 'lantern')   // in a corner, out of the way
   })
 }
+
+/*
+ * THE WALKWAY PROFILE, in half blocks per row of z, so it can be walked:
+ * the player steps up half a block without a jump (a slab, then a block),
+ * never a whole one. The ridge is far steeper than that, so the walkway is
+ * the ridge smoothed to at most half a block a row (the mean of the
+ * envelope that cuts the peaks and the one that fills the saddles), and
+ * flat through each watchtower. 7 above the ridge, as at Mutianyu.
+ */
+export const WALL_TOWER_T = [0.05, 0.4, 0.7, 1.0]
+let profile = null
+export function walkProfile() {
+  if (profile) return profile
+  const n = WALL.z1 - WALL.z0 + 1
+  const T = Array.from({ length: n }, (_, i) => Math.round(2 * (ridgeY(i / (n - 1)) + 7)))
+  const limit = (A, fixed) => {
+    for (let k = 0; k < 60; k++) {
+      let moved = false
+      for (let i = 1; i < n; i++) if (!fixed[i]) { const v = Math.max(A[i - 1] - 1, Math.min(A[i - 1] + 1, A[i])); if (v !== A[i]) { A[i] = v; moved = true } }
+      for (let i = n - 2; i >= 0; i--) if (!fixed[i]) { const v = Math.max(A[i + 1] - 1, Math.min(A[i + 1] + 1, A[i])); if (v !== A[i]) { A[i] = v; moved = true } }
+      if (!moved) break
+    }
+    return A
+  }
+  const none = new Array(n).fill(false)
+  const lo = T.slice(), hi = T.slice()
+  // envelopes at half the walkable slope, so the flats through the towers fit
+  for (let i = 1; i < n; i++) lo[i] = Math.min(lo[i], lo[i - 1] + 0.5)
+  for (let i = n - 2; i >= 0; i--) lo[i] = Math.min(lo[i], lo[i + 1] + 0.5)
+  for (let i = 1; i < n; i++) hi[i] = Math.max(hi[i], hi[i - 1] - 0.5)
+  for (let i = n - 2; i >= 0; i--) hi[i] = Math.max(hi[i], hi[i + 1] - 0.5)
+  const A = limit(lo.map((v, i) => Math.round((v + hi[i]) / 2)), none)
+  // flat through each tower, at an even height (a full-block floor)
+  const fixed = new Array(n).fill(false)
+  for (const t of WALL_TOWER_T) {
+    const zc = towerZ(t), i0 = zc - WALL.z0
+    const v = A[i0] - (A[i0] % 2)
+    for (let i = i0 - 4; i <= i0 + 4; i++) { A[i] = v; fixed[i] = true }
+  }
+  profile = limit(A, fixed)
+  return profile
+}
+const towerZ = (t) => Math.min(WALL.z1 - 4, Math.max(WALL.z0 + 4, Math.round(WALL.z0 + t * (WALL.z1 - WALL.z0))))
+export const wallTowers = () => WALL_TOWER_T.map((t) => {
+  const zc = towerZ(t)
+  return { zc, c: Math.round(wallX(zc)), h: walkProfile()[zc - WALL.z0] }
+})

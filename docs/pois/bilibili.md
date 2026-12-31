@@ -133,12 +133,21 @@ behind their glass bands at night.
 ## The Bund, Lujiazui and the Great Wall (2026-12-31)
 
 Built from `docs/pois/bilibili-additions.md` ranks 1 to 7, in `src/builds/poi/bilibili-skyline.js`.
-The plot grew to 192 x 116 and the old set moved by `PAD = { x: 56, z: 36 }`.
+The plot grew to 192 x 116, symmetrically about the old 90 x 80 set (`PAD = { x: 51, z: 18 }`),
+so every old block keeps its world coordinate and saved positions still land where they were
+(spec 194 checks three landmarks).
 
 - Scales: Pudong towers at height x 0.138 (Shanghai Tower 87, SWFC 68, Pearl 64, Jin Mao 58),
   plans about 1.4x that, spacing hand-compressed. River 15 wide, promenade raised 3.
 - Load radius: noa adds chunks inside a sphere of 4 chunks, so the towers stop at local y 87
-  and sit in plot z 58..115. Spec 194 checks every tower is meshed from the arrival and the
+  and sit within one chunk row of the arrival's. Spec 194 checks every tower is meshed from the arrival and the
   promenade, and logs the chart top (all meshed there too when measured).
 - The Great Wall is a collage: Mutianyu's ridge profile and section, on the true bearing
-  (NNW) but not the true distance. No sign. Ranked item 8 (Bund facades, Nanjing Road) is not built.
+  (NNW) but not the true distance. No sign. The walkway is the ridge smoothed to half a block a
+  row (slab, block), flat through the four watchtowers, so it walks end to end without a jump
+  (spec 194 walks it breadth first). It rides high over the saddle as a result. Ranked item 8 (Bund facades, Nanjing Road) is not built.
+
+**The towers move to the vista.** From the promenade the skyline is crowded and close (25 to 45
+blocks), because noa's chunk sphere caps how far voxels load. Once the 3D far-landmark system
+(`src/vista.ts`, branch `vista`) lands, move the Pudong towers into it at true distance across a
+wide river, and give the freed strip back to the Bund (ranked item 8).

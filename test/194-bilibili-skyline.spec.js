@@ -159,4 +159,83 @@ test.describe('bilibili: the skyline and the wall', () => {
     await waitTicks(page, 60)
     console.log(`[bilibili] from the chart top, not yet meshed: ${JSON.stringify(await missing())}`)
   })
+
+  /*
+   * SAVED POSITIONS: the plot grew symmetrically about the old 90 x 80 set,
+   * so an old block keeps its world coordinate. Under the old geometry
+   * (poiGeometry centres the plot on the slot) local (lx, lz) was world
+   * (lx - 45 + cx, lz - 40). The chart top's lamp and the studio painting's
+   * lanterns must still be there.
+   */
+  test('the old set keeps its world coordinates', async ({ page }) => {
+    await patch(page)
+    const got = await page.evaluate(async () => {
+      const { POI_BY_ID, poiGeometry, POI_GROUND_Y } = await window.__src('poi.js')
+      const g = poiGeometry(POI_BY_ID.bilibili)
+      const w = window.__biliPatch
+      const cx = Math.floor(g.sizeX / 2) - g.originX
+      const at = (lx, ly, lz) => {
+        const wx = lx - 45 + cx, wz = lz - 40                       // the OLD world coordinate
+        const col = w.cols[(wz + g.originZ) * w.width + wx + g.originX]
+        return w.palette[col[POI_GROUND_Y + ly - w.yMin]]
+      }
+      return { chartTop: at(78, 28, 71), studioLamp: at(40, 11, 10), plaque: at(10, 7, 42) }
+    })
+    expect(got).toEqual({ chartTop: 'sea_lantern', studioLamp: 'sea_lantern', plaque: 'pink_concrete' })
+  })
+
+  /*
+   * THE WALL IS WALKABLE: a breadth-first walk over standing spots, half a
+   * block at a time, from each watchtower to the next. A spot is (x, z, h)
+   * with h in half blocks: a full block under an even h, a slab under an
+   * odd one, and two clear courses over the head. Up at most half a block a
+   * step (what the player takes without a jump, spec 190), down up to three.
+   */
+  test('the Great Wall walks from tower to tower without a jump', async ({ page }) => {
+    test.setTimeout(120_000)
+    await patch(page)
+    const res = await page.evaluate(async () => {
+      const { POI_BY_ID, poiGeometry, POI_GROUND_Y } = await window.__src('poi.js')
+      const sky = await window.__src('builds/poi/bilibili-skyline.js')
+      const g = poiGeometry(POI_BY_ID.bilibili)
+      const w = window.__biliPatch
+      const key = (x, y, z) => {
+        const col = w.cols[(g.plot.z0 + z) * w.width + g.plot.x0 + x]
+        return w.palette[col[POI_GROUND_Y + y - w.yMin]] ?? 'air'
+      }
+      const passable = (k) => k === 'air' || /lantern|torch/.test(k)
+      const stands = (x, z, h) => {
+        const head = Math.ceil(h / 2)
+        if (h % 2) { if (!key(x, head - 1, z).endsWith('_slab')) return false }
+        else { const k = key(x, head - 1, z); if (passable(k) || k.endsWith('_slab')) return false }
+        return passable(key(x, head, z)) && passable(key(x, head + 1, z))
+      }
+      const towers = sky.wallTowers()
+      const out = []
+      for (let i = 0; i + 1 < towers.length; i++) {
+        const a = towers[i], b = towers[i + 1]
+        const start = [a.c, a.zc, a.h]
+        const seen = new Set([start.join()])
+        const q = [start]
+        let found = false
+        while (q.length && !found) {
+          const [x, z, h] = q.shift()
+          if (x === b.c && z === b.zc && h === b.h) { found = true; break }
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, nz = z + dz
+            if (nz < Math.min(a.zc, b.zc) - 5 || nz > Math.max(a.zc, b.zc) + 5) continue
+            for (let nh = h + 1; nh >= h - 6; nh--) {
+              if (!stands(nx, nz, nh)) continue
+              const k = [nx, nz, nh].join()
+              if (!seen.has(k)) { seen.add(k); q.push([nx, nz, nh]) }
+              break                                                    // the highest spot you would land on
+            }
+          }
+        }
+        out.push({ from: a.zc, to: b.zc, found, explored: seen.size })
+      }
+      return out
+    })
+    for (const r of res) expect(r.found, `tower z ${r.from} to z ${r.to} (explored ${r.explored})`).toBe(true)
+  })
 })
