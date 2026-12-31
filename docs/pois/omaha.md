@@ -2,6 +2,8 @@
 
 Status: research complete as far as public sources go. Footprint MEASURED from OpenStreetMap (way 170703707, traced from Bing imagery, so it may predate the 2016 entry addition). No floor plan exists publicly; interiors are defaults. See QUESTIONS-FOR-EVAN.md.
 
+Interiors (2026-12-31 room pass): every room has a door off a hall and is furnished and lit, built from the helpers in `src/builds/poi/millard-rooms.js`. The layout behind the wings is generic, not the real plan: gym, natatorium and auditorium where they were, then a cafeteria and kitchen, library, locker rooms, labs, art, band and choir rooms, weight rooms and an aux gym in the south tail. Each wing has a stairwell at its far end. `node scripts/room-audit.mjs omaha` reports no issues and spec 198 holds it there.
+
 ## Sources
 
 - OpenStreetMap way 170703707 (building=school, 1010 South 144th Street), geometry via Overpass API 2026-12-28: https://www.openstreetmap.org/way/170703707
