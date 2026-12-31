@@ -1,39 +1,13 @@
 import { POIS, HUB, POI_GROUND_Y, POI_MARGIN, poiGeometry, dimensionOf } from '../poi.js'
 
 /*
- * THE HUB'S POIS, AS AI EVAN SEES THEM: the provider poi.js's
- * registerPoiProvider takes, built from src/poi.js (the rows) and
- * src/travel.js (the trip).
- *
- *   list()            every place, in world coordinates, with `features`:
- *                     the spots inside a build worth walking up to and
- *                     looking at (behaviours.js inspect)
- *   teleportPlayer()  the same trip /tp <id> and /hub take
- *
- * WORLD COORDINATES ARE ENOUGH, without a dimension on each row, because
- * every POI's world is centred at its own x = slot * 2048 (poi.js DISJOINT
- * COORDINATES). "Which place is this point at" is a distance check, the same
- * one the mind already makes.
- *
- * FEATURES. A build module may name its places (`meta.places` in
- * nologo-ny.js and patronus-sf.js); those win. Every other build gets
- * features from its plot bounds: the middle of the plot and the middle of
- * each side, at ground level, which for a plot-sized build is the front
- * door, the back and the flanks. Build modules are code-split and loaded
- * only when somebody travels there (poi.js), so named places are read from
- * the module once it is loaded for the place the visitor is in, and bounds
- * stand in until then. Rejected: importing every build at boot to read its
- * meta, which is the cost the hub-and-spoke split exists to avoid.
- *
- * ONLY GROUND-LEVEL PLACES. A named place more than a couple of blocks off
- * the ground (an upstairs office, a roof, a station below the street) is
- * left out: he cannot walk there, and a feature's height is not something
- * to hand a model that might print it.
+ * Hub POI provider for AI Evan, from src/poi.js and src/travel.js. Every POI world is centred at
+ * x = slot * 2048, so world coordinates identify the place. Features come from a build's `meta.places`
+ * once loaded, else plot bounds. Only ground-level places, since he cannot walk elsewhere.
  */
 
 const GROUND_BAND = 2
 
-/** Plot-local [x, y, z] of a POI's build to world coordinates. */
 function toWorld(poi, lx, ly, lz) {
   const g = poiGeometry(poi)
   return { x: POI_MARGIN + lx - g.originX + 0.5, y: POI_GROUND_Y + ly, z: POI_MARGIN + lz - g.originZ + 0.5 }
@@ -74,8 +48,7 @@ export function hubPoiProvider({ travel, spawnFor }) {
 
   function featuresOf(poi) {
     if (metaCache.has(poi.id)) return metaCache.get(poi.id) ?? boundsFeatures(poi)
-    /* Read the build's named places once the visitor is there: the module is
-     * being loaded for the trip anyway, so this import costs nothing new. */
+    // The module is already loading for the trip, so this import is free.
     if (travel.currentPlace?.() === poi.id && !loading.has(poi.id)) {
       loading.add(poi.id)
       Promise.resolve(poi.load()).then((m) => { metaCache.set(poi.id, metaFeatures(poi, m?.meta)) },
@@ -90,8 +63,7 @@ export function hubPoiProvider({ travel, spawnFor }) {
       id: `sign_${s.id}`, label: `the sign to ${POIS.find((p) => p.id === s.id)?.name ?? s.id}`,
       x: s.at[0] + 0.5, y: s.at[1], z: s.at[2] + 0.5,
     }))
-    /* poiAt: the whole hub patch is the hub, not just the spawn point. Its
-     * world is centred on 0, 0 and every POI's is 2048+ blocks away. */
+    // The whole hub patch is the hub.
     return {
       id: 'hub', label: 'the hub', aliases: ['spawn', 'start', 'home'], x, y, z, features, facing: HUB.facing,
       cx: 0, cz: 0, radius: Math.hypot(HUB.sizeX, HUB.sizeZ) / 2,
@@ -107,7 +79,6 @@ export function hubPoiProvider({ travel, spawnFor }) {
         out.push({
           id: poi.id, label: poi.name, aliases: [poi.label, poi.id.replace(/-/g, ' ')],
           x, y, z, features: featuresOf(poi),
-          /* poiAt: the whole plot and its margin is this place. */
           cx: c.x, cz: c.z, radius: Math.hypot(poi.size.w, poi.size.d) / 2 + POI_MARGIN,
         })
       }

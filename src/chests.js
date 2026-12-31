@@ -1,26 +1,12 @@
-/*
- * CHEST CONTENTS, keyed by position, the furnace.js model again.
- *
- * A voxel is an integer, so the 27 stacks a chest holds live in this side
- * table the way a furnace's three do (furnace.js has the long note on why
- * this stands in for a block entity). Each chest block owns its own 27; a
- * double chest is a VIEW over two of them, never a 54-slot record, which is
- * vanilla's CompoundContainer and the reason breaking one half of a large
- * chest spills only that half.
- *
- * Which half is on top: ChestBlock's combiner makes the RIGHT-type chest the
- * FIRST container. A RIGHT chest's partner is at facing.getCounterClockWise(),
- * and that is the side blocks.js calls 'pos' (CHEST_SIDE is exactly the
- * counter-clockwise direction for each facing), so the 'pos' half is slots
- * 0-26 and the 'neg' half 27-53.
- */
+// Chest contents by position, like furnace.js. A double chest is a view over two 27-slot records
+// (vanilla CompoundContainer). ChestBlock makes the RIGHT-type chest first, which is blocks.js's 'pos'
+// side, so 'pos' is slots 0-26.
 export const CHEST_SIZE = 27
 
 const keyOf = (pos) => pos.join(',')
 
 export function createChests() {
   const byPos = new Map()
-  /** The 27 stacks at this position, created on first use. */
   const at = (pos) => {
     const k = keyOf(pos)
     let c = byPos.get(k)
@@ -36,14 +22,7 @@ export function createChests() {
   }
 }
 
-/**
- * What the chest screen addresses: one array-like of 27 or 54.
- *
- * A Proxy for the double chest rather than a copied 54-array, because the
- * inventory's click code writes `container(area)[index] = stack` and the write
- * has to land in the right half's own record. Road not taken: teaching every
- * slot accessor in inventory.js about two-part containers.
- */
+// A Proxy for the double chest so inventory.js writes land in the right half's record.
 export function chestView(first, second = null) {
   if (!second) return { size: CHEST_SIZE, slots: first.slots, parts: [first] }
   const pick = (i) => (i < CHEST_SIZE ? [first.slots, i] : [second.slots, i - CHEST_SIZE])
@@ -65,11 +44,7 @@ export function chestView(first, second = null) {
   return { size: CHEST_SIZE * 2, slots, parts: [first, second] }
 }
 
-/**
- * Spill a broken chest's own 27 and forget them; the furnace rule (see
- * installFurnaceDrops): dropped on a break, gone on /setblock, forgotten both
- * ways so a chest placed later at the same spot starts empty.
- */
+// Spill a broken chest's own 27 and forget them (dropped on break, gone on /setblock).
 export function installChestDrops(chests, authority, pop, isChest) {
   return authority.onBlockDestroyed(({ id, position, cause }) => {
     if (!isChest(id)) return

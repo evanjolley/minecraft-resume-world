@@ -5,96 +5,33 @@ import { armorPoints } from './armor.js'
 import { MAX_HEALTH, MAX_FOOD } from './survival.js'
 import { MC } from './physics.js'
 
-/*
- * The survival HUD, built from Minecraft's own sprites at its own geometry.
- *
- * Every number below is in Minecraft GUI pixels, multiplied by SCALE. That is
- * the whole trick to making this look right: Minecraft's HUD is a fixed
- * pixel-art layout, so approximating it with CSS boxes always reads as
- * slightly off. Blitting the real sprites at integer scale does not.
- *
- * Reference geometry (GUI px):
- *   hotbar sprite   182 x 22, item slots 16x16 at x = 3 + i*20, y = 3
- *   selection       24 x 24, drawn at x = i*20 - 1, y = -1
- *   hearts / food    9 x 9, pitch 8 (they overlap by a pixel)
- *   armor            9 x 9, same row geometry, drawn ABOVE the hearts
- *   xp bar         182 x 5
- */
+// Survival HUD from Minecraft's sprites at its geometry, in GUI pixels times SCALE.
+// hotbar 182x22 (slots at x = 3 + i*20), selection 24x24, hearts/food 9x9 at pitch 8, xp bar 182x5.
 export const SCALE = 2
 
-/** Full diamond is 20 points, the same 10-icon scale as hearts and hunger. */
 const MAX_ARMOR = 20
 
-/*
- * Minecraft's font advances 6 GUI pixels per character. Monocraft's advance is
- * 2/3 em, so font-size = 6 * SCALE / (2/3) = 18px at SCALE 2 lands exactly on
- * that grid.
- *
- * The sprite geometry here was always GUI-exact; these text sizes were not --
- * they were eyeballed at 13px and 15px, which is why chat (built to the grid)
- * came out visibly larger than the item counts.
- */
+// Minecraft's font advances 6 GUI px; Monocraft's advance is 2/3 em, so 18px at SCALE 2.
 export const FONT_PX = SCALE * 6 / (2 / 3)
 const HOTBAR_W = 182, HOTBAR_H = 22
 const SLOT_PITCH = 20, SLOT_INSET = 3, SLOT_SIZE = 16
 const SEL_SIZE = 24
 
-/*
- * The vertical stack, straight out of Gui.java, in GUI pixels measured UP from
- * the bottom of the screen -- which is the bottom of the hotbar, and therefore
- * the bottom edge of #hud:
- *
- *   hotbar            0..22   renderHotbar blits at y = screenHeight - 22
- *   xp bar           24..29   renderExperienceBar: screenHeight - 32 + 3
- *   hearts, hunger   30..39   renderPlayerHealth: screenHeight - 39
- *   armor            40..49   the same row geometry, one row higher
- *   held item name   50..59   renderSelectedItemName: screenHeight - 59
- *
- * Every gap is 1 GUI px except the one under the xp bar, which is 2. They were
- * 5px, 3px and 1px of eyeballed CSS margin, which is where the half-pixel rows
- * came from.
- *
- * HELD_NAME_BOTTOM is the number this table exists for. Minecraft anchors the
- * name to the BOTTOM OF THE SCREEN -- not to whatever happens to be under it
- * -- so it stays at 50 whether the armor row is drawn or not. Stacking it in
- * the flex column instead made it move, and with the armor row absent it
- * landed on the hearts. Rejected: adding a margin until they stopped touching,
- * which fixes the symptom at whatever SCALE it was eyeballed at.
- *
- * NOT reproduced: vanilla adds 14 to that y in creative (`if
- * (!gameMode.canHurtPlayer())`), where there are no hearts to clear. Which
- * gamemode is live is gamemode.js's to know and this file has no handle on it.
- */
-const TEXT_LINE = 9          // Minecraft's font line height, glyph plus descender
+// Vertical stack from Gui.java, GUI px up from the screen bottom: hotbar 0..22, xp 24..29,
+// hearts/hunger 30..39, armor 40..49, held item name 50..59. The name is anchored to the screen bottom,
+// not stacked, so it does not move when the armor row hides. Vanilla's +14 in creative is not reproduced.
+const TEXT_LINE = 9
 const HELD_NAME_BOTTOM = 50
 const HIGHLIGHT_TICKS = 40
 const HIGHLIGHT_FADE_TICKS = 10
 
-/*
- * The air bubbles share the armor row's height -- Gui.renderPlayerHealth blits
- * them at `screenHeight - 39 - 10`, which is the same 40..49 band the table
- * above gives armor -- but on the RIGHT, above the food bar rather than above
- * the hearts. Left and right of one row, so the two never collide no matter
- * what either is doing.
- *
- * Anchored like HELD_NAME_BOTTOM rather than stacked in the flex column, and
- * for the same reason plus one more: the armor row removes itself at zero
- * points, and a bubble row sharing that flow would vanish with it every time a
- * visitor swam without armor on -- which is every time.
- */
+// Air bubbles share the armor row's band (screenHeight - 39 - 10) on the right. Anchored, because the
+// armor row removes itself at zero points.
 const AIR_BOTTOM = 40
 const GAP_UNDER_XP = 2       // the wide one: the level number sits in it
 const GAP_UNDER_HEARTS = 1
 const GAP_UNDER_ARMOR = 1
 
-/**
- * GUI pixels to CSS pixels. Exported because chat.js and inventory.js both
- * lay themselves out in Minecraft's GUI pixels against this same SCALE, and
- * each had its own identical copy of this line. Three copies of a conversion
- * is three chances for one of them to be multiplying by the wrong thing --
- * and the whole reason SCALE is a single constant is that the HUD, the chat
- * overlay and the container panels have to agree on it exactly.
- */
 export const px = (n) => `${n * SCALE}px`
 
 function spriteEl(src, w, h) {
@@ -106,17 +43,7 @@ function spriteEl(src, w, h) {
   return el
 }
 
-/*
- * Health, food and armor are all in HALF units (20 = 10 icons), so each icon
- * is full, half or empty. Rendering `value / 2` rounded is the classic bug
- * that makes half-hearts disappear, so each icon is decided explicitly.
- *
- * The half case tests `points > 0`, not `points === 1`, because health is a
- * FLOAT once armor is involved -- armor.js reduces 4 damage to 3.28, not to
- * 3. An exact comparison renders that sliver of a heart as empty, which is
- * how you get a player who looks dead and isn't. Minecraft rounds the icon
- * up for exactly this reason.
- */
+// Values are in half units. The half icon tests points > 0 because health is a float once armor applies.
 function iconRow(container, count, kind, rightToLeft, withBlink = false) {
   const icons = []
   for (let i = 0; i < count; i++) {
@@ -124,17 +51,10 @@ function iconRow(container, count, kind, rightToLeft, withBlink = false) {
     wrap.className = 'icon-slot'
     wrap.style.width = px(9)
     wrap.style.height = px(9)
-    // pitch 8 not 9: Minecraft's icons overlap by one pixel
     wrap.style.left = px(rightToLeft ? (count - 1 - i) * 8 : i * 8)
 
     const empty = spriteEl(`/ui/${kind}_empty.png`, 9, 9)
-    /*
-     * The pale "blinking" heart, drawn BETWEEN the container and the live
-     * heart. Only the health row asks for it. It is a third layer rather than
-     * a swap of `fill`'s image because vanilla genuinely draws two hearts in
-     * the same 9x9 cell during the flash -- the lagging one underneath and the
-     * live one on top -- and the live one has to win where both exist.
-     */
+    // Pale blink heart drawn between container and live heart; vanilla draws both during the flash.
     const blink = withBlink ? spriteEl(`/ui/${kind}_full_blink.png`, 9, 9) : null
     if (blink) { blink.classList.add('blink'); blink.style.opacity = '0' }
     const fill = spriteEl(`/ui/${kind}_full.png`, 9, 9)
@@ -146,12 +66,6 @@ function iconRow(container, count, kind, rightToLeft, withBlink = false) {
   return icons
 }
 
-/**
- * @param layer   which sprite in the cell to paint -- 'fill' is the live row,
- *   'blink' the pale one underneath it.
- * @param suffix  sprite-name suffix, so the same full/half/empty decision
- *   drives `heart_full.png` and `heart_full_blink.png` from one place.
- */
 function paintRow(icons, value, layer = 'fill', suffix = '') {
   icons.forEach((icon, i) => {
     const el = icon[layer]
@@ -169,75 +83,23 @@ function paintRow(icons, value, layer = 'fill', suffix = '') {
   })
 }
 
-/* ------------------------------------------------------------------ *
- * The damage animation, from Gui.renderPlayerStats.
- *
- * Losing health without any of this reads as a number going down. Three
- * separate things in vanilla make a hit read as a hit, and all three are
- * driven by ONE integer -- Minecraft's tick counter -- which is why they are
- * in one place here:
- *
- *   1. For 20 ticks after damage, the hearts you just lost keep being drawn
- *      in a washed-out variant and the containers switch to their white
- *      outline, both toggling on and off every 3 ticks.
- *   2. At 4 half-hearts or less -- two hearts -- every heart jitters one pixel
- *      down or not, a fresh draw of the coin each tick.
- *   3. A regeneration wave -- absent: vanilla draws it only under the
- *      Regeneration effect, and this world has no status effects.
- *
- * The lagging value in (1) is the point of the whole effect: vanilla holds
- * the PRE-hit health for a second and flashes those hearts, so you see what
- * you lost rather than just what you have left.
- * ------------------------------------------------------------------ */
+// Damage animation (Gui.renderPlayerStats), all driven by the tick counter: lost hearts flash pale for
+// 20 ticks, and at 4 half-hearts or less every heart jitters. No regeneration wave (no status effects).
 
-/*
- * Vanilla's own names for these, so the code below can be read against the
- * decompile: healthUpdateCounter (BLINK_TICKS), the /3 %2 alternation, and
- * the 1000 ms after which lastPlayerHealth catches up.
- *
- * NOT implemented: vanilla's `else if (i > playerHealth && hurtResistantTime
- * > 0)` branch, which blinks for 10 ticks when you are HEALED during
- * invulnerability frames. That gate is the whole point of it -- it fires for
- * an instant-health potion landing on top of a hit, not for ordinary regen --
- * and this world has neither potions nor i-frames. Adding the branch without
- * the gate would make the four-second food regen flash the bar, which vanilla
- * never does.
- */
+// Vanilla names: healthUpdateCounter (BLINK_TICKS), the /3 %2 alternation, 1000 ms catch-up.
+// The heal blink branch needs potions and i-frames, so it is not implemented.
 export const BLINK_TICKS = 20
 const BLINK_HALF_PERIOD = 3
 const SETTLE_MS = 1000
 const TICK_MS = 50
-/** `if (i <= 4)` -- ceil(health) in HALF hearts, so two hearts, not five. */
 const JITTER_BELOW = 4
 
-/**
- * Is the flash lit, with `left` ticks still to run on the counter?
- *
- * Pulled out as a pure function of one integer because that is exactly what it
- * is, and because it is the only part of this animation whose timing a test
- * can pin honestly: the DOM only changes as fast as the page renders, and the
- * headless browser the suite runs in manages about seven frames a second --
- * far too coarse to measure a 150 ms pulse off the screen.
- *
- * Over the 20 ticks it yields three three-tick pulses, at 17..15, 11..9 and
- * 5..3. Call it 150-300 ms, 450-600 ms and 750-900 ms after the hit.
- */
+// Pure so a test can pin the timing. Pulses at 17..15, 11..9 and 5..3 ticks left.
 export const heartFlashOn = (left) =>
   left > 0 && Math.floor(left / BLINK_HALF_PERIOD) % 2 === 1
 
-/*
- * java.util.Random, forty-eight bits of it, because the jitter is not "some
- * noise" -- it is `rand.setSeed(updateCounter * 312871)` then one nextInt(2)
- * per heart, drawn high index to low. Reseeding from the tick is what makes
- * the row change once per TICK rather than once per rendered frame, and a
- * Math.random() per heart per frame is visibly faster and mushier than the
- * real thing.
- *
- * Two details that look like typos and are not. The seed is an INT
- * multiplication in Java, so it wraps at 2^31 (hence Math.imul) and is then
- * sign-extended into a long. And nextInt(2) on a power of two reduces to the
- * top bit of next(31), which is bit 47 of the state -- no rejection loop.
- */
+// java.util.Random: rand.setSeed(updateCounter * 312871), one nextInt(2) per heart, high index to low.
+// The seed is a wrapping int multiply (Math.imul); nextInt(2) is bit 47 of the state.
 const LCG_MULT = 0x5DEECE66Dn
 const LCG_MASK = (1n << 48n) - 1n
 
@@ -249,35 +111,17 @@ function tickCoinFlips(tick) {
   }
 }
 
-/**
- * Builds the per-tick painter for the health row. Closes over the three
- * pieces of state vanilla keeps as fields on Gui.
- *
- * @returns (health, tick, nowMs) -> void
- */
 function heartAnimation(hearts) {
   let displayHealth = MAX_HEALTH   // vanilla lastPlayerHealth: the lagging one
   let prevHealth = MAX_HEALTH      // vanilla playerHealth: strictly last frame
   let blinkUntilTick = -1          // vanilla healthUpdateCounter
-  /*
-   * -Infinity, not 0. Vanilla's lastSystemTime starts at 0 against a
-   * wall-clock millisecond count, so its `now - lastSystemTime > 1000` is true
-   * from the first frame and displayHealth simply tracks health until
-   * something hits you. performance.now() starts near zero instead, so a
-   * literal 0 here would hold displayHealth stale for the first second of the
-   * page -- during boot, where a fall onto the island is entirely possible.
-   */
+  // -Infinity, not 0: performance.now() starts near zero, so 0 would hold displayHealth stale for a second.
   let settledAt = -Infinity
 
   return (health, tick, nowMs) => {
     const h = Math.ceil(health)
 
-    /*
-     * Read the flag BEFORE updating the counter, exactly as vanilla does. It
-     * means the frame that takes the hit is not yet blinking; the flash starts
-     * on the next one. Computing it after would make the first half-period
-     * one tick short.
-     */
+    // Read the flag before updating the counter, as vanilla does.
     const blinking = heartFlashOn(blinkUntilTick - tick)
 
     if (h < prevHealth) {
@@ -290,20 +134,12 @@ function heartAnimation(hearts) {
     }
     prevHealth = h
 
-    // The containers. Vanilla swaps the sprite, it does not tint.
     const container = `url(/ui/heart_empty${blinking ? '_blink' : ''}.png)`
     for (const icon of hearts) icon.empty.style.backgroundImage = container
 
-    // The hearts you had a moment ago, pale, under the ones you have now.
     paintRow(hearts, blinking ? displayHealth : 0, 'blink', '_blink')
 
-    /*
-     * The jitter. Applied as an inline `top` in GUI pixels, which is zero at
-     * rest -- the row's resting position is the stylesheet's `top: 0` either
-     * way, so nothing here can shift the HUD grid when the animation is off.
-     * Descending, because that is the order vanilla draws in and therefore the
-     * order it consumes the random sequence in.
-     */
+    // Inline top in GUI px, zero at rest. Descending to consume the random sequence in vanilla order.
     const flip = tickCoinFlips(tick)
     for (let i = hearts.length - 1; i >= 0; i--) {
       const jitter = h <= JITTER_BELOW ? flip() : 0
@@ -312,16 +148,7 @@ function heartAnimation(hearts) {
   }
 }
 
-/*
- * The bubble row. Not built with iconRow/paintRow above, and that is the
- * decision worth recording: those assume Minecraft's full/half/empty triple,
- * and air has none of it. There is no half bubble, and there is no empty
- * bubble either -- neither texture source ships one (1.21's air_empty.png
- * exists and is nine by nine of pure transparency), because Minecraft draws
- * NOTHING where a spent bubble was rather than an outline. Bending the
- * three-state helper into a two-state row with a hole in it would have cost
- * more than forty lines of its own.
- */
+// Bubbles have no half or empty state (vanilla draws nothing for a spent bubble), so not iconRow.
 function airRow(hud) {
   const row = document.createElement('div')
   row.id = 'air-row'
@@ -332,7 +159,6 @@ function airRow(hud) {
   row.style.height = px(9)
   hud.appendChild(row)
 
-  // Right to left, pitch 8, the same one-pixel overlap the hearts have.
   const bubbles = []
   for (let i = 0; i < MC.AIR_BUBBLES; i++) {
     const b = spriteEl('/ui/air_full.png', 9, 9)
@@ -344,23 +170,13 @@ function airRow(hud) {
   }
 
   return (air) => {
-    /*
-     * Vanilla's own arithmetic, verbatim:
-     *   full    = ceil((air - 2) * 10 / max)
-     *   partial = ceil(air * 10 / max) - full
-     * and it draws `full` normal bubbles then `partial` bursting ones. The -2
-     * is what makes the leading bubble spend a moment mid-pop instead of
-     * blinking out, and dropping it is the difference between a meter that
-     * drains and one that stutters.
-     */
+    // Vanilla: full = ceil((air - 2) * 10 / max), partial = ceil(air * 10 / max) - full.
     const full = Math.ceil(((air - 2) * MC.AIR_BUBBLES) / MC.AIR_TICKS)
     const shown = Math.ceil((air * MC.AIR_BUBBLES) / MC.AIR_TICKS)
     bubbles.forEach((b, i) => {
       b.style.display = i < shown ? 'block' : 'none'
       b.style.backgroundImage = `url(/ui/air_${i < full ? 'full' : 'bursting'}.png)`
     })
-    // Minecraft hides the row outright at a full meter, the way it hides the
-    // armor row at zero. The bar is only ever on screen while it matters.
     row.style.display = air >= MC.AIR_TICKS ? 'none' : 'block'
   }
 }
@@ -369,13 +185,10 @@ export function installHUD(noa, { inventory, survival }) {
   const hud = document.getElementById('hud')
   hud.style.width = px(HOTBAR_W)
 
-  /* The gaps between the rows, from the stack above. In here rather than in
-     the stylesheet so the whole layout answers to one SCALE. */
   document.getElementById('xp-row').style.marginBottom = px(GAP_UNDER_XP)
   document.getElementById('status').style.marginBottom = px(GAP_UNDER_HEARTS)
   document.getElementById('armor-row').style.marginBottom = px(GAP_UNDER_ARMOR)
 
-  /* ---- hotbar ---- */
   const bar = document.getElementById('hotbar')
   bar.style.width = px(HOTBAR_W)
   bar.style.height = px(HOTBAR_H)
@@ -398,19 +211,12 @@ export function installHUD(noa, { inventory, survival }) {
   }
 
   const label = document.getElementById('held-name')
-  // Positioned, not stacked -- see HELD_NAME_BOTTOM. The line box is pinned to
-  // Minecraft's 9px font line as well, because a default line-height lets the
-  // glyphs hang below the element box and reach the hearts on their own.
+  // Positioned, not stacked. Line box pinned to 9px so glyphs do not reach the hearts.
   label.style.bottom = px(HELD_NAME_BOTTOM)
   label.style.height = px(TEXT_LINE)
   label.style.lineHeight = px(TEXT_LINE)
   label.style.fontSize = `${FONT_PX}px`
-  /*
-   * Gui.tick's toolHighlightTimer: reset to 40 ticks whenever the held
-   * stack's ITEM or name changes (not the slot: two slots of the same item
-   * swap silently), and drawn at alpha timer * 256 / 10, so it is solid for
-   * 1.5 s and fades over the last half second.
-   */
+  // Gui.tick toolHighlightTimer: 40 ticks on item or name change, alpha timer * 256 / 10.
   label.style.transition = 'none'
   let highlightAt = -Infinity
   let lastHeld = null
@@ -442,13 +248,7 @@ export function installHUD(noa, { inventory, survival }) {
     }
   })
 
-  /* ---- armor, hearts, food, xp ---- */
-  /*
-   * Minecraft hides the armor bar entirely at zero points rather than showing
-   * ten empty outlines -- the row is simply absent until you put something on,
-   * and the hearts move down to fill the space. Reproducing that is one
-   * classList toggle and it is most of what makes the bar look native.
-   */
+  // Vanilla hides the armor row at zero points.
   const armorEl = document.getElementById('armor')
   const armorRow = document.getElementById('armor-row')
   armorEl.style.height = px(9)
@@ -467,7 +267,6 @@ export function installHUD(noa, { inventory, survival }) {
   heartsEl.style.width = hungerEl.style.width = px(9 + 8 * (MAX_HEALTH / 2 - 1))
 
   const hearts = iconRow(heartsEl, MAX_HEALTH / 2, 'heart', false, true)
-  // Minecraft fills the food bar from the right edge inward.
   const food = iconRow(hungerEl, MAX_FOOD / 2, 'food', true)
 
   const xpBg = document.getElementById('xp-bar')
@@ -483,28 +282,12 @@ export function installHUD(noa, { inventory, survival }) {
   const paintAir = airRow(hud)
 
   const animateHearts = heartAnimation(hearts)
-  /*
-   * Per FRAME, with the tick number re-derived from the wall clock rather
-   * than counted. Both halves of that are deliberate.
-   *
-   * Per frame because that is where vanilla does it -- renderPlayerStats is
-   * called from the HUD render, not from the game tick, and it reads
-   * updateCounter rather than advancing it. On noa's 30 Hz 'tick' instead, the
-   * flash arrived up to a tick late and, worse, paints landed in bursts
-   * whenever the render loop fell behind: the first pulse measured 290 ms in
-   * from a hit rather than Minecraft's 150.
-   *
-   * Derived from the clock because counting handler calls would run the whole
-   * animation at whatever rate this machine happens to render at, which is the
-   * kind of thing that looks fine on the machine it was written on.
-   */
+  // Per frame, as vanilla's renderPlayerStats, with the tick derived from the wall clock so timing does
+  // not depend on render rate.
   const bootedAt = performance.now()
   let health = MAX_HEALTH
   let saturation = 5
   let foodLevel = MAX_FOOD
-  /* The new per-frame pieces (held-name alpha, the hunger
-     shake) also run on noa's tick, so a stalled render loop cannot leave
-     them stale. The heart animation stays per frame only, as before. */
   noa.on('beforeRender', () => {
     const now = performance.now()
     const tick = Math.floor((now - bootedAt) / TICK_MS)
@@ -526,11 +309,8 @@ export function installHUD(noa, { inventory, survival }) {
     shakeFood(tick)
   }
 
-  /*
-   * The hunger shake. Gui.renderFood: with saturation at 0, on ticks where
-   * tickCount % (food * 3 + 1) == 0, every drumstick moves by
-   * nextInt(3) - 1 pixels. 
-   */
+  // Gui.renderFood: at zero saturation, on ticks where tickCount % (food * 3 + 1) == 0, each drumstick
+  // moves nextInt(3) - 1 px.
   let lastShakeTick = -1
   function shakeFood(tick) {
     if (tick === lastShakeTick) return
@@ -551,16 +331,13 @@ export function installHUD(noa, { inventory, survival }) {
     xpFill.style.width = px(HOTBAR_W * s.xpProgress)
     xpLevel.textContent = s.xpLevel > 0 ? s.xpLevel : ''
     document.getElementById('death').classList.toggle('hidden', !s.dead)
-    // DeathScreen's "Score:", Player.getScore, which only XP pickups raise.
     const score = document.querySelector('#death-score span')
     if (score) score.textContent = String(s.score ?? 0)
   })
 
-  /* ---- coordinate readout ---- */
   const coords = document.getElementById('coords')
   const player = noa.playerEntity
-  // Throttled to 5Hz. Writing textContent every frame forces layout work
-  // sixty times a second for a number that changes far slower.
+  // Throttled to 5Hz to avoid per-frame layout.
   let last = 0
   noa.on('tick', () => {
     const now = performance.now()

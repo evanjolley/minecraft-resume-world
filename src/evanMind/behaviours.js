@@ -1,17 +1,6 @@
 import { nearestStandable } from './nav.js'
 
-/*
- * THE BEHAVIOUR LAYER: one executor per goal in goalMenu.js.
- *
- * Each is a small state machine with tick(secs) -> 'running' | 'done' |
- * 'failed'. They own WHERE he goes (through the motor), WHAT he looks at and
- * WHICH gesture he makes. They never talk: speech belongs to the chat agent,
- * which is where the facts and the guard rails are.
- *
- * ctx (from index.js):
- *   motor, npc, playerPos(), pois, solidAt, fluidAt, random(), now(),
- *   relocateNear(pos), setCrouch(bool)
- */
+// One executor per goal (goalMenu.js): tick(secs) -> 'running' | 'done' | 'failed'. They never talk; speech is the chat agent's.
 
 const WAIT_RADIUS = 9
 const GIVE_UP_MS = 45_000
@@ -95,7 +84,6 @@ function emote(ctx, { emote: kind = 'wave' } = {}) {
         ctx.npc.lookAt(Math.floor(t / 0.3) % 2 === 0 && t < 1.2 ? [p[0], p[1], p[2]] : null)
         return t > 1.4 ? (ctx.npc.lookAt(null), 'done') : 'running'
       }
-      /* look_around */
       const here = ctx.npc.position
       const a = t * 1.6
       ctx.npc.lookAt([here[0] + Math.sin(a) * 5, here[1] + 1.4, here[2] + Math.cos(a) * 5])
@@ -219,14 +207,7 @@ function guideTo(ctx, { poi } = {}) {
       const p = ctx.playerPos()
       const here = ctx.npc.position
       if (st.phase === 'start') {
-        /*
-         * HIS MIND NEVER MOVES THE VISITOR. A place in another world (every
-         * POI is 2048 blocks from the next) is a trip, and a trip happens only
-         * when the visitor asks: a hub sign, /tp, or AI Evan's take_to_place
-         * in answer to what they typed. This used to /tp them itself, and on
-         * the live site the planner's lead_tour_step carried a visitor who was
-         * climbing stairs Omaha -> Harvard -> Bilibili -> New York unasked.
-         */
+        // His mind never moves the visitor between worlds; only the visitor starts trips.
         if (flat(here, dest) > 96) return 'failed'
         st.phase = 'walk'
         goTo(ctx, st, [Math.floor(dest[0]), dest[1], Math.floor(dest[2])], { radius: 1.5 })

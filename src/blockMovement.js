@@ -1,34 +1,14 @@
 import { BLOCK_BY_ID } from './blocks.js'
 
-/*
- * Blocks that change how you move by being IN them or ON them, beyond the
- * friction and speed factor SURFACE_PHYSICS already carries. Java 1.21:
- *
- *   climbable    BlockTags.CLIMBABLE (ladder, vines, scaffolding). Inside
- *                one, LivingEntity.handleOnClimbable clamps x and z to
- *                +-0.15 b/tick and y to >= -0.15, holds y at 0 while
- *                sneaking, and sets y = 0.2 when you push into a wall or
- *                hold jump. After gravity and the 0.98 drag that 0.2 is
- *                0.1176 b/tick, the wiki's 2.35 b/s climb; descent is
- *                3.0 b/s. Fall distance resets.
- *   stuckIn      Block.entityInside -> Entity.makeStuckInBlock: the move is
- *                scaled by this vector and the velocity zeroed every tick.
- *                Cobweb (0.25, 0.05, 0.25), sweet berry bush (0.8, 0.75, 0.8).
- *   jumpFactor   Block.getJumpFactor: honey 0.5.
- *   stepOn       SlimeBlock.stepOn: while |vy| < 0.1 b/tick and not
- *                sneaking, horizontal *= 0.4 + |vy| * 0.2 each tick.
- *   bounce       SlimeBlock.updateEntityMovementAfterFallOn: landing without
- *                sneaking reverses vy (x1.0 for living entities).
- *   fallDamage   Block.fallOn multiplier: hay and honey 0.2, slime 0 unless
- *                sneaking.
- *   slide        HoneyBlock.isSlidingDown / doSlideMovement: falling against
- *                a honey block's side holds vy at -0.05 b/tick.
- *
- * KEYED BY BLOCK KEY, and a def may also carry the same field itself (the
- * blocks agent adds `climbable: true` to ladders). Read live off the def every
- * call rather than cached, so a def gaining a field takes effect at once --
- * which is also how the specs exercise blocks this world has no texture for.
- */
+// Blocks that change movement by being in or on them (Java 1.21), beyond SURFACE_PHYSICS:
+// climbable   BlockTags.CLIMBABLE; handleOnClimbable clamps x, z to +-0.15 b/tick, y >= -0.15, climb 0.2
+// stuckIn     Entity.makeStuckInBlock scale; cobweb (0.25, 0.05, 0.25), berry bush (0.8, 0.75, 0.8)
+// jumpFactor  honey 0.5
+// stepOn      SlimeBlock.stepOn: horizontal *= 0.4 + |vy| * 0.2 while |vy| < 0.1
+// bounce      SlimeBlock landing reverses vy
+// fallDamage  Block.fallOn multiplier: hay and honey 0.2, slime 0 unless sneaking
+// slide       HoneyBlock side slide holds vy at -0.05 b/tick
+// A def may carry these fields itself; read live, not cached.
 const BY_KEY = {
   ladder: { climbable: true },
   vine: { climbable: true },
@@ -48,7 +28,6 @@ const BY_KEY = {
 
 const FIELDS = ['climbable', 'stuckIn', 'jumpFactor', 'stepOn', 'bounce', 'fallDamage', 'slide']
 
-/** The movement props of block `id`, or null for an ordinary block. */
 export function blockMovement(id) {
   if (!id) return null
   const def = BLOCK_BY_ID.get(id)
@@ -63,10 +42,8 @@ export function blockMovement(id) {
   return out
 }
 
-/** Every block key with a movement model, for the fidelity spec. */
 export const MODELLED_KEYS = Object.keys(BY_KEY)
 
-/** Block ids the player's box overlaps (feet to head), each once. */
 export function blocksInside(noa, pos, width, height) {
   const h = width / 2 - 1e-3
   const out = new Set()

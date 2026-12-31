@@ -1,15 +1,5 @@
-/*
- * Player options, the ones the Options screen can actually change, saved to
- * localStorage the way vanilla saves options.txt.
- *
- * One small store rather than each module keeping its own: the FOV is read by
- * physics.js, sensitivity by inputLock.js, volumes by sounds.js, GUI scale by
- * the stylesheet. Each reader asks here or subscribes; menu.js only writes.
- *
- * Defaults are vanilla 1.21's options.txt defaults except render distance,
- * which keeps this world's own 8 (vanilla 12) because the chunk budget in
- * main.js was sized for it.
- */
+// Player options saved to localStorage like vanilla options.txt. Defaults are vanilla 1.21's except
+// render distance 8 (vanilla 12), which the chunk budget was sized for.
 import { TOUCH_UI } from './touchUi.js'
 
 const KEY = 'mc-options-v1'
@@ -17,14 +7,12 @@ const KEY = 'mc-options-v1'
 export const DEFAULTS = {
   fov: 70,               // degrees, slider 30..110
   renderDistance: 8,     // vanilla chunks (16 blocks), slider 2..32
-  // 0 = Auto, else 1..4. Vanilla's default is Auto; this stays at 2, the
-  // scale every HUD layout spec was written against (recorded deviation).
+  // 0 = Auto, else 1..4. Kept at 2 (vanilla Auto), the scale HUD specs were written against.
   guiScale: 2,
   sensitivity: 0.5,      // vanilla mouseSensitivity, 0..1, shown as 0..200%
   invertMouse: false,
   viewBobbing: true,
-  // Render scale, src/renderScale.js: 0 = Auto (100% unless the GPU falls
-  // behind), else a fixed 50 / 75 / 100 percent. Not a vanilla option.
+  // src/renderScale.js: 0 = Auto, else 50 / 75 / 100 percent. Not a vanilla option.
   renderScale: 0,
   fullscreen: false,
   volume: {
@@ -69,7 +57,6 @@ export const settings = {
     save()
     for (const fn of listeners) fn('keys', state.keys, state)
   },
-  /** fn(key, value, state). Returns an unsubscribe. */
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn) },
   reset() {
     Object.assign(state, structuredClone(DEFAULTS))
@@ -94,17 +81,13 @@ export const sensitivityMult = (s) => ((s * 0.6 + 0.2) / 0.5) ** 3
  * one, any when Auto) at which the screen is still 320 x 240 GUI pixels.
  */
 export function effectiveGuiScale(choice, w = window.innerWidth, h = window.innerHeight) {
-  /* A phone measures in CSS pixels at 3x, so vanilla's 320 x 240 floor would
-   * leave a landscape phone (about 390 tall) on scale 1: a hotbar a thumb can
-   * barely hit. Touch screens use Pocket Edition's smaller floor instead, which
-   * puts every phone on 2. Desktop is untouched. */
+  // Touch screens use Pocket Edition's 280 x 160 floor so phones land on scale 2.
   const [minW, minH] = TOUCH_UI ? [280, 160] : [320, 240]
   let i = 1
   while (i !== choice && i < w && i < h && w / (i + 1) >= minW && h / (i + 1) >= minH) i++
   return i
 }
 
-/* Slider labels, vanilla's wording. */
 export const label = {
   fov: (v) => `FOV: ${v === 70 ? 'Normal' : v === 110 ? 'Quake Pro' : v}`,
   renderDistance: (v) => `Render Distance: ${v} chunks`,

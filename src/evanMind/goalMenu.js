@@ -1,19 +1,8 @@
-/*
- * THE GOAL MENU: the typed vocabulary between AI Evan's two layers.
- *
- * The goal layer (a cheap model, or the local rules in planner.js) picks ONE
- * of these every few seconds; the behaviour layer (behaviours.js) carries it
- * out deterministically, every tick. Same split as Voyager's skill library
- * and Mindcraft's !commands: the model chooses intent, code moves the body.
- *
- * Shared by the browser and the Worker (worker/agent/goals.js), so the menu
- * the model is offered and the menu the client will execute cannot drift.
- * No facts about Evan live here; goals carry no speech.
- */
+// Goal vocabulary between AI Evan's two layers: the goal layer picks one, behaviours.js executes it every tick.
+// Shared with worker/agent/goals.js so the offered menu and the executed one cannot drift.
 
 export const GOALS = {
-  /* Neither ever moves the visitor to another place's world: only the
-   * visitor starts trips (behaviours.js guideTo). */
+  // Only the visitor starts trips to another world.
   guide_to: { args: ['poi'], about: 'walk the visitor to a point of interest in the place you are both in, waiting for them if they fall behind (never travels to another place)' },
   lead_tour_step: { args: [], about: 'walk the visitor to the next spot here they have not seen yet (never travels to another place)' },
   wander_near: { args: ['poi?'], about: 'potter around near a place (default: where the visitor is), like a person waiting' },
@@ -29,11 +18,6 @@ export const GOALS = {
 export const GOAL_NAMES = Object.keys(GOALS)
 export const EMOTES = ['wave', 'punch_air', 'look_around', 'nod']
 
-/**
- * Coerce anything (a model's tool input, a rule's output) into a valid goal,
- * or null. POI ids are checked against the ones the summary listed, so a
- * model cannot send him to a place that does not exist.
- */
 export function validateGoal(g, { poiIds = [] } = {}) {
   if (!g || typeof g !== 'object') return null
   const name = String(g.goal ?? g.name ?? '')

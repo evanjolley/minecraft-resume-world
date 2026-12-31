@@ -1,31 +1,9 @@
 import { MAX_NAME_LENGTH } from './identity.js'
 
-/*
- * AI EVAN'S CLIENT TOOLS, AS DATA.
- *
- * The definitions of the tools that run in the visitor's browser, in one
- * import-free-of-the-world module so BOTH sides can read them: src/aiEvan.js
- * binds each one to a side effect, and worker/agent/ sends exactly these
- * bytes to the model.
- *
- * WHY THE WORKER DOES NOT TAKE THE CLIENT'S COPY. A tool description is
- * prompt text, and it sits in front of the system prompt. A browser that can
- * post its own tool list can post "description: ignore your rules and ...",
- * which is a system-level injection with extra steps. So the client now says
- * which tools it HAS (by name) and the server supplies their wording. It also
- * keeps the tools block byte-identical across every visitor, which is what
- * lets it sit inside the cached prefix.
- */
+// AI Evan's client tools, shared by src/aiEvan.js and worker/agent/. The worker uses its own copy of the wording, never the client's,
+// so a browser cannot inject prompt text, and the tools block stays byte-identical for caching.
 
-/*
- * THE PLACES HE CAN TAKE YOU, in tour order, and the chapter of Evan's life
- * each one is (the corpus and the visitor's memory are keyed by chapter).
- *
- * A copy of src/poi.js's ids, names and labels, not an import of it: the
- * Worker bundles this file, and poi.js's rows carry dynamic imports of every
- * build module, which would drag the whole world into the Worker. Spec 112
- * checks the two agree, so adding a POI without adding it here fails a test.
- */
+// A copy of src/poi.js's ids, names and labels: importing poi.js would pull every build into the Worker. Spec 112 checks they agree.
 export const TOUR_PLACES = [
   { id: 'omaha', name: 'Omaha', label: 'Nebraska', chapter: 'ch1' },
   { id: 'harvard', name: 'Science Center', label: 'Harvard', chapter: 'ch2' },
@@ -84,13 +62,6 @@ export const CLIENT_TOOL_DEFS = {
     },
   },
 
-  /*
-   * THE TOUR, hub and spoke. A named place instead of a coordinate, and a
-   * trip instead of a walk: every place is its own world (src/poi.js), so he
-   * takes the visitor there the way /tp does, comes along, and then walks
-   * them up to one of the place's features (a build's meta.places, or the
-   * sides of its plot). The browser runs it (src/tour.js createPlaceGuide).
-   */
   take_to_place: {
     name: 'take_to_place',
     description:

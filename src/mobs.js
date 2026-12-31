@@ -7,53 +7,16 @@ import { trackEntityLight } from './entityLight.js'
 import { itemId } from './items.js'
 import { MC, landSpeed } from './physics.js'
 
-/*
- * PASSIVE MOBS: cows, pigs, sheep and chickens, as Java Edition 1.21 has them.
- *
- * What is vanilla here, and where it comes from:
- *
- *   models    CowModel, PigModel, SheepModel + SheepFurModel, ChickenModel,
- *             part for part, in model units, on the classic 64x32 skins. The
- *             skins are Pixel Perfection CE's (CC-BY-SA-4.0), built into
- *             public/textures/entity/ by scripts/build-textures.mjs.
- *   sizes     EntityType dimensions (cow 0.9 x 1.4, pig 0.9 x 0.9, sheep
- *             0.9 x 1.3, chicken 0.4 x 0.7).
- *   AI        the goals that make an animal look alive: RandomStrollGoal (a
- *             1-in-120 chance a tick to wander up to 10 blocks, preferring
- *             grass), TemptGoal (cows and sheep follow wheat),
- *             LookAtPlayerGoal (6 blocks) and RandomLookAroundGoal.
- *   speeds    MoveControl sets zza = speedModifier * movement_speed, and
- *             travel() applies it through the same friction as the player's
- *             input, so ground speed in blocks/s is 43.17 * (mod * speed)^2.
- *             A cow ambles at 1.7 b/s.
- *   sounds    Mob.ambientSoundTime (a sound every ~6 s on average), and the
- *             chicken's egg plop. A chicken lays an egg every 6000 to 12000
- *             ticks.
- *   spawning  in herds of four on grass with sky light 9 or more, as the
- *             world's chunks first load, and topped up every 400 ticks.
- *
- * NOT here: combat and loot (cut, docs/CUT-FEATURES.md), breeding and babies,
- * shearing, sheep eating grass, saddles, leads, milk, mob-to-mob collision. Named so nobody mistakes a gap for a
- * decision.
- *
- * Natural spawning is OFF under automation (navigator.webdriver), for the
- * reason main.js gives for DEV_SPAWN_AS_OPERATOR: a cow wandering into a
- * physics spec changes the thing that spec measures. Specs summon the mobs
- * they test.
- */
+// Passive mobs (cow, pig, sheep, chicken) as Java 1.21: vanilla models on 64x32 Pixel Perfection CE skins
+// (CC-BY-SA-4.0), EntityType sizes, stroll/tempt/look goals, ground speed 43.17 * (mod * speed)^2 b/s.
+// No combat, loot, breeding or shearing. Natural spawning is off under automation so mobs do not disturb specs.
 
 const TPS = MC.TICKS_PER_SECOND
 const SCALE = 1 / 16
 const SHEET_W = 64
 const SHEET_H = 32
 
-/* ---------------- models ---------------- */
-
-/*
- * One cube of a vanilla model: texOffs(u, v).addBox(x, y, z, w, h, d) on a
- * part posed at `pivot` with x rotation `rx`, in Minecraft's model space
- * (y down, the animal facing -z). `inflate` is CubeDeformation.
- */
+// A vanilla model cube, texOffs(u, v).addBox(...), in model space (y down, facing -z). `inflate` is CubeDeformation.
 const cube = (u, v, x, y, z, w, h, d, inflate = 0) => ({ u, v, x, y, z, w, h, d, inflate })
 
 /* QuadrupedModel's legs, shared by three of the four. */
@@ -92,7 +55,6 @@ const MODELS = {
     body: { pivot: [0, 5, 2], rx: HALF_PI, cubes: [cube(28, 8, -4, -10, -7, 8, 16, 6)] },
     ...legs(0, 16, 12, 3, 12, 7, -5),
   },
-  // SheepFurModel: the same parts, inflated, on sheep_fur.png and tinted.
   sheepFur: {
     head: { pivot: [0, 6, -8], cubes: [cube(0, 0, -3, -4, -4, 6, 6, 6, 0.6)] },
     body: { pivot: [0, 5, 2], rx: HALF_PI, cubes: [cube(28, 8, -4, -10, -7, 8, 16, 6, 1.75)] },
@@ -112,11 +74,7 @@ const MODELS = {
   },
 }
 
-/*
- * Minecraft's box unwrap for a cube at texOffs(u, v), as UV rects, mapped onto
- * Babylon's face order [+Z, -Z, +X, -X, +Y, -Y] the way playerModel.js does:
- * the model faces +Z here, its right side is +X. See the note there.
- */
+// Minecraft's box unwrap mapped onto Babylon's face order [+Z, -Z, +X, -X, +Y, -Y], as playerModel.js does.
 function faceUVs({ u, v, w, h, d }) {
   const r = (x, y, ww, hh) => new Vector4(x / SHEET_W, 1 - (y + hh) / SHEET_H,
     (x + ww) / SHEET_W, 1 - y / SHEET_H)
@@ -129,13 +87,8 @@ function faceUVs({ u, v, w, h, d }) {
   return [front, back, right, left, top, bottom]
 }
 
-/*
- * Model space to this world's: x -> -x, y -> 24 - y, z -> -z. That is a point
- * inversion plus the 1.5-block offset vanilla's renderer applies, and it is
- * why a part's x rotation carries over unchanged: Babylon's RotationX in a
- * left-handed frame is the same matrix as JOML's in a right-handed one, and
- * the inversion commutes with every rotation.
- */
+// Model space to world: x -> -x, y -> 24 - y, z -> -z. The inversion commutes with rotations, so x rotation
+// carries over unchanged.
 function buildTemplates(scene, defs, name) {
   const out = {}
   for (const [part, def] of Object.entries(defs)) {
@@ -153,8 +106,6 @@ function buildTemplates(scene, defs, name) {
   return out
 }
 
-/* ---------------- species ---------------- */
-
 const WHEAT = () => itemId('wheat')
 
 const SPECIES = {
@@ -165,8 +116,7 @@ const SPECIES = {
   },
   pig: {
     width: 0.9, height: 0.9, speed: 0.25, tempt: 1.2,
-    // Vanilla tempts pigs with carrots, potatoes and beetroot, none of which
-    // exist here yet, so a pig follows nothing.
+    // Vanilla tempts pigs with crops that do not exist here.
     temptItems: () => [], weight: 10, skin: 'pig',
     sounds: { say: 'pigSay' }, volume: 1,
   },
@@ -177,19 +127,14 @@ const SPECIES = {
   },
   chicken: {
     width: 0.4, height: 0.7, speed: 0.25, tempt: 1.0,
-    // Seeds, in vanilla. There are none here.
     temptItems: () => [], weight: 10, skin: 'chicken',
     sounds: { say: 'chickenSay' }, volume: 1,
   },
 }
 
-/** Ground speed in blocks per second for a MoveControl speed modifier. */
 export const groundSpeed = (attr, mod = 1) => 43.17 * (mod * attr) ** 2
 
-/*
- * Sheep.getRandomSheepColor: 81.836% white, 5% each of black, gray and light
- * gray, 3% brown, 0.164% pink. DyeColor texture diffuse colors for the tint.
- */
+// Sheep.getRandomSheepColor odds; DyeColor diffuse for the tint.
 const WOOL_ODDS = [['black', 5], ['gray', 5], ['light_gray', 5], ['brown', 3], ['pink', 0.164]]
 const WOOL_COLOR = {
   white: [0xf9, 0xff, 0xfe], black: [0x1d, 0x1d, 0x21], gray: [0x47, 0x4f, 0x52],
@@ -200,8 +145,6 @@ export function randomWool(random = Math.random) {
   for (const [c, p] of WOOL_ODDS) { if (r < p) return c; r -= p }
   return 'white'
 }
-
-/* ---------------- spawning ---------------- */
 
 const HERD = 4
 const CAP = 12
@@ -215,14 +158,12 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
   const mobs = []
   let nextId = 1
   let natural = !navigator.webdriver
-  // Vanilla's NoAI tag, world-wide: a spec that aims at a cow needs it to stay.
   let ai = true
   let worldName = noa.worldName
   let spawnClock = 0
   let initialPending = natural ? 60 : -1
   const stats = { spawned: 0 }
 
-  /* ---- skins and templates, built once per species ---- */
   const skins = {}
   const skin = (file) => {
     if (!skins[file]) {
@@ -232,11 +173,7 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     }
     return skins[file]
   }
-  /*
-   * Wool tints. The fur sheet is drawn in greys and multiplied by the dye
-   * color, which is what SheepFurLayer does. Material diffuse is owned by
-   * entityLight.js, so the tint is baked into a texture per color instead.
-   */
+  // Fur is tinted per colour into a baked texture, since entityLight.js owns material diffuse.
   const woolTex = {}
   let furImage = null
   const furLoad = new Promise((resolve) => {
@@ -310,14 +247,11 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     return { root, parts, fur, mats }
   }
 
-  /* ---- spawning ---- */
-
   const grassId = ids.grass
   const solid = (x, y, z) => noa.registry.getBlockSolidity(noa.getBlock(x, y, z))
   const isFluid = (x, y, z) => noa.registry.getBlockFluidity?.(noa.getBlock(x, y, z)) ?? false
   const skyLight = (x, y, z) => window.blockLight?.getSkyLight?.(x, y, z) ?? 15
 
-  /** The y to stand at on column (x, z) near `yHint`, or null. */
   function standAt(x, z, yHint, range = 8) {
     for (let y = Math.floor(yHint) + range; y >= Math.floor(yHint) - range; y--) {
       if (solid(x, y - 1, z) && !solid(x, y, z) && !solid(x, y + 1, z)
@@ -374,7 +308,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
 
   const playerPos = () => noa.ents.getPositionData(noa.playerEntity).position
 
-  /** One herd, around the player, if a spot passes the spawn rules. */
   function trySpawnHerd(random = Math.random) {
     const total = Object.values(SPECIES).reduce((n, s) => n + s.weight, 0)
     let pick = random() * total
@@ -387,8 +320,7 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     const cz = Math.floor(p[2] + Math.cos(a) * d)
     const cy = standAt(cx, cz, p[1], 24)
     if (cy === null || !canSpawnAt(cx, cy, cz)) return 0
-    // SheepColor is chosen once per herd group in vanilla's group data, so a
-    // herd of sheep matches. That is the 1.21 SheepGroupData behavior.
+    // 1.21 SheepGroupData: a herd shares one wool colour.
     const wool = kind === 'sheep' ? randomWool(random) : null
     let n = 0
     for (let tries = 0; tries < HERD * 3 && n < HERD && mobs.length < CAP; tries++) {
@@ -402,8 +334,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     return n
   }
 
-  /* ---- AI ---- */
-
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
   const approach = (from, to, max) => {
     const d = wrap(to - from)
@@ -414,7 +344,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     return !!s && sp.temptItems().includes(s.id)
   }
 
-  /** RandomStrollGoal's target: the best of 10 random spots, grass preferred. */
   function strollTarget(mob, here, range = 10, vertical = 7) {
     let best = null, bestScore = -Infinity
     for (let i = 0; i < 10; i++) {
@@ -453,7 +382,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
 
     let speedMod = 1
     if (holdingTempt(sp) && dPlayer < 10) {
-      // TemptGoal: follow the player, stop 2.5 blocks short.
       speedMod = sp.tempt
       mob.goal = dPlayer > 2.5 ? { kind: 'tempt', at: [p[0], p[1], p[2]], stalled: 0, best: Infinity } : null
       mob.look = { at: () => [p[0], p[1] + 1.62, p[2]], ticks: 2 }
@@ -464,7 +392,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
       if (t) mob.goal = { kind: 'stroll', at: t, stalled: 0, best: Infinity }
     }
 
-    // Looking: at the player within 6 blocks, or around at random.
     if (mob.look) {
       mob.look.ticks -= ticks
       if (mob.look.ticks <= 0) mob.look = null
@@ -481,7 +408,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     const dz = mob.goal.at[2] - here[2]
     const dist = Math.hypot(dx, dz)
     if (dist < 0.6) {
-      // Arrived.
       mob.goal = null
       move.running = false
       return
@@ -504,8 +430,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     if (!sounds?.play) return
     sounds.play(event, null, [at[0], at[1] + sp.height * 0.8, at[2]])
   }
-
-  /* ---- tick ---- */
 
   noa.on('tick', (dtMs) => {
     const secs = dtMs / 1000
@@ -532,8 +456,7 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
       const sp = SPECIES[mob.kind]
       const here = noa.ents.getPosition(mob.entity)
 
-      // Out of the loaded area: hold still rather than fall through the
-      // unloaded chunk underneath.
+      // Outside the loaded area, hold still rather than fall through unloaded chunks.
       const far = Math.hypot(here[0] - p[0], here[2] - p[2]) > FREEZE_DIST
       if (far !== mob.frozen) {
         mob.frozen = far
@@ -561,7 +484,6 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
         }
       }
 
-      // Mob.baseTick's ambient sound clock.
       mob.ambient += ticks
       if (Math.random() * 1000 < mob.ambient * ticks) {
         mob.ambient = -80
@@ -577,26 +499,21 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
         mob.body.applyImpulse([(ox / d) * push * mob.body.mass, 0, (oz / d) * push * mob.body.mass])
       }
 
-      // Walk animation: LivingEntity.calculateEntityAnimation.
       const moved = Math.hypot(here[0] - mob.last[0], here[2] - mob.last[2]) / Math.max(ticks, 1e-3)
       mob.last[0] = here[0]; mob.last[1] = here[1]; mob.last[2] = here[2]
       const target = Math.min(1, moved * 4)
       mob.limbSpeed += (target - mob.limbSpeed) * Math.min(1, 0.4 * ticks)
       mob.limbPos += mob.limbSpeed * ticks
 
-      // Body turns toward where it is going, at MoveControl's pace.
       if (mob.move.running) mob.bodyYaw = approach(mob.bodyYaw, mob.move.heading, (30 * Math.PI / 180) * ticks)
     }
   })
-
-  /* ---- render ---- */
 
   noa.on('beforeRender', () => {
     for (const mob of mobs) {
       const rpos = noa.ents.getPositionData(mob.entity)._renderPosition
       const { root, parts, fur } = mob.model
       root.position.set(rpos[0], rpos[1], rpos[2])
-      // Head: look at whatever it is looking at, within vanilla's limits.
       if (mob.look) {
         const at = noa.ents.getPosition(mob.entity)
         const [tx, ty, tz] = mob.look.at()
@@ -612,8 +529,7 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
       root.rotation.y = mob.bodyYaw
       const swing = (phase) => Math.cos(mob.limbPos * 0.6662 + phase) * 1.4 * mob.limbSpeed
       for (const layer of fur ? [parts, fur] : [parts]) {
-        // In this frame a positive x rotation pitches the head DOWN, as in
-        // vanilla's model space, and yaw turns it with the body.
+        // Positive x rotation pitches the head down, as in vanilla model space.
         layer.head.rotation.x = -mob.headPitch
         layer.head.rotation.y = mob.headYaw
         if (mob.kind === 'chicken') {
@@ -637,24 +553,19 @@ export function installMobs(noa, { ids, inventory, sounds = null, drops = null }
     get count() { return mobs.length },
     stats,
     SPECIES,
-    /** /summon's backend, and the specs'. */
     summon: (kind, x, y, z, opts) => spawn(kind, x, y, z, opts),
     remove,
     clear,
     trySpawnHerd,
     canSpawnAt,
-    /** Set a mob walking to `at`, as RandomStrollGoal would. For specs. */
     walkTo(mob, at) { mob.goal = { kind: 'stroll', at: [...at], stalled: 0, best: Infinity } },
-    /** Pick a stroll target the way the goal does, and start walking. */
     stroll(mob) {
       const t = strollTarget(mob, noa.ents.getPosition(mob.entity))
       if (t) mob.goal = { kind: 'stroll', at: t, stalled: 0, best: Infinity }
       return t
     },
     get natural() { return natural },
-    /** NoAI for every mob, for specs that need a mob to stay where it is. */
     setAI(on) { ai = !!on },
-    /** Natural spawning on or off. Off under automation by default. */
     setNatural(on) { natural = !!on; if (natural && initialPending < 0) initialPending = 1 },
     ready: () => furLoad,
   }

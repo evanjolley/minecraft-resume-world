@@ -1,25 +1,11 @@
 import { validateGoal } from './goalMenu.js'
 
-/*
- * THE GOAL LAYER: who decides what he wants next.
- *
- * Two planners with one signature, (summary) -> goal:
- *
- *   localPlan     rules, pure, instant, free. Used offline, in tests, when
- *                 the endpoint is rate limited or down, and as the fallback
- *                 for any remote answer that does not validate.
- *   remotePlanner a POST to /api/evan/goal (worker/agent/goals.js), where a
- *                 cheap model picks from the same typed menu.
- *
- * Cost-awareness lives in shouldThink(): no call when nothing changed. The
- * summary has a coarse signature (POI, distance band, idle band, last chat
- * line, events); the same signature inside MAX_QUIET_MS means no call.
- */
+// Goal layer: localPlan (rules, also the fallback) and remotePlanner (/api/evan/goal, worker/agent/goals.js).
+// shouldThink skips calls while the summary's coarse signature is unchanged.
 
 export const THINK_EVERY_MS = 5000
 const MAX_QUIET_MS = 25_000
 
-/** Coarse fingerprint of a summary: what would change a person's mind. */
 export function signature(s) {
   const band = (d) => (d < 3 ? 'close' : d < 8 ? 'near' : d < 20 ? 'mid' : 'far')
   const idle = s.player.idleS > 20 ? 'idle' : s.player.idleS > 6 ? 'still' : 'moving'
@@ -29,7 +15,6 @@ export function signature(s) {
   ].join('|')
 }
 
-/** Should the goal layer run now? */
 /* Goals he commits to: only the visitor speaking or vanishing interrupts them. */
 const COMMITTED = new Set(['guide_to', 'lead_tour_step', 'teleport_with_player', 'inspect', 'emote', 'react'])
 const INTERRUPTS = new Set(['player_spoke', 'player_teleported'])
@@ -43,11 +28,6 @@ export function shouldThink({ now, lastAt, lastSig, sig, events, goalStatus, goa
   return now - lastAt >= MAX_QUIET_MS
 }
 
-/* ------------------------------------------------------------------ *
- * Local rules
- * ------------------------------------------------------------------ */
-
-/** POI whose label or id a chat line mentions, or null. */
 function poiMentioned(text, pois) {
   const t = String(text ?? '').toLowerCase()
   if (!t) return null
@@ -59,10 +39,7 @@ function poiMentioned(text, pois) {
 }
 
 /**
- * The rule-based planner. A person with intent, not a follower: it varies
- * what he does with the situation and refuses to pick follow_loosely three
- * times running.
- *
+ * Rule-based planner. Refuses follow_loosely three times running.
  * @param {object} s summary from summarize() in index.js
  * @param {() => number} [random]
  */
@@ -103,14 +80,7 @@ export function localPlan(s, random = Math.random) {
     : { goal: 'inspect', args: { poi: s.player.poi ?? undefined }, reason: 'looking at the build' }
 }
 
-/* ------------------------------------------------------------------ *
- * Remote
- * ------------------------------------------------------------------ */
-
-/**
- * A planner that asks the Worker, with backoff. Resolves to a validated goal
- * or null (caller falls back to localPlan). Never throws.
- */
+// Resolves to a validated goal or null (caller falls back to localPlan). Never throws.
 export function remotePlanner({
   url = '/api/evan/goal', fetch: f = globalThis.fetch, timeoutMs = 4000, clock = () => Date.now(),
   visitorId = null, headers = () => ({}),
@@ -118,8 +88,7 @@ export function remotePlanner({
   let backoffUntil = 0
   let failures = 0
   let heldAt401 = null
-  /* Refused for want of a ticket, and chat has since minted one: try again
-   * now rather than sitting out the rest of the backoff. */
+  // Chat minted a ticket since the 401, so retry before the backoff ends.
   const ticketArrived = () => heldAt401 !== null && JSON.stringify(headers() ?? {}) !== heldAt401
   return {
     get available() { return clock() >= backoffUntil || ticketArrived() },
@@ -128,8 +97,7 @@ export function remotePlanner({
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null
       const timer = setTimeout(() => ctl?.abort(), timeoutMs)
       try {
-        /* The guard (worker/guard/goal.js) wants the same visitor and the
-         * same chat ticket as /api/evan; it refuses with fallback 'local'. */
+        // worker/guard/goal.js wants the same visitor and chat ticket as /api/evan.
         const h = headers() ?? {}
         const res = await f(url, {
           method: 'POST',
@@ -140,7 +108,6 @@ export function remotePlanner({
         heldAt401 = res.status === 401 ? JSON.stringify(h) : null
         if (!res.ok) {
           failures++
-          /* 429: the limiter said so; respect Retry-After. 503: no brain. */
           const retry = Number(res.headers?.get?.('retry-after')) || 0
           backoffUntil = clock() + Math.max(retry * 1000, Math.min(120_000, 5000 * 2 ** failures))
           return null

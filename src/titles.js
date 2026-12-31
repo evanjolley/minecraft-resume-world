@@ -1,29 +1,14 @@
 /*
- * Titles, subtitles and the action bar, from Gui.renderTitle and
- * Gui.renderOverlayMessage, plus the /title command that drives them.
- *
- * Geometry, in GUI pixels:
- *   title     drawn at 4x scale, centred, at y -10 of the scaled space
- *             around the screen centre, so its top sits 40 above centre
- *   subtitle  2x scale, y 5, so 10 below centre
- *   action    1x, centred, its baseline box at height - 68
- * Timing, in ticks: titles default to fade-in 10, stay 70, fade-out 20, and
- * the action bar lives 60 ticks with alpha = remaining * 255 / 20, so it is
- * solid until the last second and fades across it.
- *
- * The element sizes are in base-scale-2 CSS pixels and the containers carry
- * the GUI Scale zoom, the same as the HUD.
+ * Titles, subtitles and the action bar (Gui.renderTitle, Gui.renderOverlayMessage) plus /title.
+ * GUI pixels: title 4x scale at y -10, subtitle 2x at y 5, action bar at height - 68.
+ * Ticks: title 10/70/20; action bar 60 ticks, alpha = remaining * 255 / 20.
  */
 
 const TITLE_DEFAULTS = { fadeIn: 10, stay: 70, fadeOut: 20 }
 const ACTIONBAR_TICKS = 60
 const TICK_MS = 50
 
-/*
- * Titles may be plain words or a JSON text component, which is what vanilla
- * takes. Only `text`, `extra` and string arrays are flattened, and `color`
- * on the root is kept.
- */
+// JSON text components: only `text`, `extra`, string arrays and root `color`.
 function parseComponent(raw) {
   const s = String(raw ?? '').trim()
   if (!s) return { text: '', color: null }
@@ -47,7 +32,6 @@ const NAMED = {
 }
 const colorOf = (c) => (c ? NAMED[c] ?? (/^#[0-9a-f]{6}$/i.test(c) ? c : null) : null)
 
-/** Vanilla's time argument: a bare number is ticks, or 1t / 1s / 1d. */
 function parseTicks(tok) {
   const m = /^(\d+(?:\.\d+)?)([tsd]?)$/.exec(String(tok ?? ''))
   if (!m) return null
@@ -69,7 +53,7 @@ export function installTitles(noa) {
 
   let times = { ...TITLE_DEFAULTS }
   let pendingSub = null
-  let shown = null     // { start, fadeIn, stay, fadeOut }
+  let shown = null // { start, fadeIn, stay, fadeOut }
   let actionAt = null
 
   const paint = (el, comp) => {
@@ -92,7 +76,6 @@ export function installTitles(noa) {
   function reset() { clear(); pendingSub = null; times = { ...TITLE_DEFAULTS } }
   function setTimes(fadeIn, stay, fadeOut) { times = { fadeIn, stay, fadeOut } }
 
-  /** Alpha for a title `ticks` in, vanilla's ramp: up, hold, down. */
   function titleAlpha(t, s) {
     const total = s.fadeIn + s.stay + s.fadeOut
     if (t >= total) return 0
@@ -101,8 +84,7 @@ export function installTitles(noa) {
     return 1
   }
 
-  /* Per frame, and per tick as well so a stalled render loop (a hidden
-     tab, a slow software-GL frame) cannot leave a title stuck. */
+  // Also per tick, so a stalled render loop cannot leave a title stuck.
   const update = () => {
     const now = performance.now()
     if (shown) {
@@ -133,12 +115,6 @@ export function installTitles(noa) {
   }
 }
 
-/*
- * /title <targets> clear | reset | title <text> | subtitle <text> |
- * actionbar <text> | times <fadeIn> <stay> <fadeOut>. Single player, so a
- * self selector or the player's own name are the only targets, and the
- * feedback strings are vanilla's.
- */
 export function installTitleCommand(chat, titles, { playerName, isOperator = () => true }) {
   const SELF = new Set(['@s', '@p', '@a', '@r'])
   chat.command('title', 'Shows a title: /title <targets> (title|subtitle|actionbar|times|clear|reset) ...',

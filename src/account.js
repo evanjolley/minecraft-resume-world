@@ -1,45 +1,19 @@
 import { checkNickname } from './nickname.js'
 
 /*
- * THE VISITOR'S SIDE OF IDENTITY: who the server thinks you are.
- *
- * Every visitor is a guest the instant the page loads, with no network call
- * in the way: the world boots, you play. In the background this asks the
- * Worker for a session (POST /api/session), which mints a visitor id and
- * signs it. That id is what AI Evan's memory and a saved world are keyed by
- * (worker/account/session.js has the contract).
- *
- * Signing in is optional and is an UPGRADE, not a second identity: the
- * passkey is registered against the id you already have, so your world and
- * your conversation history are simply still yours, now on every device.
- *
- * WHEN THERE IS NO SERVER, nothing breaks. `vite dev` has no Worker, and a
- * deploy without SESSION_SECRET answers 503. Both leave `online` false, the
- * sign-in button hidden, and everything local still working. The API is only
- * called when `enabled` is true: in production builds, or in dev with
- * VITE_WORLD_API=1 (see vite.config.js for the proxy to `wrangler dev`).
- *
- * The session token is kept in localStorage AND set as an HttpOnly cookie by
- * the server. The cookie is what makes same-origin fetches (AI Evan's
- * /api/agent among them) carry identity with no code at the call site; the
- * localStorage copy is what lets this module send it as a header and know
- * who it is before the first response lands.
+ * Visitor identity. Every visitor starts as a local guest; a session (POST /api/session) is fetched in the
+ * background (worker/account/session.js). Passkey sign-in upgrades the same visitor id. With no server
+ * everything still works locally. The token is in localStorage and an HttpOnly cookie for same-origin fetches.
  */
 
 const TOKEN_KEY = 'world:v1:session'
 const ACCOUNT_KEY = 'world:v1:account'
 
-/*
- * `localStorage['world:api'] = '1'` turns the API on in `vite dev` too, for
- * the browser specs that answer /api/* with page.route instead of running a
- * Worker (test/61). Harmless anywhere: a production build already calls it.
- */
+// `localStorage['world:api'] = '1'` enables the API in `vite dev` for specs that mock /api/* (test/61).
 export const apiEnabled = () => {
   if (import.meta.env?.PROD || import.meta.env?.VITE_WORLD_API === '1') return true
   try { return globalThis.localStorage?.getItem('world:api') === '1' } catch { return false }
 }
-
-/* ---- WebAuthn wire format: the server speaks base64url, the browser ArrayBuffers ---- */
 
 const toBytes = (b64url) => {
   const pad = '='.repeat((4 - (b64url.length % 4)) % 4)
@@ -80,15 +54,10 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
   const listeners = new Set()
   const remembered = (() => { try { return JSON.parse(read(ACCOUNT_KEY) ?? 'null') } catch { return null } })()
   const state = {
-    /** The opaque visitor id, or null until the server has answered once. */
     visitor: remembered?.visitor ?? null,
-    /** Signed in with a passkey. Remembered so boot can wait for the server save. */
     account: remembered?.account === true,
-    /** The server answered and sessions are configured. */
     online: false,
-    /** The server offers sign-in. */
     login: false,
-    /** The nickname the server has stored for an account, if any. */
     nickname: null,
   }
 
@@ -124,20 +93,10 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
 
   let guestToken = null
 
-  /*
-   * Passkey options fetched AHEAD of the tap, for phones.
-   *
-   * iOS Safari only shows the passkey sheet for a navigator.credentials call
-   * made inside the tap that asked for it, and a network round trip between
-   * the tap and the call can use that up. So the touch UI calls prepare()
-   * when the profile panel opens, and the button then reaches
-   * credentials.get with no await in front of it. One use per fetch: the
-   * challenge is single-use on the server, and its token lives 5 minutes
-   * (worker/account/passkey.js), so anything older than 4 is fetched fresh.
-   * Desktop never calls prepare(), so its path is the old one exactly.
-   */
+  // iOS Safari only shows the passkey sheet if credentials.get runs inside the tap, so phones prefetch
+  // options. Challenge tokens live 5 minutes (worker/account/passkey.js), so refetch after 4.
   const WARM_MS = 4 * 60 * 1000
-  const warm = new Map()   // path -> { at, opts }
+  const warm = new Map() // path -> { at, opts }
   const takeWarm = (path) => {
     const w = warm.get(path)
     warm.delete(path)
@@ -150,11 +109,9 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
     state,
     get enabled() { return enabled },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-    /** For other modules' fetches: `fetch(url, { headers: account.authHeaders() })`. */
     authHeaders: headers,
     call,
 
-    /** Ask the server who we are. Never throws; a failure leaves us a local guest. */
     async start() {
       if (!enabled) return state
       try {
@@ -181,7 +138,6 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
       return { ok: true, name: local.name }
     },
 
-    /** Fetch passkey options now so a later tap needs no round trip. Never throws. */
     prepare() {
       if (!enabled || !state.login) return
       for (const path of state.account ? [] : [REGISTER_OPTIONS, LOGIN_OPTIONS]) {
@@ -189,7 +145,6 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
       }
     },
 
-    /** Is a passkey possible in this browser at all? */
     passkeysSupported: () => typeof globalThis.PublicKeyCredential === 'function'
       && !!globalThis.navigator?.credentials?.create,
 
@@ -240,9 +195,7 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
         if (!res.ok) return { ok: false, error: res.data?.error ?? 'That passkey was not recognized.' }
         adopt(res.data)
         const switched = before !== state.visitor
-        /* The guest's own token, kept until the two-worlds choice is made:
-         * cancelling restores it, and This World uses it to prove the
-         * guest's memory may move (worker/account/adopt.js). */
+        // Kept until the two-worlds choice: cancel restores it, This World uses it (worker/account/adopt.js).
         guestToken = switched && !beforeAccount ? beforeToken : null
         return { ok: true, switched }
       } catch (e) {
@@ -257,12 +210,7 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
      * @returns {Promise<{ok: boolean, server: boolean}>} `server` false when
      *   there was no server to ask, which is fine: then nothing was stored there.
      */
-    /**
-     * Cancel a sign-in that switched visitors, before anything was chosen:
-     * back to the guest session from before it, cookie included. The account
-     * token is dropped here and not revoked on the server, since revoking
-     * would sign the account out on every other device too.
-     */
+    // Not revoked on the server, which would sign the account out everywhere.
     async cancelSignIn() {
       const token = guestToken
       guestToken = null
@@ -274,7 +222,6 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
       return { ok: false }
     },
 
-    /** This World: move the guest's AI Evan memory into the account. */
     async adoptGuestMemory() {
       const token = guestToken
       if (!token) return { ok: false }
@@ -294,7 +241,6 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
           else if (res.status !== 503 && res.status !== 401) return { ok: false, server }
         } catch { /* offline: nothing on the server to reach */ }
       }
-      // With a server, adopt() already swapped in the new guest's token.
       if (!server) {
         write(TOKEN_KEY, null)
         write(ACCOUNT_KEY, null)
@@ -304,7 +250,6 @@ export function createAccount({ enabled = apiEnabled(), storage = globalThis.loc
       return { ok: true, server }
     },
 
-    /** Sign out: the server hands back a brand new guest. */
     async logout() {
       try {
         const res = await call('/api/session/logout')

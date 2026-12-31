@@ -1,37 +1,15 @@
-/*
- * NAVIGATION: A* over the voxel grid with Minecraft's movement rules.
- *
- * The same idea as Mindcraft's mineflayer-pathfinder and Baritone, at the size
- * this world needs. A node is a place a 2-tall body can BE with its feet at
- * (x, y, z): standing on something solid, or swimming in water. Edges are the
- * moves a player actually makes:
- *
- *   walk    level neighbour, 8 directions, no corner cutting
- *   up      one block up (a hop), needs headroom above where he stands
- *   drop    down 1-3 blocks onto ground (no fall damage), up to 6 into water
- *   swim    water to water, or climbing out of it onto a 1-block lip
- *   jump    a sprint-jump across a gap: 1-2 blocks level, 1 block up, or
- *           1-2 blocks with a 1-block drop. Cardinal only, clear air above.
- *
- * Pure functions of `solidAt` / `fluidAt` (integer block coordinates), so a
- * spec runs it on a hand-drawn grid with no engine. src/tour.js's findPath is
- * this with swimming and gap jumps switched off, which is what its tests pin.
- *
- * Rejected: a navmesh or baked road graph. Visitors mine and build, and the
- * hub-and-spoke rebuild moves every POI; A* over live voxels never goes stale.
- */
+// A* over voxels with Minecraft's moves: walk (8 dirs, no corner cutting), hop up 1, drop 1-3 (or 6 into water), swim, cardinal sprint-jump gaps.
+// Pure functions of solidAt / fluidAt. tour.js's findPath is this without swimming and gaps.
 
 const DROP_DOWN = 3
 const WATER_DROP = 6
 
-/** Feet at y, solid floor, two blocks of dry air. */
 export function standable(x, y, z, solidAt, fluidAt = () => false) {
   return solidAt(x, y - 1, z) && !fluidAt(x, y - 1, z)
     && !solidAt(x, y, z) && !solidAt(x, y + 1, z)
     && !fluidAt(x, y, z) && !fluidAt(x, y + 1, z)
 }
 
-/** Feet in water at y with no solid block in the body's two cells. */
 function swimmable(x, y, z, solidAt, fluidAt = () => false) {
   return fluidAt(x, y, z) && !solidAt(x, y, z) && !solidAt(x, y + 1, z)
 }
@@ -75,10 +53,6 @@ class Heap {
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
 const CARDINAL = DIRS.slice(0, 4)
 
-/**
- * Where can a body that is at feet height y end up in column (x, z)?
- * Returns { y, move, water } or null. Level first, then up, then down.
- */
 function arrive(x, y, z, solidAt, fluidAt, { swim, fromWater }) {
   if (standable(x, y, z, solidAt, fluidAt)) return { y, move: fromWater ? 'swim' : 'walk', water: false }
   if (swim && swimmable(x, y, z, solidAt, fluidAt)) return { y, move: 'swim', water: true }
@@ -170,14 +144,11 @@ export function findRoute({
       consider(n, nx, a.y, nz, a.move, a.water, step)
     }
 
-    /* Gap jumps: only from dry ground, only straight, only over a real gap. */
     if (gaps && !n.water && !solidAt(n.x, n.y + 2, n.z)) {
       for (const [dx, dz] of CARDINAL) {
         const x1 = n.x + dx
         const z1 = n.z + dz
-        /* Walkable next door means no jump is needed. */
         if (standable(x1, n.y, z1, solidAt, fluidAt)) continue
-        /* A drop of at most 1 next door is also walkable: only jump real holes. */
         if (standable(x1, n.y - 1, z1, solidAt, fluidAt)) continue
         for (let k = 2; k <= 3; k++) {
           let clear = true
@@ -194,7 +165,6 @@ export function findRoute({
             const ly = n.y + dy
             if (dy > 0 && solidAt(lx, ly + 1, lz)) continue
             if (!standable(lx, ly, lz, solidAt, fluidAt)) continue
-            /* Head clearance over the landing for the arc. */
             if (solidAt(lx, Math.max(ly, n.y) + 2, lz) && dy >= 0) continue
             consider(n, lx, ly, lz, 'jump', false, k + 2 + (dy > 0 ? 1 : 0))
             break
@@ -206,7 +176,6 @@ export function findRoute({
   return null
 }
 
-/** Settle a start position onto the nearest node in its own column. */
 function settle(x, y, z, solidAt, fluidAt, swim) {
   if (standable(x, y, z, solidAt, fluidAt)) return { y, water: false }
   if (swim && swimmable(x, y, z, solidAt, fluidAt)) return { y, water: true }
@@ -228,10 +197,6 @@ function unwind(parent, info, k, startK) {
   return out.reverse()
 }
 
-/**
- * Nearest standable cell to a point, searching outward in rings. Used to turn
- * "somewhere near the player" or "a spot by that build" into a real node.
- */
 export function nearestStandable(x, y, z, solidAt, fluidAt, { maxR = 6, dy = 4, accept = () => true } = {}) {
   const bx = Math.floor(x)
   const bz = Math.floor(z)

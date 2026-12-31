@@ -1,17 +1,5 @@
-/*
- * The sky's arithmetic, as Java Edition 1.21 does it. Pure functions of the
- * clock and the weather, so a spec can assert vanilla's numbers outright.
- *
- * Every function here is a port, and the vanilla method it ports is named on
- * it. The one idea that runs through all of them is the CELESTIAL ANGLE:
- * vanilla does not move the sun at a constant rate. DimensionType.timeOfDay
- * bends the clock through a half cosine, so the sun lingers near the top of
- * the sky and hurries across the horizon. The visible result is that day is
- * longer than night. The sun is above the horizon from about tick 23215 to
- * tick 12785, 13570 ticks out of 24000, and at tick 0 it is already about 12
- * degrees up. This world used to drive the sun at a constant rate, which made
- * day and night exactly equal and put sunrise at tick 0.
- */
+// Sky arithmetic as Java 1.21, pure functions of the clock and weather; each names the vanilla method it ports.
+// The celestial angle bends time through a half cosine, so day (about 13570 of 24000 ticks) is longer than night.
 
 const TICKS_PER_DAY = 24000
 
@@ -31,22 +19,14 @@ const BIOME_SKY = [0x78 / 255, 0xa7 / 255, 0xff / 255]
 /** Plains fog. Biome.fogColor 0xC0D8FF. */
 const BIOME_FOG = [0xc0 / 255, 0xd8 / 255, 0xff / 255]
 
-/**
- * DimensionType.timeOfDay. 0 is noon (sun overhead), 0.25 sunset, 0.5
- * midnight, 0.75 sunrise. Takes any tick count, including day counts past
- * the first.
- */
+/** DimensionType.timeOfDay: 0 noon, 0.25 sunset, 0.5 midnight, 0.75 sunrise. */
 export function celestialAngle(dayTime) {
   const d = frac(dayTime / TICKS_PER_DAY - 0.25)
   const e = 0.5 - Math.cos(d * Math.PI) / 2
   return (d * 2 + e) / 3
 }
 
-/**
- * Unit vector toward the sun. The sun rises in the east, which is -X in this
- * world (+X is west; see docs/TERRAIN.md), crosses overhead and sets at +X.
- * The moon is the negation.
- */
+/** Unit vector toward the sun. Rises in the east, -X here (+X is west, docs/TERRAIN.md). Moon is the negation. */
 export function sunDirection(angle) {
   return [Math.sin(angle * TAU), Math.cos(angle * TAU), 0]
 }
@@ -54,11 +34,7 @@ export function sunDirection(angle) {
 /** cos(angle * 2pi) * 2 + 0.5, clamped: the factor the sky, fog and clouds share. */
 const daylight = (angle) => clamp01(Math.cos(angle * TAU) * 2 + 0.5)
 
-/**
- * The weather tint ClientLevel applies to the sky and the clouds: drag the
- * color toward a grey of its own luminance, 60% as bright under rain and 20%
- * under thunder. `weight` is 0.75 for the sky and 0.95 for clouds.
- */
+/** ClientLevel weather tint: toward grey of its own luminance. `weight` 0.75 for sky, 0.95 for clouds. */
 function weatherTint(c, rain, thunder, weight) {
   let out = c
   if (rain > 0) { const g = luma(out) * 0.6; out = mix(out, [g, g, g], rain * weight) }
@@ -66,11 +42,7 @@ function weatherTint(c, rain, thunder, weight) {
   return out
 }
 
-/**
- * ClientLevel.getSkyColor: the top of the dome. Black at midnight, which is
- * vanilla; what keeps a night sky from reading as pure black is the fog color
- * at the horizon and the stars.
- */
+/** ClientLevel.getSkyColor: the top of the dome. */
 export function skyColor(angle, rain = 0, thunder = 0, flash = 0) {
   const f = daylight(angle)
   let c = [BIOME_SKY[0] * f, BIOME_SKY[1] * f, BIOME_SKY[2] * f]
@@ -80,12 +52,7 @@ export function skyColor(angle, rain = 0, thunder = 0, flash = 0) {
   return c
 }
 
-/**
- * FogRenderer.setupColor, without the parts that depend on where the camera
- * looks (the sunrise blend is applied per direction by the dome instead).
- * `renderChunks` is the render distance in Minecraft chunks; vanilla mixes the
- * fog toward the sky color the shorter it is.
- */
+/** FogRenderer.setupColor without view-dependent parts. `renderChunks` is render distance in chunks. */
 export function fogColor(angle, rain = 0, thunder = 0, renderChunks = 8) {
   const f = daylight(angle) * 0.94 + 0.06
   let c = [BIOME_FOG[0] * f, BIOME_FOG[1] * f, BIOME_FOG[2] * f]
@@ -133,10 +100,8 @@ export function skyDarken(angle, rain = 0, thunder = 0) {
   return g * 0.8 + 0.2
 }
 
-/** ClientLevel.getCloudColor. */
 export function cloudColor(angle, rain = 0, thunder = 0) {
   const f = daylight(angle)
-  // Vanilla's order: rain greys the white, daylight scales it, thunder last.
   const c = weatherTint([1, 1, 1], rain, 0, 0.95)
   return weatherTint([c[0] * (f * 0.9 + 0.1), c[1] * (f * 0.9 + 0.1), c[2] * (f * 0.85 + 0.15)],
     0, thunder, 0.95)

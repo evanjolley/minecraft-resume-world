@@ -1,29 +1,6 @@
-/*
- * The title screen, laid out as Java Edition 1.21's TitleScreen.
- *
- * Everything is placed in GUI pixels and multiplied by the GUI scale, the
- * same scale the HUD and pause menu use (settings.effectiveGuiScale), so a
- * 854 x 480 window at scale 2 puts every button where Java puts it:
- *
- *   logo         256 wide at y 30, centred           (LogoRenderer)
- *   splash       centred on (w/2 + 123, 69), -20 deg (SplashRenderer)
- *   full rows    200 x 20 at w/2 - 100, y = h/4 + 48, then +24, +48
- *   last row     y = h/4 + 48 + 84: 20 x 20 icon at w/2 - 124, 98 x 20 at
- *                w/2 - 100 and w/2 + 2, 20 x 20 icon at w/2 + 104
- *   corners      version at (2, h - 10), the other line right-aligned
- *
- * The background is the live world, not a panorama image: the engine is
- * already booting behind this screen, so the camera just turns slowly at the
- * player's spawn (pitch 10 degrees down, Java's PanoramaRenderer) under a
- * slight blur. That also means the world is loaded by the time you press
- * Play. On a GPU that cannot hold 20 fps it captures one frame, pauses the
- * engine and shows the still instead.
- *
- * Copy lives in src/titleContent.js; splash lines in src/splashes.js.
- *
- * `?play` in the URL skips the screen (the test suite boots with it), and
- * `?panorama=static` forces the still-frame fallback.
- */
+// Title screen laid out as Java 1.21's TitleScreen, in GUI pixels times settings.effectiveGuiScale.
+// The background is the live world turning at spawn (PanoramaRenderer pitch 10 degrees); under 20 fps it
+// falls back to a still. `?play` skips the screen, `?panorama=static` forces the still.
 import { settings, effectiveGuiScale } from './settings.js'
 import { TOUCH_UI, IS_IOS } from './touchUi.js'
 import { TITLE, SCREENS } from './titleContent.js'
@@ -37,7 +14,6 @@ const FORCE_STATIC = params.get('panorama') === 'static'
 const SPIN = (2 * Math.PI) / 90   // radians per second: one turn in 90 s
 const PITCH = (10 * Math.PI) / 180
 
-/** Java's TitleScreen rectangles at GUI size w x h, in GUI pixels. */
 function titleLayout(w, h) {
   /*
    * Under Java's 240 GUI px minimum height (landscape phones) Java would run
@@ -192,7 +168,6 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
     .then((s) => { logoSize = s; place() })
     .catch(() => {})
 
-  /* ---- layout ---- */
   let scale = 2
   let splashFit = 1
   function place() {
@@ -234,7 +209,6 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
   window.addEventListener('resize', () => { place(); if (isOpen()) setSplash(splashText.textContent) })
   settings.onChange((k) => { if (k === 'guiScale') place() })
 
-  /* ---- the panorama: the live world, turning ---- */
   let saved = null
   let spinning = false
   let lastT = 0
@@ -281,7 +255,6 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
     noa.on('afterRender', grab)
   }
 
-  /* ---- open / close ---- */
   const isOpen = () => !root.classList.contains('hidden')
   function show() {
     root.classList.remove('hidden')
@@ -327,13 +300,11 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
     }
   }
 
-  /** Back to this screen from a sub-screen (Options, Privacy). */
   function back() {
     if (!isOpen()) return
     root.focus({ preventScroll: true })
   }
 
-  /* ---- the placeholder screens ---- */
   let panelKey = null
   function openPanel(key) {
     const def = SCREENS[key]
@@ -384,7 +355,6 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
     e.preventDefault()
   }, true)
 
-  /* Save and Quit to Title, from the pause menu. */
   menu.setQuitToTitle(() => {
     try { persist?.saveLocal?.(); persist?.sync?.({ keepalive: true }) } catch { /* best effort */ }
     show()

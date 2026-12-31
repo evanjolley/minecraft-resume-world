@@ -1,37 +1,8 @@
 /*
- * ORIENTED FULL CUBES: which texture, turned which way, lands on each face of
- * a furnace facing east, a log lying along x, a glazed terracotta facing west.
- *
- * Vanilla does this with a model (per-face texture, uv flip, `rotation`) and a
- * blockstate that turns the whole model by `x` and `y` in 90 degree steps.
- * Without `uvlock` the textures turn WITH the faces, so a log lying along z
- * shows its bark turned 90 degrees on top and a glazed terracotta's pattern
- * spins with its facing.
- *
- * noa's terrain mesher draws every cube face with one fixed texture frame and
- * no per-face rotation, so a turned face is a turned COPY of the texture: a
- * derived material named `<texture>__o<code>`, built by
- * scripts/build-textures.mjs from the MATERIAL_RECIPES entry `{ base, orient }`.
- * Rejected: registering oriented cubes as non-cube shapes (buildShapeMesh can
- * rotate UVs per face), which would cost face culling, AO and greedy meshing
- * on every furnace and log in the world.
- *
- * Everything here is in MINECRAFT coordinates (east = +x, south = +z). This
- * world's +x is west, but noa's six face slots are named by compass in
- * blocks.js (faceMaterials), so the compass is all that crosses over.
- *
- * A face's texture FRAME is [u, v]: the world direction texture columns run
- * along (left to right) and rows run along (top to bottom), seen from outside.
- *
- * VANILLA frames are BlockElement's default UVs: up [from.x, from.z] puts the
- * image top at north; down [from.x, 16 - to.z] puts it at south; the sides
- * are upright with columns running left to right as seen from outside.
- *
- * NOA frames come from terrainMesher.js addPositionValues/addUVs (v = 0 is
- * image row 0, checked by grass_block_side drawing its fringe on top). They
- * match vanilla on five faces; on the UP face noa draws the image turned 180
- * degrees (top row at south, columns running west). test/136-block-facing
- * pins that with a screenshot of an observer's arrow.
+ * Oriented full cubes. noa has no per-face texture rotation, so a turned face is a turned copy
+ * `<texture>__o<code>` built by scripts/build-textures.mjs. Coordinates here are Minecraft's (east = +x, south = +z).
+ * A face frame is [u, v]: the world directions texture columns and rows run along, seen from outside.
+ * noa matches vanilla's frames except UP, which it draws turned 180 (test/136-block-facing).
  */
 
 const E = [1, 0, 0], W = [-1, 0, 0], U = [0, 1, 0], D = [0, -1, 0], S = [0, 0, 1], N = [0, 0, -1]
@@ -46,25 +17,18 @@ const neg = (a) => a.map(x => -x || 0)
 const eq = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
 const faceOf = (n) => Object.keys(NORMAL).find(f => eq(NORMAL[f], n))
 
-/* Blockstate turns, Minecraft's: y = 90 takes north to east (clockwise seen
- * from above), x = 90 takes north to down (observer facing=down is x 90). */
+// Minecraft turns: y 90 takes north to east, x 90 takes north to down.
 const turnY = ([x, y, z]) => [-z || 0, y, x]
 const turnX = ([x, y, z]) => [x, z, -y || 0]
 const times = (f, deg, v) => { for (let i = 0; i < ((deg / 90) % 4 + 4) % 4; i++) v = f(v); return v }
 
-/*
- * Orientation codes: how a wanted frame [u', v'] reads in noa's frame [Uf, Vf].
- * Each of u', v' is one of +Uf (a), -Uf (b), +Vf (c), -Vf (d). 'ac' is "as
- * drawn", which needs no copy. Lower case only, because the code ends up in a
- * file name and macOS file systems ignore case.
- */
+// Codes a/b/c/d = +Uf/-Uf/+Vf/-Vf. Lower case because macOS file names ignore case.
 function codeFor(face, [u, v]) {
   const [Uf, Vf] = NOA_FRAME[face]
   const sym = (x) => eq(x, Uf) ? 'a' : eq(x, neg(Uf)) ? 'b' : eq(x, Vf) ? 'c' : eq(x, neg(Vf)) ? 'd' : '?'
   return sym(u) + sym(v)
 }
 
-/** Derived oriented texture name -> { base, orient }, for MATERIAL_RECIPES. */
 export const ORIENTED_TEXTURES = new Map()
 
 const orientedName = (tex, code) => {
@@ -102,18 +66,13 @@ export function orientCube(model, { x = 0, y = 0 } = {}) {
   return out
 }
 
-/** Model builders for the vanilla parents these blocks use. */
 export const MODELS = {
-  /* orientable / orientable_with_bottom: front on north. */
   orientable: ({ top, bottom = top, side, front }) =>
     ({ up: top, down: bottom, north: front, south: side, east: side, west: side }),
-  /* orientable_vertical (dispenser_vertical): front on top, side elsewhere. */
   vertical: ({ side, front }) =>
     ({ up: front, down: side, north: side, south: side, east: side, west: side }),
-  /* cube_column / cube_bottom_top */
   column: ({ top, bottom = top, side }) =>
     ({ up: top, down: bottom, north: side, south: side, east: side, west: side }),
-  /* cube_column_horizontal: the end on up (turned 180) and down. */
   columnHorizontal: ({ top, bottom = top, side }) => ({
     up: { tex: top, rot: 180 }, down: bottom, north: side, south: side, east: side, west: side,
   }),
@@ -141,10 +100,7 @@ export const MODELS = {
   }),
 }
 
-/*
- * Blockstate turns per state, read from the 1.21.8 blockstates/ (not copied:
- * these are the x/y numbers only).
- */
+// x/y numbers from the 1.21.8 blockstates.
 export const HORIZONTAL_TURNS = { north: { y: 0 }, east: { y: 90 }, south: { y: 180 }, west: { y: 270 } }
 /* glazed terracotta's model is drawn facing south */
 export const GLAZED_TURNS = { south: { y: 0 }, west: { y: 90 }, north: { y: 180 }, east: { y: 270 } }
@@ -159,13 +115,7 @@ export const BARREL_TURNS = {
 }
 export const AXIS_TURNS = { y: {}, z: { x: 90 }, x: { x: 90, y: 90 } }
 
-/* ------------------------------------------------------------------ *
- * Placement: vanilla's getStateForPlacement, from the camera.
- * ------------------------------------------------------------------ */
-
-/** The compass name of the camera's look direction, horizontal or not
- *  (Direction.orderedByNearest(entity)[0]). noa heading 0 looks +z = south,
- *  positive pitch looks down. */
+/** Direction.orderedByNearest(entity)[0]. noa heading 0 looks +z = south; positive pitch looks down. */
 export function nearestLookingDirection(heading, pitch) {
   const h = Math.cos(pitch)
   const look = [Math.sin(heading) * h, -Math.sin(pitch), Math.cos(heading) * h]

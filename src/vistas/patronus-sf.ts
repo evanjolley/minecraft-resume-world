@@ -1,9 +1,4 @@
-/*
- * The bay as a postcard from the lookout on 33 New Montgomery: the Golden
- * Gate, Alcatraz, Coit Tower, the Bay Bridge, Marin and the East Bay.
- * Composed, not mapped: the skyline blocks the real bearings, so each
- * landmark sits where the deck sees it best (Evan's call, 2026-12-31).
- */
+// The bay from 33 New Montgomery, composed rather than mapped (the skyline blocks the real bearings).
 import type { Kit, Part, VistaDef, V3 } from '../vista'
 
 const ORANGE = '#F04A00'
@@ -14,11 +9,9 @@ const DRY = '#9A8F5E'
 const WARM = '#FFC873'
 const FACADES = ['#E8E0CC', '#D9CBB0', '#F2EEE6', '#C9B79C', '#B9A88C', '#E4D6BE']
 
-/** A rounded hill: rings from base radius to a soft top. */
 const hill = (k: Kit, x: number, z: number, r: number, h: number, color: string, squash = 1): Part =>
   k.loft(x, z, [0, 0.35, 0.7, 0.92, 1].map(t => ({ y: h * Math.sin(t * Math.PI / 2) ** 1.5, rx: r * (1 - t * 0.85), rz: r * squash * (1 - t * 0.85) })), 10, color)
 
-/** Cream and white SF blocks on a hill, with rows of lit windows. */
 function blocks(k: Kit, rand: () => number, n: number, r: number, base: (x: number, z: number) => number): Part[] {
   const out: Part[] = []
   for (let i = 0; i < n; i++) {
@@ -44,7 +37,6 @@ function ggTower(k: Kit, x: number): Part[] {
   return out
 }
 
-/** A sagging cable from a to b, lowest point `low` at mid span. */
 function cable(k: Kit, a: V3, b: V3, low: number, r: number, color: string, segs = 14): Part[] {
   const at = (t: number): V3 => {
     const sag = 4 * t * (1 - t)
@@ -68,7 +60,6 @@ function goldenGate(k: Kit): Part[] {
     }
     for (let x = -A + 40; x < A; x += 45) out.push(k.light(x, deck + 6, z, 3, '#FFD27A', 'steady'))
   }
-  // Headlands at both ends, and the tower footings.
   out.push(hill(k, -A - 80, 0, 170, 90, HILL), hill(k, A + 90, 0, 200, 120, DRY))
   for (const x of [-T, T]) out.push(k.box(x, 0, 0, 30, 12, 50, '#8F8F8F'))
   return out
@@ -127,7 +118,6 @@ function bayBridge(k: Kit): Part[] {
 function bay(k: Kit): Part[] {
   const out: Part[] = []
   for (let x = -1800; x < 1800; x += 300) for (let z = -1800; z < 1800; z += 300) out.push(k.box(x + 150, -2.6, z + 150, 300, 2, 300, WATER))
-  // The plot sits at the bay's south-west shore; the land stays under the voxel horizon.
   out.push(k.box(500, -2.4, 500, 1150, 2.2, 1150, LAND))
   return out
 }

@@ -3,30 +3,9 @@ import { BEHAVIOURS, spotNear } from './behaviours.js'
 import { localPlan, remotePlanner, signature, shouldThink } from './planner.js'
 import { validateGoal } from './goalMenu.js'
 
-/*
- * AI EVAN'S MIND: the loop that ties the goal layer to the behaviour layer.
- *
- * Generative Agents' observe -> plan -> act, at game speed:
- *
- *   every tick   observe the visitor (moved? idle? teleported? arrived at a
- *                POI? standing on top of me?), run the current behaviour,
- *                hand the motor's controls to npc.js's driver seat.
- *   on events    and at most every THINK_EVERY_MS otherwise, build a compact
- *                summary and pick the next goal. Local rules answer at once;
- *                the remote planner (if on) is asked in the background and
- *                its answer replaces the local pick when it arrives valid.
- *
- * It runs inside npc.js's tick, through setDrive. npc.js already lets a
- * walkTo in flight win over the drive, but that is not enough for a tool
- * walk or a tour: take_to_place pauses BETWEEN its legs (waiting for the
- * visitor, the 600 ms after a trip) and in those gaps the mind used to grab
- * the legs, react to the trip as a "player_teleported" event and walk him
- * off. So the tool layer takes a HOLD (hold(), or during()) for the whole
- * tool call plus a short linger while he talks about the stop. While any
- * hold is out the mind does nothing at all: no observing, no thinking, no
- * personal-space sidestep, remote answers dropped. When the last hold goes
- * it starts fresh, like start(), and picks a new goal at once.
- */
+// AI Evan's mind: observe every tick, plan on events or every THINK_EVERY_MS (local rules at once, remote
+// planner in the background), act through npc.js setDrive. Tool calls and talking take a hold; while any hold
+// is out the mind does nothing, and when the last is released it starts fresh.
 
 const TOO_CLOSE = 1.1
 const SIDESTEP_RETRY_MS = 800
@@ -74,8 +53,7 @@ export function createEvanMind({
   }
   const held = () => state.holds.size > 0
 
-  /* Fresh observations, as after start(): where the visitor went while he
-   * was held is not news to react to. */
+  // Where the visitor went during a hold is not news.
   function resetObservations() {
     state.player.last = null
     state.player.idleS = 0
@@ -83,12 +61,7 @@ export function createEvanMind({
     state.tooCloseAt = -Infinity
   }
 
-  /**
-   * Take the legs away from the mind until the returned release() is called.
-   * Holds stack (a walk_to inside a tour is fine); release is idempotent.
-   * `linger` ms keeps the hold a little longer after release, so he stays at
-   * the tour stop while the reply about it is still being said.
-   */
+  /** Take the legs from the mind until release(). Holds stack; `linger` keeps it briefly after release. */
   function hold(reason = 'tool') {
     const first = !held()
     state.holds.set(reason, (state.holds.get(reason) ?? 0) + 1)
@@ -194,13 +167,7 @@ export function createEvanMind({
     const urgent = state.events.some((e) => e === 'player_spoke' || e === 'player_teleported')
     state.events = []
     const useRemote = remote && (remote.available ?? true)
-    /*
-     * Local answer NOW when something urgent happened, when he has nothing to
-     * do, or when there is no remote planner: he never stands frozen waiting
-     * on a network. Otherwise he carries on with the current goal and the
-     * model's pick replaces it when it lands (local if it does not), so a
-     * remote answer does not visibly flip a goal the rules just chose.
-     */
+    // Answer locally at once when urgent, idle, or without a remote planner, so he never freezes on the network.
     const idle = !state.goal || state.goal.status !== 'running'
     if (!useRemote || urgent || idle) adopt(localPlan(s, random), 'local')
     if (useRemote && !state.thinking) {
@@ -239,17 +206,11 @@ export function createEvanMind({
     return d
   }
 
-  /* The hold this mind takes on itself while he talks (npc.busyTalking). */
   let talkRelease = null
 
   function tick(secs) {
     if (!state.running) return null
-    /*
-     * HE TALKS STANDING STILL. While a reply is in flight or his lines are
-     * being typed and said (npc.js TALK_BEAT_MS), the mind is held like a
-     * tool holds it: no goals, no wandering, no sidestep, no look targets.
-     * The same hold, so his goal is yielded and re-thought when he is done.
-     */
+    // He talks standing still: the mind is held while a reply is in flight or being said.
     const talking = !!npc.busyTalking
     if (talking && !talkRelease) { talkRelease = hold('talking'); npc.lookAt(null) }
     else if (!talking && talkRelease) { const r = talkRelease; talkRelease = null; r() }
@@ -262,13 +223,7 @@ export function createEvanMind({
     }
     think()
 
-    /* Personal space, always on: if the visitor is standing in him and he
-     * is not mid-route, he steps aside rather than being pushed through. */
-    /* One try per SIDESTEP_RETRY_MS: a cornered try (no spot, or only one
-     * round a wall) used to re-run every tick, an A* per frame and a new
-     * random direction each time, which read as him being shoved about.
-     * A spot whose route is a detour is refused: crowded in a corridor he
-     * stays put rather than going round a wall to get away. */
+    // Personal space: step aside if the visitor stands in him. One try per SIDESTEP_RETRY_MS, and no detours.
     const now = clock()
     if (d < TOO_CLOSE && !motor.busy && now - state.sidestepAt > SIDESTEP_RETRY_MS) {
       state.sidestepAt = now
@@ -291,9 +246,7 @@ export function createEvanMind({
     start() {
       if (state.running) return
       state.running = true
-      /* Observations from before a stop are stale: the visitor may be
-       * anywhere now, and reading that gap as a teleport on the first tick
-       * would override whatever goal is set right after start(). */
+      // Reset observations so the gap since stop() does not read as a teleport.
       resetObservations()
       npc.setDrive((secs) => tick(secs))
     },
@@ -304,21 +257,17 @@ export function createEvanMind({
       npc.setDrive(null)
       npc.lookAt(null)
     },
-    /** The visitor said something (to him, or in chat). */
     heard(text) {
       state.chat.push(String(text ?? '').slice(0, 120))
       if (state.chat.length > 6) state.chat.shift()
       emit('player_spoke')
     },
-    /** Any other world event, e.g. 'player_teleported' from the hub module. */
     event: emit,
-    /** Put him down beside the visitor (a trip he came on with them). */
     joinPlayer: () => ctx.relocateNear(playerPos()),
-    /** Force a goal (console, specs, or a chat tool later). Refused while held. */
+    /** Force a goal. Refused while held. */
     setGoal: (g, source = 'manual') => !held() && adopt(g, source),
     hold,
-    /** Run `fn` (a tool walk, a tour stop) with the mind held, then release
-     *  after `linger` ms. Released on a throw too. */
+    /** Run `fn` with the mind held, then release after `linger` ms (also on throw). */
     async during(reason, fn, { linger = 0 } = {}) {
       const release = hold(reason)
       try {
@@ -326,9 +275,7 @@ export function createEvanMind({
         release({ linger })
         return out
       } catch (err) {
-        /* The conversation ended under the tool (npc.js endConversation):
-         * there is no reply coming about the stop to stand still for, so
-         * the mind gets him back after a beat rather than the full linger. */
+        // Conversation ended under the tool: shorten the linger.
         release({ linger: err?.name === 'AbortError' ? Math.min(linger, ABORT_LINGER_MS) : linger })
         throw err
       }

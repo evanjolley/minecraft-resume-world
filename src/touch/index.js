@@ -1,43 +1,10 @@
 import { TOUCH_CSS } from './style.js'
 
-/*
- * Touch controls, laid out like Minecraft Bedrock's phone defaults.
- *
- * Loaded ONLY on a touch-first device (main.js lazy-imports this folder behind
- * a `pointer: coarse` check), so desktop never downloads, parses or runs any of
- * it and desktop behaviour is untouched by construction.
- *
- * HOW INPUT REACHES THE GAME. Every gameplay action already has a noa binding
- * (forward, jump, sneak, sprint, fire, alt-fire...) and every rule worth having
- * -- double-tap-forward sprint, double-tap-jump flight, hold-to-break with the
- * crack overlay, right-click use of travel signs -- hangs off those bindings'
- * down/up events. So a button here does not reimplement any of that: it binds
- * a VIRTUAL key code ("TouchJump") to the same action and dispatches a
- * synthetic keydown/keyup for it on `window`, which is where game-inputs
- * listens. The desktop code paths then run unchanged.
- *   Rejected: writing `noa.inputs.state.jump = true` directly. game-inputs
- *   keeps press counts and emits the down/up events from its own key handler;
- *   poking `state` skips both, which is exactly what breaks double-tap.
- *
- * HOW LOOKING WORKS. A drag adds to `noa.inputs.pointerState.dx/dy`, the same
- * accumulator mouse movement feeds, so inputLock's "zero sensitivity while a
- * screen is up" keeps working. Pointer lock is switched off on touch (there is
- * no cursor to capture) and noa's "no look outside pointer lock" multiplier is
- * set to 1 so the camera still turns.
- *
- * HOW AIMING WORKS. In "touch" aim mode (Bedrock's default) a tap or hold acts
- * on whatever is under the finger, not under the screen centre. noa and
- * targeting.js both pick along `noa.camera.getDirection()` when no direction is
- * given, so that one method is wrapped to return the finger's ray while a tap
- * or hold is live. The highlight, the crack overlay, placement and sign use all
- * follow for free. "Crosshair" mode leaves it alone.
- *
- * HIT TESTING IS GEOMETRIC. One full-screen layer takes every touch and decides
- * by position what it is (d-pad, jump, hotbar, world). Per-button DOM listeners
- * would each need their own multi-touch bookkeeping, and a finger sliding from
- * one d-pad arrow to the next would not move between elements at all (touch
- * events stay with the element they started on).
- */
+// Touch controls laid out like Bedrock's phone defaults; lazy-loaded only on `pointer: coarse`.
+// Buttons dispatch synthetic keydown/keyup for virtual key codes bound to existing noa actions, so desktop
+// rules (double-tap sprint, flight, hold to break) run unchanged; writing inputs.state would skip the events.
+// In touch aim mode noa.camera.getDirection is wrapped to return the finger's ray.
+// One full-screen layer hit-tests by position because touch events stay with their starting element.
 
 const VIRTUAL = {
   forward: 'TouchForward', backward: 'TouchBackward', left: 'TouchLeft', right: 'TouchRight',
@@ -48,15 +15,10 @@ const VIRTUAL = {
 const STORE_KEY = 'world.touch.v1'
 const DEFAULTS = { layout: 'dpad', aim: 'touch', sensitivity: 1 }
 
-/** Finger travel (px) before a world touch is a look-drag rather than a tap. */
 const MOVE_SLOP = 10
-/** Hold this long without moving and a world touch starts breaking. */
 const HOLD_MS = 280
-/** Hold a hotbar slot this long to drop the item in it (Bedrock). */
 const DROP_HOLD_MS = 450
-/** Degrees of turn per px of drag at sensitivity 1. */
 const DEG_PER_PX = 0.25
-/** Reach for tapping AI Evan; vanilla interaction reach. */
 const TALK_REACH = 6
 
 export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = () => {}, holdUses = () => false }) {
@@ -65,7 +27,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   style.textContent = TOUCH_CSS
   document.head.appendChild(style)
 
-  /* ---------------- settings ---------------- */
   let opts = { ...DEFAULTS }
   try { Object.assign(opts, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')) } catch { /* corrupt: defaults */ }
   const setOption = (k, v) => {
@@ -74,22 +35,13 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     applyOptions()
   }
 
-  /*
-   * Look without pointer lock. mobileUi.js already makes pointer lock a
-   * no-op on phones; noa then multiplies look input by this (default 0)
-   * because it assumes no lock means no game, so it has to be 1 here.
-   */
+  // noa zeroes look input outside pointer lock unless this is 1.
   noa.camera.sensitivityMultOutsidePointerlock = 1
 
-  /* ---------------- virtual keys ---------------- */
   const held = new Set()
   function press(action, down) {
     const code = VIRTUAL[action]
-    /*
-     * Re-bind if needed, every press. inventory.js unbinds and rebinds
-     * alt-fire, and the Key Binds screen does the same for anything it
-     * remaps, and unbind() strips EVERY code from an action -- ours too.
-     */
+    // Re-bind each press: inventory.js and Key Binds call unbind(), which strips our codes too.
     if (!noa.inputs._keyBindmap[code]?.includes(action)) noa.inputs.bind(action, code)
     if (held.has(action) === down) return
     if (down) held.add(action); else held.delete(action)
@@ -102,7 +54,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     target.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true }))
   }
 
-  /* ---------------- DOM ---------------- */
   const el = (cls, parent, text = '') => {
     const e = document.createElement('div')
     e.className = cls
@@ -115,7 +66,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   document.body.appendChild(layer)
 
   const dpad = el('tc-dpad', layer)
-  // Row-major 3x3. Diagonals show only while forward is held, as in Bedrock.
   const DPAD = [
     ['ul', '\u25e4'], ['up', '\u25b2'], ['ur', '\u25e5'],
     ['left', '\u25c0'], ['sneak', '\u25cf'], ['right', '\u25b6'],
@@ -140,21 +90,9 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   const flyDown = el('tc-btn hidden', right, '\u25bc')
   flyDown.style.cssText = 'right:0;bottom:0;width:100%;height:48%'
 
-  /*
-   * Chat, pause, the inventory button, hotbar taps and the close button on
-   * screens are mobileUi.js's (the same Pocket Edition places). This layer
-   * sits UNDER them -- see the z-index note in style.js -- so their buttons
-   * get their own taps and everything else falls through to here.
-   */
+  // Chat, pause, inventory and hotbar taps belong to mobileUi.js, layered above this one (see style.js).
 
-  /* ---------------- measured boxes ---------------- */
-  /*
-   * Control and canvas boxes, measured once and kept until the layout can
-   * have changed (resize, rotation, a layout option, a screen closing).
-   * Every touchmove used to read them fresh, and a read right after the
-   * previous move's class toggle forces a synchronous layout per move; a
-   * held touch-aimed break read the canvas box every frame.
-   */
+  // Boxes are measured once per layout change; reading them on every touchmove forced a layout per move.
   let rects = null
   const box = (k) => {
     if (!rects) {
@@ -169,7 +107,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   window.addEventListener('resize', remeasure, { passive: true })
   window.visualViewport?.addEventListener('resize', remeasure, { passive: true })
 
-  /* ---------------- options ---------------- */
   function applyOptions() {
     rects = null
     dpad.style.display = opts.layout === 'dpad' ? '' : 'none'
@@ -178,7 +115,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   }
   applyOptions()
 
-  // The settings live behind a pause-menu entry, where Options already lives.
   const pauseButtons = document.getElementById('pause-buttons')
   if (pauseButtons) {
     const row = document.createElement('div')
@@ -210,17 +146,11 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     document.body.appendChild(wrap)
   }
 
-  /* ---------------- geometry ---------------- */
-
   const inRect = (r, x, y, pad = 0) =>
     r && r.width > 0 && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad
   const hotbarEl = document.getElementById('hotbar')
 
-  /*
-   * Hold a hotbar slot to drop what is in it, Bedrock's gesture. mobileUi.js
-   * selects the slot on the same touchstart; its stopPropagation does not
-   * stop a second listener on the same element, so this one still runs.
-   */
+  // Hold a hotbar slot to drop (Bedrock). mobileUi.js's stopPropagation does not stop this second listener.
   let dropTimer = 0
   hotbarEl?.addEventListener('touchstart', () => {
     clearTimeout(dropTimer)
@@ -230,7 +160,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     hotbarEl?.addEventListener(t, () => clearTimeout(dropTimer), { passive: true })
   }
 
-  /* ---------------- aim ---------------- */
   let aimDir = null
   const cam = noa.camera
   const ownDirection = cam.getDirection
@@ -244,7 +173,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     const ny = (1 - (y - r.top) / r.height * 2) * t
     const h = cam.heading, p = cam.pitch
     const sh = Math.sin(h), chh = Math.cos(h), sp = Math.sin(p), cp = Math.cos(p)
-    // forward + right * nx + up * ny; pitch is positive looking DOWN in noa.
+    // Pitch is positive looking down in noa.
     out[0] = sh * cp + chh * nx + sh * sp * ny
     out[1] = -sp + cp * ny
     out[2] = chh * cp - sh * nx + chh * sp * ny
@@ -270,7 +199,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     return t0
   }
 
-  /* ---------------- state ---------------- */
   let moveTouch = null    // { id, kind: 'dpad'|'stick' }
   let sneakToggled = false
   const rightTouches = new Map() // id -> action ('jump' | 'sneak')
@@ -285,7 +213,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     dpadBtn.right.classList.toggle('on', r && !f)
     dpadBtn.ul.classList.toggle('on', f && l)
     dpadBtn.ur.classList.toggle('on', f && r)
-    // Bedrock shows the diagonals only while you are already going forward.
     dpad.classList.toggle('fwd', f)
   }
 
@@ -308,7 +235,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     knob.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`
     const dead = m < 0.25
     setDir(!dead && dy < -0.38, !dead && dy > 0.38, !dead && dx < -0.38, !dead && dx > 0.38)
-    // Pushing the stick to its rim while going forward sprints.
     press('sprint', !dead && m >= 0.95 && dy < -0.38)
   }
 
@@ -330,15 +256,8 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     press('sneak', down)
   }
 
-  /*
-   * Turn the camera by a drag. Written straight to heading and pitch rather
-   * than fed through pointerState.dx/dy: noa's camera has a "bugFix" that
-   * throws away any frame whose dx is over 400 units and 4x the last one,
-   * meant for a pointer-lock glitch, and a quick swipe on a slow frame
-   * crosses it (WebKit did, every time). noa still recomputes the direction
-   * vector on the next render, because sensitivityMultOutsidePointerlock is 1.
-   * Gated on sensitivityMult, which inputLock zeroes while a screen is up.
-   */
+  // Write heading and pitch directly: noa's camera discards a frame whose dx is over 400 and 4x the last,
+  // which a fast swipe on a slow frame trips. Gated on sensitivityMult, which inputLock zeroes.
   function look(dxPx, dyPx) {
     if (!cam.sensitivityMult) return
     const rad = DEG_PER_PX * opts.sensitivity * Math.PI / 180
@@ -349,15 +268,9 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   }
 
 
-  /* ---------------- world taps ---------------- */
   const touchAim = () => opts.aim === 'touch'
 
-  /*
-   * A hold breaks, unless the hand holds something you use by holding:
-   * food and drinkable potions, which Bedrock eats or drinks while a finger
-   * stays down anywhere on the world. food.js and potions.js both cancel the
-   * moment alt-fire is up, so a tap could never finish one.
-   */
+  // Food and drinkable potions are used by holding (Bedrock); otherwise a hold breaks.
   let holdAction = 'fire'
   function startHold(id) {
     const w = world.get(id)
@@ -376,12 +289,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     aimDir = null
   }
 
-  /**
-   * A tap. AI Evan under the finger opens chat with him; anything else is a
-   * right click on what the finger is over: open a table, use a travel sign,
-   * place a block. The click waits one tick so noa has re-picked its target
-   * along the finger's ray before interact.js reads `noa.targetedBlock`.
-   */
+  /** A tap: talk to AI Evan, or right-click what the finger is over, one tick later so noa has re-picked. */
   function tap(x, y) {
     const dir = touchAim() ? screenRay(x, y) : ownDirection.call(cam)
     const eye = [...cam.getTargetPosition()]
@@ -403,14 +311,12 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     })
   }
 
-  /* ---------------- touch routing ---------------- */
   function onStart(e) {
     e.preventDefault()
     for (const t of e.changedTouches) {
       const { clientX: x, clientY: y, identifier: id } = t
       if (layer.classList.contains('screen-open')) continue
 
-      // Jump / fly buttons.
       if (inRect(box('right'), x, y, 12)) {
         let action = 'jump'
         if (flight?.flying) action = y > box('right').top + box('right').height / 2 ? 'sneak' : 'jump'
@@ -420,7 +326,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
         ;(action === 'sneak' ? flyDown : (flight?.flying ? flyUp : jumpBtn)).classList.add('on')
         continue
       }
-      // Movement control.
       if (!moveTouch) {
         if (opts.layout === 'dpad' && inRect(box('dpad'), x, y, 8)) {
           moveTouch = { id, kind: 'dpad' }
@@ -436,7 +341,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
           continue
         }
       }
-      // Everything else is the world: look, tap, hold.
       const w = { x0: x, y0: y, x, y, t0: e.timeStamp, mode: 'pending', timer: 0 }
       w.timer = setTimeout(() => { if (w.mode === 'pending') startHold(id) }, HOLD_MS)
       world.set(id, w)
@@ -487,13 +391,7 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
       if (!w) continue
       world.delete(id)
       clearTimeout(w.timer)
-      /*
-       * A finger that lifted before HOLD_MS is a tap, by the events' own
-       * clocks, even if the hold timer got to run first. On a slow frame the
-       * timer and the touchend are both queued behind it and the timer can
-       * win, which turned a quick tap (open a chest, pour a bucket) into a
-       * fraction of a break that did nothing.
-       */
+      // Judge tap vs hold by event timestamps; on a slow frame the hold timer can fire first.
       const quick = e.type === 'touchend' && e.timeStamp - w.t0 < HOLD_MS
       if (w.mode === 'hold' && holdId === id) {
         const used = holdAction === 'alt-fire'
@@ -510,7 +408,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     if (moveTouch) endMove()
     releaseAll()
     aimDir = null
-    // The sneak toggle survives a menu, as Bedrock's does.
     if (sneakToggled) press('sneak', true)
   }
 
@@ -519,11 +416,10 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   layer.addEventListener('touchend', onEnd, { passive: false })
   layer.addEventListener('touchcancel', onEnd, { passive: false })
   layer.addEventListener('contextmenu', (e) => e.preventDefault())
-  // iOS Safari's own pinch gesture, which ignores touch-action on the page.
+  // iOS Safari pinch ignores touch-action.
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false })
   document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false })
 
-  /* ---------------- per-frame sync ---------------- */
   let wasOpen = false, wasFlying = false
   noa.on('beforeRender', () => {
     const open = inputLock.locked || !!document.getElementById('touch-settings')
@@ -539,10 +435,9 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
       jumpBtn.classList.toggle('hidden', flying)
       flyUp.classList.toggle('hidden', !flying)
       flyDown.classList.toggle('hidden', !flying)
-      // Bedrock drops the sneak toggle on take-off; otherwise you sink forever.
+      // Bedrock drops the sneak toggle on take-off.
       if (flying && sneakToggled) setSneakToggle(false)
     }
-    // A touch-aimed hold has to follow the finger while the camera turns too.
     if (holdId !== null && touchAim()) {
       const w = world.get(holdId)
       if (w) screenRay(w.x, w.y, aimDir)
@@ -554,7 +449,6 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     setOption,
     get held() { return [...held] },
     get aiming() { return aimDir !== null },
-    /** The finger's world ray while a tap or hold is live, else null. */
     get aimRay() { return aimDir },
     get sneakToggled() { return sneakToggled },
     screenRay,

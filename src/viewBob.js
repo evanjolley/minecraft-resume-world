@@ -1,25 +1,5 @@
-/*
- * View bobbing, GameRenderer.bobView, shared by the camera (perspective.js)
- * and the first-person hand (heldItem.js).
- *
- * Vanilla applies the same transform to the world's pose stack and, again,
- * to the hand's, both in view space:
- *
- *   f1 = -(walkDist + (walkDist - walkDistO) * partial) * PI
- *   g  = lerp(partial, oBob, bob)
- *   translate(sin(f1) * g * 0.5, -abs(cos(f1) * g), 0)
- *   rotateZ(sin(f1) * g * 3 deg)
- *   rotateX(abs(cos(f1 - 0.2) * g) * 5 deg)
- *
- * with Entity.move's walkDist += horizontal distance * 0.6 and Player.aiStep's
- * bob += (target - bob) * 0.4 a tick, target = min(0.1, horizontal blocks a
- * tick) on the ground and not swimming, else 0. Walking settles bob at 0.1,
- * so the view drops at most a tenth of a block and rolls 0.3 degrees.
- *
- * Kept in its own module because both consumers need the same numbers on
- * the same frame, and perspective.js imports heldItem.js, so a getter on
- * either would be a cycle.
- */
+// View bobbing, GameRenderer.bobView, shared by the camera and the hand (own module to avoid an import cycle).
+// walkDist += distance * 0.6; bob += (min(0.1, blocks a tick) - bob) * 0.4 a tick on the ground.
 import { settings } from './settings.js'
 
 const BOB = {
@@ -32,15 +12,9 @@ const BOB = {
 
 const state = { walkDist: 0, walkDistO: 0, bob: 0, oBob: 0 }
 
-/**
- * One vanilla tick's worth of bookkeeping, resampled to the caller's tick.
- * @param moved horizontal blocks moved this tick
- * @param secs  tick length
- * @param grounded on the ground, alive and not swimming
- */
+/** moved: horizontal blocks this tick. grounded: on the ground, alive and not swimming. */
 export function tickViewBob(moved, secs, grounded) {
-  /* A NaN here would stay in walkDist forever and with it the camera
-   * (renderWatchdog.js): a non-finite step is no step. */
+  // A NaN would stick in walkDist and the camera forever.
   if (!Number.isFinite(moved)) moved = 0
   if (!Number.isFinite(secs) || secs < 0) secs = 0
   const ticks = secs * 20
@@ -68,6 +42,5 @@ export function bobViewAt(partial) {
 }
 
 
-/** For renderWatchdog.js: the raw state, and a reset to standing still. */
 export const viewBobState = () => state
 export function resetViewBob() { state.walkDist = state.walkDistO = state.bob = state.oBob = 0 }

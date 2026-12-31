@@ -1,32 +1,6 @@
-/*
- * Render scale: how many pixels the GPU draws per CSS pixel of canvas.
- *
- * WHERE IT STARTS. noa builds Babylon's Engine without adaptToDeviceRatio,
- * so the canvas already renders at CSS size, 1 pixel per CSS pixel, on
- * Retina too (a 16" MacBook at 1728x1117 draws 1.9 MP, not 7.7 MP). That is
- * 100% here and it is the default: nothing about the picture changes unless
- * the visitor asks or the GPU cannot keep up.
- *
- * THE SETTING (Options > Video Settings > Render Scale), saved as
- * `renderScale`: 0 = Auto (the default), or 50 / 75 / 100 percent fixed.
- *
- * AUTO only ever goes DOWN from 100% and back up to it, never above. It
- * acts when the GPU is the bottleneck, not the main thread: a frame that is
- * slow because of chunk meshing gets no faster with fewer pixels, it only
- * gets blurrier. The signal, in order of trust:
- *   - GPU time from the timer query (Chrome), against the display's refresh
- *     interval: over 85% of a frame for about 1.5 s means lower one step
- *   - without a timer (Safari): frames running at under 70% of the refresh
- *     rate while the main thread's part of a frame is under half of one
- * Raising back needs the GPU (projected to the next step up) under 60% of
- * a frame for 4 s, and a step never repeats within 3 s, so it does not
- * flap. Steps: 100, 85, 70, 55 percent.
- *
- * NOT UNDER AUTOMATION by default (navigator.webdriver): the test suite runs
- * on a software rasteriser at a few fps, Auto would halve its resolution, and
- * every pixel assertion would be testing a different picture. `?autoscale=1`
- * turns it on for the perf spec that tests it.
- */
+// GPU pixels per CSS pixel. noa renders at CSS size by default (100%). Setting renderScale: 0 = Auto, or 50 / 75 / 100 fixed.
+// Auto steps 100, 85, 70, 55 down only when the GPU is the bottleneck (timer query over 85% of a frame ~1.5 s; without one, low fps with a light main thread),
+// and back up under 60% for 4 s, at most one step per 3 s. Off under navigator.webdriver unless ?autoscale=1.
 import { settings } from './settings.js'
 import { frameStats } from './frameStats.js'
 
@@ -75,8 +49,7 @@ export function installRenderScale(noa) {
       const s = STEPS[step], up = STEPS[Math.max(0, step - 1)]
       relief = g * (up * up) / (s * s) < interval * 0.6
     } else {
-      /* A gap of several frames is a main thread hitch (a chunk call, the
-       * travel fade's boosted ticks), not fill rate, so it never counts. */
+      // A gap of several frames is a main-thread hitch, not fill rate.
       pressure = gap > interval / 0.7 && gap < interval * 3 && frameStats.cpuMs < interval * 0.5
       relief = gap < interval * 1.15
     }
@@ -96,15 +69,11 @@ export function installRenderScale(noa) {
   })
 
   return {
-    /** The scale in use now, 0.5..1. */
     get: current,
-    /** 'auto' or the fixed percent. */
     mode: () => (mode ? mode : 'auto'),
     autoAllowed: () => autoAllowed,
-    /** Same as the Options slider: 0 = Auto, or 50 / 75 / 100. Saved. */
     set: (v) => settings.set('renderScale', v),
     changes: () => changes.slice(),
-    /** For the perf spec: force the auto step (index into STEPS). */
     _forceStep(i) { step = Math.max(0, Math.min(STEPS.length - 1, i)); lastChange = performance.now(); apply() },
   }
 }

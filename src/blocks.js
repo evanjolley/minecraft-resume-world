@@ -20,63 +20,17 @@ import {
 } from './cubeFacing.js'
 
 /*
- * Block definitions.
- *
- * One table drives everything: noa's material/block registration, the
- * inventory's names and icons, how long a block takes to break, and -- via
- * scripts/build-textures.mjs importing this file -- which texture files the
- * build pipeline has to produce. That import is the point: a block can't
- * reference a texture the pipeline doesn't know about, because there is only
- * one list. The old arrangement kept a parallel copy of the names in the build
- * script, which drifts the moment anyone adds a block.
- *
- * Texture names here are VANILLA Minecraft texture file names
- * (`assets/minecraft/textures/block/<name>.png`). Both sources are keyed the
- * same way -- Pixel Perfection CE is a real Minecraft resource pack, so it
- * uses the same names -- which is what lets one table serve both. The old
- * short names (`cobble`, `planks`) were renamed to match; nothing outside this
- * file and the build script ever saw them.
- *
- * Block id 0 is hardcoded by noa as "air". Never register over it.
- *
- * Ids 1-17 are load-bearing: island.js generates terrain from them and any
- * world data saved before this table assumes them. Append, never renumber.
- * BLOCK_TYPES is asserted to be contiguous from 1 at the bottom of this file,
- * because a gap makes noa silently register untextured filler blocks.
- *
- * `hardness` is BARE-HANDED SECONDS, not Minecraft's raw hardness value.
- * Minecraft computes break time as hardness * 1.5 for blocks a tool isn't
- * required for, and hardness * 5 when the correct tool is required and you
- * don't have it. There are no tools here, so the seconds are baked in -- see
- * `T()` below, which does that conversion so the raw Minecraft number stays
- * visible in the table.
+ * One table drives noa registration, inventory names and icons, break times, and
+ * the texture list scripts/build-textures.mjs builds. Texture names are vanilla file names.
+ * Id 0 is noa's air. Ids 1-17 are load-bearing (island.js, saves): append, never renumber.
+ * `hardness` is bare-handed seconds, converted from Minecraft's raw value by T().
  */
 
-/**
- * Minecraft hardness -> bare-handed seconds.
- * `tool` is whether the block requires the correct tool to drop anything,
- * which is also what decides the 5x vs 1.5x multiplier.
- */
-/*
- * Break time, from Minecraft's raw hardness.
- *
- * Bare-handed, a block that wants no particular tool takes hardness * 1.5
- * seconds; one that REQUIRES a tool you don't have takes hardness * 5.
- *
- * This used to return only the multiplied seconds, which threw away both the
- * raw hardness and which multiplier applied -- and those are exactly what the
- * tool formula needs (time = hardness * 1.5 / toolSpeed). It now returns both
- * and `normaliseHardness` below splits them out, so every consumer of
- * `def.hardness` keeps reading plain seconds and nothing had to change.
- */
+// Bare-handed break time is hardness * 1.5, or hardness * 5 when a tool is required.
 const T = (hardness, tool = true) => ({ __hardness: true, raw: hardness, tool })
 
 const bareHandSeconds = (raw, tool) => +(raw * (tool ? 5 : 1.5)).toFixed(3)
 
-/**
- * Rewrites each entry's `hardness` to bare-handed seconds and records
- * `rawHardness` / `requiresTool` alongside it.
- */
 function normaliseHardness(types) {
   for (const b of types) {
     const h = b.hardness
@@ -85,7 +39,6 @@ function normaliseHardness(types) {
       b.requiresTool = h.tool
       b.hardness = bareHandSeconds(h.raw, h.tool)
     } else {
-      // Bedrock, which is Infinity and requires nothing because nothing works.
       b.rawHardness = h
       b.requiresTool = false
     }
@@ -93,37 +46,25 @@ function normaliseHardness(types) {
   return types
 }
 
-/*
- * Biome tints. Minecraft ships grass and most leaves GREYSCALE and multiplies
- * them by a per-biome colour at render time; a pack that does the same gives
- * you a white lawn if you just copy the file out. These are the plains-biome
- * colours, and the build applies them only when the source texture actually
- * looks greyscale -- some packs (including CE, for birch and spruce) ship
- * pre-coloured leaves, and tinting those twice turns them to mud.
- */
+// Plains biome tints. The build applies them only to greyscale sources, since some packs ship pre-coloured leaves.
 const GRASS = [0x91, 0xbd, 0x59]
 const FOLIAGE = [0x77, 0xab, 0x2f]
 const SPRUCE = [0x61, 0x99, 0x61]
 const BIRCH = [0x80, 0xa7, 0x55]
-// Cherry leaves aren't biome-tinted at all in Minecraft; this only exists so
-// the CE fallback (derived from a greyscale leaf) doesn't come out grey.
+// Cherry leaves are untinted in vanilla; this keeps the CE greyscale fallback from coming out grey.
 const CHERRY = [0xe8, 0xa5, 0xc4]
 
-/* ------------------------------------------------------------------ *
- * Core -- ids 1-17, frozen. island.js builds the world out of these.
- * ------------------------------------------------------------------ */
+// Core: ids 1-17, frozen.
 
 const CORE = [
   { id: 1, key: 'grass', name: 'Grass Block',
     top: 'grass_block_top', bottom: 'dirt', side: 'grass_block_side',
     hardness: T(0.6, false), drops: 2 },
   { id: 2, key: 'dirt', name: 'Dirt', all: 'dirt', hardness: T(0.5, false) },
-  // Stone drops cobblestone unless mined with Silk Touch.
   { id: 3, key: 'stone', name: 'Stone', all: 'stone', hardness: T(1.5), drops: 4 },
   { id: 4, key: 'cobblestone', name: 'Cobblestone', all: 'cobblestone', hardness: T(2) },
   { id: 5, key: 'planks', name: 'Oak Planks', all: 'oak_planks', hardness: T(2, false) },
 
-  // Unbreakable, like the real thing. interact.js checks for this.
   { id: 6, key: 'bedrock', name: 'Bedrock', all: 'bedrock', hardness: Infinity },
 
   { id: 7, key: 'gravel', name: 'Gravel', all: 'gravel', hardness: T(0.6, false) },
@@ -131,8 +72,6 @@ const CORE = [
   { id: 9, key: 'diorite', name: 'Diorite', all: 'diorite', hardness: T(1.5) },
   { id: 10, key: 'granite', name: 'Granite', all: 'granite', hardness: T(1.5) },
 
-  // All ores are hardness 3.0 in Minecraft and require a pickaxe, so bare
-  // handed they take 15 seconds each.
   { id: 11, key: 'coal_ore', name: 'Coal Ore', all: 'coal_ore', hardness: T(3) },
   { id: 12, key: 'iron_ore', name: 'Iron Ore', all: 'iron_ore', hardness: T(3) },
   { id: 13, key: 'gold_ore', name: 'Gold Ore', all: 'gold_ore', hardness: T(3) },
@@ -141,11 +80,6 @@ const CORE = [
   { id: 16, key: 'diamond_ore', name: 'Diamond Ore', all: 'diamond_ore', hardness: T(3) },
   { id: 17, key: 'emerald_ore', name: 'Emerald Ore', all: 'emerald_ore', hardness: T(3) },
 ]
-
-/* ------------------------------------------------------------------ *
- * Stone and rock. Everything a pickaxe is nominally required for and
- * that isn't an ore, a brick with a colour, or from the Nether.
- * ------------------------------------------------------------------ */
 
 const STONE = [
   { id: 18, key: 'smooth_stone', name: 'Smooth Stone', all: 'smooth_stone', hardness: T(2) },
@@ -160,11 +94,10 @@ const STONE = [
   { id: 27, key: 'bricks', name: 'Bricks', all: 'bricks', hardness: T(2) },
   { id: 28, key: 'obsidian', name: 'Obsidian', all: 'obsidian', hardness: T(50) },
   { id: 29, key: 'crying_obsidian', name: 'Crying Obsidian', all: 'crying_obsidian', hardness: T(50) },
-  // The vanilla file is `magma`, not `magma_block`, and it's an animation strip.
+  // The vanilla file is `magma`, and it is an animation strip.
   { id: 30, key: 'magma_block', name: 'Magma Block', all: 'magma', hardness: T(0.5) },
 
-  // Caves & Cliffs stone. Pixel Perfection CE is a 1.16 pack and has none of
-  // this -- see CE_SUBSTITUTES in build-textures.mjs for what it draws instead.
+  // Pixel Perfection CE (1.16) has none of these; see CE_SUBSTITUTES in build-textures.mjs.
   { id: 31, key: 'tuff', name: 'Tuff', all: 'tuff', hardness: T(1.5) },
   { id: 32, key: 'polished_tuff', name: 'Polished Tuff', all: 'polished_tuff', hardness: T(1.5) },
   { id: 33, key: 'tuff_bricks', name: 'Tuff Bricks', all: 'tuff_bricks', hardness: T(1.5) },
@@ -178,7 +111,6 @@ const STONE = [
   { id: 39, key: 'budding_amethyst', name: 'Budding Amethyst', all: 'budding_amethyst', hardness: T(1.5) },
   { id: 40, key: 'moss_block', name: 'Moss Block', all: 'moss_block', hardness: T(0.1, false) },
 
-  // Deepslate drops cobbled deepslate, the same way stone drops cobblestone.
   { id: 41, key: 'deepslate', name: 'Deepslate',
     top: 'deepslate_top', bottom: 'deepslate_top', side: 'deepslate', hardness: T(3), drops: 42 },
   { id: 42, key: 'cobbled_deepslate', name: 'Cobbled Deepslate', all: 'cobbled_deepslate', hardness: T(3.5) },
@@ -193,24 +125,16 @@ const STONE = [
     side: 'reinforced_deepslate_side', hardness: Infinity },
 ]
 
-/* ------------------------------------------------------------------ *
- * Sandstone. Both colours follow the same shape: the plain block is a
- * pillar (distinct top and bottom), and the three variants reuse the
- * plain top and bottom with a different side.
- * ------------------------------------------------------------------ */
-
 const sandstoneSet = (from, prefix, label) => {
   const top = `${prefix}_top`, bottom = `${prefix}_bottom`
   return [
     { id: from, key: prefix, name: label, top, bottom, side: prefix },
-    // chiseled_/cut_sandstone.json are cube_column: the top on both ends
-    // (only plain sandstone has a separate bottom; face audit, part 5).
+    // chiseled_/cut_sandstone.json are cube_column: top texture on both ends.
     { id: from + 1, key: `chiseled_${prefix}`, name: `Chiseled ${label}`,
       top, bottom: top, side: `chiseled_${prefix}` },
     { id: from + 2, key: `cut_${prefix}`, name: `Cut ${label}`,
       top, bottom: top, side: `cut_${prefix}` },
-    // Smooth sandstone is the top texture on all six faces -- there is no
-    // `smooth_sandstone.png` in the game at all.
+    // There is no smooth_sandstone.png; smooth sandstone is the top on all faces.
     { id: from + 3, key: `smooth_${prefix}`, name: `Smooth ${label}`, all: top },
   ].map(b => ({ hardness: T(0.8), ...b }))
 }
@@ -220,14 +144,9 @@ const SANDSTONE = [
   ...sandstoneSet(54, 'red_sandstone', 'Red Sandstone'),
 ]
 
-/* ------------------------------------------------------------------ *
- * Ground: dirt variants, the loose blocks, and mud.
- * ------------------------------------------------------------------ */
-
 const GROUND = [
   { id: 58, key: 'coarse_dirt', name: 'Coarse Dirt', all: 'coarse_dirt', hardness: T(0.5, false) },
   { id: 59, key: 'rooted_dirt', name: 'Rooted Dirt', all: 'rooted_dirt', hardness: T(0.5, false) },
-  // Grass-likes drop plain dirt, same rule as the grass block.
   { id: 60, key: 'podzol', name: 'Podzol',
     top: 'podzol_top', bottom: 'dirt', side: 'podzol_side', hardness: T(0.5, false), drops: 2 },
   { id: 61, key: 'mycelium', name: 'Mycelium',
@@ -238,23 +157,10 @@ const GROUND = [
   { id: 65, key: 'mud', name: 'Mud', all: 'mud', hardness: T(0.5, false) },
   { id: 66, key: 'packed_mud', name: 'Packed Mud', all: 'packed_mud', hardness: T(1, false) },
   { id: 67, key: 'mud_bricks', name: 'Mud Bricks', all: 'mud_bricks', hardness: T(1.5) },
-  // Snow is one of the few blocks that genuinely requires a shovel.
   { id: 68, key: 'snow_block', name: 'Snow Block', all: 'snow', hardness: T(0.2) },
 ]
 
-/* ------------------------------------------------------------------ *
- * Ice. Translucent, so `alpha` -- which puts them on the atlas page
- * that gets alpha blending, and tells noa not to cull their neighbours.
- *
- * `friction` is Minecraft's Block.getFriction, and the three values here are
- * the only reason anyone builds an ice road: 0.98 for ice and packed ice,
- * 0.989 for blue ice, against 0.6 for every ordinary block. It is a
- * SLIPPERINESS, not a friction -- higher means MORE slide -- and it does two
- * things at once, which is the part worth knowing: it sets how much speed you
- * keep each tick AND, through 0.1 * (0.6/friction)^3, how hard you may push.
- * That is why ice is slow to get going and slow to stop rather than simply
- * fast. physics.js owns the arithmetic; this table owns the numbers.
- * ------------------------------------------------------------------ */
+// `friction` is Block.getFriction, a slipperiness (higher slides more). physics.js owns the arithmetic.
 
 const ICE = [
   { id: 69, key: 'ice', name: 'Ice', all: 'ice', hardness: T(0.5, false), alpha: true, friction: 0.98 },
@@ -262,17 +168,11 @@ const ICE = [
   { id: 71, key: 'blue_ice', name: 'Blue Ice', all: 'blue_ice', hardness: T(2.8, false), friction: 0.989 },
 ]
 
-/* ------------------------------------------------------------------ *
- * Ores and the blocks you smelt them into.
- * ------------------------------------------------------------------ */
-
 const ORES = [
   { id: 72, key: 'copper_ore', name: 'Copper Ore', all: 'copper_ore', hardness: T(3) },
   { id: 73, key: 'nether_gold_ore', name: 'Nether Gold Ore', all: 'nether_gold_ore', hardness: T(3) },
   { id: 74, key: 'nether_quartz_ore', name: 'Nether Quartz Ore', all: 'nether_quartz_ore', hardness: T(3) },
 
-  // Deepslate ores are hardness 4.5 rather than 3.0 -- 50% slower than the
-  // stone versions, which is the whole reason mining deep feels different.
   ...['coal', 'iron', 'copper', 'gold', 'redstone', 'lapis', 'diamond', 'emerald']
     .map((ore, i) => ({
       id: 75 + i, key: `deepslate_${ore}_ore`,
@@ -296,11 +196,7 @@ const ORES = [
   { id: 94, key: 'raw_gold_block', name: 'Block of Raw Gold', all: 'raw_gold_block', hardness: T(5) },
 ]
 
-/* ------------------------------------------------------------------ *
- * Copper, in all four oxidation stages. The waxed variants are omitted
- * deliberately: they are pixel-identical to the unwaxed ones, so they'd
- * cost 16 more block ids and 0 new pixels.
- * ------------------------------------------------------------------ */
+// Waxed copper is omitted: pixel-identical to unwaxed.
 
 const OXIDATION = [['', ''], ['exposed_', 'Exposed '], ['weathered_', 'Weathered '], ['oxidized_', 'Oxidized ']]
 
@@ -310,8 +206,6 @@ const copperSet = (from, suffix, label) => OXIDATION.map(([p, P], i) => ({
 }))
 
 const COPPER = [
-  // The plain block is the one irregular name in the family: `copper_block`
-  // fresh, then just `exposed_copper` / `weathered_copper` / `oxidized_copper`.
   { id: 95, key: 'copper_block', name: 'Block of Copper', all: 'copper_block', hardness: T(3) },
   ...OXIDATION.slice(1).map(([p, P], i) => ({
     id: 96 + i, key: `${p}copper`, name: `${P}Copper`, all: `${p}copper`, hardness: T(3),
@@ -322,20 +216,15 @@ const COPPER = [
   { id: 108, key: 'copper_grate', name: 'Copper Grate', all: 'copper_grate', hardness: T(3), alpha: true },
 ]
 
-/* ------------------------------------------------------------------ *
- * Quartz, purpur, end stone.
- * ------------------------------------------------------------------ */
-
 const QUARTZ_END = [
   { id: 109, key: 'quartz_block', name: 'Block of Quartz',
-    // quartz_block.json is cube_column (end = quartz_block_top on both ends).
     top: 'quartz_block_top', bottom: 'quartz_block_top', side: 'quartz_block_side', hardness: T(0.8) },
   { id: 110, key: 'chiseled_quartz_block', name: 'Chiseled Quartz Block',
     top: 'chiseled_quartz_block_top', bottom: 'chiseled_quartz_block_top',
     side: 'chiseled_quartz_block', hardness: T(0.8) },
   { id: 111, key: 'quartz_pillar', name: 'Quartz Pillar',
     top: 'quartz_pillar_top', bottom: 'quartz_pillar_top', side: 'quartz_pillar', hardness: T(0.8) },
-  // Smooth quartz has no texture of its own; it's the plain block's bottom.
+  // Smooth quartz is the plain block's bottom texture.
   { id: 112, key: 'smooth_quartz', name: 'Smooth Quartz', all: 'quartz_block_bottom', hardness: T(0.8) },
   { id: 113, key: 'quartz_bricks', name: 'Quartz Bricks', all: 'quartz_bricks', hardness: T(0.8) },
   { id: 114, key: 'purpur_block', name: 'Purpur Block', all: 'purpur_block', hardness: T(1.5) },
@@ -345,10 +234,7 @@ const QUARTZ_END = [
   { id: 117, key: 'end_stone_bricks', name: 'End Stone Bricks', all: 'end_stone_bricks', hardness: T(3) },
 ]
 
-/* ------------------------------------------------------------------ *
- * Prismarine. All four are animation strips in vanilla; the build takes
- * the first frame, since noa's atlas is one still layer per material.
- * ------------------------------------------------------------------ */
+// Prismarine textures are animation strips; the build takes the first frame.
 
 const PRISMARINE = [
   { id: 118, key: 'prismarine', name: 'Prismarine', all: 'prismarine', hardness: T(1.5) },
@@ -357,31 +243,19 @@ const PRISMARINE = [
   { id: 121, key: 'sea_lantern', name: 'Sea Lantern', all: 'sea_lantern', hardness: T(0.3, false) },
 ]
 
-/* ------------------------------------------------------------------ *
- * The Nether.
- * ------------------------------------------------------------------ */
-
 const NETHER = [
   { id: 122, key: 'netherrack', name: 'Netherrack', all: 'netherrack', hardness: T(0.4) },
   { id: 123, key: 'nether_bricks', name: 'Nether Bricks', all: 'nether_bricks', hardness: T(2) },
   { id: 124, key: 'cracked_nether_bricks', name: 'Cracked Nether Bricks', all: 'cracked_nether_bricks', hardness: T(2) },
   { id: 125, key: 'chiseled_nether_bricks', name: 'Chiseled Nether Bricks', all: 'chiseled_nether_bricks', hardness: T(2) },
   { id: 126, key: 'red_nether_bricks', name: 'Red Nether Bricks', all: 'red_nether_bricks', hardness: T(2) },
-  /*
-   * `speedFactor` is Block.getSpeedFactor and is a DIFFERENT mechanism from
-   * `friction` above, which is the thing everyone conflates. Friction changes
-   * how you accelerate and how you keep speed; the speed factor is a flat
-   * multiplier Entity.move applies to horizontal velocity every tick you are
-   * on the block. Soul sand is 0.4 -- shared with honey, which this world has
-   * no block for yet -- and 1.0 everywhere else.
-   */
+  // `speedFactor` is Block.getSpeedFactor, a flat horizontal velocity multiplier, separate from friction.
   { id: 127, key: 'soul_sand', name: 'Soul Sand', all: 'soul_sand', hardness: T(0.5, false), speedFactor: 0.4 },
   { id: 128, key: 'soul_soil', name: 'Soul Soil', all: 'soul_soil', hardness: T(0.5, false) },
   { id: 129, key: 'glowstone', name: 'Glowstone', all: 'glowstone', hardness: T(0.3, false) },
   { id: 130, key: 'shroomlight', name: 'Shroomlight', all: 'shroomlight', hardness: T(1, false) },
   { id: 131, key: 'nether_wart_block', name: 'Nether Wart Block', all: 'nether_wart_block', hardness: T(1, false) },
   { id: 132, key: 'warped_wart_block', name: 'Warped Wart Block', all: 'warped_wart_block', hardness: T(1, false) },
-  // Nylium is a grass-like: mining it gives plain netherrack.
   { id: 133, key: 'crimson_nylium', name: 'Crimson Nylium',
     top: 'crimson_nylium', bottom: 'netherrack', side: 'crimson_nylium_side', hardness: T(0.4), drops: 122 },
   { id: 134, key: 'warped_nylium', name: 'Warped Nylium',
@@ -402,15 +276,10 @@ const NETHER = [
     top: 'bone_block_top', bottom: 'bone_block_top', side: 'bone_block_side', hardness: T(2) },
   { id: 145, key: 'lodestone', name: 'Lodestone',
     top: 'lodestone_top', bottom: 'lodestone_top', side: 'lodestone_side', hardness: T(3.5) },
-  // The anchor has five charge states; this is the uncharged one.
   { id: 146, key: 'respawn_anchor', name: 'Respawn Anchor',
     top: 'respawn_anchor_top_off', bottom: 'respawn_anchor_bottom',
     side: 'respawn_anchor_side0', hardness: T(50) },
 ]
-
-/* ------------------------------------------------------------------ *
- * Post-1.16 oddments that don't belong to any of the sets above.
- * ------------------------------------------------------------------ */
 
 const MODERN = [
   { id: 147, key: 'sculk', name: 'Sculk', all: 'sculk', hardness: T(0.2, false) },
@@ -426,25 +295,16 @@ const MODERN = [
   { id: 153, key: 'resin_bricks', name: 'Resin Bricks', all: 'resin_bricks', hardness: T(1.5) },
 ]
 
-/* ------------------------------------------------------------------ *
- * Wood. Every set is the same five or six blocks, so it's generated
- * rather than typed out 12 times: planks, log, wood (the all-bark
- * block), the two stripped versions, and leaves.
- *
- * `from` is written out at each call site so the ids stay greppable --
- * a running counter would be shorter and would silently renumber
- * everything downstream the first time someone inserts a wood type.
- * ------------------------------------------------------------------ */
+// `from` is written at each call site so ids stay stable; a running counter would renumber saves.
 
 const woodSet = (from, wood, label, o = {}) => {
-  const log = o.log ?? `${wood}_log`           // crimson/warped are "stems"
+  const log = o.log ?? `${wood}_log`
   const logWord = o.logWord ?? 'Log'
-  const woodWord = o.woodWord ?? 'wood'        // crimson/warped are "hyphae"
+  const woodWord = o.woodWord ?? 'wood'
   const woodLabel = o.woodLabel ?? 'Wood'
 
   const rows = []
-  // Oak planks are id 5, from before this table existed, so the oak set
-  // starts at its log instead.
+  // Oak planks are id 5 (core), so the oak set skips them.
   if (!o.skipPlanks) {
     rows.push({ key: `${wood}_planks`, name: `${label} Planks`, all: `${wood}_planks` })
   }
@@ -452,14 +312,11 @@ const woodSet = (from, wood, label, o = {}) => {
     { key: log, name: `${label} ${logWord}`, top: `${log}_top`, bottom: `${log}_top`, side: log },
     { key: `stripped_${log}`, name: `Stripped ${label} ${logWord}`,
       top: `stripped_${log}_top`, bottom: `stripped_${log}_top`, side: `stripped_${log}` },
-    // "Wood" / "hyphae" is bark on all six faces -- no texture of its own.
     { key: `${wood}_${woodWord}`, name: `${label} ${woodLabel}`, all: log },
     { key: `stripped_${wood}_${woodWord}`, name: `Stripped ${label} ${woodLabel}`, all: `stripped_${log}` },
   )
   if (o.leaves !== false) {
-    // `leafTint` is separate from having leaves at all: vanilla ships most
-    // leaves greyscale and tints them per biome, but pale oak's are already
-    // the colour they should be, so tinting them would be wrong.
+    // Pale oak leaves ship pre-coloured, so `leafTint` is separate from having leaves.
     rows.push({ key: `${wood}_leaves`, name: `${label} Leaves`, all: `${wood}_leaves`,
       hardness: T(0.2, false), alpha: true, tint: o.leafTint })
   }
@@ -477,12 +334,9 @@ const WOOD = [
   ...woodSet(195, 'cherry', 'Cherry', { leafTint: CHERRY }),
   ...woodSet(201, 'pale_oak', 'Pale Oak'),
 
-  // Nether "wood" has no leaves and uses stem/hyphae naming.
   ...woodSet(207, 'crimson', 'Crimson', { log: 'crimson_stem', logWord: 'Stem', woodWord: 'hyphae', woodLabel: 'Hyphae', leaves: false }),
   ...woodSet(212, 'warped', 'Warped', { log: 'warped_stem', logWord: 'Stem', woodWord: 'hyphae', woodLabel: 'Hyphae', leaves: false }),
 
-  // Bamboo breaks the pattern completely: no leaves, no "wood" block, and an
-  // extra plank variant, so it's written out.
   { id: 217, key: 'bamboo_planks', name: 'Bamboo Planks', all: 'bamboo_planks', hardness: T(2, false) },
   { id: 218, key: 'bamboo_mosaic', name: 'Bamboo Mosaic', all: 'bamboo_mosaic', hardness: T(2, false) },
   { id: 219, key: 'bamboo_block', name: 'Block of Bamboo',
@@ -492,11 +346,6 @@ const WOOD = [
     side: 'stripped_bamboo_block', hardness: T(2, false) },
 ]
 
-/* ------------------------------------------------------------------ *
- * The 16-colour families: wool, concrete, concrete powder, terracotta,
- * glazed terracotta, stained glass. All follow `<colour>_<suffix>`.
- * ------------------------------------------------------------------ */
-
 const DYES = [
   ['white', 'White'], ['orange', 'Orange'], ['magenta', 'Magenta'], ['light_blue', 'Light Blue'],
   ['yellow', 'Yellow'], ['lime', 'Lime'], ['pink', 'Pink'], ['gray', 'Gray'],
@@ -504,7 +353,7 @@ const DYES = [
   ['brown', 'Brown'], ['green', 'Green'], ['red', 'Red'], ['black', 'Black'],
 ]
 
-/** Ids run `from`..`from+15` in Minecraft's canonical dye order. Never reorder. */
+/** Ids run `from`..`from+15` in Minecraft's dye order. Never reorder. */
 const dyed = (from, suffix, label, props) => DYES.map(([c, C], i) => ({
   id: from + i, key: `${c}_${suffix}`, name: `${C} ${label}`, all: `${c}_${suffix}`, ...props,
 }))
@@ -516,8 +365,7 @@ const CONCRETE_POWDER = dyed(253, 'concrete_powder', 'Concrete Powder', { hardne
 const TERRACOTTA = [
   { id: 269, key: 'terracotta', name: 'Terracotta', all: 'terracotta', hardness: T(1.25) },
   ...dyed(270, 'terracotta', 'Terracotta', { hardness: T(1.25) }),
-  // Glazed terracotta is directional in Minecraft (the pattern rotates per
-  // face). noa has no per-face rotation, so all six faces get the same tile.
+  // Glazed terracotta rotation is handled by the oriented-cube states below.
   ...dyed(286, 'glazed_terracotta', 'Glazed Terracotta', { hardness: T(1.4) }),
 ]
 
@@ -526,11 +374,6 @@ const GLASS = [
   { id: 303, key: 'tinted_glass', name: 'Tinted Glass', all: 'tinted_glass', hardness: T(0.3, false), alpha: true },
   ...dyed(304, 'stained_glass', 'Stained Glass', { hardness: T(0.3, false), alpha: true }),
 ]
-
-/* ------------------------------------------------------------------ *
- * Utility blocks -- the ones with a distinct front face, plus the
- * plants-that-are-cubes and the odds and ends.
- * ------------------------------------------------------------------ */
 
 const UTILITY = [
   // `front` makes this a six-face block; registerBlocks() expands it.
@@ -565,9 +408,7 @@ const UTILITY = [
   { id: 332, key: 'dried_kelp_block', name: 'Dried Kelp Block',
     top: 'dried_kelp_top', bottom: 'dried_kelp_bottom', side: 'dried_kelp_side', hardness: T(0.5, false) },
   { id: 333, key: 'honeycomb_block', name: 'Honeycomb Block', all: 'honeycomb_block', hardness: T(0.6, false) },
-  // Slime is 0.8 slippery: not ice, but enough that you overshoot on it. Its
-  // bounce is a separate mechanic (Block.getJumpFactor and the landing
-  // bounce-back) and is not reproduced -- see physics.js.
+  // Slime bounce (getJumpFactor) is not reproduced.
   { id: 334, key: 'slime_block', name: 'Slime Block', all: 'slime_block', hardness: 0, alpha: true, friction: 0.8 },
   { id: 335, key: 'sponge', name: 'Sponge', all: 'sponge', hardness: T(0.6, false) },
   { id: 336, key: 'wet_sponge', name: 'Wet Sponge', all: 'wet_sponge', hardness: T(0.6, false) },
@@ -607,44 +448,19 @@ const UTILITY = [
   { id: 352, key: 'bee_nest', name: 'Bee Nest',
     top: 'bee_nest_top', bottom: 'bee_nest_bottom', side: 'bee_nest_side', front: 'bee_nest_front', hardness: T(0.3, false) },
 
-  // Mushroom blocks are all-pores in the inventory; the caps only appear on
-  // faces exposed to air, which is per-face state noa can't express.
+  // Mushroom caps depend on per-face state noa cannot express, so all faces are pores.
   { id: 353, key: 'brown_mushroom_block', name: 'Brown Mushroom Block', all: 'brown_mushroom_block', hardness: T(0.2, false) },
   { id: 354, key: 'red_mushroom_block', name: 'Red Mushroom Block', all: 'red_mushroom_block', hardness: T(0.2, false) },
   { id: 355, key: 'mushroom_stem', name: 'Mushroom Stem', all: 'mushroom_stem', hardness: T(0.2, false) },
 ]
 
-/* ------------------------------------------------------------------ *
- * Non-cube blocks: slabs and stairs.
- *
- * Everything above this line is a full cube drawn by noa's terrain mesher.
- * Everything below is a custom `blockMesh` -- see blockMeshes.js, which owns
- * the geometry and the sub-voxel collision noa does not provide.
- *
- * A family is TEN ids: two slabs (bottom, top) and eight stairs (four facings
- * times upright/upside-down). The variants exist as ids because a block id is
- * the only per-voxel state noa has -- there is no metadata or blockstate --
- * so orientation has to BE the id.
- *
- * They are ids, but they are not ten items. Every variant drops the family's
- * canonical id, so breaking any of the eight oak stairs gives you one "Oak
- * Stairs", and placing it picks the variant back out from where you're looking
- * (blockMeshes.js's installPlacementOrientation). The inventory never sees the
- * other nine.
- *
- * Families are restricted to source blocks with a SINGLE texture on all six
- * faces. A cuboid mesh can only carry one Babylon material without splitting
- * into submeshes, and Minecraft's three-texture families are mostly ones whose
- * stair/slab form uses one texture anyway -- Smooth Sandstone is sandstone_top
- * on every face, Smooth Quartz is quartz_block_bottom. So this costs the
- * plain-sandstone and plain-quartz stairs and nothing else.
- * ------------------------------------------------------------------ */
-
-/**
- * The eight stair states, in id order. INDEX 0 IS CANONICAL: it is the one
- * with the plain `<family>_stairs` key, the one the item places, and the one
- * every other variant drops. Never reorder -- these are ids.
+/*
+ * Slabs and stairs are custom blockMeshes (blockMeshes.js). noa has no block metadata, so
+ * orientation is the id: ten ids per family, all dropping the canonical id.
+ * Sources must use one texture per face slot.
  */
+
+// The eight stair states in id order. Index 0 is canonical. Never reorder.
 const STAIR_STATES = [
   ['north', 'bottom'], ['south', 'bottom'], ['east', 'bottom'], ['west', 'bottom'],
   ['north', 'top'], ['south', 'top'], ['east', 'top'], ['west', 'top'],
@@ -657,19 +473,9 @@ const STAIR_STATES = [
  */
 const NON_CUBE_VARIANTS = new Map()
 
-/**
- * Ten blocks derived from one cube. `source` supplies the texture and the
- * hardness, so a stone brick stair takes exactly as long to break as a stone
- * brick -- which is Minecraft's rule and also means there is only one place to
- * change it.
- */
 function nonCubeSet(from, prefix, source, label, faces = null) {
   if (!source) throw new Error(`non-cube family "${prefix}" has no source block`)
-  // Multi-texture sources (sandstone, quartz, blackstone) carry top/bottom/
-  // side through to every variant; blockMeshes.js's face slots put each on
-  // the faces vanilla's block/slab.json and block/stairs.json name. `faces`
-  // overrides them where the stair model differs from the cube (quartz
-  // stairs use quartz_block_top underneath, not quartz_block_bottom).
+  // `faces` overrides where the stair model differs from the cube (quartz stairs use quartz_block_top underneath).
   const tex = faces ?? (source.all ? { all: source.all }
     : { top: source.top, bottom: source.bottom, side: source.side })
   const stairFrom = from + 2
@@ -692,7 +498,6 @@ function nonCubeSet(from, prefix, source, label, faces = null) {
   return rows.map(r => ({ ...tex, hardness: source.hardness, ...r }))
 }
 
-/* Every cube, so a family can look its source up by key. */
 const CUBES = [
   ...CORE, ...STONE, ...SANDSTONE, ...GROUND, ...ICE, ...ORES, ...COPPER,
   ...QUARTZ_END, ...PRISMARINE, ...NETHER, ...MODERN, ...WOOD,
@@ -700,27 +505,12 @@ const CUBES = [
 ]
 const CUBE_BY_KEY = new Map(CUBES.map(b => [b.key, b]))
 
-/* ------------------------------------------------------------------ *
- * FACING AND AXIS CUBES (cubeFacing.js has the frame maths).
- *
- * Every full cube whose vanilla blockstate turns its model gets one id per
- * state: furnace-like fronts on 4 facings, pistons/observers/dispensers/
- * barrels on 6, glazed terracotta on 4, logs and pillars on 3 axes. The base
- * id keeps its key and is vanilla's DEFAULT state (facing=north, observer
- * south, barrel up, axis y); the rest are `<key>_<facing>` / `<key>_<axis>`
- * from FACING_FIRST_ID, `drops` the base and carry `baseKey`, which is what
- * items.js, sounds.js, blockLight.js and furnace.js read in place of `key`.
- *
- * Each state's six faces are vanilla's model turned by vanilla's x/y, with
- * the textures turned along (no uvlock), as `def.faces`. The multi-front
- * tables have no facing and just get their model's six faces.
- *
- * Ids from 6000: blocks part 6 runs from 5119 concurrently, and the contiguity
- * check below lets the range up to here stand empty.
- * ------------------------------------------------------------------ */
+/*
+ * Oriented cubes (cubeFacing.js has the frame maths). One id per vanilla blockstate turn,
+ * from FACING_FIRST_ID. The base id is vanilla's default state; variants carry `baseKey` and drop the base.
+ */
 const FACING_FIRST_ID = 6000
 const FACING_CUBES = []
-/** variant (or base) id -> { base, state } for every oriented cube. */
 const CUBE_STATE = new Map()
 let facingNext = FACING_FIRST_ID
 
@@ -749,14 +539,12 @@ function orientedFamily(key, model, turns, defaultState, place) {
 const awayFromPlayer = (facing) => OPPOSITE[facing]
 const lookOpposite = (_f, _n, heading, pitch) => OPPOSITE[nearestLookingDirection(heading, pitch)]
 
-/* AbstractFurnaceBlock, CarvedPumpkinBlock, LoomBlock, BeehiveBlock:
- * facing = the player's horizontal direction, opposite. */
 for (const key of ['furnace', 'blast_furnace', 'smoker', 'carved_pumpkin', 'jack_o_lantern',
   'loom', 'beehive', 'bee_nest']) {
   const b = CUBE_BY_KEY.get(key)
   orientedFamily(key, () => MODELS.orientable(b), HORIZONTAL_TURNS, 'north', awayFromPlayer)
 }
-/* ChiseledBookShelfBlock: same placement, but its blockstate sets uvlock. */
+// Chiseled bookshelf blockstate sets uvlock.
 {
   const b = CUBE_BY_KEY.get('chiseled_bookshelf')
   orientedFamily('chiseled_bookshelf', (state) => {
@@ -765,7 +553,6 @@ for (const key of ['furnace', 'blast_furnace', 'smoker', 'carved_pumpkin', 'jack
     return m
   }, { north: {}, east: {}, south: {}, west: {} }, 'north', awayFromPlayer)
 }
-/* PistonBaseBlock and DispenserBlock: facing = nearest looking direction, opposite. */
 for (const [key, platform] of [['piston', 'piston_top'], ['sticky_piston', 'piston_top_sticky']]) {
   orientedFamily(key, () => MODELS.piston({ platform, bottom: 'piston_bottom', side: 'piston_side' }),
     SIX_TURNS, 'north', lookOpposite)
@@ -777,26 +564,18 @@ for (const key of ['dispenser', 'dropper']) {
     : MODELS.orientable(b)),
   { ...HORIZONTAL_TURNS, ...DISPENSER_VERTICAL_TURNS }, 'north', lookOpposite)
 }
-/* ObserverBlock: facing = nearest looking direction (its face looks away from
- * the player); the default state is south. */
+// Observer faces away from the player; default state is south.
 {
   const b = CUBE_BY_KEY.get('observer')
   orientedFamily('observer', () => MODELS.observer({ ...b, back: 'observer_back' }), SIX_TURNS, 'south',
     (_f, _n, heading, pitch) => nearestLookingDirection(heading, pitch))
 }
-/* BarrelBlock: facing = nearest looking direction, opposite; default up. */
 orientedFamily('barrel', () => MODELS.column(CUBE_BY_KEY.get('barrel')), BARREL_TURNS, 'up', lookOpposite)
-/* GlazedTerracottaBlock: horizontal direction, opposite. */
 for (const [c] of DYES) {
   const key = `${c}_glazed_terracotta`
   orientedFamily(key, () => MODELS.glazed({ pattern: key }), GLAZED_TURNS, 'north', awayFromPlayer)
 }
-/*
- * RotatedPillarBlock: axis of the clicked face. The *_log, quartz/purpur
- * pillar, froglight and hay blockstates use the `_horizontal` model for x/z
- * (end turned 180 on top); wood, stems, basalt, bone and deepslate turn the
- * plain column (the list is the 1.21.8 blockstates with an axis=x variant).
- */
+// RotatedPillarBlock. Logs, pillars, froglights and hay use the `_horizontal` model for x/z (1.21.8 blockstates).
 const AXIS_WOODS = 'oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|pale_oak'
 const AXIS_KEYS = new RegExp(`^(deepslate|quartz_pillar|purpur_pillar|basalt|polished_basalt|bone_block|hay_block|\\w+_froglight|(stripped_)?bamboo_block|(stripped_)?(${AXIS_WOODS})_(log|wood)|(stripped_)?(crimson|warped)_(stem|hyphae))$`)
 const AXIS_HORIZONTAL = /^(quartz_pillar|purpur_pillar|hay_block|\w+_froglight|(stripped_)?(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|pale_oak)_log)$/
@@ -812,7 +591,6 @@ for (const b of CUBES.filter(c => AXIS_KEYS.test(c.key))) {
     ? MODELS.columnHorizontal(tex) : MODELS.column(tex)),
   AXIS_TURNS, 'y', (_f, normal) => axisFromNormal(normal))
 }
-/* Multi-front tables, from their block models (no facing in vanilla). */
 const TABLE_FACES = {
   crafting_table: { north: 'crafting_table_front', west: 'crafting_table_front', south: 'crafting_table_side', east: 'crafting_table_side' },
   cartography_table: { north: 'cartography_table_side3', east: 'cartography_table_side3', south: 'cartography_table_side1', west: 'cartography_table_side2' },
@@ -823,12 +601,7 @@ for (const [key, sides] of Object.entries(TABLE_FACES)) {
   const b = CUBE_BY_KEY.get(key)
   b.faces = orientCube({ up: b.top, down: b.bottom, ...sides })
 }
-/*
- * Every other full cube (stone, wool, planks, grass, leaves, magma...): no
- * blockstate turn, but noa's up frame is vanilla's turned 180, so the top is
- * a copy turned back too. The build makes the copy from the finished base
- * texture, so biome tint and animation frames come along (build-textures.mjs).
- */
+// noa's up frame is vanilla's turned 180, so every other cube gets a turned top copy (build-textures.mjs).
 for (const b of CUBES) {
   if (b.faces || b.invisible) continue
   const [west, east, up, down, south, north] = faceMaterials(b)
@@ -836,14 +609,8 @@ for (const b of CUBES) {
   b.faces = orientCube({ west, east, up, down, south, north })
 }
 
-/*
- * `[firstId, keyPrefix, sourceBlockKey, label]`. The stride is ten and the
- * ids are written out rather than accumulated, same reasoning as woodSet
- * above: a running counter silently renumbers everything downstream the first
- * time a family is inserted, and these are save data.
- */
+// Ids written out, not accumulated: these are save data.
 const NON_CUBE_FAMILIES = [
-  // Wood
   [356, 'oak', 'planks', 'Oak'],
   [366, 'spruce', 'spruce_planks', 'Spruce'],
   [376, 'birch', 'birch_planks', 'Birch'],
@@ -853,7 +620,6 @@ const NON_CUBE_FAMILIES = [
   [416, 'mangrove', 'mangrove_planks', 'Mangrove'],
   [426, 'cherry', 'cherry_planks', 'Cherry'],
 
-  // Stone
   [436, 'stone', 'stone', 'Stone'],
   [446, 'smooth_stone', 'smooth_stone', 'Smooth Stone'],
   [456, 'cobblestone', 'cobblestone', 'Cobblestone'],
@@ -865,14 +631,12 @@ const NON_CUBE_FAMILIES = [
   [516, 'polished_diorite', 'polished_diorite', 'Polished Diorite'],
   [526, 'polished_granite', 'polished_granite', 'Polished Granite'],
 
-  // Deep and dark
   [536, 'cobbled_deepslate', 'cobbled_deepslate', 'Cobbled Deepslate'],
   [546, 'deepslate_brick', 'deepslate_bricks', 'Deepslate Brick'],
   [556, 'polished_blackstone_brick', 'polished_blackstone_bricks', 'Polished Blackstone Brick'],
   [566, 'nether_brick', 'nether_bricks', 'Nether Brick'],
   [576, 'end_stone_brick', 'end_stone_bricks', 'End Stone Brick'],
 
-  // Decorative
   [586, 'purpur', 'purpur_block', 'Purpur'],
   [596, 'prismarine_brick', 'prismarine_bricks', 'Prismarine Brick'],
   [606, 'dark_prismarine', 'dark_prismarine', 'Dark Prismarine'],
@@ -883,108 +647,35 @@ const NON_CUBE_FAMILIES = [
 const NON_CUBE = NON_CUBE_FAMILIES.flatMap(
   ([from, prefix, sourceKey, label]) => nonCubeSet(from, prefix, CUBE_BY_KEY.get(sourceKey), label))
 
-/* ------------------------------------------------------------------ *
- * Fluids.
- *
- * Last in the table on purpose. These two ids are the contract the terrain
- * importer generates against, so they have to be stable, and appending is the
- * only way to add an id without renumbering someone's save data.
- *
- * A fluid is NOT a block you can interact with, and that falls out of flags
- * rather than out of special cases:
- *   - `fluid: true` makes noa register it non-solid, so you walk into it.
- *   - non-solid means `noa.blockTargetIdCheck` (bottom of this file) skips it,
- *     so the crosshair raycast passes straight through and neither mining nor
- *     placement ever names a fluid.
- *   - `hardness: Infinity` is the belt to that braces: interact.js's
- *     `breakable()` tests exactly this, so even a raycast that somehow landed
- *     on water could not start a break.
- *   - items.js drops fluids from its block-item list, so /give water and a
- *     creative-inventory water bucket-that-isn't don't exist. Vanilla has no
- *     water ITEM either -- it has a bucket, which is a different thing.
- *
- * Rejected: registering them as normal non-opaque blocks and doing the
- * swimming in physics.js by sampling block ids per tick. noa already carries
- * a fluid flag all the way down into voxel-physics-engine's buoyancy pass,
- * and reimplementing that on top would mean two disagreeing notions of "am I
- * in water" -- one for rendering and one for movement.
- *
- * `fluidDensity` and `viscosity` are passed and are, in noa 0.33, DEAD. The
- * registry stores them in blockProps and nothing ever reads them back:
- * voxel-physics-engine's applyFluidForces uses the engine-global
- * `self.fluidDensity`, and the drag term uses the global `self.fluidDrag`.
- * They are spelled out anyway because they are the right values and because
- * the day noa starts honouring them is the day lava should get thicker on its
- * own. fluids.js is where the per-fluid difference actually happens today.
+/*
+ * Fluids: ids are the terrain importer's contract. Non-solid, so the raycast skips them; hardness Infinity.
+ * fluidDensity and viscosity are dead in noa 0.33, which uses the engine global fluidDensity and global fluidDrag.
  */
 
-/*
- * Minecraft ships `water_still.png` GREYSCALE with alpha 180/255 baked in and
- * multiplies it by a per-biome `water_color` at render time -- the same
- * arrangement as grass and leaves above. 0x3F76E4 is the default, used by
- * plains, ocean and most of the overworld; swamps and mangrove swamps have
- * their own and are not reproduced, because nothing here knows about biomes.
- *
- * Lava is the opposite: `lava_still.png` is fully coloured and fully opaque in
- * the file, so it gets no tint and no alpha, and it stays on the opaque atlas
- * page. That difference is why water is `alpha: true` and lava is not.
- */
-/* Exported because underwater.js reuses it as the FOG colour -- which is
- * exactly what vanilla does, it reuses the biome water tint for water fog.
- * Two copies of a hex triple is how they stop agreeing. */
+// Vanilla tints greyscale water by biome water_color (0x3F76E4 default). underwater.js reuses it as fog colour, as vanilla does.
 export const WATER_TINT = [0x3f, 0x76, 0xe4]
 
 const FLUIDS = [
   {
     id: 636, key: 'water', name: 'Water', all: 'water_still',
     hardness: Infinity, fluid: true, alpha: true, tint: WATER_TINT,
-    // The alpha vanilla bakes into the PNG. Restated here so a source that
-    // ships opaque water (Pixel Perfection CE has no water texture at all and
-    // is substituted from ice) comes out translucent too.
+    // Restated so a source that ships opaque water still comes out translucent.
     alphaLevel: 180,
-    /*
-     * Minecraft's water density is 1.0 relative to the player, and the game
-     * gives a swimming player near-neutral buoyancy: you sink, but at about a
-     * fortieth of free-fall. See fluids.js for how that is actually produced.
-     */
     fluidDensity: 1.0,
     viscosity: 0.8,
   },
   {
     id: 637, key: 'lava', name: 'Lava', all: 'lava_still',
     hardness: Infinity, fluid: true,
-    // Lava's per-tick velocity retention is 0.5 against water's 0.8 -- it is
-    // roughly four times as thick to move through.
+    // Lava keeps 0.5 velocity per tick against water's 0.8.
     fluidDensity: 1.0,
     viscosity: 0.5,
   },
 ]
 
 /*
- * The world edge.
- *
- * Minecraft's barrier: solid, unbreakable, and drawn as absolutely nothing.
- * island.js stands a column of these outside the imported 128x128 patch so
- * you cannot walk off the world.
- *
- * `invisible: true` is this file's flag, not noa's, and three things read it:
- * the atlas builder skips it (it has no texture to put in a page), items.js
- * skips it (there is no barrier item to hold or place), and registerBlocks
- * below registers it with no material at all.
- *
- * WHY opaque: false ON AN INVISIBLE BLOCK -- and this is the part worth
- * checking rather than assuming, because the wrong answer is subtle.
- * noa's greedy mesher decides each face between two voxels like this:
- *   - both opaque            -> draw nothing
- *   - same face material     -> draw nothing
- *   - otherwise draw whichever side is opaque / has a material
- * With opaque:true, every face between the barrier wall and the terrain hits
- * the first rule and is CULLED -- the outermost blocks of the world lose their
- * outward faces and you can see straight into the ground along the entire
- * perimeter. With opaque:false and no material, barrier-vs-air hits the second
- * rule (both material 0, nothing drawn, which is what "invisible" means) and
- * barrier-vs-terrain falls through to the third and draws the TERRAIN's face.
- * Which is exactly right: the world keeps its skin and the wall has none.
+ * Barrier: solid, unbreakable, invisible world edge. `invisible` is this file's flag.
+ * opaque:false is required: opaque:true would cull the terrain's outward faces along the perimeter.
  */
 const BARRIER = [
   {
@@ -994,79 +685,12 @@ const BARRIER = [
 ]
 
 
-/* ------------------------------------------------------------------ *
- * Flowing fluids: one block id per flow level.
- *
- * Minecraft holds flow in BLOCK METADATA -- `level` 0 for a source, 1-7 for
- * the decaying flow, and bit 8 set for a falling column
- * (BlockDynamicLiquid.updateTick: `this.tryFlowInto(worldIn, pos.down(),
- * iblockstate, i + 8)`). THIS ENGINE HAS NO METADATA. That is the same
- * constraint that produced 280 slab and stair ids one section up: noa draws a
- * custom block mesh as a thin instance, and every voxel of an id shares one
- * geometry and one material, so anything a voxel needs to remember has to BE
- * its id.
- *
- * So eight ids per fluid: levels 1-7 and one falling. The source keeps the id
- * it always had (636 / 637), which is the whole reason these are appended at
- * the very end after the barrier rather than slotted in next to FLUIDS --
- * 636 and 637 are what the terrain importer writes into the asset and what
- * every existing save holds. Nothing renumbers.
- *
- * WHY EIGHT AND NOT SIXTEEN. Overworld lava decays TWO levels per block, so
- * it only ever occupies levels 2, 4 and 6 and three of its seven ids are dead
- * weight here. They are generated anyway, because the Nether decays lava by
- * one (BlockDynamicLiquid: `int j = 1;` becomes 2 only for lava in a
- * non-vaporizing dimension) and this world has a Nether -- the same ids carry
- * both, which is exactly what metadata does in vanilla.
- *
- * WHAT COMES FOR FREE, and both were checked rather than assumed:
- *   - `all: 'water_still'` / `'lava_still'` is not laziness about the FLOW
- *     texture. terrainAnimation.js keys its layer-remap uniform on MATERIAL
- *     NAME, so a flow level registered against the still material is animated
- *     by the table that already exists, with no new atlas frames, no second
- *     animation entry and no change to that module at all.
- *
- *     THE DIRECTIONAL HALF WAS REJECTED HERE AND HAS NOW SHIPPED, AND THE
- *     COST THIS COMMENT QUOTED WAS WRONG. It said vanilla's `water_flow`
- *     "would need a per-level rotated UV and a material per direction -- four
- *     more ids again". The second half does not follow from the first, and
- *     the reason is one fact about the mesher: the atlas layer a quad samples
- *     is `texAtlasIndices`, a per-VERTEX attribute in the chunk's vertex
- *     buffer. It is not a property of the block id. An id picks the layer only
- *     because noa's mesher happens to copy it from the id's material at mesh
- *     time -- and src/fluidGeometry.js is already reading that buffer back and
- *     rewriting it, to split merged fluid quads into per-cell ones.
- *
- *     So the direction is decided per CELL, in that same pass, from the flow
- *     vector that already slopes the surface and shoves the player: one more
- *     number written into an array that was being written anyway, plus four
- *     rotated UVs. `water_flow` and `lava_flow` live in the atlas as
- *     STANDALONE frame runs (terrainAnimation.js), which are blocks of layers
- *     with no owning material -- exactly what a per-quad choice needs.
- *
- *     ZERO new block ids. These sixteen are still the whole of it, they are
- *     still all registered against the still material, and nothing in this
- *     file changed to make the water directional. What was actually true is
- *     that "a material per direction" was never the only way to name a layer.
- *   - `fluid: true` is what items.js filters on (`!b.fluid`), so none of
- *     these sixteen becomes an item, appears in /give, or lands in the
- *     creative picker. That is the same exclusion water and lava already had;
- *     it was not extended, it was inherited.
- *
- * `drops` points at the source id. Nothing ever breaks one of these -- the
- * crosshair raycast skips a fluid and hardness is Infinity -- so it is not a
- * loot table. It is the CANONICAL-ID link, the same field nonCubeSet uses to
- * say "this is a variant of that", and creative.js's blocksWithoutEntry reads
- * it to report `water` once instead of reporting `water_1` through
- * `water_falling` as sixteen blocks nobody has categorised.
- *
- * FULL-HEIGHT CUBES, deliberately, for now. A partial-height flow block means
- * a `shape` and a blockMesh, and in this file a `shape` takes the block off
- * noa's terrain mesher entirely (see registerBlocks) -- which costs it the
- * `fluid` flag's buoyancy, puts it back into blockTargetIdCheck as something
- * minable, and hands it to installNonCubeCollision as something solid. Three
- * regressions in the hard-won part of fluids.js to buy a cosmetic slope. The
- * spread is the feature; the profile is the follow-up.
+/*
+ * Flowing fluids. noa has no metadata, so each flow level is an id: levels 1-7 plus falling.
+ * Sources keep 636/637. Eight levels because Nether lava decays by one.
+ * Registered against the still material; fluidGeometry.js picks flow layers per cell.
+ * `drops` links to the canonical source id (creative.js). Full-height cubes on purpose:
+ * a `shape` would lose fluid buoyancy and become minable.
  */
 function flowSet(from, source, label) {
   const shared = {
@@ -1084,22 +708,12 @@ function flowSet(from, source, label) {
   for (let level = 1; level <= 7; level++) {
     rows.push({ ...shared, id: from + level - 1, key: `${source.key}_${level}`, name: `Flowing ${label}` })
   }
-  // The falling column. Vanilla draws it as a FULL block regardless of the
-  // level it carries, and treats it as decay 0 when the block below it asks
-  // what is feeding it -- which is why water poured off a cliff spreads the
-  // full seven blocks again from where it lands.
+  // Vanilla draws the falling column full height and treats it as decay 0.
   rows.push({ ...shared, id: from + 7, key: `${source.key}_falling`, name: `Falling ${label}` })
   return rows
 }
 
-/**
- * key -> what that key MEANS to the flow simulation. Exported because
- * fluids.js needs it and must not need the block table: it is handed ids by
- * main.js and reads the shape of a level out of here.
- *
- * `level` is vanilla's, so 0 is a source and 7 is the last block before the
- * flow stops. `falling` is vanilla's bit 8.
- */
+// `level` is vanilla's (0 = source); `falling` is vanilla's bit 8.
 export const FLUID_FLOW = [
   { key: 'water', fluid: 'water', level: 0, falling: false },
   { key: 'lava', fluid: 'lava', level: 0, falling: false },
@@ -1117,42 +731,9 @@ const FLUID_FLOW_BLOCKS = [
   ...flowSet(647, FLUID_BY_KEY.get('lava'), 'Lava'),
 ]
 
-/* ------------------------------------------------------------------ *
- * Torches.
- *
- * The third kind of non-cube, and the first that is not a solid lump of a
- * cube's texture. Three things about it are new to this table and each of
- * them is a general capability rather than a torch's special case -- see
- * blockMeshes.js, which owns all three:
- *
- *   - `cutout`, because a torch's texture is mostly nothing and an opaque
- *     material draws the nothing as a black box.
- *   - a PASS_THROUGH shape, because you walk through a torch.
- *   - `flatItem`, because vanilla's item model for a torch is
- *     `item/generated` -- a flat sprite, not a little cube. items.js has the
- *     long version.
- *
- * `alpha: true` here does exactly one thing and it is not rendering: a shape
- * block passes no material to noa (see registerBlocks), so the flag only
- * decides which atlas PAGE the name `torch` is filed on. It buys the layer
- * nothing, and it is set anyway because the texture really does have alpha
- * and a transparent PNG on the opaque page is a lie waiting to be believed by
- * whatever reads the page flags next.
- *
- * Hardness 0, requiring no tool: vanilla's, and it is why a torch breaks the
- * instant you touch it.
- *
- * APPENDED LAST, after the sixteen flow ids, for the reason every other
- * comment in this file about ids gives: they are save data and the only safe
- * place to add one is the end.
- * ------------------------------------------------------------------ */
+// Torches: cutout, pass-through, flat item (blockMeshes.js). Hardness 0. Appended last because ids are save data.
 const TORCH_ID = 655
-/*
- * The four wall facings, in id order. Same rule as STAIR_STATES above: never
- * reorder, these are ids. `facing` is the direction the torch POINTS, away
- * from the wall holding it -- vanilla's convention, and blockMeshes.js's
- * wall-torch note says where that was confirmed.
- */
+// Wall torch facings in id order, never reorder. `facing` is the direction the torch points.
 const WALL_TORCH_FACINGS = ['north', 'south', 'east', 'west']
 
 const TORCHES = [
@@ -1164,58 +745,19 @@ const TORCHES = [
     id: TORCH_ID + 1 + i, key: `wall_torch_${facing}`, name: 'Torch',
     all: 'torch', alpha: true, shape: `torch_wall_${facing}`, cutout: true,
     hardness: T(0, false),
-    // `drops` is what makes these four VARIANTS rather than blocks: items.js
-    // reads shape-plus-drops as "not an item of its own" and gives you a
-    // Torch, and creative.js reads it as "reachable through the torch entry".
-    // Exactly the arrangement the eight stair states already have.
+    // `drops` makes these variants: items.js and creative.js treat them as Torch.
     drops: TORCH_ID,
   })),
 ]
 
-/*
- * A torch on a wall is the same torch, and emits the same 14.
- *
- * blockLight.js keys emission by BLOCK KEY and has one family rule, for lava,
- * so `wall_torch_north` would have been dark while `torch` glowed -- four
- * unlit torches on the four walls of the room the light engine was built for.
- * Registered from here rather than by adding four rows to that table because
- * this is a fact about the block table (a variant is the same block wearing
- * an orientation) rather than about lighting, and because the day a fifth
- * facing or a soul torch arrives, the loop is already correct.
- */
+// blockLight.js keys emission by key, so wall torches need their own emission entries.
 for (const facing of WALL_TORCH_FACINGS) {
   EMISSION[`wall_torch_${facing}`] = EMISSION.torch
 }
 
-/*
- * Which of the five you get, from the face you clicked.
- *
- * A stair reads the player's HEADING; a torch reads the NORMAL, because the
- * face you clicked is the wall it hangs on. Click the top of a block and you
- * get the floor torch; click a side and you get the wall torch pointing out
- * of that side, which is what `facingFromNormal` answers.
- *
- * CLICKING A CEILING gives the floor torch, and it does not stay. Vanilla
- * simply refuses the placement, and refusing is not expressible at this seam
- * -- `noa.setBlock` is a write, not a request, and by the time it is reached
- * interact.js has already been told yes. So the floor torch is written and
- * the attachment rule takes it straight back off the ceiling and drops it at
- * your feet, which costs a frame and no torches. One rule doing the work of
- * two is the reason this is acceptable rather than a shrug: "a torch needs
- * something under it or behind it" is the same sentence whether the support
- * was never there or was mined away.
- */
+// A ceiling click places a floor torch that the attachment rule immediately drops.
 /**
- * Block id -> the neighbour offset that has to be solid, or the block falls.
- *
- * Exported rather than installed in registerBlocks below, because taking a
- * block off the world so that it DROPS is the authority's job and the
- * authority is main.js's to hand out. This file knows which blocks need
- * holding up; it does not know how to break one politely.
- *
- * A floor torch needs the block under it. A wall torch needs the one BEHIND
- * it, which is the opposite of the direction it points -- see the facing
- * convention above.
+ * Block id -> neighbour offset that must be solid, or the block drops. A wall torch needs the block behind it.
  * @type {Map<number, number[]>}
  */
 export const BLOCK_SUPPORT = new Map([
@@ -1230,96 +772,22 @@ NON_CUBE_VARIANTS.set(TORCH_ID, (_facing, _half, normal) => {
   return TORCH_ID + 1 + WALL_TORCH_FACINGS.indexOf(facing)
 })
 
-/* ------------------------------------------------------------------ *
- * Signs, which are the first blocks in this world that can SAY something.
- *
- * Twenty ids: sixteen standing rotations and four wall facings, all oak. The
- * geometry and its vanilla provenance are in blockMeshes.js; what belongs
- * here is which of the torch's three new capabilities a sign reuses, and the
- * answer turned out to be two of three rather than three of three:
- *
- *   - PASS_THROUGH, yes. Vanilla registers both sign blocks `.noCollission()`
- *     and you walk through one.
- *   - `cutout`, NO, and this is worth writing down because the torch's report
- *     predicted otherwise. A cutout material exists for a texture that is
- *     mostly nothing; a sign's board is a SOLID CUBOID of oak planks with no
- *     transparent texel anywhere on it. The transparency a sign needs is in
- *     its TEXT, which is not this mesh at all (see signText.js -- noa gives
- *     every voxel of an id one shared set of vertices, and every sign says
- *     something different). So the flag is left off, which also keeps the
- *     board on the cheaper opaque path with backface culling ON.
- *   - `flatItem`, YES, now that the art exists. This entry used to read NO,
- *     and the reason was never about signs: vanilla's sign item really is an
- *     `item/generated` sprite, but its art is `item/oak_sign.png` and the
- *     texture pipeline had never extracted it, so the flag would have got a
- *     missing sprite in three renderers. Evan's first two reports on signs
- *     were both that gap seen from the outside -- "wood block texture in
- *     hand" and "clipped texture in inventory" are one bug, the fallback to
- *     `oak_planks` being drawn as a cube and then cropped to a slot.
- *     scripts/build-textures.mjs extracts the sprite now, so the flag goes
- *     on and the divergence closes.
- *
- *     `flatFrom: 'item'` is the one new word. A torch's flat sprite comes out
- *     of `block/` because that is where vanilla's own item model points; a
- *     sign's comes out of `item/`, which is the ordinary place and the reason
- *     the default could stay `block`.
- *
- * TEXTURE: `oak_planks`, which is not a substitute for a sign texture so much
- * as an honest reading of one. Vanilla's `entity/signs/oak.png` is a 64x32
- * atlas of one plank board, and the board this world draws is cut from the
- * plank texture by the same slice rule every slab and stair already uses. It
- * costs the atlas nothing: shape blocks pass no material to noa.
- *
- * SIXTEEN ROTATIONS, which this section said was four until Evan reported
- * "only bidrection, should face based on the angle I place them at".
- * blockMeshes.js has the argument and the reason the old one dissolved; what
- * belongs here is that the sixteen are ids, and ids are what a segment index
- * turns into. Segment s is SIGN_ID + s, so the arithmetic that was a Map
- * lookup by compass name is now addition.
- *
- * APPENDED LAST, after the torches. Ids are save data.
- * ------------------------------------------------------------------ */
+// Signs: 16 standing rotations plus 4 wall facings, oak. Pass-through, not cutout (the text is signText.js). Ids are save data.
 const SIGN_ID = 660
 
-/*
- * THE IDS MOVED, and the note above says ids are save data, so this is the
- * one thing here that needs defending rather than explaining.
- *
- * Nothing in this world persists a voxel by id. Terrain ships as a patch with
- * a NAME-keyed palette (docs/TERRAIN.md), builds stamp by block key, and no
- * placed block survives a reload -- there is no save file to invalidate. The
- * rule the note states is still the right rule for the day one exists; what
- * it is protecting does not exist yet, and the alternative was twelve new
- * rotations appended at 668 with the four originals stranded at 660..663 in a
- * different order from the other twelve. That is a permanent lie about what a
- * segment index means, traded for a compatibility nobody can spend.
- *
- * Wall signs therefore move from 664..667 to 676..679. test/76-signs.spec.js
- * hardcodes both and is meant to fail loudly when they change, which it did.
- */
+// Wall signs moved from 664..667 to 676..679. Safe because nothing persists voxels by id (docs/TERRAIN.md).
 
 /** segment 0..15 -> block id. Addition, but named so the seam is findable. */
 const STANDING_SIGN = (segment) => SIGN_ID + segment
-/** facing -> block id, for the four wall variants that sit after them. */
 const WALL_SIGN = new Map(SIGN_FACINGS.map((f, i) => [f, SIGN_ID + SIGN_SEGMENTS + i]))
 
-/*
- * The canonical is the NORTH standing sign, and it keeps the bare key
- * `oak_sign` -- exactly the arrangement the torch has, where `torch` is a
- * real placeable shape AND the thing every variant drops. The alternative was
- * a ninth id that is only ever an item, which would have made `oak_sign` a
- * block that cannot be placed and `oak_sign_north` the thing recipes name.
- */
+// The north standing sign is canonical and keeps the bare key `oak_sign`.
 const SIGNS = [
   ...Array.from({ length: SIGN_SEGMENTS }, (_, s) => ({
     id: STANDING_SIGN(s), key: s === 0 ? 'oak_sign' : `oak_sign_r${s}`,
     name: 'Oak Sign', all: 'oak_planks', shape: signShapeKey(s),
-    // Vanilla's strength(1.0), and axe-preferred like every other wood.
     hardness: T(1, false),
-    // Only the canonical is ever an ITEM -- the other fifteen drop it -- so
-    // the sprite flags go on the one entry that reaches items.js's
-    // BLOCK_ITEMS. Segment 0 is canonical because vanilla's default state is
-    // ROTATION=0; it is the board facing south, which is this world's +z.
+    // Only segment 0 (vanilla's default ROTATION=0) is an item; the others drop it.
     ...(s === 0 ? { flatItem: true, flatFrom: 'item' } : { drops: SIGN_ID }),
   })),
   ...SIGN_FACINGS.map((facing) => ({
@@ -1329,103 +797,32 @@ const SIGNS = [
   })),
 ]
 
-/*
- * Which of the eight you get.
- *
- * A sign reads BOTH of the things installPlacementOrientation offers, which
- * no other family here does: the clicked face's normal decides whether it is
- * a wall sign at all, and if it is not, the player's heading decides which
- * way the board turns. That is vanilla -- `SignItem` places a wall sign when
- * you click a side and a standing sign otherwise, and the standing one takes
- * its rotation from the player.
- *
- * AND THE STANDING ONE IS THE OPPOSITE OF THE HEADING, which is the one line
- * in this file most likely to be "corrected" back into a bug. `facing` here
- * names the direction the board FACES, and a sign you have just planted faces
- * BACK at you: you are looking south, so it is looking north. A stair takes
- * the heading unchanged because a stair's facing is the way you are walking.
- * Both are read off FACINGS by negating the vector, so the east/west flip in
- * this world is applied once rather than remembered twice.
- */
+// Side click places a wall sign; otherwise the standing sign faces back at the player (opposite of heading).
 NON_CUBE_VARIANTS.set(SIGN_ID, (_facing, _half, normal, heading) => {
   const wall = facingFromNormal(normal)
   if (wall) return WALL_SIGN.get(wall)
-  /*
-   * `heading` rather than `facing`, and that is Evan's fourth report in one
-   * argument. `facing` has already been rounded to a compass name, so a sign
-   * planted while looking north-east would square up to north whatever this
-   * line did with it. The half turn that used to be the OPPOSITE map lives
-   * inside segmentFromHeading now, which is also where vanilla puts it
-   * (`convertToSegment(getRotation() + 180)`).
-   *
-   * A placement with no heading at all -- /setblock, /fill -- still reaches
-   * here, because installPlacementOrientation passes the camera's heading
-   * whether or not there was a click. Sixteen-way /fill is as odd as
-   * four-way /fill was and no odder; the note on that seam covers it.
-   */
+  // Use the raw heading, not the rounded facing; segmentFromHeading applies vanilla's +180.
   return STANDING_SIGN(segmentFromHeading(heading))
 })
 
-/*
- * A standing sign needs the block under it; a wall sign needs the one behind
- * it. Identical in shape to the torch's rule, which is why installAttachment
- * took a sign without a line changing: one neighbour, at a fixed offset.
- */
 for (let s = 0; s < SIGN_SEGMENTS; s++) BLOCK_SUPPORT.set(STANDING_SIGN(s), [0, -1, 0])
 for (const facing of SIGN_FACINGS) {
   BLOCK_SUPPORT.set(WALL_SIGN.get(facing), FACINGS[facing].map(v => (v ? -v : 0)))
 }
 
-/**
- * Is this id a sign? Exported for signText.js, which has to know when a
- * coordinate has stopped being one so it can take the text off it.
- */
 export const isSignId = (id) => SIGN_OF.has(id)
-/**
- * The UNIT VECTOR the board faces, for the text renderer.
- *
- * A vector rather than a compass name, which is the change sixteen rotations
- * forces on every reader: twelve of the sixteen have no name. signText.js
- * only ever used the name to look the vector up, so this is the same fact
- * handed over one step later -- and its mirror derivation (`right = (-n.z, 0,
- * n.x)`) was already written against a vector rather than a name, which is
- * why that file needed no new reasoning to take twelve more angles.
- */
+// A unit vector, since twelve of the sixteen rotations have no compass name.
 export const signNormal = (id) => {
   const sg = SIGN_OF.get(id)
   if (!sg) return null
   return sg.segment !== undefined ? segmentNormal(sg.segment) : FACINGS[sg.facing]
 }
-/** A wall sign hangs its board off the wall; a standing one is centred. */
 export const isWallSign = (id) => SIGN_OF.get(id)?.kind === 'wall'
-/** A hanging sign (ceiling or wall): text sits on its 14x10 board. */
 export const isHangingSign = (id) => /hanging$/.test(SIGN_OF.get(id)?.kind ?? '')
 
-/* ------------------------------------------------------------------ *
- * Paintings, which are the first blocks in this world that are ONE OBJECT
- * SPREAD OVER SEVERAL CELLS.
- *
- * Four ids, one per wall facing. There is no standing variant and there is no
- * ceiling variant, because vanilla's `HangingEntityItem.useOn` rejects a
- * vertical face outright (`!direction.getAxis().isVertical()`) -- a painting
- * hangs on a wall or it does not hang.
- *
- * WHY A BLOCK AND NOT AN ENTITY is argued at length at the top of
- * src/paintingArt.js, which is also where the picture is drawn. The one-line
- * version: five of the six things a painting needs are already built in this
- * repo and all five are keyed on block ids.
- *
- * THE CANONICAL IS NORTH and keeps the bare key `painting`, the same
- * arrangement the torch and the sign both have -- a real placeable variant
- * that is ALSO the thing every other variant drops, rather than a fifth id
- * that only ever exists as an item.
- *
- * APPENDED LAST, after the signs. Ids are save data; see the note on
- * SIGN_ID for what that rule is currently protecting and what it is not.
- * ------------------------------------------------------------------ */
+// Paintings: four wall facings (vanilla rejects vertical faces). Why a block is in src/paintingArt.js. Ids are save data.
 const PAINTING_ID = 680
 
-/** facing -> block id. North is 680 and is the canonical `painting`. */
 export const PAINTING_WALL = new Map(
   SIGN_FACINGS.map((f, i) => [f, PAINTING_ID + i]))
 
@@ -1433,185 +830,54 @@ const PAINTING_BLOCKS = SIGN_FACINGS.map((facing, i) => ({
   id: PAINTING_ID + i,
   key: i === 0 ? 'painting' : `painting_wall_${facing}`,
   name: 'Painting',
-  /*
-   * OAK PLANKS FOR THE FRAME, and this is a substitution worth naming.
-   * Vanilla's frame edge samples `painting/back.png`, a 16x16 that ships in
-   * the painting directory rather than in `block/` -- so it is not an atlas
-   * material here and cannot be one without teaching build-textures.mjs
-   * about a second texture directory, which is another agent's file today.
-   * back.png is a plain oak-coloured plank weave; oak_planks is the same
-   * wood at the same resolution, and it is the edge of a one-pixel-deep
-   * frame, which is the least-looked-at surface in the world.
-   */
+  // Vanilla frames sample painting/back.png, which is not an atlas material here; oak_planks matches it.
   all: 'oak_planks',
   shape: paintingShapeKey(facing),
-  /*
-   * NO VANILLA NUMBER EXISTS TO COPY, which is the one place this family has
-   * to invent rather than transcribe. A painting is an entity there: it has
-   * HEALTH, not a mining time, and one hit takes it off the wall.
-   *
-   * 0.2 is the block translation of "one hit" -- fast enough that a painting
-   * comes away the moment you decide to move it, slow enough that it is not
-   * in the instant-break class alongside a torch and a flower, which would
-   * mean brushing a wall with a swing took the picture down. Not tool-gated,
-   * because there is no tool a painting is meant to be removed with.
-   */
+  // Vanilla paintings have health, not mining time. 0.2 stands in for one hit without being instabreak.
   hardness: T(0.2, false),
   ...(i === 0
-    // Only the canonical is ever an ITEM. `item/painting.png` is a real
-    // sprite in the jar, so `flatFrom: 'item'` -- the sign's case, not the
-    // torch's.
     ? { flatItem: true, flatFrom: 'item' }
     : { drops: PAINTING_ID }),
 }))
 
-/*
- * Which of the four you get: the face you clicked, exactly as a wall torch
- * resolves. There is no heading branch and there must not be one -- a sign
- * reads the heading because a STANDING sign can face sixteen ways, and a
- * painting has no standing form to disambiguate.
- *
- * A click on a floor or a ceiling has no wall facing, and `facingFromNormal`
- * answers null. Returning the canonical anyway would plant a north-facing
- * painting flat on the ground; returning PAINTING_ID and letting
- * installAttachment's sweep take it straight back off is what actually
- * happens, because the block north of it is air. That is the same "one rule,
- * both directions" the attachment note describes, and it is why this line
- * does not need a rejection of its own.
- */
+// Floor and ceiling clicks yield null; installAttachment then removes the painting.
 NON_CUBE_VARIANTS.set(PAINTING_ID, (_facing, _half, normal) => {
   const wall = facingFromNormal(normal)
   return wall ? PAINTING_WALL.get(wall) : PAINTING_ID
 })
 
-/*
- * Every cell of a painting needs the block behind IT, not behind the painting
- * -- which is vanilla's rule stated per cell. `HangingEntity.survives` walks
- * `calculateSupportBox()` and requires `allMatch(isSolid)` over the whole
- * rectangle, so a 3x2 painting with one block missing behind it falls down in
- * vanilla too. Here that falls out of installAttachment for free, one cell at
- * a time, and paintingArt.js turns the first cell to pop into the whole
- * painting coming off the wall.
- */
+// Every cell needs support behind it (vanilla HangingEntity.survives).
 for (const facing of SIGN_FACINGS) {
   BLOCK_SUPPORT.set(PAINTING_WALL.get(facing), FACINGS[facing].map(v => (v ? -v : 0)))
 }
 
-/**
- * facing -> the BLOCK KEY a stamper writes, which is not `painting_wall_north`
- * for north and that is the point of the map existing.
- *
- * The canonical variant keeps the bare key `painting` (the torch's and the
- * sign's arrangement), so a caller building the key by string concatenation
- * gets three facings right and throws on the fourth. `hangPainting` used to do
- * exactly that. Derived from PAINTING_BLOCKS rather than retyped, so the two
- * cannot disagree.
- */
+// The canonical north variant keeps the bare key `painting`, so callers must not build keys by concatenation.
 export const PAINTING_KEYS = new Map(
   SIGN_FACINGS.map((facing, i) => [facing, PAINTING_BLOCKS[i].key]))
 
-/** Is this id a painting? Exported for paintingArt.js. */
 export const isPaintingId = (id) => id >= PAINTING_ID && id < PAINTING_ID + 4
 
-/**
- * The UNIT VECTOR the picture faces. A vector rather than a compass name for
- * signNormal's reason: the mirror derivation in paintingArt.js is written as
- * a rotation of a vector, and handing it a name would mean looking the vector
- * back up at the other end.
- */
 export const paintingNormal = (id) =>
   isPaintingId(id) ? FACINGS[SIGN_FACINGS[id - PAINTING_ID]] : null
 
 export { PAINTING_DEPTH }
 
 
-/* ------------------------------------------------------------------ *
- * Bamboo, the plant. Thirteen ids, and the first plant in this world.
- *
- * WHAT WAS WRONG. The report was "bamboo texture is wrong" and the texture
- * was fine. Ids 217-220 above are the 1.20 BAMBOO WOOD SET -- planks, mosaic,
- * and `bamboo_block`, which is a solid cube of bundled canes in the same
- * sense a hay bale is a cube of wheat. A column of seven of those is a
- * bamboo-coloured pillar, which is what he was looking at, and it is not
- * wrong art for the block it is. The bamboo PLANT is `minecraft:bamboo`,
- * class `BambooStalkBlock` (not `BambooBlock` -- that name belongs to the
- * wood-set cube), and it had never been registered here at all.
- *
- * THREE LEAF STATES, FOUR OFFSETS. `blockstates/bamboo.json` is a multipart
- * that draws a cane plus, optionally, a leaf model; `LEAVES` is
- * `BlockStateProperties.BAMBOO_LEAVES`, an enum of NONE / SMALL / LARGE
- * (`state/properties/BambooLeaves.java`). The four offsets are this world's
- * answer to vanilla's per-position XZ jitter -- blockMeshes.js has the
- * derivation and the reason it has to become block ids.
- *
- * WHICH LEAF GOES WHERE, from `BambooStalkBlock.growBamboo`, because a
- * generator needs it and it is not guessable: the TOP block of a stalk is
- * LARGE, the one below it is SMALL, and everything under that is NONE. Each
- * growth step promotes the new top to LARGE, demotes the old top to SMALL and
- * clears the one below to NONE. So a believable stalk is
- *
- *     bamboo[_N]                 xN     the bare cane, from the ground up
- *     bamboo_leaves_small[_N]    x1
- *     bamboo_leaves_large[_N]    x1     the top
- *
- * all sharing ONE variant suffix, because vanilla hashes the offset from x
- * and z only and a stalk whose segments disagree would zigzag.
- *
- * AGE IS NOT MODELLED, and it is the biggest thing left out. `AGE` is
- * `AGE_1` -- 0 or 1 -- and it is stalk THICKNESS, not a growth timer: age 0
- * is the 2-pixel cane `bamboo1_age0.json`, age 1 the 3-pixel
- * `bamboo1_age1.json`. Vanilla thickens everything above the bottom two
- * segments, so a mature stalk is almost all age 1, and age 1 is what is built
- * here. The cost is that the foot of a stalk is a third too thick. The fix is
- * three numbers in blockMeshes.js and twelve more ids, and it doubles the
- * table to correct half a pixel per side on one block in ten.
- *
- * NEITHER IS GROWTH. No random ticks, no STAGE property, no bonemeal. A stalk
- * here is placed at its full height by whatever puts it there, which is what
- * a landscape needs; a stalk that grows while you watch is a simulation
- * nobody asked for.
- *
- * HARDNESS 1 AND NO TOOL. `Blocks.java` chains `.instabreak().strength(1.0F)`
- * on BAMBOO and the later call wins, so destroyTime is 1.0 -- the sign's
- * number, not the torch's.
- * ------------------------------------------------------------------ */
+/*
+ * Bamboo plant (BambooStalkBlock), distinct from the bamboo wood set at 217-220.
+ * Three leaf states times four XZ offsets (blockMeshes.js). A stalk is bare canes, one small, one large at top,
+ * all with the same offset suffix. Age and growth are not modelled. Hardness 1, no tool.
+ */
 const BAMBOO_ID = 684
 
-/** The three leaf states, in id order. Never reorder: these are ids. */
+// The three leaf states in id order. Never reorder.
 const BAMBOO_LEAVES = ['none', 'small', 'large']
 
-/**
- * Key for one cane. Variant 0 keeps the bare name `bamboo` -- the same
- * arrangement the torch, the sign and the painting all have, where the
- * canonical variant is the one a person would type.
- */
 const bambooKey = (variant, leaves) =>
   `bamboo${leaves === 'none' ? '' : `_leaves_${leaves}`}${variant ? `_${variant}` : ''}`
 
-/*
- * ONE TEXTURE PER MESH IS THE CONSTRAINT THAT SHAPES THIS.
- *
- * buildShapeMesh takes a single material, so every box of a shape is cut from
- * one 16x16 image. Vanilla's bamboo needs two: `bamboo_stalk` on the cane and
- * `bamboo_large_leaves` on the fronds. Babylon submeshes and a MultiMaterial
- * would express it and were rejected -- noa dedupes its instance managers by
- * `mesh.geometry` identity and every non-cube in this world goes through that
- * path, so a second material per mesh is a change to the shared meshing
- * contract for one block.
- *
- * What is done instead is arithmetic, in scripts/build-textures.mjs: the leaf
- * art with the cane's own columns stamped into it. It works because the two
- * do not overlap in texture space. The mesher cuts UVs from box coordinates,
- * the cane spans 6.5..9.5, so the cane takes columns 6..9 and the fronds
- * (0.8..15.2) take everything either side; and the middle four columns of a
- * frond are the part that runs THROUGH the cane and is hidden by it, in
- * vanilla too. No pixel is asked to be two things.
- *
- * The two derived names are registered against MATERIAL_RECIPES further down
- * this file, where that table is declared.
- */
+// A shape takes one material, so build-textures.mjs stamps the cane's columns into the leaf art.
 
-/** The texture a leaf state draws from. */
 const bambooTexture = (leaves) =>
   leaves === 'none' ? 'bamboo_stalk' : `bamboo_stalk_${leaves}_leaves`
 
@@ -1622,26 +888,10 @@ for (let v = 0; v < BAMBOO_VARIANTS; v++) {
     BAMBOO.push({
       id, key: bambooKey(v, leaves), name: 'Bamboo',
       all: bambooTexture(leaves), shape: bambooShapeKey(v, leaves),
-      /*
-       * CUTOUT ONLY WHERE THERE IS SOMETHING TO CUT OUT, which is the whole
-       * argument for the flag being per-call. A bare cane is a 16x16 image
-       * with no transparent pixel in it (checked: `bamboo_stalk.png` is
-       * 4-bit indexed with no tRNS chunk), so it goes on the opaque page and
-       * pays nothing. The two leafy textures are fronds and are mostly
-       * nothing, so they take the torch's material.
-       */
+      // bamboo_stalk.png has no transparency, so bare canes stay on the opaque page.
       ...(leaves === 'none' ? {} : { alpha: true, cutout: true }),
       hardness: T(1, false),
-      /*
-       * `drops` points every cane at the canonical id, including the
-       * canonical id itself, and that self-reference is doing real work:
-       * items.js reads shape-plus-drops as "not an item of its own", and the
-       * bamboo ITEM already exists (items.js MATERIALS, since the crafting
-       * recipes for bamboo planks needed it before there was a block). A
-       * thirteenth entry keyed `bamboo` would be a second item with the same
-       * name placing a different thing. So the block does not mint one; the
-       * item that is already there learns to place it instead.
-       */
+      // Every cane drops the canonical id so items.js reuses the existing bamboo item.
       drops: BAMBOO_ID,
     })
   }
@@ -1650,64 +900,24 @@ BAMBOO.push({
   id: BAMBOO_ID + BAMBOO_VARIANTS * BAMBOO_LEAVES.length,
   key: 'bamboo_sapling', name: 'Bamboo', all: 'bamboo_stage0',
   shape: BAMBOO_SAPLING_SHAPE, alpha: true, cutout: true,
-  // `.instabreak()` with no strength after it, unlike the stalk.
   hardness: T(0, false),
-  // Vanilla's loot table gives a bamboo item, same as the stalk, so it is a
-  // variant of the same thing for every purpose this table has.
   drops: BAMBOO_ID,
 })
 
-/** The canonical bamboo block, for the item that places it. */
 export const BAMBOO_BLOCK_ID = BAMBOO_ID
 
-/* ------------------------------------------------------------------ *
- * Ground plants, for the landscape: grass, ferns, flowers, mushrooms,
- * the double-tall plants and the lily pad. Appended after bamboo, so
- * every id above is untouched.
- *
- * THE SHAPES are vanilla's `block/cross` and `block/tinted_cross`, at 45
- * degrees with rescale -- see PLANT_SHAPES in blockMeshes.js, which also
- * carries each plant's outline from its vanilla block class.
- *
- * THE TEXTURES are Pixel Perfection CE's, from the same pack as everything
- * else in textures-src/ce (NOTICE.txt). CE predates 1.20.3, so its short
- * grass is `grass.png`; it is committed as `short_grass.png`, the name a
- * vanilla install uses, so either source builds the same material.
- *
- * TINTS are vanilla's: grass and ferns are greyscale and multiplied by the
- * grass colour (`tintindex` in tinted_cross.json; BlockColors registers
- * GRASS, FERN, TALL_GRASS and LARGE_FERN against the biome grass colour), the
- * lily pad by the fixed 0x208030 BlockColors gives it, and flowers not at all.
- *
- * DOUBLE PLANTS are two ids, `_top` over the plain key, exactly as slabs carry
- * their half in the key: noa has no block state. The top half `drops` to the
- * lower one so it is a variant rather than an item of its own, and the item
- * shows the TOP art, which is what vanilla's item models for all five use.
- *
- * Hardness 0 for all of them: `.instabreak()` in Blocks.java.
- * ------------------------------------------------------------------ */
+/*
+ * Ground plants (vanilla cross / tinted_cross, see PLANT_SHAPES in blockMeshes.js). Textures from Pixel
+ * Perfection CE (short_grass.png renamed from grass.png). Grass and ferns take the grass tint, lily pad 0x208030.
+ * Double plants are two ids with `_top` dropping the lower. Hardness 0.
+ */
 const LILY_PAD_TINT = [0x20, 0x80, 0x30]
-/*
- * ID 700 IS SKIPPED, and the gap is the Nether portal's. src/portals.js
- * registers block id 700 itself, outside this table, until blocks.js grows
- * the walk-through full-cube flag it needs (see NETHER_PORTAL_ID there). The
- * first version of this table started the plants at 697 and the dandelion
- * landed on 700, where the portal's registration replaced it with a purple
- * cube in every meadow. RESERVED_IDS below records the gap so the contiguity
- * check knows it is meant.
- */
-/*
- * 998..1999 is the ITEM range (items.js ITEM_BASE = 1000, ids ITEM_BASE +
- * index for items with no block). Blocks part 2 first ran straight through
- * it and gave seventeen items a block's id (stick = granite stairs). Blocks
- * skip the range; noa fills it with unused filler ids.
- */
+// Id 700 is reserved for src/portals.js. 998..1999 is the item range (items.js ITEM_BASE = 1000); blocks skip it.
 const ITEM_RANGE = [998, 1999]
 const RESERVED_IDS = new Set([700,
   ...Array.from({ length: ITEM_RANGE[1] - ITEM_RANGE[0] + 1 }, (_, i) => ITEM_RANGE[0] + i)])
 const PLANT_ID = BAMBOO_ID + BAMBOO_VARIANTS * BAMBOO_LEAVES.length + 1
 
-/** [key, name, shape, tint] for every single-block plant, in id order. */
 const SINGLE_PLANTS = [
   ['short_grass', 'Short Grass', PLANT_SHAPES.grass, GRASS],
   ['fern', 'Fern', PLANT_SHAPES.grass, GRASS],
@@ -1729,7 +939,6 @@ const SINGLE_PLANTS = [
   ['lily_pad', 'Lily Pad', PLANT_SHAPES.lilyPad, LILY_PAD_TINT],
 ]
 
-/** [key, name, tint] for every double plant. Each takes two ids. */
 const DOUBLE_PLANTS = [
   ['tall_grass', 'Tall Grass', GRASS],
   ['large_fern', 'Large Fern', GRASS],
@@ -1763,17 +972,7 @@ const PLANTS = []
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Connected blocks: fences, glass panes, iron bars. 16 ids per material,
- * one per north/south/east/west mask (blockMeshes.js CONNECT_DIRS). Mask 0
- * is canonical: the plain key, the item, and what every other mask drops.
- * blockMeshes.js installConnections rewrites the mask when a neighbour
- * changes. Appended after the plants; ids written out, never renumbered.
- *
- * Hardness and tool from vanilla: wooden fences 2.0 (axe, not required),
- * nether brick fence 2.0 (pickaxe required), glass pane 0.3, iron bars 5.0
- * (pickaxe required).
- * ------------------------------------------------------------------ */
+// Connected blocks: 16 ids per material, one per N/S/E/W mask (blockMeshes.js). Mask 0 is canonical. Hardness from vanilla.
 const CONNECTED_FAMILIES = [
   // [firstId, key, name, texture, hardness, class, accepts]
   [726, 'oak_fence', 'Oak Fence', 'oak_planks', T(2, false), 'wood_fence', ['wood_fence']],
@@ -1790,7 +989,6 @@ const CONNECTED_FAMILIES = [
   [886, 'iron_bars', 'Iron Bars', 'iron_bars', T(5), 'pane', ['pane', 'wall'], { cutout: true }],
 ]
 
-/** id -> { cls, base, accepts }, read by installConnections. */
 const CONNECT_OF = new Map()
 const connectedSet = ([from, key, name, all, hardness, cls, accepts, extra]) => {
   const info = { cls, base: from, accepts: new Set(accepts) }
@@ -1805,14 +1003,7 @@ const connectedSet = ([from, key, name, all, hardness, cls, accepts, extra]) => 
 }
 const CONNECTED = CONNECTED_FAMILIES.flatMap(connectedSet)
 
-/*
- * Part 2: the four woods the first batch lacked, and the sixteen stained
- * glass panes. Every wooden fence is in vanilla's #wooden_fences tag, so
- * they all join each other. Bamboo's fence has its own bamboo_fence model and
- * textures in vanilla; here it is the standard fence in bamboo planks
- * (recorded in docs/fidelity/CHECKLIST.md). Stained panes are translucent
- * like stained glass (blended, not cutout), and join every pane and bar.
- */
+// Bamboo fence uses the standard fence model (docs/fidelity/CHECKLIST.md). Stained panes are blended, not cutout.
 const CONNECTED_FAMILIES_2 = [
   [2050, 'pale_oak_fence', 'Pale Oak Fence', 'pale_oak_planks', T(2, false), 'wood_fence', ['wood_fence']],
   [2066, 'crimson_fence', 'Crimson Fence', 'crimson_planks', T(2, false), 'wood_fence', ['wood_fence']],
@@ -1823,10 +1014,6 @@ const CONNECTED_FAMILIES_2 = [
     { translucent: true, tex: { edge: `${c}_stained_glass_pane_top` } }]),
 ]
 
-/*
- * The second batch of slab/stair families (fidelity audit part 2): the woods
- * the first batch lacked and the multi-texture sources. Ids 918..1047.
- */
 const NON_CUBE_FAMILIES_2 = [
   [918, 'pale_oak', 'pale_oak_planks', 'Pale Oak'],
   [928, 'crimson', 'crimson_planks', 'Crimson'],
@@ -1844,14 +1031,7 @@ const NON_CUBE_FAMILIES_2 = [
   [2040, 'blackstone', 'blackstone', 'Blackstone'],
 ]
 
-/*
- * Walls: 64 ids per material (blockMeshes.js wallState: mask + 16 * tall +
- * 32 * post). State 32 (post, no sides, low) is canonical: the plain key, the
- * item, and what every other state drops. Walls join walls, panes and bars,
- * and full cubes (WallBlock.connectsTo); not fences. Hardness is the source
- * block's. The wall texture is vanilla's `#wall`, which for sandstone walls
- * is the plain side texture. Ids from 1368.
- */
+// Walls: 64 ids per material (wallState mask + 16*tall + 32*post). State 32 is canonical. Walls join walls, panes, bars and full cubes.
 const WALL_CANONICAL = 32
 const WALL_SOURCES = [
   ['cobblestone', 'cobblestone'], ['mossy_cobblestone', 'mossy_cobblestone'],
@@ -1886,17 +1066,12 @@ const WALLS = WALL_SOURCES.flatMap(([prefix, sourceKey], i) => {
 const NON_CUBE_2 = NON_CUBE_FAMILIES_2.flatMap(([from, prefix, sourceKey, label, faces]) =>
   nonCubeSet(from, prefix, CUBE_BY_KEY.get(sourceKey), label, faces))
 
-/** Carpets: block/carpet.json, the wool texture, hardness 0.1, 902..917. */
 const CARPETS = DYES.map(([c, C], i) => ({
   id: 902 + i, key: `${c}_carpet`, name: `${C} Carpet`, all: `${c}_wool`,
   shape: 'carpet', hardness: T(0.1, false),
 }))
 
-/* ------------------------------------------------------------------ *
- * Blocks part 3: ladders, snow layers, pressure plates, buttons, fence
- * gates, trapdoors and rails. Geometry in blockMeshes.js (the part 3 note);
- * hardness from vanilla's Blocks.java. Ids from 3970, after the walls.
- * ------------------------------------------------------------------ */
+// Part 3 blocks; geometry in blockMeshes.js, hardness from Blocks.java.
 const PART3_FIRST_ID = WALL_FIRST_ID + WALL_SOURCES.length * 64
 const OPPOSITE_FACING = { north: 'south', south: 'north', east: 'west', west: 'east' }
 const supportOf = (facing) => FACINGS[facing].map(v => (v ? -v : 0))
@@ -1905,13 +1080,7 @@ const PART3_SUPPORT = []
 let part3Next = PART3_FIRST_ID
 const part3Take = (n) => { const at = part3Next; part3Next += n; return at }
 
-/*
- * LADDERS. Four facings, and NONE of them is a block item: the Ladder item
- * already exists at its item id (items.js keeps it where it was, so no item
- * renumbers) and now `places` LADDER_ID. Every facing `drops` LADDER_ID so
- * items.js reads all four as orientation variants. `climbable` is the flag
- * physics.js reads for ladder movement (owned there).
- */
+// Ladders: four facings, all dropping LADDER_ID. The Ladder item keeps its item id and `places` this.
 export const LADDER_ID = part3Take(4)
 SIGN_FACINGS.forEach((f, i) => {
   PART3.push({
@@ -1922,14 +1091,11 @@ SIGN_FACINGS.forEach((f, i) => {
   PART3_SUPPORT.push([LADDER_ID + i, supportOf(f)])
 })
 NON_CUBE_VARIANTS.set(LADDER_ID, (facing, _half, normal) => {
-  // A wall face hangs it there; a floor or ceiling click hangs it on the wall
-  // the player is looking at (LadderBlock tries the nearest looking direction).
+  // Floor or ceiling clicks hang it on the wall the player looks at (LadderBlock).
   const f = facingFromNormal(normal) ?? OPPOSITE_FACING[facing]
   return LADDER_ID + SIGN_FACINGS.indexOf(f)
 })
 
-/* SNOW LAYERS: 1..8. `snow` is one layer and the item; clicking the top of a
- * snow layer with snow adds a layer (installPart3Behaviour). */
 const SNOW_LAYER_ID = part3Take(8)
 for (let n = 1; n <= 8; n++) {
   PART3.push({
@@ -1949,7 +1115,6 @@ const PLATE_SOURCES = [
   ['stone', 'Stone', 'stone', T(0.5)], ['polished_blackstone', 'Polished Blackstone', 'polished_blackstone', T(0.5)],
 ]
 
-/* PRESSURE PLATES: one id each, no powered state (no redstone here). */
 const PRESSURE_PLATE_ID = part3Take(PLATE_SOURCES.length + 2)
 ;[...PLATE_SOURCES,
   ['light_weighted', 'Light Weighted', 'gold_block', T(0.5)],
@@ -1962,7 +1127,6 @@ const PRESSURE_PLATE_ID = part3Take(PLATE_SOURCES.length + 2)
   PART3_SUPPORT.push([PRESSURE_PLATE_ID + i, [0, -1, 0]])
 })
 
-/* BUTTONS: 8 states (4 walls, floor x2, ceiling x2); floor south is the item. */
 const BUTTON_CANONICAL = BUTTON_STATES.findIndex(([a, b]) => a === 'floor' && b === 'south')
 const BUTTON_ID = part3Take(PLATE_SOURCES.length * BUTTON_STATES.length)
 PLATE_SOURCES.forEach(([m, M, tex, hardness], i) => {
@@ -1983,11 +1147,9 @@ PLATE_SOURCES.forEach(([m, M, tex, hardness], i) => {
   })
 })
 
-/* FENCE GATES: 4 facings x closed/open; south closed is the item. */
 const GATE_STATES = SIGN_FACINGS.flatMap(f => [[f, false], [f, true]])
 const GATE_CANONICAL = GATE_STATES.findIndex(([f, o]) => f === 'south' && !o)
 const FENCE_GATE_ID = part3Take(PLANK_WOODS.length * GATE_STATES.length)
-/** id -> { base, facing, open } for fence gates and trapdoors, read by the toggle. */
 const OPENABLE = new Map()
 PLANK_WOODS.forEach(([w, W], i) => {
   const base = FENCE_GATE_ID + i * GATE_STATES.length
@@ -1999,18 +1161,12 @@ PLANK_WOODS.forEach(([w, W], i) => {
       ...(s === GATE_CANONICAL ? {} : { drops: base + GATE_CANONICAL }),
     })
   })
-  // FenceGateBlock.getStateForPlacement: facing is the player's horizontal direction.
   NON_CUBE_VARIANTS.set(base + GATE_CANONICAL, (facing) =>
     base + GATE_STATES.findIndex(([f, o]) => f === facing && !o))
 })
 const gateId = (base, facing, open) => base + GATE_STATES.findIndex(([f, o]) => f === facing && o === open)
 
-/*
- * TRAPDOORS: 16 states (facing x half x open); north bottom closed is the
- * item. The textures are vanilla's `<wood>_trapdoor`; the CE build has none
- * and substitutes the planks (scripts/build-textures.mjs). Iron does not
- * open by hand (redstone only, IronTrapDoor `type.canOpenByHand() == false`).
- */
+// Trapdoors: 16 states, north bottom closed is the item. Iron does not open by hand.
 const TRAPDOOR_WOODS = [
   ['oak', 'Oak'], ['spruce', 'Spruce'], ['birch', 'Birch'], ['jungle', 'Jungle'], ['acacia', 'Acacia'],
   ['dark_oak', 'Dark Oak'], ['crimson', 'Crimson'], ['warped', 'Warped'], ['iron', 'Iron'],
@@ -2027,8 +1183,7 @@ TRAPDOOR_WOODS.forEach(([w, W], i) => {
       ...(s === 0 ? {} : { drops: base }),
     })
   })
-  // TrapDoorBlock.getStateForPlacement: a side click faces the clicked face
-  // and splits on hit height; a top or bottom click faces away from the player.
+  // TrapDoorBlock: a side click faces the clicked face and splits on hit height.
   NON_CUBE_VARIANTS.set(base, (facing, half, normal) => {
     const f = facingFromNormal(normal) ?? OPPOSITE_FACING[facing]
     return base + TRAPDOOR_STATES.findIndex(([a, h, o]) => a === f && h === half && !o)
@@ -2037,7 +1192,6 @@ TRAPDOOR_WOODS.forEach(([w, W], i) => {
 const trapdoorId = (base, facing, half, open) =>
   base + TRAPDOOR_STATES.findIndex(([a, h, o]) => a === facing && h === half && o === open)
 
-/* RAILS: flat north_south and east_west only. */
 const RAIL_ID = part3Take(2)
 PART3.push(
   { id: RAIL_ID, key: 'rail', name: 'Rail', all: 'rail', alpha: true, cutout: true, flatItem: true,
@@ -2048,26 +1202,13 @@ PART3.push(
 PART3_SUPPORT.push([RAIL_ID, [0, -1, 0]], [RAIL_ID + 1, [0, -1, 0]])
 NON_CUBE_VARIANTS.set(RAIL_ID, (facing) => (facing === 'north' || facing === 'south' ? RAIL_ID : RAIL_ID + 1))
 
-/* ------------------------------------------------------------------ *
- * Blocks part 4: doors, the four missing trapdoor woods, lanterns, soul
- * torches, levers, crops, saplings and sugar cane. Geometry in
- * blockMeshes.js (the part 4 note); hardness from vanilla's Blocks.java.
- * Ids continue straight on from the rails.
- * ------------------------------------------------------------------ */
+// Part 4 blocks; geometry in blockMeshes.js, hardness from Blocks.java.
 
-/*
- * DOORS: 32 states per door, facing x hinge x open x half. North, left,
- * closed, lower is the item. The upper half is placed and removed with the
- * lower one by installPart4 below (DoorBlock.setPlacedBy / playerWillDestroy),
- * which is also what refuses a door with no room above it. Iron does not
- * open by hand. Textures `<wood>_door_bottom` / `_top`; the CE build has
- * none and substitutes the planks (scripts/build-textures.mjs).
- */
+// Doors: 32 states (facing x hinge x open x half). installPart4 places and removes the upper half.
 const DOOR_WOODS = [...PLANK_WOODS, ['iron', 'Iron']]
 const DOOR_STATES = SIGN_FACINGS.flatMap(f => ['left', 'right'].flatMap(h =>
   [false, true].flatMap(o => ['lower', 'upper'].map(half => [f, h, o, half]))))
 const DOOR_ID = part3Take(DOOR_WOODS.length * DOOR_STATES.length)
-/** id -> { base, facing, hinge, open, half, iron } for every door state. */
 export const DOOR_OF = new Map()
 const doorId = (base, facing, hinge, open, half) =>
   base + DOOR_STATES.findIndex(([f, h, o, hf]) => f === facing && h === hinge && o === open && hf === half)
@@ -2080,16 +1221,13 @@ DOOR_WOODS.forEach(([w, W], i) => {
       name: `${W} Door`, all: `${w}_door_${half === 'lower' ? 'bottom' : 'top'}`, alpha: true, cutout: true,
       shape: doorShapeKey(f, open ? `open_${hinge}` : 'closed'),
       hardness: w === 'iron' ? T(5) : T(3, false),
-      // The item is vanilla's item/<wood>_door sprite, not a block face.
       ...(s === 0 ? { flatItem: true, flatFrom: 'item' } : { drops: base }),
     })
     if (half === 'lower') PART3_SUPPORT.push([base + s, [0, -1, 0]])
   })
-  // DoorBlock.getStateForPlacement: facing is the player's direction, lower half.
   NON_CUBE_VARIANTS.set(base, (facing) => doorId(base, facing, 'left', false, 'lower'))
 })
 
-/* The four trapdoor woods part 3 left out, same 16 states. */
 const TRAPDOOR_WOODS_2 = [['mangrove', 'Mangrove'], ['cherry', 'Cherry'], ['pale_oak', 'Pale Oak'], ['bamboo', 'Bamboo']]
 const TRAPDOOR_ID_2 = part3Take(TRAPDOOR_WOODS_2.length * TRAPDOOR_STATES.length)
 TRAPDOOR_WOODS_2.forEach(([w, W], i) => {
@@ -2109,10 +1247,7 @@ TRAPDOOR_WOODS_2.forEach(([w, W], i) => {
   })
 })
 
-/*
- * LANTERNS: standing and hanging (LanternBlock: hanging when placed against
- * the underside of a block). Light 15, soul 10. Hardness 3.5, pickaxe.
- */
+// Lanterns hang when placed against a block's underside. Light 15, soul 10.
 const LANTERN_ID = part3Take(4)
 ;[['lantern', 'Lantern', 15], ['soul_lantern', 'Soul Lantern', 10]].forEach(([k, K, light], i) => {
   const id = LANTERN_ID + i * 2
@@ -2128,7 +1263,6 @@ const LANTERN_ID = part3Take(4)
   NON_CUBE_VARIANTS.set(id, (_f, _h, normal) => (normal[1] < 0 ? id + 1 : id))
 })
 
-/* SOUL TORCH: the torch's five shapes with soul_torch art, light 10. */
 const SOUL_TORCH_ID = part3Take(5)
 PART3.push({
   id: SOUL_TORCH_ID, key: 'soul_torch', name: 'Soul Torch', all: 'soul_torch', alpha: true,
@@ -2149,10 +1283,6 @@ NON_CUBE_VARIANTS.set(SOUL_TORCH_ID, (_f, _h, normal) => {
   return f ? SOUL_TORCH_ID + 1 + WALL_TORCH_FACINGS.indexOf(f) : SOUL_TORCH_ID
 })
 
-/*
- * LEVERS: 12 positions (4 walls, floor x4, ceiling x4) x off/on. Floor
- * north off is the item. Right-click toggles (LeverBlock.pull). No redstone.
- */
 const LEVER_STATES = LEVER_POSITIONS.flatMap(([face, f]) => [[face, f, false], [face, f, true]])
 const LEVER_CANONICAL = LEVER_STATES.findIndex(([a, b, on]) => a === 'floor' && b === 'north' && !on)
 const LEVER_ID = part3Take(LEVER_STATES.length)
@@ -2168,21 +1298,12 @@ LEVER_STATES.forEach(([face, f, on], s) => {
   })
   PART3_SUPPORT.push([LEVER_ID + s, face === 'floor' ? [0, -1, 0] : face === 'ceiling' ? [0, 1, 0] : supportOf(f)])
 })
-// LeverBlock (FaceAttachedHorizontalDirectionalBlock): a wall click hangs it
-// on that wall; floor and ceiling take the player's direction.
 NON_CUBE_VARIANTS.set(LEVER_ID + LEVER_CANONICAL, (facing, _h, normal) => {
   const wall = facingFromNormal(normal)
   return wall ? leverId('wall', wall, false) : leverId(normal[1] < 0 ? 'ceiling' : 'floor', facing, false)
 })
 
-/*
- * CROPS. crop.json planes with `<crop>_stage<n>` art. Wheat draws all 8
- * ages; carrots and potatoes have 8 ages over 4 sprites and beetroots 4,
- * so one id per SPRITE (the ages that share a model are not told apart:
- * nothing here grows them). None is an item: wheat_seeds, carrot, potato
- * and beetroot_seeds place stage 0 (items.js), the vanilla arrangement.
- * Instabreak; they need farmland below (SUPPORT_RULES, part 5).
- */
+// Crops: one id per sprite. Seeds and produce items place stage 0. Need farmland (SUPPORT_RULES).
 const CROPS = [['wheat', 8], ['carrots', 4], ['potatoes', 4], ['beetroots', 4]]
 export const CROP_ID = {}
 for (const [crop, stages] of CROPS) {
@@ -2198,7 +1319,6 @@ for (const [crop, stages] of CROPS) {
 }
 function titleOf(k) { return k.replace(/(^|_)(\w)/g, (_, sp, c) => (sp ? ' ' : '') + c.toUpperCase()) }
 
-/* SAPLINGS: cross models, flat items, need a block below. */
 const SAPLINGS = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'cherry', 'pale_oak']
 const SAPLING_ID = part3Take(SAPLINGS.length)
 SAPLINGS.forEach((w, i) => {
@@ -2209,45 +1329,21 @@ SAPLINGS.forEach((w, i) => {
   PART3_SUPPORT.push([SAPLING_ID + i, [0, -1, 0]])
 })
 
-/*
- * SUGAR CANE: tinted_cross in the grass colour. The Sugar Cane ITEM already
- * exists (items.js MATERIALS) and learns to place this, the bamboo
- * arrangement: the block points `drops` at itself so it mints no second
- * item. Held up by SUPPORT_RULES (part 5): cane below, or soil below with
- * water beside the soil, SugarCaneBlock.canSurvive.
- */
+// Sugar cane drops itself so the existing items.js item places it. Support per SugarCaneBlock.canSurvive.
 export const SUGAR_CANE_ID = part3Take(1)
 PART3.push({
   id: SUGAR_CANE_ID, key: 'sugar_cane_block', name: 'Sugar Cane', all: 'sugar_cane', alpha: true,
   cutout: true, shape: PLANT_SHAPES.tall, tint: GRASS, hardness: T(0, false), drops: SUGAR_CANE_ID,
 })
 
-/* ------------------------------------------------------------------ *
- * Blocks part 5. Ids continue from sugar cane (4894 on).
- * ------------------------------------------------------------------ */
-
-/*
- * FARMLAND. farmland.json: [0,0,0]..[16,15,16], `farmland` on top and dirt
- * on the sides and bottom; FarmBlock's shape (collision and outline) is the
- * same 15 px box. A hoe tills grass, dirt and dirt paths into it (HoeItem
- * TILLABLES; coarse and rooted dirt become dirt) when the block above is
- * air and the click is not on the underside. Drops dirt. Moisture and
- * trampling are not modelled (nothing grows crops here).
- */
+// Farmland is a 15 px box. Hoe tills per HoeItem.TILLABLES. Moisture and trampling are not modelled.
 const FARMLAND_ID = part3Take(1)
 PART3.push({
   id: FARMLAND_ID, key: 'farmland', name: 'Farmland', top: 'farmland', side: 'dirt', bottom: 'dirt',
   shape: 'farmland', hardness: T(0.6, false),
 })
 
-/*
- * SUPPORT RULES, for the blocks whose "is it held up" is not "the block at
- * this offset is solid" (installAttachment reads these first).
- *  - CropBlock.mayPlaceOn: farmland below, or the crop pops (seeds drop).
- *  - SugarCaneBlock.canSurvive: cane below, or a dirt/sand-family block
- *    below with water (or frosted ice) beside THAT block on one of its four
- *    sides. A column pops from the first failing cane upward.
- */
+// Support rules beyond a solid neighbour: CropBlock.mayPlaceOn and SugarCaneBlock.canSurvive.
 export const SUPPORT_RULES = new Map()
 const CANE_SOIL = new Set(['grass', 'dirt', 'coarse_dirt', 'podzol', 'mycelium', 'rooted_dirt', 'mud',
   'moss_block', 'sand', 'red_sand', 'suspicious_sand', 'farmland'])
@@ -2270,13 +1366,8 @@ function sugarCaneSupported(get, x, y, z) {
 }
 SUPPORT_RULES.set(SUGAR_CANE_ID, sugarCaneSupported)
 
-/** HoeItem.TILLABLES: what each tillable block becomes. */
 const TILLS = { grass: 'farmland', dirt: 'farmland', dirt_path: 'farmland', coarse_dirt: 'dirt', rooted_dirt: 'dirt' }
 
-/**
- * Right-click with a hoe. Returns true when it tilled. Vanilla also refuses
- * a click on the underside and anything with a block above it.
- */
 export function useHoe(noa, id, pos, heldKey, normal = null) {
   if (!heldKey || !heldKey.endsWith('_hoe')) return false
   const into = TILLS[keyOfId(id)]
@@ -2289,16 +1380,7 @@ export function useHoe(noa, id, pos, heldKey, normal = null) {
   return true
 }
 
-/*
- * PRESSED BUTTONS AND PLATES. One pressed id per button state and per
- * plate (button_pressed.json 1 px deep, pressure_plate_down.json 0.5 px).
- * ButtonBlock: right-click presses, and it springs back after
- * ticksToStayPressed, 30 ticks for wooden buttons and 20 for stone and
- * polished blackstone (Blocks.woodenButton / stoneButton). Plates press
- * while the player stands on one (BasePressurePlateBlock.TOUCH_AABB, the
- * plate's inner 14 px up to 4 px high) and release 20 ticks after the
- * player leaves (getPressedTime), 10 for the weighted ones. No redstone.
- */
+// Pressed ids. Buttons spring back after 30 ticks (wood) or 20 (stone). Plates release 20 ticks after leaving, 10 when weighted.
 const PRESSED_OF = new Map()
 const UNPRESSED_OF = new Map()
 const PRESSED_BUTTON_ID = part3Take(PLATE_SOURCES.length * BUTTON_STATES.length)
@@ -2330,13 +1412,7 @@ PLATE_ALL.forEach(([m, M, tex, hardness], i) => {
   PART3_SUPPORT.push([id, [0, -1, 0]])
 })
 
-/*
- * FENCE GATES IN WALLS. The in_wall twin of every gate state (the model
- * 3 px lower, template_fence_gate_wall*), same state order, so the open
- * toggle works unchanged. installConnections picks the twin from the side
- * neighbours and lets fences and walls join a gate square to them; the
- * CONNECT_OF entries below are what it reads.
- */
+// In-wall gate twins sit 3 px lower, same state order so the toggle works.
 const GATE_IN_WALL_ID = part3Take(PLANK_WOODS.length * GATE_STATES.length)
 PLANK_WOODS.forEach(([w, W], i) => {
   const normalBase = FENCE_GATE_ID + i * GATE_STATES.length
@@ -2354,7 +1430,6 @@ PLANK_WOODS.forEach(([w, W], i) => {
   })
 })
 
-/** Press a button (right-click). True when `id` is a button, pressed or not. */
 function pressButton(noa, id, pos) {
   const pressed = PRESSED_OF.get(id)
   if (pressed && UNPRESSED_OF.get(pressed).kind === 'button') {
@@ -2364,17 +1439,13 @@ function pressButton(noa, id, pos) {
   return UNPRESSED_OF.get(id)?.kind === 'button'
 }
 
-/*
- * The spring-back clock and the plate sensor, run off noa's tick. Time is
- * counted in vanilla ticks (50 ms) from the tick's own dt, so a paused or
- * throttled page does not release a button early.
- */
+// Counted in 50 ms vanilla ticks from the tick's dt, so a throttled page does not release early.
 const pressedAt = new Map() // "x,y,z" -> { ticksLeft }
 function installPressing(noa) {
   const PLATE_IDS = new Set([...PRESSED_OF.entries()].filter(([, p]) => UNPRESSED_OF.get(p).kind === 'plate').map(([u]) => u))
   noa.on('tick', (dt = 1000 / 30) => {
     const vt = dt / 50
-    // Plates under the player: TOUCH_AABB is x/z 1..15 px, y 0..4 px.
+    // TOUCH_AABB is x/z 1..15 px, y 0..4 px.
     const ent = noa.playerEntity
     const pd = ent != null && noa.ents.getPositionData(ent)
     if (pd) {
@@ -2404,7 +1475,6 @@ function installPressing(noa) {
       if (u) noa.setBlock(u.id, x, y, z)
     }
   })
-  // A button pressed by any route starts its clock (the plate sensor sets its own).
   const inner = noa.setBlock.bind(noa)
   noa.setBlock = (id, x, y, z) => {
     const r = inner(id, x, y, z)
@@ -2416,12 +1486,7 @@ function installPressing(noa) {
 
 for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
 
-/*
- * Right-click behaviour for part 3, called from main.js's useBlock seam:
- * fence gates and wooden trapdoors open and close. A gate opened from its
- * far side swings away from the player (FenceGateBlock.useWithoutItem turns
- * it to face the player's direction first). Returns true when it handled it.
- */
+// A gate opened from its far side swings away from the player (FenceGateBlock).
 export function usePart3Block(noa, id, pos) {
   if (DOOR_OF.has(id)) return useDoor(noa, id, pos)
   if (pressButton(noa, id, pos)) return true
@@ -2446,10 +1511,6 @@ export function usePart3Block(noa, id, pos) {
   return true
 }
 
-/**
- * Doors open from either half (installPart4 keeps the other half in step);
- * iron ones do not open by hand (BlockSetType.IRON canOpenByHand false).
- */
 function useDoor(noa, id, pos) {
   const d = DOOR_OF.get(id)
   if (!d || d.iron) return false
@@ -2457,7 +1518,6 @@ function useDoor(noa, id, pos) {
   return true
 }
 
-/** Snow on snow: placing a snow layer onto the top of one adds a layer. */
 function installSnowStacking(noa) {
   const originalSetBlock = noa.setBlock.bind(noa)
   noa.setBlock = (id, x, y, z) => {
@@ -2473,24 +1533,10 @@ function installSnowStacking(noa) {
   }
 }
 
-/*
- * Two-block doors. After any write: a lower door keeps an upper half of the
- * same state above it (placed into air, or refused when the space is
- * taken), an upper half keeps the lower in step, and a door half replaced
- * by anything else takes its partner with it. A new door picks its hinge
- * by doorHinge (DoorBlock.getHinge in full).
- */
 const LEFT_OF = { south: 'east', east: 'north', north: 'west', west: 'south' }
 const RIGHT_OF = { south: 'west', west: 'north', north: 'east', east: 'south' }
 
-/*
- * DoorBlock.getHinge, whole: full-collision cubes on the left (beside the
- * door and above that) pull the hinge left, on the right push it right;
- * a lower half of the same door on one side only hinges away from it
- * (a double door); a tie goes to where the click landed on the block below,
- * left unless the click was on the right-hand half. `click` is the hit
- * point's [x, z] inside the cell (vanilla's d0/d1), or null for a command.
- */
+// DoorBlock.getHinge. `click` is the hit point's [x, z] inside the cell, or null for a command.
 export function doorHinge(noa, door, x, y, z, click) {
   const full = (id) => id !== 0 && noa.registry.getBlockSolidity(id)
   const [lx, , lz] = FACINGS[LEFT_OF[door.facing]]
@@ -2505,8 +1551,7 @@ export function doorHinge(noa, door, x, y, z, click) {
   if (!((!leftDoor || rightDoor) && i <= 0)) return 'right'
   if (!((!rightDoor || leftDoor) && i >= 0)) return 'left'
   if (!click) return 'left'
-  // Vanilla's step and click are in Mojang axes (+x east); this world's +x
-  // is west, so the x step flips sign and the x offset is mirrored in the cell.
+  // Vanilla uses +x east; this world's +x is west, so the x step and offset flip.
   const [sx, , sz] = FACINGS[door.facing]
   const j = -sx
   const k = sz
@@ -2527,7 +1572,6 @@ function installPart4(noa) {
       const was = DOOR_OF.get(before)
       let now = DOOR_OF.get(noa.getBlock(x, y, z))
       if (now && now.half === 'lower' && !(was && was.base === now.base)) {
-        // A fresh door: no room above means no door.
         if (noa.getBlock(x, y + 1, z) !== 0) { inner(before, x, y, z); return result }
         const hit = noa.targetedBlock && noa._pickResult?.position
         if (doorHinge(noa, now, x, y, z, hit ? [hit[0] - x, hit[2] - z] : null) === 'right') {
@@ -2552,24 +1596,13 @@ function installPart4(noa) {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Blocks part 6: signs in every wood, hanging signs, banners, beds, chests
- * and the rest of the rails. Ids 5119..5999 (part3Take straight on from
- * part 5; asserted below). Geometry in blockMeshes.js (the part 6 note).
- * ------------------------------------------------------------------ */
+// Part 6 ids are 5119..5999 (asserted below).
 const PART6_LIMIT = 5999
 
-/*
- * SIGN_OF: every sign id -> { wood, kind, segment | facing }. kind is
- * 'standing' | 'wall' | 'hanging' | 'wall_hanging'. signText.js and
- * signScreen.js read signs through isSignId / signNormal / isWallSign /
- * isHangingSign, which all answer from this map, so text works on every wood.
- */
 const SIGN_OF = new Map()
 for (let s = 0; s < SIGN_SEGMENTS; s++) SIGN_OF.set(STANDING_SIGN(s), { wood: 'oak', kind: 'standing', segment: s })
 for (const f of SIGN_FACINGS) SIGN_OF.set(WALL_SIGN.get(f), { wood: 'oak', kind: 'wall', facing: f })
 
-/* Standing and wall signs for the eleven woods after oak, 20 ids each. */
 const SIGN_BASE = { oak: SIGN_ID }
 for (const [w, W] of PLANK_WOODS.filter(([w]) => w !== 'oak')) {
   const base = part3Take(SIGN_SEGMENTS + 4)
@@ -2600,49 +1633,21 @@ for (const [w, W] of PLANK_WOODS.filter(([w]) => w !== 'oak')) {
 }
 
 /*
- * HANGING SIGNS, every wood, 8 ids each here: four ceiling facings (vanilla's
- * non-attached CeilingHangingSignBlock, whose ROTATION is one of the four
- * compass segments) then four wall facings. The `attached` ceiling state,
- * sixteen rotations, takes 16 more ids per wood at the END of the id space
- * (ATTACHED_HANGING_BASE, allocated after the oriented cubes) because the
- * part 6 range has no room left and moving the ids after these would
- * renumber every saved banner, bed and chest. Textures are the stripped log,
- * as vanilla's hanging sign entity texture is drawn from it; the chain is
- * iron.
- *
- * PLACEMENT is vanilla 1.21.8, transcribed:
- *  - HangingSignItem is a StandingAndWallBlockItem with attachment UP. It
- *    walks the player's nearest looking directions, skips DOWN, takes the
- *    ceiling state on UP and the wall state on a horizontal one, and keeps
- *    the first that can be placed.
- *  - WallHangingSignBlock.getStateForPlacement: for each nearest horizontal
- *    looking direction NOT on the clicked face's axis, facing = its
- *    opposite, kept if canPlace: the block on either side (facing turned
- *    clockwise or anticlockwise) is a wall hanging sign on the same axis, or
- *    has a FULL sturdy face toward us. canSurvive is Block's default, so once
- *    placed a wall hanging sign stays when that side goes (vanilla does too).
- *  - CeilingHangingSignBlock.getStateForPlacement: attached = the block
- *    above has no full bottom face, OR the player is sneaking; a hanging sign
- *    above, without sneaking, whose own direction is on the player's axis
- *    clears it again. Attached takes the sixteenth of (yaw + 180) like a
- *    standing sign; not attached takes the player's facing, reversed.
- *    canSurvive: the block above is sturdy at its bottom CENTRE, which full
- *    cubes, fence/wall/pane posts and other hanging signs all are.
+ * Hanging signs: 8 ids per wood (4 ceiling, 4 wall). The 16 attached ceiling rotations live at
+ * ATTACHED_HANGING_BASE at the end of the id space. Placement transcribes vanilla 1.21.8
+ * HangingSignItem, WallHangingSignBlock and CeilingHangingSignBlock.
  */
 const STRIPPED = (w) => (w === 'crimson' || w === 'warped' ? `stripped_${w}_stem`
   : w === 'bamboo' ? 'stripped_bamboo_block' : `stripped_${w}_log`)
 export const HANGING_SIGN_BASE = {}
-/** wood -> first id of its 16 attached ceiling rotations (filled near the end of this file). */
 export const ATTACHED_HANGING_BASE = {}
 const HANGING_WOODS = PLANK_WOODS
 const axisOf = (f) => (FACINGS[f][0] ? 'x' : 'z')
-/** The compass direction a hanging sign's ROTATION names, or null off the compass. */
 const hangingDirection = (sg) => (sg.segment === undefined ? sg.facing
   : sg.segment % 4 === 0 ? SIGN_FACINGS.find(f => {
     const n = segmentNormal(sg.segment)
     return FACINGS[f][0] === n[0] && FACINGS[f][2] === n[2]
   }) : null)
-/** Vanilla getNearestLookingDirections: the six, most-looked-along first. */
 function nearestLooking(heading, pitch) {
   const cp = Math.cos(pitch ?? 0)
   const v = [Math.sin(heading ?? 0) * cp, -Math.sin(pitch ?? 0), Math.cos(heading ?? 0) * cp]
@@ -2650,12 +1655,10 @@ function nearestLooking(heading, pitch) {
   return dirs.map(([d, u]) => [d, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]])
     .sort((a, b) => b[1] - a[1]).map(([d]) => d)
 }
-/** Full sturdy face for a wall hanging sign: a whole solid cube, not a post. */
 const fullFace = (ctx, x, y, z) => {
   const id = ctx.get(x, y, z)
   return !CONNECT_OF.has(id) && ctx.solid(id)
 }
-/** WallHangingSignBlock.canPlace for a sign at ctx facing `f`. */
 function wallHangingCanPlace(ctx, f) {
   const sides = axisOf(f) === 'x' ? ['north', 'south'] : ['east', 'west']
   return sides.some(side => {
@@ -2666,7 +1669,6 @@ function wallHangingCanPlace(ctx, f) {
     return fullFace(ctx, ctx.x + dx, ctx.y, ctx.z + dz)
   })
 }
-/** CeilingHangingSignBlock.canSurvive: the block above is sturdy at its bottom centre. */
 const hangingCeilingSupported = (get, x, y, z, solidAt) => {
   const above = get(x, y + 1, z)
   return CONNECT_OF.has(above) || isHangingSign(above) || !!solidAt?.(x, y + 1, z)
@@ -2688,8 +1690,6 @@ for (const [w, W] of HANGING_WOODS) {
     })
   }
   NON_CUBE_VARIANTS.set(base, (facing, _half, normal, heading, pitch, ctx) => {
-    /* No world to look at (placementVariant from a spec, with no ctx): the
-     * clicked face decides, a side face giving the wall kind. */
     if (!ctx) {
       const side = facingFromNormal(normal)
       if (side) {
@@ -2710,7 +1710,7 @@ for (const [w, W] of HANGING_WOODS) {
       return null
     }
     const ceilingState = () => {
-      const dir = facing   // Direction.fromYRot(yaw): where the player looks
+      const dir = facing
       let attached = ctx.sneaking
       {
         const above = ctx.get(ctx.x, ctx.y + 1, ctx.z)
@@ -2735,18 +1735,12 @@ for (const [w, W] of HANGING_WOODS) {
       if (!wallTried) { wallTried = true; wall = wallState() }
       if (wall !== null) return wall
     }
-    // Nothing can hold it. The ceiling state goes in and installAttachment's
-    // sweep pops it straight back off as an item, the torch's arrangement.
+    // Nothing can hold it, so installAttachment pops it as an item.
     return ceilingState()
   })
 }
 
-/*
- * BANNERS: 16 colours x (16 standing rotations + 4 wall facings). The flag
- * is the colour's wool (vanilla tints entity/banner_base by the dye colour;
- * wool is the same dye colour on a block texture), pole and bar oak planks.
- * Placement is the sign's (BannerItem is a StandingAndWallBlockItem).
- */
+// Banners use the dye colour's wool for the flag. Placement is the sign's.
 const BANNER_BASE = {}
 const BANNER_OF = new Map()
 DYES.forEach(([c, C]) => {
@@ -2777,14 +1771,7 @@ DYES.forEach(([c, C]) => {
   })
 })
 
-/*
- * BEDS: 16 colours x 4 facings x foot/head. The foot goes where you click
- * and the head one block further in the direction you face
- * (BedItem / BedBlock.getStateForPlacement); refused if that cell is taken.
- * Breaking either half takes the other (BedBlock.playerWillDestroy), and
- * only the half you broke drops, so a bed always gives back one bed.
- * Sleeping is not modelled.
- */
+// Beds: foot where clicked, head one block ahead. Breaking either half drops one bed. Sleeping is not modelled.
 const BED_OF = new Map()
 const BED_BASE = {}
 DYES.forEach(([c, C]) => {
@@ -2806,17 +1793,7 @@ DYES.forEach(([c, C]) => {
 })
 export const bedId = (base, facing, part) => base + SIGN_FACINGS.indexOf(facing) * 2 + BED_PARTS.indexOf(part)
 
-/*
- * CHESTS: 4 facings x single/pos/neg x 4 lid stages. The front faces the
- * player (ChestBlock.getStateForPlacement: facing = player direction
- * opposite). Placed beside a single chest with the same facing, square to
- * it, the two join into a double chest (ChestBlock's candidate-partner
- * rule); breaking one half leaves the other single. Right-click opens the
- * lid (block.chest.open) and right-click again closes it (block.chest.close);
- * there is no chest inventory in this world, so the open state is the
- * toggle a container screen would hold. The body is oak planks with an iron
- * latch, the nearest block textures to entity/chest/normal.png.
- */
+// Chests: 4 facings x single/pos/neg x 4 lid stages. Adjacent singles with the same facing join.
 const CHEST_STAGES = CHEST_LID_DEGREES.length
 const CHEST_ID = part3Take(SIGN_FACINGS.length * CHEST_KINDS.length * CHEST_STAGES)
 const CHEST_OF = new Map()
@@ -2834,18 +1811,9 @@ SIGN_FACINGS.forEach((f) => CHEST_KINDS.forEach((kind) => {
   }
 }))
 NON_CUBE_VARIANTS.set(CHEST_ID, (facing) => chestId(OPPOSITE_FACING[facing], 'single', 0))
-/** The south frame's +x, turned to a facing: the side a 'pos' half's partner is on. */
 const CHEST_SIDE = { south: [1, 0, 0], north: [-1, 0, 0], west: [0, 0, -1], east: [0, 0, 1] }
 
-/*
- * RAILS: the eight shapes a plain rail adds (four slopes, four curves) and
- * the powered, detector and activator rails (six shapes each: no curves,
- * as in vanilla). Powered/detector/activator are the unpowered textures;
- * there is no redstone. Shape on placement and on a neighbour change is
- * BaseRailBlock's connection rule, simplified to: join the rails beside
- * you (one up makes a slope), curving only for a plain rail, and leave a
- * rail alone if both ends of its current shape are already joined.
- */
+// Rails: no redstone, so powered, detector and activator use the unpowered textures.
 const RAIL_TYPES = [['rail', 'Rail'], ['powered_rail', 'Powered Rail'],
   ['detector_rail', 'Detector Rail'], ['activator_rail', 'Activator Rail']]
 const RAIL_OF = new Map()
@@ -2874,21 +1842,7 @@ for (const [type, label] of RAIL_TYPES) {
   }
 }
 const railId = (type, shape) => RAIL_ID_OF.get(`${type}:${shape}`) ?? null
-/*
- * THE CONNECTION RULE, vanilla's RailState transcribed.
- *
- * A rail's CONNECTIONS are the two ends of its shape (an ascending end is one
- * block up) that actually have a rail there -- getRail looks at the cell, the
- * one above and the one below -- which is removeSoftConnections. A neighbour
- * can be joined only if it already points at you or has fewer than two
- * connections (canConnectTo), which is what stops a finished track bending
- * toward every rail laid beside it.
- *
- * place() shapes a rail as it goes down; connectTo() then bends each joinable
- * neighbour toward it. Nothing reshapes when a rail is removed, and a rail is
- * never reshaped by a neighbour that cannot join it -- both vanilla. Powered
- * rails take the unpowered branch, as there is no redstone here.
- */
+// Connection rule transcribed from vanilla RailState. Removing a rail reshapes nothing.
 const RAIL_CONNS = {
   north_south: [['north', 0], ['south', 0]], east_west: [['east', 0], ['west', 0]],
   ascending_north: [['north', 1], ['south', 0]], ascending_south: [['south', 1], ['north', 0]],
@@ -2897,12 +1851,10 @@ const RAIL_CONNS = {
   north_west: [['north', 0], ['west', 0]], north_east: [['north', 0], ['east', 0]],
 }
 const isRailAt = (get, x, y, z) => RAIL_OF.has(get(x, y, z))
-/** getRail: the rail at this cell, else one above, else one below, as [x, y, z]. */
 function railNear(get, x, y, z) {
   for (const dy of [0, 1, -1]) if (isRailAt(get, x, y + dy, z)) return [x, y + dy, z]
   return null
 }
-/** A rail's live connections: [dir, [x, y, z] of the rail at that end]. */
 function railConnections(get, x, y, z) {
   const r = RAIL_OF.get(get(x, y, z))
   if (!r) return []
@@ -2914,7 +1866,6 @@ function railConnections(get, x, y, z) {
   }
   return out
 }
-/** canConnectTo: the rail at nb already points at (x, z), or has a free end. */
 function railCanJoin(get, nb, x, z) {
   const conns = railConnections(get, ...nb)
   return conns.length !== 2 || conns.some(([dir]) => {
@@ -2922,7 +1873,6 @@ function railCanJoin(get, nb, x, z) {
     return nb[0] + dx === x && nb[2] + dz === z
   })
 }
-/** The shape a set of joined directions asks for, then the slope check (both RailState.place and connectTo). */
 function railShapeFor(get, x, y, z, type, n, s, w, e, place) {
   let shape = null
   if (place) {
@@ -2940,7 +1890,6 @@ function railShapeFor(get, x, y, z, type, n, s, w, e, place) {
     if (n && e && !s && !w) shape = 'north_east'
   }
   if (place && shape === null) {
-    // Three or four joinable neighbours: vanilla's fallback order, unpowered branch.
     if (n || s) shape = 'north_south'
     if (w || e) shape = 'east_west'
     if (curves) {
@@ -2961,7 +1910,6 @@ function railShapeFor(get, x, y, z, type, n, s, w, e, place) {
   }
   return shape
 }
-/** RailState.place: the shape a rail takes as it is laid. */
 function railShapeAt(get, x, y, z) {
   const r = RAIL_OF.get(get(x, y, z))
   if (!r) return null
@@ -2972,7 +1920,6 @@ function railShapeAt(get, x, y, z) {
   }
   return railShapeFor(get, x, y, z, r.type, join('north'), join('south'), join('west'), join('east'), true) ?? r.shape
 }
-/** RailState.connectTo: the shape the rail at nb takes once joined to (x, z). */
 function railShapeJoined(get, nb, x, z) {
   const r = RAIL_OF.get(get(...nb))
   const dirs = new Set(railConnections(get, ...nb).map(([d]) => d))
@@ -2983,17 +1930,11 @@ function railShapeJoined(get, nb, x, z) {
   return railShapeFor(get, ...nb, r.type, dirs.has('north'), dirs.has('south'), dirs.has('west'), dirs.has('east'), false) ?? r.shape
 }
 
-/* ---- part 6 behaviour: beds, chests, rails ---- */
 let part6Sounds = null
-/** main.js hands the sound player over once sounds.js is up. */
 export const setPart6Sounds = (s) => { part6Sounds = s }
 const chestAnim = new Map() // "x,y,z" -> +1 opening / -1 closing
 
-/**
- * The chest at pos and its double-chest partner, ordered as the screen shows
- * them: the 'pos' half (vanilla's RIGHT, the combiner's FIRST) on top.
- * Returns null when pos is not a chest.
- */
+// Ordered as the screen shows them: the 'pos' half (vanilla's right) on top.
 export function chestCells(noa, pos) {
   const c = CHEST_OF.get(noa.getBlock(...pos))
   if (!c) return null
@@ -3005,21 +1946,14 @@ export function chestCells(noa, pos) {
   return c.kind === 'pos' ? [pos, other] : [other, pos]
 }
 
-/** Swing the lid(s) of these chest cells open or shut, with vanilla's sounds. */
 export function setChestLid(noa, cells, open) {
   for (const p of cells) if (CHEST_OF.has(noa.getBlock(...p))) chestAnim.set(p.join(','), open ? 1 : -1)
   const at = cells[0]
   if (at) part6Sounds?.play(open ? 'chestOpen' : 'chestClose', null, [at[0] + 0.5, at[1] + 0.5, at[2] + 0.5])
 }
 
-/** Whether an id is any chest state (for the contents' drop hook). */
 export const isChestId = (id) => CHEST_OF.has(id)
 
-/*
- * Right-click on a chest: a lid toggle on its own, kept for callers without
- * a chest screen. main.js now opens the 27/54-slot screen instead, which
- * opens the lid and shuts it again when the screen closes.
- */
 export function useChest(noa, id, pos) {
   if (!CHEST_OF.has(id)) return false
   const k = pos.join(',')
@@ -3045,7 +1979,6 @@ function installPart6(noa) {
     busy = true
     try {
       const now = get(x, y, z)
-      // Beds: place the head with the foot; take the other half away.
       const bed = BED_OF.get(now), was = BED_OF.get(before)
       if (bed && bed.part === 'foot' && !(was && was.base === bed.base)) {
         const [dx, , dz] = FACINGS[bed.facing]
@@ -3056,7 +1989,6 @@ function installPart6(noa) {
         const o = BED_OF.get(get(x + d[0], y, z + d[2]))
         if (o && o.base === was.base && o.part !== was.part) inner(0, x + d[0], y, z + d[2])
       }
-      // Chests: join a fresh single to a single neighbour; split on removal.
       const ch = CHEST_OF.get(now), wasCh = CHEST_OF.get(before)
       if (ch && !wasCh && ch.kind === 'single') {
         const side = CHEST_SIDE[ch.facing]
@@ -3078,8 +2010,6 @@ function installPart6(noa) {
           if (o && o.kind !== 'single' && o.facing === wasCh.facing) inner(chestId(o.facing, 'single', o.stage), ...p)
         }
       }
-      // Rails: a rail laid takes RailState.place's shape, then every neighbour
-      // that can join it bends toward it (connectTo). Removal reshapes nothing.
       if (RAIL_OF.has(now) && RAIL_OF.get(now)?.type !== RAIL_OF.get(before)?.type) {
         shapeRail(x, y, z, railShapeAt(get, x, y, z))
         for (const [, nb] of railConnections(get, x, y, z)) {
@@ -3091,7 +2021,7 @@ function installPart6(noa) {
     }
     return result
   }
-  // The lid: ChestLidController moves openness 0.1 a tick, so 0 -> 1 in 10 ticks.
+  // ChestLidController moves openness 0.1 a tick.
   let acc = 0
   noa.on('tick', (dt = 1000 / 30) => {
     if (chestAnim.size === 0) { acc = 0; return }
@@ -3112,43 +2042,24 @@ function installPart6(noa) {
   })
 }
 
-/** The variant a canonical places as, for specs (installPlacementOrientation's lookup). */
 export const placementVariant = (base, facing, normal = null, heading = 0, pitch = 0, ctx = null) =>
   NON_CUBE_VARIANTS.get(base)?.(facing, 'bottom', normal, heading, pitch, ctx) ?? base
 
-/*
- * The beacon, a plain full cube. No beacon texture ships in public/textures,
- * so it wears the diamond block's, the nearest look to vanilla's glass box
- * round a cyan core. It emits nothing here (blockLight.js EMISSION says why), and src/beam.js
- * draws its beam. Taken here, after part 6, because ids must stay contiguous.
- */
+// No beacon texture ships, so it uses diamond_block. src/beam.js draws the beam.
 export const BEACON_ID = part3Take(1)
-/* `faces`, like every other full cube's (FACING AND AXIS CUBES): noa's up
- * frame is vanilla's turned 180, so the top is the turned-back copy. */
 const BEACON_FACE = 'diamond_block'
 PART3.push({
   id: BEACON_ID, key: 'beacon', name: 'Beacon', all: BEACON_FACE, hardness: T(3, false),
   faces: orientCube({ west: BEACON_FACE, east: BEACON_FACE, up: BEACON_FACE, down: BEACON_FACE, south: BEACON_FACE, north: BEACON_FACE }),
 })
 
-/*
- * Vanilla's `light` block: a light source with no body. Not drawn, not
- * solid, not targetable, no item; builds place it to light a room without a
- * fixture in the way. Its level is blockLight.js EMISSION.light (15).
- * Registered like the barrier, but `passable` makes it non-solid.
- */
+// Vanilla's invisible `light` block, level 15 (blockLight.js EMISSION).
 export const LIGHT_ID = part3Take(1)
 PART3.push({ id: LIGHT_ID, key: 'light', name: 'Light', invisible: true, passable: true, hardness: Infinity })
 
-// The part 3 loop that copies PART3_SUPPORT ran above this section; part 6's rows too.
 for (const [id, off] of PART3_SUPPORT) BLOCK_SUPPORT.set(id, off)
 if (part3Next - 1 > PART6_LIMIT) throw new Error(`blocks part 6 ran past ${PART6_LIMIT}: ${part3Next - 1}`)
 
-/*
- * The `attached` ceiling hanging signs (see HANGING SIGNS above), sixteen
- * rotations per wood, straight on from the oriented cubes so no existing id
- * moves. Drop and pick the wood's hanging sign.
- */
 const LATE_BLOCKS = []
 {
   let next = FACING_FIRST_ID + FACING_CUBES.length
@@ -3174,59 +2085,33 @@ export const BLOCK_TYPES = normaliseHardness(
     ...NON_CUBE_2, ...CONNECTED_FAMILIES_2.flatMap(connectedSet), ...WALLS, ...PART3,
     ...FACING_CUBES, ...LATE_BLOCKS])
 
-/*
- * Full cubes a fence or pane will NOT join, from vanilla's
- * `Block.isExceptionForConnection`: leaves, barrier, pumpkins, melon.
- */
+// Block.isExceptionForConnection: fences and panes do not join these.
 const CONNECT_EXCLUDE = new Set(BLOCK_TYPES
   .filter(b => /_leaves$|^(barrier|pumpkin|carved_pumpkin|jack_o_lantern|melon)$/.test(b.baseKey ?? b.key))
   .map(b => b.id))
 
-// Ids must be contiguous from 1. noa fills any gap with a silently-registered
-// filler block that has no material, which renders as untextured white and is
-// a nightmare to trace back to a typo'd id three hundred rows up.
+// noa fills id gaps with untextured filler blocks, so ids must be contiguous from 1.
 {
   let want = 1
   for (const def of BLOCK_TYPES) {
     while (RESERVED_IDS.has(want)) want++
-    // The oriented cubes start at FACING_FIRST_ID; the ids below it are free.
     if (def.id === FACING_FIRST_ID && want < FACING_FIRST_ID) want = FACING_FIRST_ID
     if (def.id !== want) throw new Error(`block id gap at "${def.key}": expected ${want}, got ${def.id}`)
     want++
   }
 }
 
-// id -> definition, for the O(1) lookups mining and the inventory do per frame.
 export const BLOCK_BY_ID = new Map(BLOCK_TYPES.map(b => [b.id, b]))
 
-/** Ids with `climbable: true` (the four ladder facings). physics.js owns what climbing does. */
 export const CLIMBABLE = new Set(BLOCK_TYPES.filter(b => b.climbable).map(b => b.id))
 
-/*
- * id -> the two numbers that change how a block is to WALK ON, for the blocks
- * where either is not the default. physics.js reads this every tick.
- *
- * ONLY THE EXCEPTIONS ARE IN IT, and that is deliberate rather than an
- * optimisation: a miss means "ordinary ground", which is the branch physics.js
- * must be able to take without touching a single calibrated constant. A map
- * containing all 638 blocks with 0.6/1.0 in most of them would still work, but
- * it would hide the fact that this is a rule with four exceptions.
- */
+// Only blocks with non-default friction or speed factor. A miss means ordinary ground (0.6 / 1.0).
 export const SURFACE_PHYSICS = new Map(
   BLOCK_TYPES
     .filter(b => b.friction !== undefined || b.speedFactor !== undefined)
     .map(b => [b.id, { friction: b.friction ?? 0.6, speedFactor: b.speedFactor ?? 1 }]))
 
-/**
- * The six face materials for a block, in noa's order.
- *
- * noa reads a 3-element array as [top, bottom, sides] and a 6-element one as
- * per-face. Slot 4 is +z, which is SOUTH here (the old note said -z, and the
- * single `front` field therefore drew every furnace facing south while its
- * id claimed vanilla's default, north). Oriented cubes now carry `faces`
- * (FACING AND AXIS CUBES above); `front` remains only as the field the
- * models read.
- */
+// noa reads 3 entries as [top, bottom, sides] and 6 as per-face.
 export function faceMaterials(def) {
   // noa's slots are [+x, -x, +y, -y, +z, -z], and this world's +x is west.
   const f = def.faces
@@ -3237,22 +2122,13 @@ export function faceMaterials(def) {
   return [side, side, top, bottom, front, side]
 }
 
-/**
- * Every texture a block draws: its six cube faces plus any extra model slots
- * (`def.tex`, e.g. a pane's `edge`), for the texture build's material list.
- */
 function textureNames(def) {
   const out = faceMaterials(def).filter(Boolean)
   for (const n of Object.values(def.tex ?? {})) out.push(n)
   return out
 }
 
-/**
- * Resolve a non-cube shape's texture slots against a block definition: the
- * distinct texture names in column order, and slot -> column for the mesher.
- * A slot is looked up in `def.tex`, then as a plain field (`top`, `side`),
- * then falls back to `def.all`, then to `def.side`.
- */
+// Slot lookup order: `def.tex`, a plain field, `def.all`, then `def.side`.
 function shapeTextures(def, boxes) {
   const names = []
   const index = {}
@@ -3265,53 +2141,15 @@ function shapeTextures(def, boxes) {
   return { names, columns: names.length > 1 ? { index, count: names.length } : null }
 }
 
-/** The texture names to draw on an inventory icon's three visible faces. */
 export function iconFaces(def) {
   return { top: def.all || def.top, side: def.all || def.side }
 }
 
-/* ------------------------------------------------------------------ *
- * Materials and the texture atlas.
- *
- * noa can either give every material its own Babylon material and its own
- * PNG, or it can take one vertical strip PNG and an `atlasIndex` per
- * material, upload it once as a sampler2DArray, and draw every block in the
- * chunk with a single material. At 18 materials the difference didn't
- * matter. At ~450 it decides whether this works at all: the per-material
- * path is 450 HTTP requests, 450 Babylon materials, and one sub-mesh per
- * material per chunk.
- *
- * The atlas is paged because WebGL2 only guarantees
- * GL_MAX_ARRAY_TEXTURE_LAYERS >= 256. Real desktop GPUs report 2048, but
- * "works on my machine" is exactly the failure this project can't debug
- * remotely, so pages are capped well under the floor. The cost of a page is
- * one extra sub-mesh per chunk that contains blocks from it, which is
- * nothing next to the risk.
- * ------------------------------------------------------------------ */
+// One paged atlas (sampler2DArray) instead of ~450 materials. Pages are capped well under WebGL2's guaranteed 256 layers.
 
 const ATLAS_PAGE_SIZE = 128
 
-/*
- * TRANSLUCENT ART -- the materials whose alpha is something OTHER than 0 or
- * 255 somewhere in the sprite, so the only honest way to draw them is to
- * blend.
- *
- * WHY A HAND-WRITTEN LIST and not a measurement. The page a material lands on
- * is a number baked into every chunk's vertex buffer, and blocks.js runs in
- * the browser where it cannot open a PNG. So the classification has to be a
- * DECLARATION, and scripts/build-textures.mjs checks the declaration against
- * the pixels it just decoded (see assertAlphaClasses there) rather than the
- * other way round.
- *
- * Measured off the vanilla 1.21.8 sprites: ice is a flat a=190, slime a=180,
- * water a=180 (baked by the recipe above), tinted glass 110/200, and every
- * stained glass pane mixes 102, 155 and 163. Everything else that needs alpha
- * at all -- all nine leaves, plain glass, the copper grate, the torch -- is
- * 0 or 255 and nothing in between, which is a CUTOUT.
- *
- * `ice` and not `packed_ice`/`blue_ice`: those two are opaque blocks that
- * merely look cold.
- */
+// Materials with fractional alpha, which must blend. A declaration because the browser cannot read PNGs; build-textures.mjs asserts it (assertAlphaClasses).
 const TRANSLUCENT = new Set([
   'water_still', 'ice', 'slime_block', 'tinted_glass',
   ...['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink',
@@ -3320,39 +2158,9 @@ const TRANSLUCENT = new Set([
 ])
 
 /*
- * Three classes of page, not two, and the third one is the bug fix.
- *
- * Alpha materials were already segregated from opaque ones: noa turns alpha
- * on for a whole atlas texture if ANY material in it needs it, and putting
- * opaque terrain into the transparent render pass costs sorting artifacts for
- * no reason.
- *
- * The split that was MISSING is inside the alpha half. A material is one
- * material per PAGE, so `useAlphaFromDiffuseTexture` -- set for water, whose
- * alpha is 180 -- was set for the leaves as well, and Babylon reads that flag
- * as "this whole page blends":
- *
- *   - `Material._shouldTurnAlphaTestOn` is `!needAlphaBlending && needAlphaTesting`
- *     (materials/material.js), so turning blending on turned the ALPHATEST
- *     define OFF. The leaves stopped being a cutout.
- *   - `ThinEngine.setAlphaMode` does `depthCullingState.depthMask = mode === 0`
- *     (Engines/Extensions/engine.alpha.js), so a blended mesh does not write
- *     depth. Leaves stopped occluding anything -- each other's far faces, the
- *     far side of a canopy, a nametag behind a tree.
- *
- * Reported from play as "texture for cherry blossom leaves is incorrect I can
- * see through it". Cherry is where it shows because cherry is the DENSEST
- * leaf in the set -- 216 of 256 texels opaque, against oak's 172 and birch's
- * 144 -- so a cherry canopy is the one the eye expects to be a solid mass.
- * Every leaf had the fault; only cherry made it obvious.
- *
- * Vanilla agrees with the split rather than with the old page. 1.21.8's
- * `RenderPipelines.CUTOUT_MIPPED` (what `RenderType.cutoutMipped()`, the leaf
- * layer, is built from) is `builder(TERRAIN_SNIPPET).withShaderDefine(
- * "ALPHA_CUTOUT", 0.5f)` -- no `withBlend`, no `withCull(false)`, no
- * `withDepthWrite(false)`, and `RenderPipeline.Builder` defaults cull to
- * `orElse(true)`. `RenderPipelines.TRANSLUCENT`, which is where water and
- * stained glass go, is the same snippet plus `withBlend(TRANSLUCENT)`.
+ * Three page classes: opaque, cutout, blend. Blending in Babylon turns off ALPHATEST and depth write
+ * (Material._shouldTurnAlphaTestOn, setAlphaMode), so cutout leaves must not share a page with water.
+ * Matches vanilla 1.21.8 CUTOUT_MIPPED vs TRANSLUCENT pipelines.
  */
 const opaqueNames = [], cutoutNames = [], blendNames = []
 {
@@ -3363,9 +2171,7 @@ const opaqueNames = [], cutoutNames = [], blendNames = []
     for (const m of textureNames(def)) needsAlpha.add(m)
   }
   for (const def of BLOCK_TYPES) {
-    // An invisible block has no texture names at all, and faceMaterials would
-    // hand back six `undefined`s -- which would land in the atlas as a page
-    // slot named "undefined" and send the build off looking for the file.
+    // Invisible blocks have no textures; faceMaterials would yield undefined names.
     if (def.invisible) continue
     for (const m of textureNames(def)) {
       if (seen.has(m)) continue
@@ -3385,11 +2191,7 @@ const page = (names, kind, out) => {
 }
 
 /**
- * `hasAlpha` means "the artwork has an alpha channel", which is what noa
- * forwards to `diffuseTexture.hasAlpha` and is what buys the cutout. `blend`
- * is the narrower claim that the alpha is fractional and has to go through
- * the transparent pass.
- *
+ * `hasAlpha` means the art has an alpha channel (buys the cutout); `blend` means it goes through the transparent pass.
  * @type {{ file: string, names: string[], hasAlpha: boolean, blend: boolean }[]}
  */
 export const ATLAS_PAGES =
@@ -3397,38 +2199,16 @@ export const ATLAS_PAGES =
     page(cutoutNames, { hasAlpha: true, blend: false },
       page(opaqueNames, { hasAlpha: false, blend: false }, [])))
 
-/** Every texture name the build has to produce, in atlas order. */
 export const MATERIALS = ATLAS_PAGES.flatMap(p => p.names)
 
-/*
- * Materials that are more than "copy the source PNG".
- *
- * Kept as a map keyed by material rather than a flag on the block, because
- * tinting is a property of one face: a grass block's top is greyscale and
- * needs the biome colour, its side is not, and its bottom is shared with
- * plain dirt, which must not be tinted at all.
- */
+// Keyed by material, not block, because tinting is per face.
 export const MATERIAL_RECIPES = {
   grass_block_top: { tint: GRASS },
-  // Minecraft draws the green fringe as a separate tinted overlay composited
-  // over the dirt side. Flattening it here means the block face can stay
-  // opaque, which keeps grass out of the alpha atlas.
+  // Vanilla composites the tinted fringe as an overlay; flattening it keeps grass opaque.
   grass_block_side: { overlay: 'grass_block_side_overlay', overlayTint: GRASS },
 }
 
-/*
- * The two bamboo textures this build COMPOSES rather than reads, which is a
- * third kind of recipe after tint and overlay: `base` names the art to start
- * from and `stripe` a column range to stamp in from a second material. See
- * the bamboo section above for why one mesh needing two textures turns into
- * one texture holding both, and why the columns it stamps over are the ones
- * the cane hides anyway.
- *
- * Road not taken: `overlay`, which is already here and does compositing. It
- * cannot do this -- it alpha-composites the whole overlay over the whole
- * base, and `bamboo_stalk.png` has no transparent pixel in it, so the cane
- * would cover the fronds entirely.
- */
+// Bamboo textures composed from a base plus a stamped column stripe (see the bamboo section).
 for (const leaves of ['small', 'large']) {
   MATERIAL_RECIPES[`bamboo_stalk_${leaves}_leaves`] = {
     base: `bamboo_${leaves}_leaves`,
@@ -3437,114 +2217,29 @@ for (const leaves of ['small', 'large']) {
 }
 for (const def of BLOCK_TYPES) {
   if (def.tint) MATERIAL_RECIPES[def.all] = { tint: def.tint }
-  // Merged rather than assigned: water wants both a biome tint and a fixed
-  // alpha, and writing a fresh object here would silently drop the tint the
-  // line above just set.
+  // Merged, not assigned, so water keeps its tint.
   if (def.alphaLevel) (MATERIAL_RECIPES[def.all] ??= {}).alpha = def.alphaLevel
 }
 
-/*
- * BIRCH LEAVES ARE GREEN. Pixel Perfection CE draws them pre-coloured in
- * autumn orange, which the build's greyscale test (rightly) refuses to tint
- * twice -- so every birch wood in the landscape came out orange. `regrey`
- * tells scripts/build-textures.mjs to take such a source back to its
- * luminance first and then tint it with vanilla's birch colour. A vanilla
- * source is already greyscale and is untouched by the flag.
- */
+// CE ships orange birch leaves; `regrey` takes them back to luminance before vanilla's birch tint.
 MATERIAL_RECIPES.birch_leaves.regrey = true
 
-/* Turned copies for oriented cube faces (cubeFacing.js): `orient` is the
- * pixel remap scripts/build-textures.mjs applies to `base`. */
 for (const [name, r] of ORIENTED_TEXTURES) MATERIAL_RECIPES[name] = { base: r.base, orient: r.orient }
 
 /*
- * The water surface, seen from underneath.
- *
- * noa's greedy mesher draws the top face of a water block once, single-sided,
- * facing up. Swim under it and there is nothing over your head -- which is the
- * other half of "go six blocks under the ocean, look up, and see clouds".
- *
- * The fix is one flag, and the interesting part is where it can be set.
- *
- * WHERE. There is no water material to reach at registration time. noa builds
- * terrain materials LAZILY, one per texture URL, the first time a chunk
- * containing that page is meshed -- and it calls `mat.freeze()` immediately
- * after building each one. So this hooks Babylon's "a material joined the
- * scene" observable and flips the flag as each one appears, which is before
- * the freeze because `makeStandardMaterial` adds to the scene in its
- * constructor.
- *
- * (`freeze()` would not actually have stopped this -- backface culling is
- * engine STATE applied in `_preBind` every draw, not a shader define. But it
- * costs nothing to be on the right side of the freeze, and the next flag
- * someone reaches for here might not be so forgiving.)
- *
- * WHAT IT COSTS, and this is the part that was wrong for a week. Materials are
- * one per atlas PAGE, not one per block, so when water, glass and every leaf
- * shared one alpha page these two flags were a decision about all of them --
- * and the note that used to stand here claimed the alpha cutoff still ran and
- * that double-sided leaves were "what vanilla's fancy leaves look like". Both
- * halves were false; see the atlas page comment above for the two lines of
- * Babylon and the two lines of Mojang that say so.
- *
- * TAKEN -- the option that note REJECTED: a page of its own for the art that
- * genuinely blends. It cost one atlas page, one more sub-mesh per chunk that
- * holds both classes, and about twenty lines here and in the build script. The
- * two reasons it was passed over -- "it costs a new page" and "build-textures
- * .mjs is another agent's file this pass" -- were a budget and a calendar, and
- * neither survived contact with a rendering bug the owner could see from
- * across a valley. The page budget is in scripts/build-textures.mjs; the cap
- * is 192 layers and the new pages sit at 12 and ~120.
- *
- * REJECTED -- `mat.forceAlphaTest = true` on the shared page, which does put
- * the ALPHATEST define back (`PrepareDefinesForMisc(..., _shouldTurnAlphaTestOn
- * || _forceAlphaTest, ...)` in standardMaterial.js). It buys back the cutout
- * and NOT the depth write, which is the half you can actually see, and it
- * would alpha-test water and stained glass at a 0.4 cutoff their 0.4-ish
- * texels sit right on top of.
- *
- * REJECTED -- a `blockMesh` for water, the way blockMeshes.js does slabs. It
- * takes water off the terrain mesher entirely: a per-block Babylon mesh for
- * every voxel of a 27-block-deep ocean, to solve a problem one boolean solves.
+ * noa builds terrain materials lazily per atlas page, so flags are set from the scene's new-material observable.
+ * Pages with holes are double-sided; only the blend page reads alpha from the diffuse texture.
  */
 function installAlphaPageMaterials(noa) {
-  /*
-   * TWO LISTS, because the two flags are no longer one decision.
-   *
-   * Double-sided is for every page with holes in it. Single-sided is what
-   * vanilla does, and vanilla can afford it because vanilla MESHES THE INSIDE
-   * OF A TREE: leaves are non-opaque in Fancy graphics, so every leaf-to-leaf
-   * boundary is a drawn quad and a canopy is nine layers of them. noa's greedy
-   * mesher opens with `if (id0 === id1) continue` (terrainMesher.js, the mask
-   * loop) and never draws a face between two voxels of the same id, so a
-   * canopy here is a HOLLOW SHELL one quad thick. Cull its back faces and the
-   * 40-of-256 holes in cherry's sprite look straight through the tree to the
-   * sky -- which is the owner's "I can see through it", and it survives at
-   * every distance because there is no second layer to catch it.
-   *
-   * So the far side of the shell stands in for the interior layers noa
-   * declines to build. It costs one extra quad per visible face, and with the
-   * alpha test back on it is a CRISP stand-in: a hole discards, writes no
-   * depth, and the far face behind it draws. That is the whole difference
-   * between this and what it replaced, which blended the two into a smear.
-   *
-   * Alpha-from-diffuse is `blend` ONLY. On the cutout page it would cost the
-   * ALPHATEST define and the depth write -- see the page comment above.
-   */
+  // noa's mesher skips faces between same-id voxels, so a canopy is a hollow shell; double-siding stands in for the interior.
   const doubleSided = ATLAS_PAGES.filter(p => p.hasAlpha).map(p => p.file)
   const alphaFiles = ATLAS_PAGES.filter(p => p.blend).map(p => p.file)
   const scene = noa.rendering.getScene()
 
-  /*
-   * Materials waiting for the alpha flag. See below for why it cannot be set
-   * where the culling flag is.
-   */
   const waiting = new Set()
 
   scene.onNewMaterialAddedObservable.add((mat) => {
-    // `terrain-textured-<blockMatID>`, from noa's terrainMaterials.js. The id
-    // is what turns the name back into a texture URL; nothing else in the
-    // scene uses that prefix.
+    // `terrain-textured-<blockMatID>` from noa's terrainMaterials.js.
     if (!mat.name.startsWith('terrain-textured-')) return
     const url = noa.registry.getMaterialData(+mat.name.split('-')[2])?.texture
     if (!url) return
@@ -3553,64 +2248,9 @@ function installAlphaPageMaterials(noa) {
   })
 
   /*
-   * ...AND THE ALPHA ITSELF, which is the half that was missing.
-   *
-   * Reported from play: "the water texture is opaque which is not correct".
-   * Every other link in the chain was already right and that is what made it
-   * hard to see -- the block says `alpha: true`, the recipe bakes 180 into
-   * `water_still` in the atlas (checked: those pixels come off the blend page
-   * at a = 180), the page is `hasAlpha`, and noa duly sets
-   * `diffuseTexture.hasAlpha = true`.
-   *
-   * What noa does NOT set is `useAlphaFromDiffuseTexture`, and Babylon's
-   * StandardMaterial defaults it to FALSE. With it off, `hasAlpha` buys alpha
-   * TESTING and nothing else: the shader compiles ALPHATEST, discards any
-   * texel under `alphaCutOff` (0.4), and draws everything that survives at
-   * full opacity. 180/255 is 0.71, comfortably over the cutoff, so every
-   * water pixel survived the test and then rendered solid.
-   *
-   * WHY IT SURVIVED THIS LONG. Alpha testing is the CORRECT treatment for a
-   * cutout -- leaves, plain glass, the copper grate, the torch. Their alpha is
-   * 0 or 255 and a cutoff reproduces them exactly, with no sorting cost. Water
-   * is not a cutout, so it is the one the missing flag damaged.
-   * AND STILL WATER WAS BROKEN TOO, not just the new flow ids: they all
-   * resolve to the same material as `water_still`. This was never about
-   * flowing water, and checking still water first is what said so.
-   *
-   * Turning the flag on makes `needAlphaBlending()` true, which sends the page
-   * through the transparent pass and lets the world behind the water through.
-   *
-   * IT IS NOT FREE, and the first version of this comment said it was. Blending
-   * is not additive to alpha testing, it REPLACES it: `_shouldTurnAlphaTestOn`
-   * is `!needAlphaBlending && needAlphaTesting`, so the ALPHATEST define goes
-   * away, and `setAlphaMode` clears `depthMask`, so the mesh stops writing
-   * depth. Both are fine for water. Neither is fine for a leaf, which is why
-   * the cutout art now lives on a page this function never touches.
-   *
-   * REJECTED -- `mat.alpha = 180/255` on the material. It is one number for
-   * the whole page, so it would fade the leaves and the glass frame with it.
-   * The per-texel alpha is already in the atlas; the material only had to
-   * agree to read it.
-   *
-   * WHY NOT NEXT TO backFaceCulling, which is the obvious place and is where
-   * this was written first -- it silently did nothing.
-   * `onNewMaterialAddedObservable` fires from `scene.addMaterial()`, which
-   * Babylon calls in the base `Material` constructor. StandardMaterial's own
-   * field initialisers run AFTER that, and one of them is
-   * `_useAlphaFromDiffuseTexture = false`. So the flag was set and then
-   * overwritten a few microseconds later, by the subclass constructor, with
-   * no error and no warning. `backFaceCulling` is safe there only because it
-   * lives on the base class, whose fields are already initialised.
-   *
-   * So it is applied on the next `onBeforeRender` instead, which Babylon
-   * notifies at the top of `scene.render()` -- after the constructor has
-   * finished and before anything asks a mesh whether it is ready to draw.
-   *
-   * `freeze()` does not get in the way. It sets `checkReadyOnlyOnce`, and the
-   * shortcut that reads is `subMesh.effect && this.isFrozen` -- a sub-mesh
-   * that has never drawn has no effect, so the first readiness check still
-   * runs `prepareDefines` in full and picks ALPHAFROMDIFFUSE up. Getting in
-   * before the first DRAW is what matters, not before the freeze.
+   * noa never sets useAlphaFromDiffuseTexture (StandardMaterial defaults it false), so water rendered opaque.
+   * Set on the next render, not in the observable: StandardMaterial's field initialisers run after
+   * scene.addMaterial and would overwrite it. freeze() does not block the first prepareDefines.
    */
   scene.onBeforeRenderObservable.add(() => {
     if (waiting.size === 0) return
@@ -3620,7 +2260,6 @@ function installAlphaPageMaterials(noa) {
 
 }
 
-/** Stands in for a shaped block's mesh until registerBlocks' accessor builds it. */
 const LAZY_MESH = Object.freeze({ lazy: true })
 
 export function registerBlocks(noa) {
@@ -3637,24 +2276,11 @@ export function registerBlocks(noa) {
     })
   }
 
-  /*
-   * Non-cube blocks need a Babylon mesh per id, so the scene and a material
-   * cache are built once here rather than per block.
-   *
-   * `shapeById` is a sparse id -> boxes array. It is the ONE piece of state
-   * both the renderer and the collision resolver read, which is what stops a
-   * stair from being drawn one shape and collided as another.
-   */
+  // `shapeById` is the one state both renderer and collision read, so they cannot disagree.
   const scene = noa.rendering.getScene()
   const materialFor = createMaterialCache(noa)
   const shapeById = []
-  /*
-   * ...and the ids whose shape is drawn but never collided. Filled from
-   * blockMeshes.js's PASS_THROUGH_SHAPES in the same loop that fills
-   * shapeById, so the two cannot name different blocks. See the opt-out note
-   * there: a shape either collides as exactly what it looks like, or it does
-   * not collide at all.
-   */
+  // Ids drawn but never collided, from blockMeshes.js PASS_THROUGH_SHAPES.
   const passThrough = new Set()
   const collisionOverride = []
 
@@ -3665,63 +2291,22 @@ export function registerBlocks(noa) {
       if (!boxes) throw new Error(`block "${def.key}" wants unknown shape "${def.shape}"`)
       shapeById[def.id] = boxes
       if (PASS_THROUGH_SHAPES.has(def.shape)) passThrough.add(def.id)
-      /*
-       * The invariant, checked where the two halves are wired together. A
-       * rotated mesh is built from boxes that are NOT rotated, so a rotated
-       * shape that also collided would collide as a shape it does not look
-       * like -- the exact drift blockMeshes.js exists to prevent. Throwing at
-       * registration is the cheap version of finding out.
-       */
+      // Rotated meshes come from unrotated boxes, so a rotated shape must not collide.
       if (SHAPE_ROTATION[def.shape] && !passThrough.has(def.id)) {
         throw new Error(`rotated shape "${def.shape}" must be pass-through, or its collision is a lie`)
       }
       const { names, columns } = shapeTextures(def, boxes)
       if (COLLISION_BOXES[def.shape]) collisionOverride[def.id] = COLLISION_BOXES[def.shape]
       ids[def.key] = noa.registry.registerBlock(def.id, {
-        /*
-         * NO `material`, and this is not an oversight. noa's greedy mesher
-         * never consults the object-block lookup: it draws a terrain face for
-         * any block that HAS a face material, `blockMesh` or not. Passing one
-         * here gets you a full cube drawn over the top of the custom mesh, and
-         * the symptom is a slab that looks exactly like a normal block while
-         * colliding correctly as half a one -- which took a close-up
-         * side-by-side against a real cube to notice at all.
-         *
-         * The texture still reaches the mesh, via `materialFor(def.all)`; it
-         * just doesn't go through noa's terrain path.
-         */
-        // solid:false hands collision entirely to blockMeshes.js -- noa's
-        // sweep only understands whole cubes, and a half-height cube is worse
-        // than no cube. opaque:false so the terrain next door still draws the
-        // faces a slab doesn't actually cover.
+        // No `material`: noa's mesher would draw a full cube over the custom mesh.
+        // solid:false hands collision to blockMeshes.js; opaque:false keeps neighbour faces drawn.
         solid: false,
         opaque: false,
-        // `cutout` is opt-in per block and the cache keys on it, so asking for
-        // one here cannot turn the 280 slab and stair materials transparent.
+        // `cutout` is opt-in per block and keyed in the cache.
         // A placeholder; the real mesh is built on first use, see below.
         blockMesh: LAZY_MESH,
       })
-      /*
-       * BUILT LAZILY, ON FIRST USE, and this is what boots WebKit.
-       *
-       * Each template mesh owns five GL buffers (positions, normals, uvs,
-       * indices, plus Babylon's own), and part 6 took the shaped ids into the
-       * thousands. Building every one at registration created ~18,000 GL
-       * buffers before the first chunk, and WebKit's GPU process loses the
-       * context at about that count -- after which every canvas readback
-       * fails too (the getImageData error in signText.js was the symptom,
-       * not the cause). Chromium tolerates it, so only webkit failed.
-       *
-       * noa reads `_blockMeshLookup[id]` in exactly one place,
-       * objectMesher's getManager, the first time a chunk holds that id. So
-       * an accessor on that slot builds the mesh the first time it is asked
-       * for and then replaces itself with the plain value. A world only ever
-       * shows a few hundred of the shaped ids, so most are never built.
-       *
-       * Road not taken: sharing one mesh between ids with the same shape and
-       * material. It helps less (most variants differ in geometry) and noa
-       * already dedupes managers by geometry, not by building.
-       */
+      // Built lazily: building every shaped mesh up front created ~18,000 GL buffers and WebKit lost the context.
       const lookup = noa.registry._blockMeshLookup
       const id = def.id
       const build = () => buildShapeMesh(
@@ -3739,45 +2324,23 @@ export function registerBlocks(noa) {
       continue
     }
     if (def.invisible) {
-      // Solid so it stops you; not opaque so it does not cull the faces of the
-      // terrain it stands against; no material so it draws nothing. See the
-      // BARRIER note above for why the middle one is load-bearing.
+      // Solid, not opaque (so terrain faces stay drawn), no material. See BARRIER.
       ids[def.key] = noa.registry.registerBlock(def.id, { solid: !def.passable, opaque: false })
       continue
     }
     ids[def.key] = noa.registry.registerBlock(def.id, {
       material: faceMaterials(def),
-      // A non-opaque block must not have its neighbours' faces culled, or you
-      // see straight through the world from inside a glass box.
       opaque: !def.alpha,
-      /*
-       * noa's BlockOptions constructor takes `fluid` and derives solid:false
-       * and opaque:false from it, so passing the flag alone would be enough
-       * for water. Lava is passed opaque:true deliberately and that is NOT an
-       * oversight: vanilla lava is on the solid render layer and hides
-       * whatever is behind it, so leaving it non-opaque draws the terrain
-       * inside a lava lake through the surface.
-       */
+      // Lava is opaque on purpose: vanilla draws it on the solid layer.
       fluid: def.fluid === true,
       fluidDensity: def.fluidDensity,
       viscosity: def.viscosity,
     })
   }
 
-  /*
-   * noa's crosshair raycast picks "any solid voxel" by default, and non-cube
-   * blocks are deliberately not solid -- without this you would look straight
-   * through a staircase and be unable to mine one. The pick stays voxel-
-   * granular either way: aiming at the empty half of a slab's cell still
-   * targets the slab, because fast-voxel-raycast has no notion of a shape.
-   */
+  // Non-cube blocks are not solid, so the target check has to include them.
   const solidity = noa.registry.getBlockSolidity
-  /*
-   * ...and an invisible block must NOT be targetable, or the crosshair stops
-   * on thin air at the world edge and draws a selection box around nothing.
-   * Minecraft does the same: a barrier is only pickable while you are holding
-   * one, and nobody here can hold one.
-   */
+  // Invisible blocks must not be targetable.
   const invisible = new Set(BLOCK_TYPES.filter(b => b.invisible).map(b => b.id))
   noa.blockTargetIdCheck = (id) =>
     !invisible.has(id) && (solidity(id) || shapeById[id] !== undefined)

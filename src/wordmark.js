@@ -1,15 +1,4 @@
-/*
- * The title wordmark: letters built out of stone blocks, beveled and
- * extruded downward, in the spirit of Java's logo but drawn here from our own
- * block texture (/textures/stone.png, the CE texture in the public build) so
- * no logo art is copied.
- *
- * Laid out on a block grid: each glyph is 5 x 7 cells, one cell gap between
- * letters, three for a space. A cell is CELL GUI pixels; the canvas is drawn
- * at R canvas pixels per GUI pixel so it stays crisp up to GUI scale 4.
- * Rejected: an SVG with a pattern fill. Same look, but the per-edge bevel is
- * far simpler as fillRects than as path geometry.
- */
+// Wordmark drawn from our own stone texture, so no logo art is copied. 5x7 cells per glyph.
 
 const G = {
   A: '.###.|#...#|#...#|#####|#...#|#...#|#...#',
@@ -44,7 +33,6 @@ const CELL = 4    // GUI px per block cell
 const DEPTH = 4   // GUI px of extrusion below the face
 const R = 4              // canvas px per GUI px
 
-/** The set cells of `text` on the block grid, and the grid's size. */
 function layout(text) {
   const cells = []
   let x = 0
@@ -65,10 +53,6 @@ const loadImage = (src) => new Promise((resolve, reject) => {
   img.src = src
 })
 
-/*
- * Draw the wordmark and the edition ribbon into `canvas`. Returns its size in
- * GUI pixels. Width is whatever the text needs; the title screen centres it.
- */
 export async function drawWordmark(canvas, text, edition, { stone = '/textures/stone.png' } = {}) {
   const { cells, w } = layout(text)
   const pad = 2
@@ -79,7 +63,6 @@ export async function drawWordmark(canvas, text, edition, { stone = '/textures/s
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingEnabled = false
 
-  // The stone texture, one texel per GUI pixel, as a repeating pattern.
   let pattern = '#7d7d7d'
   try {
     const img = await loadImage(stone)

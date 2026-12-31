@@ -2,21 +2,8 @@ import { recentConsole } from './consoleTap.js'
 import { PRIVACY_LINES } from './privacy.js'
 import { creditText } from './credits.js'
 
-/*
- * /bug <text> and /privacy.
- *
- * /bug posts what the visitor wrote plus what Evan needs to reproduce it
- * (where they stood, which world, game mode, device, build, the last console
- * errors and chat lines) to POST /api/bug (worker/guard/bug.js), which stores
- * it for `npm run messages -- --bugs`. Everything is gathered at the moment
- * the command runs; nothing is collected in the background except the
- * console ring in consoleTap.js, which never leaves the page on its own.
- *
- * Both are ordinary chat commands, so they are in /help, Tab-complete, and
- * work from the touch chat button the same as from T.
- */
+// /bug posts the text plus repro context to POST /api/bug (worker/guard/bug.js). Gathered when the command runs; only consoleTap.js's ring buffers in the background.
 
-/** The renderer string, from a throwaway context, only when /bug runs. */
 function gpuName() {
   try {
     const gl = document.createElement('canvas').getContext('webgl')
@@ -27,7 +14,6 @@ function gpuName() {
   } catch { return null }
 }
 
-/** The hashed bundle name (index-<hash>.js) says which deploy this is. */
 function buildId() {
   const src = document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? ''
   return src.split('/').pop() || 'dev'
@@ -45,7 +31,6 @@ const touchDevice = () => (navigator.maxTouchPoints ?? 0) > 0 || matchMedia?.('(
 export function installBugReport(chat, { visitorId, where = () => ({}), perf = () => null, fetch: f = (...a) => globalThis.fetch(...a), url = '/api/bug' }) {
   const say = (text, kind = 'system') => chat.addMessage({ text, kind })
 
-  /* What every report carries, gathered now. */
   function body(text) {
     let w = {}
     try { w = where() ?? {} } catch { /* report anyway */ }
@@ -63,7 +48,6 @@ export function installBugReport(chat, { visitorId, where = () => ({}), perf = (
       perf: (() => { try { return perf() ?? null } catch { return null } })(),
     }
   }
-  /** POSTs a report; resolves to the Response, or null when offline. */
   async function send(text) {
     try {
       return await f(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body(text)) })
@@ -91,35 +75,22 @@ export function installBugReport(chat, { visitorId, where = () => ({}), perf = (
   return { send }
 }
 
-/*
- * AUTOMATIC REPORTS from src/renderWatchdog.js: a repair means something
- * went wrong that the visitor may never think to /bug (Evan, three black
- * screens, each needing him to type a report by hand). At most one report
- * per kind per page and MAX_AUTO in all, so a page that keeps stalling
- * cannot use up the visitor's /bug quota (worker/guard/config.js, 5 per
- * 10 min). Sent AUTO_DELAY_MS after the first repair of a kind, and not
- * while a stall is still under way (up to HOLD_MAX_MS), so the report
- * carries the recovery too (the watchdog's per-second counters cover
- * 15 s). Off under automation unless a spec turns it on: a suite that
- * counts /bug posts must not see one from a slow software frame.
- */
+// Automatic reports from renderWatchdog.js repairs: one per kind, MAX_AUTO total so they cannot use the /bug quota (worker/guard/config.js).
+// Sent after AUTO_DELAY_MS and after any stall ends. Off under automation unless a spec enables it.
 const MAX_AUTO = 3
 const AUTO_DELAY_MS = 3000
 const HOLD_MAX_MS = 12000
 export function installAutoReport(bug, { enabled = !navigator.webdriver, holdWhile = () => false } = {}) {
-  const sent = new Map()        // kind -> the repair that triggered it
+  const sent = new Map()
   const api = {
     enabled,
     delayMs: AUTO_DELAY_MS,
-    /** Every report queued this page: { kind, what, at, status }. */
     queued: [],
     repair(kind, what) {
       if (!api.enabled || sent.has(kind) || sent.size >= MAX_AUTO) return false
       sent.set(kind, what)
       const entry = { kind, what, at: Math.round(performance.now()), status: 'queued' }
       api.queued.push(entry)
-      /* Wait out a stall still under way (up to HOLD_MAX_MS), so the report
-       * says how it ended. */
       const t0 = performance.now()
       const go = async () => {
         let hold = false

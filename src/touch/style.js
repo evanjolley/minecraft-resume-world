@@ -1,11 +1,4 @@
-/*
- * The touch controls' stylesheet, injected by installTouch so that desktop
- * never downloads or parses a byte of it (this whole folder is a lazy chunk).
- *
- * Sizes are in CSS px off a single --tb (touch button) variable so the layout
- * can be scaled by one number later. Bedrock's buttons are ~48 dp; 54px is the
- * same thumb target on a 390pt-wide phone.
- */
+// Injected by installTouch, so desktop never loads it. Sizes key off --tb; 54px matches Bedrock's ~48 dp buttons on a 390pt phone.
 export const TOUCH_CSS = `
 /*
  * Stacking, with mobileUi.js's layer: this full-screen touch layer at z 6

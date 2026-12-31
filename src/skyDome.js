@@ -2,26 +2,9 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 
-/*
- * What is behind the world: the sky gradient, the sunrise glow and the stars.
- *
- * WHY A DOME. The sky used to be scene.clearColor, one color for the whole
- * background. Vanilla's sky is not one color. Looking up you see the sky
- * color, toward the horizon it fades into the fog color, at sunrise and sunset
- * an orange fan sits on the horizon on the sun's side only, and at night there
- * are stars. One clear color has to pick between those, which is why sunset
- * used to turn the entire sky orange, overhead included.
- *
- * The dome is a low-poly sphere around the camera with per-vertex colors,
- * recolored each tick from src/celestial.js. Its material writes no depth, so
- * draw order against the terrain does not matter: anything nearer than the
- * dome wins the depth test or overwrites it. Sun, moon and clouds are alpha
- * blended and draw after every opaque mesh, so they land on top of it.
- *
- * The stars are vanilla's star field: the same 1500 draws from the same
- * java.util.Random seed (10842) that LevelRenderer.createStars makes, so the
- * same stars, in the same pattern, with the same per-star size and spin.
- */
+// Sky dome: per-vertex colours recoloured each tick from celestial.js, sky at the zenith fading to fog at the
+// horizon, a sunrise fan on the sun's side, and vanilla's stars. Writes no depth, so draw order vs terrain does
+// not matter. Stars match LevelRenderer.createStars (java.util.Random seed 10842).
 
 const RADIUS = 400
 const STAR_RADIUS = 300
@@ -35,7 +18,6 @@ const FAN_REACH = Math.atan2(120, 100)
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const smooth = (t) => t * t * (3 - 2 * t)
 
-/** java.util.Random, which is what vanilla's LegacyRandomSource is. */
 class JavaRandom {
   constructor(seed) {
     this.s = (BigInt(seed) ^ 0x5DEECE66Dn) & ((1n << 48n) - 1n)
@@ -48,16 +30,8 @@ class JavaRandom {
   nextDouble() { return (this.next(26) * 134217728 + this.next(27)) / 9007199254740992 }
 }
 
-/*
- * LevelRenderer.createStars, 1.21.
- *
- * Each star is a quad of half-size m at distance 100, turned to face the
- * center and spun by a random angle. One quirk is kept on purpose: vanilla
- * builds the four corners with `vector3f.add(...)`, and JOML's add MUTATES,
- * so each corner is offset from the previous one rather than from the star's
- * center. The result is a diamond of half the intended area, offset by m.
- * That is what 1.21 draws, so it is what this draws.
- */
+// LevelRenderer.createStars, 1.21. JOML's add mutates, so each corner offsets from the previous one; that
+// quirk (a smaller, offset diamond) is kept because it is what 1.21 draws.
 export function vanillaStars() {
   const rnd = new JavaRandom(10842)
   const stars = []
@@ -76,7 +50,6 @@ export function vanillaStars() {
   return stars
 }
 
-/** Two unit vectors perpendicular to `d` and to each other. */
 function basis(d) {
   const a = Math.abs(d[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0]
   const u = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]]
@@ -126,9 +99,7 @@ function buildStars(noa, scene) {
   mesh.infiniteDistance = true
   mesh.alwaysSelectAsActiveMesh = true
   mesh.applyFog = false
-  // Drawn first among the transparent meshes, so clouds, sun and moon cover
-  // stars rather than the other way round. Babylon renders lower alphaIndex
-  // first and the default is Number.MAX_VALUE.
+  // Lowest alphaIndex so clouds, sun and moon draw over the stars.
   mesh.alphaIndex = 0
   noa.rendering.addMeshToScene(mesh)
   return { mesh, mat, count: indices.length / 6 }
@@ -219,7 +190,6 @@ export function installSkyDome(noa) {
     dome.mesh.updateVerticesData('color', colors)
     stars.mat.alpha = starAlpha
     stars.mesh.setEnabled(starAlpha > 0.001)
-    // The star field turns with the sun: up maps to the sun's direction.
     stars.mesh.rotation.z = -angle * Math.PI * 2
   }
 
@@ -234,7 +204,6 @@ export function installSkyDome(noa) {
     get mesh() { return dome.mesh },
     get stars() { return stars.mesh },
     starCount: stars.count,
-    /** The color the dome currently draws in direction d (unit vector), for specs. */
     colorToward(d) {
       let best = 0, bestDot = -2
       dome.dirs.forEach((v, i) => {

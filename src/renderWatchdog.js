@@ -1,62 +1,18 @@
-/*
- * RENDER WATCHDOG: the screen must never stay black.
- *
- * Evan saw the screen go black and stay black twice on the live site (once
- * after a hub sign, once landing from a flight) with the game still ticking
- * and no console error. Neither reproduced under automation, so this module
- * does two jobs:
- *
- *   1. Repair what a black frame with no exception is made of: a NaN or
- *      Infinity in the camera (position, rotation, fov), the camera target
- *      or the player, the view bob state, a tick clock that has fallen so far
- *      behind that every frame is extrapolated off into the void, and the
- *      travel fade left opaque with no trip under way.
- *   2. Say so. Every repair is a console.warn, which consoleTap.js keeps for
- *      /bug, and `state()` is a snapshot of all of the above plus the last
- *      render time, sent with every /bug report (main.js).
- *
- * Checks run once a frame (cheap: a dozen isFinite calls) and four times a
- * second from a timer, because a stalled render loop cannot check itself.
- *
- * 3. Self-heal a STALL: no frame drawn for over a second while the tab is
- *    visible and the game is not paused (Evan, live, 2026-12-30: about 7 s of
- *    black after the-climb sign, with ticks, sound and chat input all alive,
- *    so the main thread was running and frames were not). The cause is
- *    unproven, so every cure that is cheap is tried, in order, once a stall:
- *      a. kick the canvas: a 1 px drawing buffer width toggle plus
- *         engine.resize(), what noa's doCanvasBugfix did at boot
- *      b. restart the shell's rAF chain if our own raw rAF counter says no
- *         animation frame has fired either (a duplicate chain is folded
- *         back into one, see dedupeFrames)
- *      c. render from this timer, every check while the stall lasts, so the
- *         picture is never older than ~1.5 s even if rAF never comes back
- *      d. at 2.5 s, rebuild the canvas's compositor layer (display none and
- *         back), the page's nearest equivalent of the tab switch that ended
- *         every one of Evan's stalls (see resetLayer)
- *    Each one is a report(), and `onRepair` (main.js: an automatic /bug,
- *    rate limited there) hears of it. state() carries the raw counters: raw
- *    rAF callbacks, shell renders and scene renders per second, tick time and
- *    long tasks, for the last 15 s, so the next report says WHICH of them
- *    stopped.
- * 4. One canvas kick after every completed trip, in the next beforeRender,
- *    the way doCanvasBugfix did on boot (main.js trims that to one toggle).
- */
+// Render watchdog: the screen must never stay black. Repairs NaN camera, target, player and bob state, a
+// runtaway tick clock, and an orphaned travel fade, each as a console.warn kept for /bug. Self-heals stalls
+// (no frame for over 1 s while visible) by kicking the canvas, restarting rAF, rendering from the timer, and
+// at 2.5 s rebuilding the compositor layer. state() carries the counters sent with /bug.
 import { settings } from './settings.js'
 import { resetViewBob, viewBobState } from './viewBob.js'
 
 const finite = (...v) => v.every(Number.isFinite)
 const finite3 = (a) => !!a && finite(a[0], a[1], a[2])
-/* The fade may be up this long with no trip under way before it is lifted.
- * The elevator link holds it ~300 ms; nothing else holds it without a trip. */
+// The elevator link holds the fade about 300 ms; nothing else holds it without a trip.
 const FADE_ORPHAN_MS = 2000
-/* positionInCurrentTick is 0..1 when ticks keep up. Past this the shell's
- * clock is behind and every interpolated position is extrapolated. */
+// positionInCurrentTick is 0..1 when ticks keep up.
 const FRAME_PART_MAX = 3
-/* A stall: no frame drawn for this long while visible and not paused. */
 export const STALL_MS = 1000
-/* Past this, the timer draws the frames itself. */
 const TIMER_RENDER_MS = 1500
-/* Past this, the canvas's compositor layer is rebuilt (display toggle). */
 const LAYER_RESET_MS = 2500
 const CHECK_MS = 250
 const HISTORY_S = 15
@@ -66,13 +22,7 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
   const camera = noa.rendering.camera
   const engine = scene.getEngine()
   const shell = noa.container?._shell
-  /*
-   * NOT UNDER AUTOMATION by default (navigator.webdriver), like Auto render
-   * scale (renderScale.js): the suite's software rasteriser goes over a
-   * second a frame during trips, and a timer drawing frames in those gaps
-   * meshes chunks at other moments than the specs expect (176 saw a
-   * different set of block meshes on its second pass). Spec 184 turns it on.
-   */
+  // Off under automation by default: timer-drawn frames mesh chunks at unexpected moments. Spec 184 turns it on.
   const api = { healStalls: !navigator.webdriver || new URLSearchParams(location.search).get('heal') === '1' }
   const repairs = []
   let lastRenderAt = 0          // a scene render driven by rAF (not by the timer below)
@@ -81,7 +31,6 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
   let onRepair = null
   let timerRendering = false
 
-  /* `kind` groups repairs for the automatic report's rate limit. */
   const report = (what, kind = 'repair') => {
     repairs.push({ t: Math.round(performance.now()), what })
     if (repairs.length > 40) repairs.shift()
@@ -89,17 +38,8 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     try { onRepair?.(kind, what) } catch { /* reporting never breaks a repair */ }
   }
 
-  /*
-   * ONE THROWING LISTENER MUST NOT COST THE FRAME. noa.render emits
-   * 'beforeRender' before it draws, through a plain EventEmitter, so an
-   * exception in any of the ~30 listeners skips the draw: rAF keeps
-   * firing, ticks and sound keep going, and the picture freezes or stays
-   * black. Found by spec 172: a NaN camera made sounds.js's listener throw
-   * on a non-finite AudioParam every frame, before the scene could render
-   * and recompute the camera, so it never healed (and the NaN repairs
-   * below, which run inside scene.render, never got to run). Now each
-   * listener runs on its own; a throw is reported once per listener.
-   */
+  // One throwing beforeRender listener must not skip the draw, so each runs on its own and a throw is reported
+  // once per listener.
   {
     const guarded = new Set(['beforeRender', 'afterRender'])
     const emit = noa.emit
@@ -119,14 +59,12 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     }
   }
 
-  /* ---- raw counters: rAF, shell renders, scene renders, ticks ---- */
   const now0 = performance.now()
   const raw = { raf: 0, onRender: 0, scene: 0, timerRenders: 0, ticks: 0, tickMs: 0, longTasks: 0, longMs: 0 }
   const last = { raf: now0, onRender: now0 }
   const history = []
   let bucket = { ...raw }
   let rafAlive = true
-  /* Same timestamp twice is a second chain (restarted below): dropped. */
   let rafTs = -1
   const rafLoop = (ts) => {
     if (ts === rafTs) return
@@ -135,13 +73,8 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
   }
   requestAnimationFrame(rafLoop)
 
-  /*
-   * dedupeFrames: the shell reschedules dat.frameCB from inside itself, so
-   * wrapping frameCB once wraps every future frame. Two chains (ours restarted
-   * beside one that was only slow) both fire in the same frame with the same
-   * timestamp; the second is dropped and not rescheduled, so they fold back
-   * into one chain.
-   */
+  // The shell reschedules frameCB from inside itself, so wrapping it once wraps every frame. A duplicate chain
+  // fires with the same timestamp and is dropped, folding back into one.
   const dat = shell?._data
   function dedupeFrames() {
     if (!dat?.frameCB || dat.frameCB.watchdog) return
@@ -185,10 +118,7 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     bucket = { raf: 0, onRender: 0, scene: 0, timerRenders: 0, ticks: 0, tickMs: 0, longTasks: 0, longMs: 0 }
   }, 1000)
 
-  /* A 1 px drawing buffer toggle and a resize: what DevTools docking did
-   * (the canvas resized and the picture came back) and what noa's
-   * doCanvasBugfix did on boot. Clears the drawing buffer, so callers do it
-   * just before a render. */
+  // 1 px drawing buffer toggle plus resize, like noa's doCanvasBugfix. Clears the buffer, so call just before a render.
   function kickCanvas() {
     const canvas = engine.getRenderingCanvas?.()
     if (!canvas) return
@@ -198,14 +128,8 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     engine.resize()
   }
 
-  /*
-   * The nearest thing to a tab switch that a page can do. Evan's stalls
-   * ended when he left the tab and came back, and nothing in this repo,
-   * noa or Babylon listens for visibilitychange on desktop, so what cured
-   * them is the browser: hiding a page drops its compositor frames and
-   * showing it again builds them anew. A canvas taken out of layout and put
-   * back gets a new compositor layer the same way, for that canvas only.
-   */
+  // Taking the canvas out of layout and back gives it a new compositor layer, like the tab switch that ended
+  // real stalls.
   function resetLayer() {
     const canvas = engine.getRenderingCanvas?.()
     if (!canvas) return
@@ -219,8 +143,6 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     }, 30)
   }
 
-  /* One frame drawn by the timer: the shell's own render (noa.render, so the
-   * camera, entities and every before/afterRender hook run as usual). */
   function renderFromTimer() {
     const d = shell?._data
     const t = performance.now()
@@ -235,13 +157,10 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     } catch (e) { console.warn('[watchdog] timer render failed', e) } finally { timerRendering = false }
   }
 
-  /* After a trip, once: the toggle in the next beforeRender, so the cleared
-   * buffer is drawn over in the same frame. */
   let kickNextFrame = false
   noa.on('beforeRender', () => { if (kickNextFrame) { kickNextFrame = false; try { kickCanvas() } catch { /* best effort */ } } })
   travel?.onTravel?.(() => { kickNextFrame = true })
 
-  /* The player's last finite feet, per tick, to put a NaN body back. */
   noa.on('tick', () => {
     const p = noa.ents.getPositionData(noa.playerEntity)?.position
     if (finite3(p)) lastGoodFeet = [p[0], p[1], p[2]]
@@ -258,8 +177,7 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     if (to) noa.ents.setPosition(id, to[0], to[1], to[2])
   }
 
-  /* After every other before-render observer (perspective.js's bob), so it
-   * sees the camera exactly as it is about to be drawn. */
+  // After perspective.js's bob, so it sees the camera as drawn.
   scene.onBeforeRenderObservable.add(() => {
     try {
       const fp = noa.positionInCurrentTick
@@ -297,7 +215,6 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     if (stall) endStall()
   })
 
-  /* ---- the stall ---- */
   let stall = null              // { since, kicked, rafRestarted, layerReset, timerRenders }
   function endStall() {
     const s = stall
@@ -330,8 +247,7 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
       resetLayer()
       return
     }
-    /* Only when rAF itself is silent: with rAF firing and no scene drawn,
-     * the draw is throwing, and a timer draw would throw the same way. */
+    // Only when rAF is silent; otherwise the draw is throwing and a timer draw would too.
     if (gap > TIMER_RENDER_MS && now - last.raf > STALL_MS) {
       if (stall.timerRenders === 1) report(`still no rAF frame after ${Math.round(gap)} ms; drawing from the timer`, 'stall')
       renderFromTimer()
@@ -339,7 +255,6 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     }
   }
 
-  /* Four times a second, from a timer: what a frame cannot see about itself. */
   let lastSlowCheck = 0
   setInterval(() => {
     const now = performance.now()
@@ -348,9 +263,7 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
     if (now - lastSlowCheck < 1000) return
     lastSlowCheck = now
     const el = document.getElementById('travel-fade')
-    /* What is ON SCREEN, not only what was asked for: a fade whose style is
-     * back at '0' but whose transition out never finished (Chrome, live) is
-     * still a black screen. */
+    // A fade whose transition out never finished (Chrome) is still black.
     const shown = !!el && el.style.visibility !== 'hidden'
     const opaque = !!el && (parseFloat(el.style.opacity || '0') > 0
       || (shown && parseFloat(getComputedStyle(el).opacity || '0') > 0.05))
@@ -398,11 +311,8 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
 
   Object.assign(api, {
     state, repairs: () => repairs.slice(),
-    /** fn(kind, what) on every repair (main.js: the automatic /bug). */
     onRepair(fn) { onRepair = fn },
-    /** True while frames are stalled (the automatic report waits it out). */
     stalled: () => !!stall,
-    /** For specs: the canvas kick on its own. */
     kickCanvas,
   })
   return api

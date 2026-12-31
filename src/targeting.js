@@ -1,50 +1,7 @@
-/*
- * Sub-voxel block targeting: the crosshair has to hit the SHAPE, not the cell.
- *
- * THE BUG THIS FILE EXISTS FOR. noa's picker is `fast-voxel-raycast`, which
- * walks voxels and asks one question per voxel -- `blockTestFunction(id)`,
- * a boolean. There is no seam in it for "yes that id is targetable, but the
- * ray went over the top of it", so a bottom slab is targetable anywhere in
- * its 1x1x1 cell: you could aim at the empty air above one and break it, and
- * you could mine a torch by clicking a foot to the left of the torch.
- *
- * Collision was already right -- blockMeshes.js has had the real per-block
- * boxes since non-cube blocks landed and the physics resolver reads them.
- * Only targeting was still voxel-granular. That asymmetry is the whole bug,
- * and the fix is to make both halves read the same table.
- *
- * WHAT VANILLA DOES (1.21.x `BlockGetter.clip` -> `BlockGetter.traverseBlocks`
- * -> `VoxelShape.clip`): the traversal visits each voxel along the ray, asks
- * the block for its interaction shape, and clips the ray against that shape's
- * boxes. A MISS INSIDE A CELL IS NOT A MISS -- `traverseBlocks` keeps stepping
- * and the ray carries on to whatever is behind. The `BlockHitResult` it
- * finally builds carries the direction of the SHAPE face that was struck.
- * That is the behaviour reproduced below.
- *
- * THE SEAM. Everything targeting-shaped in noa funnels through one internal
- * method, `noa._localPick`: the per-frame `updateBlockTargets` calls it, and
- * the public `noa.pick()` calls it. Replacing that one function fixes the
- * crosshair, the highlight, mining, placement and the debug screen at once.
- *
- * Rejected: calling `noa.pick()` in a loop, re-picking from just past each
- * rejected hit. It is less code and it is wrong in two ways -- every re-pick
- * restarts the voxel walk from scratch (quadratic in the number of non-cubes
- * you are looking through), and it can only ever return noa's CELL-face
- * normal, so placing a torch on the side of a slab would still resolve its
- * facing from the wrong face. The normal is not a detail here; it is what
- * `installPlacementOrientation` and `installAttachment` both read.
- *
- * Rejected: patching `fast-voxel-raycast` itself, or vendoring it. Its own
- * traversal is what we want; what it cannot do is report a hit point that is
- * not on a cell boundary. Marching here is thirty lines and owns the whole
- * answer.
- */
+// Sub-voxel targeting: the crosshair hits the block's shape boxes, not its cell, as vanilla BlockGetter.clip / VoxelShape.clip (1.21) does.
+// A miss inside a cell keeps marching. Replaces noa._localPick, which feeds the crosshair, highlight, mining, placement and debug screen.
+// Not a noa.pick() loop: that restarts the walk and can only return cell-face normals, which placement orientation reads.
 
-/**
- * Slop used when pinning a hit point inside its own cell. Small enough to be
- * invisible to `halfFromTarget`'s above-or-below-the-midpoint test, large
- * enough to survive the float error in a hit computed as pos + dir * t.
- */
 const EPS = 1e-4
 
 /**
@@ -68,7 +25,6 @@ function clipBox(origin, dir, lo, hi, maxT, out) {
 
   for (let i = 0; i < 3; i++) {
     const d = dir[i]
-    // Parallel to this pair of planes: either always between them or never.
     if (d > -1e-12 && d < 1e-12) {
       if (origin[i] < lo[i] || origin[i] > hi[i]) return false
       continue
@@ -76,8 +32,6 @@ function clipBox(origin, dir, lo, hi, maxT, out) {
     const inv = 1 / d
     let near = (lo[i] - origin[i]) * inv
     let far = (hi[i] - origin[i]) * inv
-    // Entering through the low face means the outward normal points -axis;
-    // if the ray runs backwards along this axis the two swap, and so does it.
     let s = -1
     if (near > far) { const t = near; near = far; far = t; s = 1 }
     if (near > tmin) { tmin = near; axis = i; sign = s }
@@ -101,24 +55,13 @@ function clipBox(origin, dir, lo, hi, maxT, out) {
  *        for anything that fills its cell.
  */
 export function installShapeTargeting(noa, boxesFor) {
-  // Scratch, reused every frame. A picker that allocates runs 60 times a
-  // second forever.
   const origin = [0, 0, 0]
   const dir = [0, 0, 0]
   const lo = [0, 0, 0]
   const hi = [0, 0, 0]
   const cell = [0, 0, 0]
   const clip = { t: 0, axis: -1, sign: 0 }
-  /*
-   * WHERE A PICK WRITES. Only the camera's own pick (updateBlockTargets, no
-   * origin or direction given) writes noa._pickResult, because that object is not just a
-   * return value: placement reads `_pickResult.position` after the tick to
-   * get the sub-voxel hit height (slab halves, door hinges). Every other pick
-   * gets its own scratch. noa's shadow component picks straight down from
-   * every airborne entity with a shadow, AI Evan included, and when that
-   * shared the object it replaced the player's hit point with the ground
-   * under Evan, so a click high on a block's side placed a bottom slab.
-   */
+  // Only the camera's own pick writes noa._pickResult; placement reads its sub-voxel position. Other picks (noa's shadow component) get scratch.
   const ownResult = { _localPosition: [0, 0, 0], position: [0, 0, 0], normal: [0, 0, 0] }
 
   noa._localPick = (pos = null, dirIn = null, dist = -1, blockTestFunction = null) => {
@@ -135,16 +78,7 @@ export function installShapeTargeting(noa, boxesFor) {
       dir[i] = raw[i] / len
     }
 
-    /*
-     * Amanatides & Woo, the same traversal fast-voxel-raycast runs. `tMax[i]`
-     * is the distance at which the ray crosses the next cell boundary on axis
-     * i, `tDelta[i]` the distance between successive crossings; stepping the
-     * smallest tMax each time visits cells in strict order of entry distance.
-     *
-     * A zero component gets Infinity for both, which is the correct answer --
-     * a ray that never moves along an axis never crosses a boundary on it --
-     * and it falls out of the arithmetic rather than needing a branch.
-     */
+    // Amanatides & Woo traversal, as fast-voxel-raycast. A zero component yields Infinity, with no branch needed.
     let vx = Math.floor(origin[0]), vy = Math.floor(origin[1]), vz = Math.floor(origin[2])
     const stepX = Math.sign(dir[0]), stepY = Math.sign(dir[1]), stepZ = Math.sign(dir[2])
     const tDeltaX = Math.abs(1 / dir[0]), tDeltaY = Math.abs(1 / dir[1]), tDeltaZ = Math.abs(1 / dir[2])
@@ -156,29 +90,19 @@ export function installShapeTargeting(noa, boxesFor) {
     const world = noa.world
 
     let tEntry = 0
-    // The cell face the ray came in through, which IS the hit for a full
-    // cube. -1 for the cell the ray starts in: it has no entry face.
     let entryAxis = -1, entrySign = 0
 
     let bestT = Infinity, bestAxis = -1, bestSign = 0
     let found = false
 
     while (tEntry <= dist) {
-      /*
-       * SUBTLE, and the reason this does not simply `break` on the first hit:
-       * a shape box may stick OUT of its own cell -- a wall torch's box
-       * straddles the wall it hangs on -- so a box in a cell entered later
-       * can be struck earlier than one in a cell entered sooner. Carrying the
-       * best hit and stopping only once the next cell begins beyond it costs
-       * at most one extra cell and makes the answer order-exact.
-       */
+      // Shape boxes can stick out of their cell (a wall torch), so keep the best hit until the next cell starts beyond it.
       if (found && tEntry > bestT) break
 
       const id = world.getBlockID(vx + off[0], vy + off[1], vz + off[2])
       if (testFn(id)) {
         const boxes = boxesFor(id)
         if (!boxes) {
-          // Fills its cell: the cell face the ray entered through is the hit.
           if (tEntry < bestT) {
             bestT = tEntry; bestAxis = entryAxis; bestSign = entrySign
             cell[0] = vx; cell[1] = vy; cell[2] = vz
@@ -197,7 +121,6 @@ export function installShapeTargeting(noa, boxesFor) {
         }
       }
 
-      // Step into the cell whose boundary comes next.
       if (tMaxX < tMaxY && tMaxX < tMaxZ) {
         vx += stepX; tEntry = tMaxX; tMaxX += tDeltaX
         entryAxis = 0; entrySign = -stepX
@@ -218,32 +141,8 @@ export function installShapeTargeting(noa, boxesFor) {
     rnorm[0] = 0; rnorm[1] = 0; rnorm[2] = 0
     if (bestAxis >= 0) rnorm[bestAxis] = bestSign
 
-    /*
-     * THE HANDOFF, and the fiddliest twenty lines here.
-     *
-     * noa's `updateBlockTargets` does not take our word for which cell was
-     * hit. It floors `result.position` to get `adjacent`, then subtracts the
-     * normal to get `position`. That arithmetic is exactly right for a cube,
-     * whose hit point sits on a cell boundary and only needs nudging off it
-     * -- and exactly wrong for a shape, whose hit point is somewhere in the
-     * middle of its own cell. Handing back the raw hit point on a slab's top
-     * face would floor into the SLAB's cell, so `adjacent` would be the slab
-     * and `position` the block underneath it.
-     *
-     * So the point handed back is the hit point with the struck axis pushed
-     * to the centre of the neighbouring cell: floors to cell + normal, which
-     * is the adjacent cell a placement goes into, and cell + normal - normal
-     * is the block itself.
-     *
-     * The other two axes keep the true sub-voxel hit, CLAMPED into the cell.
-     * Both halves of that matter. The precision is what
-     * `installPlacementOrientation` reads out of `_pickResult.position` to
-     * decide whether you clicked the top or bottom half of a slab's side, and
-     * it is only meaningful because it survives this function. The clamp is
-     * for the boxes that stick out of their cell: without it a hit on the
-     * overhanging lip of a wall torch floors into the cell next door and
-     * targets the wrong block.
-     */
+    // noa's updateBlockTargets floors position to get adjacent, then subtracts the normal. So the struck axis is pushed to the centre of the
+    // neighbouring cell, and the other two keep the sub-voxel hit, clamped into the cell (placement reads it for slab halves).
     for (let i = 0; i < 3; i++) {
       const p = origin[i] + dir[i] * bestT
       rpos[i] = Math.min(Math.max(p, cell[i] + EPS), cell[i] + 1 - EPS)
@@ -255,7 +154,6 @@ export function installShapeTargeting(noa, boxesFor) {
   }
 }
 
-/** Distance along the ray to the first cell boundary crossed on one axis. */
 function boundary(p, v, d) {
   if (d > 0) return (v + 1 - p) / d
   if (d < 0) return (p - v) / -d

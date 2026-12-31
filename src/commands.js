@@ -5,58 +5,28 @@ import { GAMEMODE_NAMES } from './gamemode.js'
 import { GAMERULES } from './authority.js'
 import { WEATHER_KINDS } from './weather.js'
 
-/*
- * The command set. Vanilla syntax, vanilla wording, vanilla failure modes.
- *
- * Every one of these is a thin shell: parse the arguments, ask authority.js,
- * print what it says. None of them touch the world, none of them check who you
- * are, and none of them know what an operator is -- they hand `permission` to
- * chat.js as a predicate and let authority.js answer it. That is the whole
- * point: when the Durable Object in docs/FUTURE.md starts making these
- * decisions instead, this file does not change.
- *
- * Messages are lifted from Java Edition's en_us.json wherever one exists,
- * because a command that reports success in its own words is the tell that
- * something is a Minecraft-flavoured web page rather than Minecraft.
- */
+// Commands use vanilla syntax and en_us.json wording. Each parses, asks authority.js and prints the result.
 
-/* key -> block definition. `key` is this world's block namespace (blocks.js),
- * so /give planks, not /give oak_planks -- the ids are ours, not Mojang's. */
+// `key` is this world's block namespace (blocks.js), not Mojang's ids.
 const BLOCK_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, b]))
 
-/*
- * /give takes ITEMS -- `/give iron_pickaxe` has to work, and a pickaxe is not
- * a block. /setblock and /fill deliberately keep the block map: naming an item
- * that places nothing is a mistake worth reporting, not a silent no-op.
- */
+// /give takes items; /setblock and /fill keep the block map so naming a non-placing item is an error.
 const ITEM_BY_KEY = new Map(ITEMS.map(i => [i.key, i]))
 
-/* Minecraft's four named times, in ticks. */
 const NAMED_TIMES = { day: 1000, noon: 6000, night: 13000, midnight: 18000 }
 
-/*
- * Minecraft's time argument: a bare number is ticks, and d/s/t are days,
- * seconds and ticks. /weather rain 1d is the form anyone who has played will
- * try first, and rejecting it as "invalid time" for want of three lines would
- * be the sort of near-miss that reads as a knockoff.
- */
+// Vanilla time argument: bare ticks, or d/s/t suffixes.
 function ticksFrom(token, min = 1) {
   const m = /^(\d+(?:\.\d+)?|\.\d+)([dst]?)$/.exec(token ?? '')
   if (!m) return null
   const n = Number(m[1])
   const scale = m[2] === 'd' ? 24000 : m[2] === 's' ? 20 : 1
-  // TimeArgument rounds, it does not floor: /time set 0.5d is 12000.
+  // TimeArgument rounds: /time set 0.5d is 12000.
   const ticks = Math.round(n * scale)
   return ticks >= min ? ticks : null
 }
 
-/*
- * One coordinate of vanilla's Vec3Argument. `~` is relative to `base`; a bare
- * INTEGER on x or z is the block's center (WorldCoordinate's centerCorrect),
- * so `/tp 10 64 10` lands at 10.5, 64, 10.5, standing in the middle of the
- * block rather than on its corner. y is never centered, and a number written
- * with a decimal point is taken exactly as written.
- */
+// Vec3Argument: a bare integer x or z is the block centre (centerCorrect); y never is.
 function vecCoord(token, base, center) {
   if (token === undefined) return null
   if (token.startsWith('~')) {
@@ -69,9 +39,7 @@ function vecCoord(token, base, center) {
 }
 
 /**
- * Minecraft's tilde notation: `~` is here, `~5` is five along from here.
- * Worth the twenty lines -- without it /setblock means reading your own
- * coordinates off the HUD and doing arithmetic in your head.
+ * Tilde notation: `~` is here, `~5` is five along.
  * @returns {number|null} null if the token is not a number at all.
  */
 function coord(token, base) {
@@ -88,7 +56,6 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
   const say = (text) => chat.addMessage({ text, kind: 'system' })
   const fail = (text) => chat.addMessage({ text, kind: 'error' })
 
-  /** Print whatever authority.js decided, in the right colour. */
   const report = (res) => {
     if (res.ok) { if (res.message) say(res.message) }
     else fail(res.error)
@@ -98,7 +65,6 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
 
   const playerPos = () => noa.ents.getPositionData(noa.playerEntity).position
 
-  /** Three coordinates, tilde-relative to the player. */
   const coords3 = (args, at = 0) => {
     const p = playerPos()
     const out = [
@@ -109,27 +75,18 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     return out.every(v => v !== null) ? out : null
   }
 
-  // Accept the namespace vanilla prints even though nothing here uses it.
   const bare = (name) => name?.replace(/^minecraft:/, '')
 
   const lookupBlock = (name) => (name ? BLOCK_BY_KEY.get(bare(name)) ?? null : null)
   const lookupItem = (name) => (name ? ITEM_BY_KEY.get(bare(name)) ?? null : null)
 
-  /*
-   * Target selectors and names. Single player, so every selector that can
-   * mean the player means the player, and so does the player's own name.
-   * Anything else matches nothing, which vanilla reports as below.
-   */
+  // Single player: every player selector and the player's name mean the player.
   const SELF = new Set(['@s', '@p', '@a', '@r', '@e', '@n'])
   const isTarget = (token) => token !== undefined
     && (SELF.has(token.split('[')[0]) || token.toLowerCase() === String(playerName()).toLowerCase())
   const NO_ENTITY = 'No entity was found'
 
-  /**
-   * Vanilla's Vec3Argument, all three forms: absolute, `~` relative and `^`
-   * local (left, up, forward from where you are looking, which cannot be
-   * mixed with the other two). Returns null on a malformed position.
-   */
+  // Absolute, `~` relative, or `^` local (left, up, forward); `^` cannot mix with the others.
   const position3 = (args, at = 0) => {
     const t = args.slice(at, at + 3)
     if (t.length < 3 || t.some(v => v === undefined)) return null
@@ -142,12 +99,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     if (local !== 3) return null
     const n = t.map(v => (v.length === 1 ? 0 : Number(v.slice(1))))
     if (!n.every(Number.isFinite)) return null
-    /*
-     * LocalCoordinates.getPosition, in Minecraft's axes. Minecraft's yaw is
-     * this camera's heading in degrees (0 faces south, +90 west), and its
-     * pitch is this camera's pitch (positive looks down). Minecraft's +x is
-     * east and this world's +X is west, so x flips on the way back.
-     */
+    // LocalCoordinates.getPosition. Minecraft's +x is east and this world's +X is west, so x flips.
     const yaw = noa.camera.heading
     const pitch = noa.camera.pitch
     const f = Math.cos(yaw + Math.PI / 2), g = Math.sin(yaw + Math.PI / 2)
@@ -165,13 +117,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     return [p[0] - mc[0], p[1] + mc[1], p[2] + mc[2]]
   }
 
-  /* ---------------- open to everyone ---------------- */
-
-  /*
-   * /op is the door, so it cannot be behind the door. See the long comment on
-   * OP_PASSPHRASE in authority.js for exactly how much this is worth (not
-   * much) and when that starts to matter (the day this is multiplayer).
-   */
+  // /op cannot itself be op-gated. See OP_PASSPHRASE in authority.js.
   chat.command('op', 'Grants yourself operator status', async ([passphrase]) => {
     if (!passphrase) return chat.parseError('/op')
     report(await authority.requestOp(passphrase))
@@ -181,18 +127,9 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     report(await authority.requestDeop())
   }, opOnly)
 
-  /*
-   * Self only, and there is deliberately no /kill <player> form. The day this
-   * is multiplayer, a stranger who can kill other visitors is a griefing tool
-   * with no upside on a resume site.
-   */
+  // Self only; no /kill <player>.
   chat.command('kill', 'Kills yourself, or the mobs an @e selector names (operators)', async ([target]) => {
-    /*
-     * `@e` and `@e[type=cow]` reach the passive mobs (src/mobs.js), and that
-     * form is an operator's, as every selector beyond yourself is in
-     * vanilla. Vanilla's @e includes you too; this one does not, because a
-     * single player typing /kill @e to clear the cows does not mean to die.
-     */
+    // Unlike vanilla, @e here excludes the player.
     if (target?.startsWith('@e')) {
       if (!authority.isOperator() || !mobs) return chat.parseError(`/kill ${target}`)
       const m = /type=(?:minecraft:)?([a-z_]+)/.exec(target)
@@ -207,10 +144,6 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     report(await authority.requestKill())
   })
 
-  /*
-   * /summon <entity> [x y z]: vanilla's, for the four passive mobs. "Summoned
-   * new Cow" is en_us.json's commands.summon.success.
-   */
   if (mobs) {
     chat.command('summon', `Summons a mob: ${Object.keys(mobs.SPECIES).join(', ')} [x y z]`,
       async (args) => {
@@ -227,20 +160,12 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       ] })
   }
 
-  /* ---------------- operators ---------------- */
-
   chat.command('gamemode', `Sets your game mode: ${GAMEMODE_NAMES.join(', ')}`,
     async ([mode]) => {
       if (!mode) return chat.parseError('/gamemode')
       report(await authority.requestGamemode(mode))
     }, { ...opOnly, args: [{ name: 'gamemode', options: () => GAMEMODE_NAMES }] })
 
-  /*
-   * /time, vanilla's TimeCommand. `set` and `add` take the time argument with
-   * its units (`/time set 0.5d`, `/time add 100s`); `query` answers daytime,
-   * gametime or day. `set` reports the number it was given, `add` reports
-   * the resulting time of day, both as "Set the time to N", as vanilla does.
-   */
   chat.command('time', 'Sets, adds to or queries the time: set <day|noon|night|midnight|time>, add <time>, query <daytime|gametime|day>',
     async ([verb, arg]) => {
       if (verb === 'set') {
@@ -258,11 +183,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       }
       chat.parseError(`/time ${[verb, arg].filter(Boolean).join(' ')}`.trimEnd())
     }, {
-      /* Open to everyone. Each visitor's world is their own single-player
-       * world, where vanilla lets the owner change the time; behind the op
-       * passphrase it answered "Unknown or incomplete command", which read as
-       * a missing command. The clock is cosmetic and private, so there is
-       * nothing to grief. */
+      // Open to everyone: each world is private and the clock is cosmetic.
       args: [
         { name: 'set|add|query', literal: true, options: () => ['set', 'add', 'query'] },
         {
@@ -274,23 +195,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       ],
     })
 
-  /*
-   * /tp, vanilla's forms that make sense with one player in the world:
-   *
-   *   /tp <x> <y> <z> [<yaw> <pitch>]
-   *   /tp <target> <x> <y> <z> [<yaw> <pitch>]     target: @s, @p, your name
-   *   /tp <target>                                  yourself: no-op, vanilla's
-   *
-   * Positions take ~ and ^, and a bare integer x or z means the block's
-   * center. The message prints the landing position the way vanilla does,
-   * with Java's %f.
-   */
-  /*
-   * HUB AND SPOKE TRAVEL (src/travel.js). Open to everybody: going to a place
-   * in Evan's life is the point of the site, not an operator power. /tp with
-   * ONE argument that names a POI is that; every other /tp form is vanilla's
-   * operator-only teleport, unchanged.
-   */
+  // /tp with one POI argument is open hub travel (src/travel.js); every other form is vanilla's op-only teleport.
   const poiIds = () => POIS.map(p => p.id)
   const travelReport = (res) => { if (!res.ok) fail(res.error) }
   if (travel) {
@@ -322,7 +227,6 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       return fail(NO_ENTITY)
     }
     if (rest.length === 0) {
-      // Teleporting yourself to yourself.
       const p = playerPos()
       return report(await authority.requestTeleport(p[0], p[1], p[2]))
     }
@@ -346,35 +250,23 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     }
     report(res)
   }, {
-    /* One argument, and the usage line, the autocomplete and the clickable
-     * list under a bare /tp all read it. The coordinate forms are operator
-     * extras and stay out of what a visitor is shown. */
     args: [{
       name: 'place',
       options: (done) => (done.length === 0 ? [...poiIds(), 'hub'] : []),
       describe: (id) => (id === 'hub' ? 'Spawn hub' : `${POI_BY_ID[id].name}, ${POI_BY_ID[id].label}`),
     }],
-    /* The typed or Tab-selected argument names a POI: build it now, so Enter
-     * finds it ready. prewarm ignores anything that is not a POI id. */
+    // Prewarm the named POI so Enter finds it built.
     preview: (args) => { if (travel && args.length === 1) travel.prewarm(args[0]) },
   })
 
-  /*
-   * /give <target> <item> [count], vanilla's form, plus the old
-   * /give <item> [count] that this world shipped with first. Vanilla caps a
-   * single /give at 100 stacks, and what does not fit in the inventory is
-   * dropped at your feet rather than refused.
-   */
+  // Vanilla caps /give at 100 stacks; overflow drops at your feet.
   chat.command('give', 'Gives you an item: /give [target] <item> [count]', async (args) => {
     let [name, rawCount] = args
     if (isTarget(args[0]) && args[1] !== undefined && !/^\d+$/.test(args[1])) {
       [, name, rawCount] = args
     } else if (args.length >= 2 && !/^\d+$/.test(args[1]) && lookupItem(args[1])) {
-      // A target that is not you: EntityArgument's "No player was found".
       return fail('No player was found')
     }
-    // Items, not blocks -- /give iron_pickaxe has to work, and a pickaxe has
-    // no block. /setblock and /fill keep the block map on purpose.
     const def = lookupItem(name)
     if (!def) return fail(`Unknown item '${name ?? ''}'`)
     const count = rawCount === undefined ? 1 : Number(rawCount)
@@ -415,21 +307,7 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
       { name: 'value', optional: true },
     ] })
 
-  /*
-   * /weather, which used to report honestly that there was no weather to set.
-   * There is now: weather.js owns the state, the authority owns the decision,
-   * and this stays what every other command here is -- parse, ask, print.
-   *
-   * The duration argument is vanilla's, including the unit suffixes, and
-   * leaving it off does what vanilla does: samples the same random duration
-   * the natural cycle uses (10-20 minutes of rain, 3-13 of thunder), rather
-   * than the fixed 6000 ticks everyone assumes.
-   *
-   * If nothing wired weather.js in, requestWeather does not exist and this
-   * falls back to the old refusal. A command that claims to have changed
-   * something nothing rendered would be worse than one that admits the truth,
-   * and that was true before this shipped and is still true if it is unwired.
-   */
+  // Without a duration, samples the natural cycle's random length as vanilla does. Refuses if weather.js is not wired.
   chat.command('weather', `Sets the weather: ${WEATHER_KINDS.join(', ')} [duration]`,
     async ([wkind, rawDuration]) => {
       if (!WEATHER_KINDS.includes(wkind)) {
@@ -452,60 +330,9 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     ] })
 
   /*
-   * /dimension -- the way you get to the Nether, for now.
-   *
-   * NOT A VANILLA COMMAND, and the wording is the only place in this file
-   * that admits it. Vanilla's spelling is `/execute in minecraft:the_nether
-   * run tp ~ ~ ~`, which is correct, unguessable, and would mean implementing
-   * /execute's selector grammar to deliver one destination. The honest
-   * alternative is a command that says plainly what it does, in vanilla's
-   * VOICE even though it is not vanilla's vocabulary -- the house style is
-   * "looks and behaves like Minecraft", and a command that lies about being
-   * vanilla is worse than one that is clearly an addition.
-   *
-   * Portals are the real answer and are out of scope; the accounting for what
-   * one would still need is at the top of src/dimensions.js.
-   *
-   * OPERATOR-ONLY, and this went the other way first.
-   *
-   * The argument for opening it to everyone was decent: it moves you and
-   * nobody else, it cannot destroy anything, and the reason to visit the
-   * Nether is to look at it -- so gating sightseeing behind op reads like
-   * gating the feature behind the feature.
-   *
-   * It lost to an existing spec. test/11-commands.spec.js asserts that the
-   * command list a guest can see is EXACTLY help, op and kill, and it says
-   * why: /help and the dispatcher share one predicate so the two can never
-   * disagree, and an operator command must not even be advertised. That list
-   * is a designed property of what a visitor is shown, not an incidental
-   * count -- so a fourth entry in it is a decision about the front door of
-   * the site, and it is not one to make in passing while building a
-   * dimension. Recorded rather than quietly reverted, because the open
-   * version is the better default the day that list is deliberately reopened.
-   *
-   * /tp is the honest precedent anyway: it also only moves you, it also
-   * destroys nothing, and it is op-gated.
-   */
-  /*
-   * TWO NAMES, ONE IMPLEMENTATION, and the second name is the point.
-   *
-   * `mountains` is not a dimension. It is an overworld -- a 256-block cut of
-   * seed 434533485056755 -- and asking someone to type `/dimension mountains`
-   * to reach it teaches them a wrong word about their own world. But
-   * `/dimension nether` is the spelling that already exists, is already
-   * documented, and is what anyone who has played would guess for the Nether.
-   *
-   * So `/world` is the general switcher and `/dimension` stays as an alias.
-   * Rejected: renaming /dimension outright (it is in the docs and in
-   * test/34-nether.spec.js, and breaking a working command to fix a noun is a
-   * bad trade), and adding `mountains` only to /dimension (cheapest, and it
-   * leaves the vocabulary wrong permanently).
-   *
-   * BOTH ARE opOnly, unchanged. test/11-commands.spec.js asserts the command
-   * list a guest sees is EXACTLY help, op and kill -- see the long note this
-   * replaced for why that list is a designed property of the front door and
-   * not something to grow in passing. Two op-gated commands add zero entries
-   * to it.
+   * /dimension and its alias /world are not vanilla (vanilla uses /execute in ... run tp). Op-only because
+   * test/11-commands.spec.js pins the guest command list to help, op and kill. `mountains` is an overworld,
+   * hence the /world name.
    */
   if (authority.requestDimension) {
     const go = async ([name], typed) => {
@@ -521,7 +348,6 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
   }
 
   return {
-    /** For the tests and for a future tab-complete. */
     get names() { return chat.visibleCommands },
   }
 }

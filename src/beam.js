@@ -1,30 +1,5 @@
-/*
- * BEACON BEAMS: the coloured columns of light over the hub's gates.
- *
- * Two draw calls for every beam there is, as vanilla's BeaconRenderer draws
- * two layers: an opaque core and a wider additive glow round it. Each is one
- * thin-instanced box, unlit and emissive, tinted per instance with its gate's
- * colour. Opaque because a translucent core washed out to nothing against
- * the noon sky; the glow is additive so it brightens what is behind it, which
- * at night is the halo. The beams are not light sources. Light here is block
- * light (blockLight.js), and a column of emitters 200 blocks tall would be
- * hundreds of floods; a beam that only draws costs a few dozen triangles and
- * reads at noon and at midnight, as in vanilla.
- *
- * WHERE BEAMS COME FROM: src/builds/hub.js records every beacon it stamps
- * (HUB_BEACONS). A beam shows while you are in the hub (the overworld) and
- * that cell still holds a beacon, so mining the beacon puts its beam out.
- * Checked a few times a second, not every frame.
- *
- * REJECTED -- a texture scrolling up the beam, vanilla's beacon_beam.png.
- * No beacon texture ships in public/textures, and a flat colour stays crisp
- * at any distance where a 16 px stripe smears.
- *
- * SUBTLE, the same trap itemEntity.js names: noa rebases the world origin as
- * you travel, so the instance matrices hold WORLD coordinates and the mesh
- * itself is moved to where world (0, 0, 0) sits in Babylon's frame, once a
- * frame. And a mesh noa was never handed (addMeshToScene) is never drawn.
- */
+// Beacon beams, as vanilla's BeaconRenderer: opaque core plus additive glow, thin-instanced. They do not emit light.
+// noa rebases the origin, so instances hold world coordinates and the mesh follows world (0,0,0) each frame.
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
@@ -34,16 +9,11 @@ import '@babylonjs/core/Meshes/thinInstanceMesh.js'
 import { HUB_BEACONS, HUB_PORTALS } from './builds/hub.js'
 import { BEACON_ID } from './blocks.js'
 
-/** How tall a beam is, in blocks above its beacon. */
 const HEIGHT = 256
-/** Half widths of the core and the glow, and how strongly the glow adds. */
 const CORE = 0.25, GLOW = 0.45, GLOW_GAIN = 0.35
-/** How far the core's colour is pushed toward white, so it reads as light. */
 const CORE_LIFT = 0.3
-/** Frames between checks that each beacon is still there. */
 const CHECK_EVERY = 10
 
-/** Four side faces of a square column, no caps: a beam is never seen end on. */
 function column(h) {
   const positions = [], indices = []
   const corners = [[-h, -h], [h, -h], [h, h], [-h, h]]
@@ -70,25 +40,18 @@ function layer(noa, name, half, additive) {
   mat.diffuseColor = new Color3(0, 0, 0)
   mat.specularColor = new Color3(0, 0, 0)
   mat.ambientColor = new Color3(0, 0, 0)
-  mat.backFaceCulling = false     // seen from inside when you stand on a beacon
+  mat.backFaceCulling = false
   mat.fogEnabled = false
   if (additive) {
     mat.alpha = GLOW_GAIN
     mat.alphaMode = Constants.ALPHA_ADD
-    mat.disableDepthWrite = true  // never hides what is behind it
+    mat.disableDepthWrite = true
   }
   mesh.material = mat
   mesh.isPickable = false
   mesh.applyFog = false
   mesh.alwaysSelectAsActiveMesh = true
-  /*
-   * COMPILE THE SHADER NOW, at boot. Its variant (thin instances with a
-   * per-instance colour) is used by nothing else, and a beam first draws when
-   * its beacon's chunk arrives, after the world is up: under software GL that
-   * compile was a 300 to 500 ms frame, which landed on a new visitor's first
-   * jump and threw the camera a block (test/177). One placeholder instance
-   * so the mesh has the defines it will draw with; refresh() replaces it.
-   */
+  // Compile now: a first-draw compile under software GL took 300 to 500 ms mid-play (test/177).
   mesh.thinInstanceSetBuffer('matrix', Matrix.Identity().toArray(), 16, false)
   mesh.thinInstanceSetBuffer('color', new Float32Array([1, 1, 1, 1]), 4, false)
   mat.forceCompilation(mesh, undefined, { useInstances: true })
@@ -96,13 +59,7 @@ function layer(noa, name, half, additive) {
   return mesh
 }
 
-/*
- * THE PORTAL SHIMMER round each gate's window (HUB_PORTALS): a band just in
- * front of the picture's edge, purple at the edge and black half a block in,
- * drawn additively so black adds nothing and the purple fades into the
- * picture. One thin-instanced mesh for all six, one draw; the shimmer is the
- * material's alpha breathing, set once a frame, no texture and no light.
- */
+// Portal shimmer: additive, so black adds nothing. One mesh for all gates.
 const PORTAL_W = 5, PORTAL_H = 3, PORTAL_FADE = 0.55, PORTAL_LIP = 0.12
 const PORTAL_RGB = [0.62, 0.3, 1]
 
@@ -146,8 +103,7 @@ function portalLayer(noa) {
   return mesh
 }
 
-/* Instances: columns right, up, normal; nudged 0.1 off the wall, in front of the picture (which stands 1/16 proud of it). Built
- * when the hub is stamped, which may be after install. */
+// Nudged 0.1 off the wall, in front of the picture. Built when the hub is stamped.
 function placePortals(mesh) {
   const m = new Float32Array(Math.max(1, HUB_PORTALS.length) * 16)
   HUB_PORTALS.forEach((p, i) => {
@@ -165,7 +121,7 @@ export function installBeams(noa, { dimensions }) {
   const portals = portalLayer(noa)
   const meshes = [core, glow]
 
-  let live = []          // the beacons drawn now
+  let live = []
   let frame = 0
   const ORIGIN = [0, 0, 0], originLocal = [0, 0, 0]
 
@@ -208,7 +164,6 @@ export function installBeams(noa, { dimensions }) {
   })
 
   return {
-    /** The beams drawn now: [{ id, at, colour }]. */
     list: () => live.map(b => ({ id: b.id, at: [...b.at], colour: [...b.colour] })),
     meshes,
     portals,

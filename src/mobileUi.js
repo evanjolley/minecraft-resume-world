@@ -1,19 +1,5 @@
-/*
- * The phone layer for the GUI: layout, chat over the keyboard, tappable
- * screens, and the app-lifecycle chores a phone hands a web page.
- *
- * Touch devices only. installMobileUi returns null on a desktop before it
- * touches anything, and every rule in the stylesheet below is scoped under
- * html.touch (set by touchUi.js), so the desktop game is byte-for-byte the
- * game it was. Movement, looking and breaking are src/touch/'s, not this
- * file's: this one owns what sits ON TOP of the world.
- *
- * Shape of it: the screens were written for a mouse, and their mouse code is
- * right, so rather than teach every screen about fingers this translates a
- * tap into the mouse events those screens already understand. Rejected:
- * pointer events in every screen, which would touch a dozen desktop-tested
- * handlers to fix a problem one translator solves.
- */
+// Phone layer for the GUI. Touch only, and every style is scoped under html.touch, so desktop is unchanged.
+// Taps are translated into the mouse events the screens already handle, instead of teaching each screen about fingers.
 import { TOUCH_UI, IS_IOS } from './touchUi.js'
 
 const CSS = `
@@ -104,7 +90,6 @@ html.touch .sign-edit-line { font-size: 16px; }
   #m-rotate .m-rot-arrows { animation: none; opacity: 1; } }
 `
 
-/* 120 x 120: two curved arrows around a phone outline (speaker slot, home bar). */
 const ROTATE_ART = `<svg viewBox="0 0 120 120" aria-hidden="true">
 <g class="m-rot-arrows" fill="none" stroke="#ffff55" stroke-width="5" stroke-linecap="square">
 <path d="M22 44 A42 42 0 0 1 72 18"/><path d="M64 10 L74 18 L64 26" stroke-linejoin="miter"/>
@@ -123,7 +108,6 @@ const HOTBAR_GUI_W = 182, HOTBAR_INSET = 1, HOTBAR_PITCH = 20
 const SCREENS = '#inventory, #chest, #creative'
 const PANELS = ['inv-panel', 'chest-panel', 'creative-panel']
 
-/* Android only: iOS has no navigator.vibrate, and asking is free. */
 const haptic = (ms = 8) => { try { navigator.vibrate?.(ms) } catch { /* not allowed */ } }
 
 const el = (tag, props = {}, parent = document.body) => {
@@ -140,25 +124,11 @@ export function installMobileUi(game) {
 
   el('style', { id: 'mobile-ui-css', textContent: CSS }, document.head)
 
-  /*
-   * No pointer lock on a phone. Every screen's close path asks for it back
-   * (menu.js requestLockPersistently), and on a browser without the API that
-   * call throws halfway through closing the screen. A no-op on the game
-   * element keeps those paths running unchanged; `hasPointerLock` stays
-   * false, which is the truth.
-   */
+  // No pointer lock on a phone; a no-op requestPointerLock keeps every screen's close path from throwing.
   const gameEl = document.getElementById('game')
   gameEl.requestPointerLock = () => Promise.resolve()
 
-  /* ---- viewport: the keyboard, the URL bar, rotation ---- */
-
-  /*
-   * --kb is how much of the layout viewport the on-screen keyboard covers.
-   * iOS does not shrink the layout viewport for the keyboard, only the
-   * VISUAL one, and may pan it too; the bottom of what you can see is
-   * offsetTop + height in layout coordinates. Android resizes both, which
-   * makes this 0 there and the plain bottom anchor right on its own.
-   */
+  // --kb is the keyboard's cover of the layout viewport. iOS shrinks only the visual viewport; Android resizes both.
   const vv = window.visualViewport
   const root = document.documentElement
   const placeViewport = () => {
@@ -176,12 +146,10 @@ export function installMobileUi(game) {
     placeViewport()
   }, 50))
 
-  /* ---- rotate prompt ---- */
   const rotate = el('div', { id: 'm-rotate' })
   rotate.setAttribute('role', 'alert')
   el('div', { className: 'm-rot-box', innerHTML: ROTATE_ART + '<p>Rotate your phone to play</p>' }, rotate)
 
-  /* ---- corner buttons and the hotbar ---- */
   const top = el('div', { id: 'm-top' })
   const btn = (cls, label, parent, onTap) => {
     const b = el('button', { className: `m-btn ${cls}`, ariaLabel: label, type: 'button' }, parent)
@@ -198,7 +166,6 @@ export function installMobileUi(game) {
   })
   closeBtn.id = 'm-close'
 
-  // Tapping a hotbar slot selects it, Pocket Edition's way.
   const hotbar = document.getElementById('hotbar')
   hotbar.addEventListener('touchstart', (e) => {
     e.preventDefault(); e.stopPropagation()
@@ -209,13 +176,10 @@ export function installMobileUi(game) {
     if (i >= 0 && i < 9 && i !== inventory.selected) { inventory.select(i); haptic() }
   }, { passive: false })
 
-  /* ---- chat: send button, tappable suggestions ---- */
   const bar = document.getElementById('chat-bar')
   const input = document.getElementById('chat-input')
   const send = el('button', { id: 'm-send', className: 'mc-button', type: 'button', textContent: 'Send' }, bar)
-  // Chat's own Enter handler does the sending, and closes the bar, which
-  // drops the keyboard on its own. Not cancelling pointerdown to keep focus:
-  // WebKit then never delivers the click.
+  // Not cancelling pointerdown to keep focus: WebKit then never delivers the click.
   send.addEventListener('click', (e) => {
     e.preventDefault()
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }))
@@ -224,7 +188,6 @@ export function installMobileUi(game) {
     const row = e.target.closest?.('.chat-suggestion')
     if (!row) return
     e.preventDefault()
-    // Replace the token being typed, the same splice chat.js's Tab does.
     const v = input.value
     const start = Math.max(v.lastIndexOf(' ') + 1, v.startsWith('/') && !v.includes(' ') ? 1 : 0)
     input.value = v.slice(0, start) + row.textContent + ' '
@@ -233,16 +196,8 @@ export function installMobileUi(game) {
     haptic()
   })
 
-  /* ---- screens: a tap is a click, a held tap a right click ---- */
-
-  /*
-   * Native tap-to-mouse emulation is not good enough for these screens: iOS
-   * treats the first tap on anything whose mouseover changes the page (the
-   * item tooltip) as a hover and never sends the click, and both engines
-   * withhold mouse events after a long press. So the screens get their own
-   * translation and the native one is cancelled with preventDefault on
-   * touchend. Inputs (creative search) and buttons keep the native path.
-   */
+  // Native tap emulation fails here: iOS treats a first tap on hover-changing content as hover, and long presses withhold mouse events.
+  // So screens get their own translation and the native one is cancelled on touchend. Inputs and buttons keep the native path.
   let tap = null
   const mouse = (type, target, x, y, button = 0) => target.dispatchEvent(new MouseEvent(type, {
     bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons: button === 2 ? 2 : 1, view: window,
@@ -264,7 +219,6 @@ export function installMobileUi(game) {
     if (!tap) return
     const p = e.changedTouches[0]
     if (Math.hypot(p.clientX - tap.x, p.clientY - tap.y) > TAP_SLOP) tap.moved = true
-    // A drag over the creative list scrolls it, a row per row-height.
     const list = tap.target.closest('#creative-panel')
     if (tap.moved && list) {
       const row = 36 * (Number(list.style.getPropertyValue('--fit')) || 1)
@@ -294,7 +248,6 @@ export function installMobileUi(game) {
     if (button === 0) mouse('click', target, t.x, t.y)
   }
 
-  // Sliders in Options: drag is a mouse drag.
   document.addEventListener('touchstart', (e) => {
     const s = e.target instanceof Element && e.target.closest('.mc-slider')
     if (!s) return
@@ -311,13 +264,7 @@ export function installMobileUi(game) {
     document.addEventListener('touchend', end)
   }, { passive: false })
 
-  /*
-   * Fit the open container panel to the screen. Measured over every
-   * descendant rather than the panel box, because the creative tabs hang
-   * outside it. transform rather than zoom: hit testing and
-   * getBoundingClientRect both follow a transform, which is what the slot
-   * and scrollbar code measure with.
-   */
+  // Scale the open panel to fit, measured over descendants (creative tabs overhang). transform, not zoom, so hit tests follow it.
   const fitPanels = () => {
     const vw = window.innerWidth - 16, vh = window.innerHeight - 16
     for (const id of PANELS) {
@@ -332,15 +279,12 @@ export function installMobileUi(game) {
         top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom)
         left = Math.min(left, r.left); right = Math.max(right, r.right)
       }
-      // The panel scales about its centre, so each side needs room for the
-      // larger of its two overhangs.
       const cx = box.left + box.width / 2, cy = box.top + box.height / 2
       const w = 2 * Math.max(cx - left, right - cx), h = 2 * Math.max(cy - top, bottom - cy)
       const fit = Math.min(1, vw / w, vh / h)
       p.style.setProperty('--fit', fit.toFixed(3))
     }
   }
-  /* The pause menu: under its title, shrunk only if it still overflows. */
   const pauseRows = document.getElementById('pause-buttons')
   const fitPause = () => {
     if (!pauseRows.offsetParent) return
@@ -355,24 +299,14 @@ export function installMobileUi(game) {
     .observe(document.body, { attributes: true, attributeFilter: ['class'] })
   window.addEventListener('resize', fitAll)
 
-  /* ---- audio, fullscreen, backgrounding ---- */
-
-  /*
-   * A phone suspends (iOS: "interrupts") the AudioContext on a call, a lock
-   * or a trip to another app, and resuming needs a gesture there. So every
-   * tap end checks, which costs one property read once it is running.
-   */
+  // Phones suspend the AudioContext and only a gesture resumes it, so every tap end checks.
   const ctxResume = () => {
     const ctx = sounds?.context
     if (ctx && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {})
   }
   window.addEventListener('touchend', ctxResume, true)
 
-  /*
-   * Android Chrome can go fullscreen and lock landscape from a tap; iOS can
-   * do neither for a page (add to Home Screen is its fullscreen, see the
-   * meta tags in index.html). Once, on the first tap on the world itself.
-   */
+  // Android Chrome can go fullscreen and lock landscape from a tap; iOS cannot.
   const goFullscreen = (e) => {
     if (e.target instanceof Element && e.target.closest('input, button, a')) return
     window.removeEventListener('touchend', goFullscreen, true)
@@ -383,13 +317,7 @@ export function installMobileUi(game) {
   }
   window.addEventListener('touchend', goFullscreen, true)
 
-  /*
-   * Leaving the app pauses the game, the way Pocket Edition does, so you
-   * come back to a menu rather than a world that kept going without you.
-   * persistence.js already flushes the save on this same event; audio is
-   * suspended so a backgrounded tab is silent even where the OS would not
-   * do it for us.
-   */
+  // Backgrounding pauses the game like Pocket Edition and suspends audio.
   document.addEventListener('visibilitychange', () => {
     const ctx = sounds?.context
     if (document.hidden) {

@@ -1,22 +1,5 @@
-/*
- * POIs AND TRAVEL: the seam to the hub-and-spoke world.
- *
- * Another agent is building /hub and /tp <poi>. Until that lands this module
- * is the adapter: a directory of POIs (today the tour's plot stops plus the
- * spawn) and goToPoi(id), which walks if the POI is in reach and teleports
- * through whatever teleport API has been registered.
- *
- * TO WIRE THE HUB IN, from the hub module, once:
- *
- *   import { registerPoiProvider } from './evanMind/poi.js'
- *   registerPoiProvider({
- *     list: () => [{ id, label, x, y, z, aliases?, features?: [{ id, label, x, y, z }] }],
- *     teleportPlayer: async (id) => { ...same thing /tp <id> does... },
- *   })
- *
- * Nothing else changes: the mind reads list() for the summary and the menu,
- * and teleport_with_player / guide_to call teleportPlayer when it exists.
- */
+// POI directory and travel adapter. The hub module calls registerPoiProvider({ list, teleportPlayer })
+// once; list() feeds the summary and menu, teleportPlayer serves teleport_with_player and guide_to.
 
 let provider = null
 let standing = null
@@ -58,7 +41,6 @@ export function createPoiDirectory({ stops = () => null, spawn = null } = {}) {
   const list = () => (provider ? provider.list() : fallbackList())
   const get = (id) => list().find((p) => p.id === id) ?? null
 
-  /** The POI a point is at, if within `r` blocks of one. */
   function poiAt(pos, r = 14) {
     let best = null
     let bestD = Infinity
@@ -74,9 +56,7 @@ export function createPoiDirectory({ stops = () => null, spawn = null } = {}) {
 
   return {
     list, get, poiAt,
-    /** Can the player be teleported by an API (hub landed), or only walked? */
     get canTeleport() { return !!provider?.teleportPlayer },
-    /** Start building a place's world ahead of a trip there (travel.js prewarm). */
     prewarm(id) { provider?.prewarm?.(id) },
     async teleportPlayer(id) {
       if (!provider?.teleportPlayer) return false

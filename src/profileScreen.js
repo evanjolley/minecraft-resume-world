@@ -3,27 +3,7 @@ import { MAX_NAME_LENGTH } from './nickname.js'
 import { clearLocal, writeLocal } from './persistence.js'
 import { forgetVisitor, localVisitorId } from './aiEvan.js'
 
-/*
- * THE PROFILE SCREEN: your name, and signing in.
- *
- * Reached from the pause menu, never put in front of the world. A visitor
- * plays the instant the page loads, as Guest; picking a name and signing in
- * are both things you can do later, or never. Three ways to get a name, all
- * ending in the same roster.setName:
- *
- *   - tell AI Evan (his set_player_name tool)
- *   - /nick <name>
- *   - this screen
- *
- * Signing in is a passkey (docs/decisions.md says why not email or Google).
- * The buttons only appear when the Worker says login is enabled and the
- * browser can make a passkey, so a deploy without secrets shows no dead
- * button.
- *
- * Drawn INSIDE #pause, the way the Controls sheet sits over the menu: when
- * the menu closes this goes with it, and the menu's input lock already
- * covers it, so there is no second lock to keep straight.
- */
+// Profile screen inside #pause, so the menu's input lock covers it. Passkey buttons show only when login works.
 
 export function installProfile({ roster, localId, account, persist, chat, menuButtons }) {
   const pause = document.getElementById('pause')
@@ -115,10 +95,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     return { ok: true, name: res.name }
   }
 
-  /*
-   * A name set anywhere else (AI Evan's tool) also reaches an account's
-   * stored profile. Guarded so the echo of our own rename does not loop.
-   */
+  // Guarded so the echo of our own rename does not loop.
   let syncing = false
   roster.onChange((entry) => {
     if (!entry.local || entry.removed || syncing) return
@@ -127,7 +104,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     account.saveNickname(entry.name).finally(() => { syncing = false })
   })
 
-  /* An account's stored name wins over whatever this browser remembered. */
+  // An account's stored name wins over this browser's.
   account.onChange((st) => {
     if (st.account && st.nickname && st.nickname !== roster.displayNameOf(localId)) {
       roster.setName(localId, st.nickname)
@@ -159,11 +136,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     }
   }
 
-  /*
-   * SIGN UP keeps the visitor id (worker/account/passkey.js), so nothing
-   * moves: the world, the name, visited chapters and AI Evan's memory are
-   * all already keyed by it. The local save is pushed straight after.
-   */
+  // Sign up keeps the visitor id (worker/account/passkey.js), so nothing moves.
   async function register() {
     busy(true); error.textContent = ''
     const res = await account.register(roster.displayNameOf(localId))
@@ -177,24 +150,13 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
   const hasProgress = (save) => Object.values(save?.worlds ?? {})
     .some((w) => (w?.edits?.length ?? 0) > 0)
 
-  /*
-   * SIGN IN can land on a DIFFERENT visitor id (a passkey made on another
-   * device), and then two worlds exist: the guest's, on screen, and the
-   * account's, on the server. Saving is paused BEFORE the passkey prompt,
-   * not after: the 30-second sync and the pagehide flush both stamp the save
-   * with whoever is signed in at that moment, so a sync that fired between
-   * the login and the reload would merge the guest's world into the account
-   * without anyone choosing that.
-   */
+  // Sign in may land on another visitor id. Pause saving BEFORE the passkey prompt so no sync merges worlds.
   let pendingLocal = null
   let pendingRev = 0
 
   async function signIn() {
     busy(true); error.textContent = ''
-    /* The save is STARTED before the pause and awaited after the passkey
-     * call, not before it: saveLocal snapshots synchronously, so the order
-     * of what gets saved is unchanged, and account.login() reaches
-     * navigator.credentials still inside the tap (see account.prepare). */
+    // Started before the pause and awaited after, so login() runs inside the user gesture.
     const saved = persist?.saveLocal()
     const local = persist?.buildSave?.() ?? null
     persist?.pause()
@@ -218,7 +180,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     const remoteSave = remote.data?.save ?? null
     if (!hasProgress(local)) return loadAccountWorld()
     if (!hasProgress(remoteSave)) return keepThisWorld(local, remote.data?.rev ?? 0)
-    // Both have something. The visitor decides; nothing is merged silently.
+    // Both have something: the visitor decides.
     pendingLocal = local
     pendingRev = remote.data?.rev ?? 0
     busy(false)
@@ -245,22 +207,13 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     }
     await writeLocal({ save, syncedRev: res.data.rev, dirty: false, owner: account.state.visitor })
     pendingLocal = null
-    // What AI Evan knows about the guest goes with the world. Best effort:
-    // a failure leaves it under the guest id, where it expires on its own.
     await account.adoptGuestMemory?.().catch(() => {})
-    // The guest's name, if the account never had one.
     const name = roster.displayNameOf(localId)
     if (!account.state.nickname && name && name !== 'Guest') await account.saveNickname(name)
     location.reload()
   }
 
-  /*
-   * NEITHER: Escape, or the menu closing, while the choice is up. The sign-in
-   * is undone (back to the guest session from before it) and saving resumes,
-   * so the guest world on screen is still the one that gets saved. Without
-   * this the visitor stayed signed in with saving paused, and the next
-   * reload loaded the account world over the guest's.
-   */
+  // Cancelled choice: undo the sign-in and resume saving the guest world.
   async function cancelChoice() {
     if (!pendingLocal) return
     pendingLocal = null
@@ -268,8 +221,6 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     const res = await account.cancelSignIn?.()
     busy(false)
     if (!res?.ok) {
-      // Could not get the guest session back: stay paused rather than save
-      // the guest world under the account, and say so.
       error.textContent = 'Sign-in was cancelled. Reload to keep playing this world.'
       return
     }
@@ -285,11 +236,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
   $('profile-choice-account').addEventListener('click', () => loadAccountWorld())
   $('profile-choice-local').addEventListener('click', () => keepThisWorld(pendingLocal, pendingRev))
 
-  /*
-   * SIGN OUT pushes the world to the account first and refuses to go on if
-   * that fails: the local copy is wiped next, so a failed push would lose
-   * whatever was played since the last sync.
-   */
+  // Push first and stop on failure: the local copy is wiped next.
   async function signOut() {
     busy(true); error.textContent = ''
     await persist?.saveLocal()
@@ -306,17 +253,8 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     location.reload()
   }
 
-  /*
-   * FORGET ME. Drawn in-game as a second panel over this one, never a
-   * browser confirm(): a native dialog would steal pointer lock, look like
-   * the page broke, and is suppressed outright in some embedded browsers.
-   *
-   * Order matters. The save is paused FIRST so the 4-second autosave and the
-   * pagehide flush cannot write the world straight back after it is wiped.
-   * The server is asked next, while the session that names this visitor
-   * still exists; then the local copies go, then the page reloads as a
-   * stranger.
-   */
+  // In-game confirm, not confirm(): a native dialog steals pointer lock.
+  // Order: pause saving, ask the server while the session exists, wipe local, reload.
   const confirm = $('profile-confirm')
   const LOCAL_KEYS = ['world:v1:visitor-id', 'world:v1:session', 'world:v1:account',
     'world.operator', 'world:v1:player-name']
@@ -332,8 +270,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
       error.textContent = 'Could not reach the server, so nothing was deleted. Try again?'
       return
     }
-    // No session server (an unsigned deploy): AI Evan's memory is keyed by
-    // the browser's own id, so ask /api/evan to drop it directly.
+    // Unsigned deploy: memory is keyed by the browser's own id.
     if (!res.server && account.enabled) {
       await forgetVisitor({ visitorId: () => localVisitorId() }).catch(() => {})
     }
@@ -373,8 +310,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     render()
     panel.classList.remove('hidden')
     pause.classList.add('profile-open')
-    // A phone would throw its keyboard over the panel on open; there the
-    // name field focuses when tapped, and the passkey options load now.
+    // A phone keyboard would cover the panel.
     if (TOUCH_UI) { account.prepare?.(); return }
     input.focus()
     input.select()
@@ -388,7 +324,6 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     menuButton.textContent = label()
   }
 
-  /* The pause-menu entry, a full-width row above Save and Quit. */
   const label = () => `Profile: ${roster.displayNameOf(localId)}`
   const menuButton = button(label(), open)
   menuButton.id = 'profile-open'
@@ -398,7 +333,6 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
   menuButtons.insertBefore(row, menuButtons.lastElementChild)
   roster.onChange((entry) => { if (entry.local) menuButton.textContent = label() })
 
-  /* /nick, open to everyone: it only ever renames you. */
   chat?.command('nick', 'Changes your name: /nick <name>', async ([name]) => {
     if (!name) return chat.parseError('/nick')
     const res = await rename(name)
@@ -406,8 +340,7 @@ export function installProfile({ roster, localId, account, persist, chat, menuBu
     else say(`You are now ${res.name}`)
   }, { args: [{ name: 'name' }] })
 
-  /* The menu closing (Back to Game, Escape) closes this too, so the next
-   * Escape opens the menu and not a profile panel left up from last time. */
+  // Close with the menu, so the next Escape opens the menu.
   new MutationObserver(() => {
     if (pause.classList.contains('hidden') && !panel.classList.contains('hidden')) close()
   }).observe(pause, { attributes: true, attributeFilter: ['class'] })

@@ -1,23 +1,6 @@
-/*
- * What the frames actually cost, on whatever display the visitor has.
- *
- * Every earlier perf pass measured headless Chromium at 60 Hz. A MacBook
- * with ProMotion draws at 120 Hz, which halves the time a frame may take
- * (8.3 ms), and nothing in the game knew which display it was on. This file
- * is the one place that does:
- *
- *   interval()   the display's refresh interval in ms, estimated from the
- *                shortest rAF gaps seen lately and snapped to a common rate
- *                (60, 75, 90, 100, 120, 144, 165, 240 Hz)
- *   cpuMs        main thread time of the last frame's noa render (the scene
- *                draw plus everything hooked on beforeRender/afterRender)
- *   gpuMs        GPU time of a recent frame, when the browser exposes
- *                EXT_disjoint_timer_query_webgl2 (Chrome does, Safari does not)
- *   summary()    p50/p95 frame time, fps and the rest, for F3 and /bug
- *
- * Allocation free per frame: fixed size ring buffers, sorted copies only on
- * summary(). One timer query in flight at a time, so it never stalls.
- */
+// Frame cost on the visitor's display. interval() estimates the refresh rate from the shortest rAF gaps,
+// snapped to a common rate; cpuMs and gpuMs (EXT_disjoint_timer_query_webgl2, not in Safari) time noa's
+// render; summary() feeds F3 and /bug. Allocation-free per frame; one timer query in flight.
 
 const N = 240                     // frames kept, 2 s at 120 Hz
 const deltas = new Float32Array(N)
@@ -26,10 +9,7 @@ let head = 0, count = 0
 let lastT = 0
 let renderStart = 0
 
-/* Refresh estimate: the smallest gaps over a window, so a GPU bound run at
- * 40 fps on a 120 Hz screen still reads 120 once any frame was fast, and a
- * genuinely 60 Hz screen never reads 120. Reset slowly so moving the window
- * to another display is picked up. */
+// Smallest gaps over a window, so a GPU-bound 40 fps run on 120 Hz still reads 120. Reset slowly.
 const RATES = [60, 75, 90, 100, 120, 144, 165, 240]
 let minGap = Infinity
 let minGapAge = 0
@@ -49,7 +29,6 @@ export const frameStats = {
   gpuMs: 0,
   gpuAvailable: false,
   interval: () => intervalMs,
-  /** Last frame gap in ms (0 before the second frame). */
   last: () => (count ? deltas[(head + N - 1) % N] : 0),
   summary,
   /** p50/p95 of the last `n` frame gaps. Allocates; not for per-frame use. */
@@ -92,9 +71,6 @@ function summary() {
   }
 }
 
-/**
- * Hook into noa's render. Call once after the Engine exists.
- */
 export function installFrameStats(noa) {
   const scene = noa.rendering.getScene()
   const engine = scene.getEngine()
@@ -106,7 +82,6 @@ export function installFrameStats(noa) {
     gpuName = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
   } catch { gpuName = 'unknown' }
 
-  /* GPU timer: one query at a time, begun around scene.render. */
   let timer = null
   try { timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') } catch { timer = null }
   frameStats.gpuAvailable = !!timer

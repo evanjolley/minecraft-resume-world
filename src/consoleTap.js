@@ -1,14 +1,4 @@
-/*
- * The last few console errors and warnings, for /bug (src/bugReport.js).
- *
- * Imported FIRST in main.js, so it is listening before any other module
- * runs. It wraps console.error and console.warn (the originals still run,
- * untouched) and listens for uncaught errors and rejections, keeping a ring
- * of the newest 20 lines. Nothing leaves the page unless the visitor types
- * /bug.
- *
- * Rejected: reading DevTools' own buffer. There is no web API for it.
- */
+// Ring of the newest 20 console errors and warnings for /bug. Imported first in main.js.
 const MAX = 20
 const CHARS = 500
 const ring = []
@@ -35,5 +25,4 @@ for (const level of ['error', 'warn']) {
 globalThis.addEventListener?.('error', (e) => push('uncaught', [e.error ?? e.message]))
 globalThis.addEventListener?.('unhandledrejection', (e) => push('rejection', [e.reason]))
 
-/** The newest lines, oldest first. */
 export const recentConsole = () => ring.slice()
