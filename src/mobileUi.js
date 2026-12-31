@@ -72,7 +72,7 @@ body.inv-open #m-inv { display: none; }
 body.inv-open #m-close, body:has(#chat-bar:not(.hidden)) #m-close { display: grid; }
 
 /* Container panels shrink to fit a short landscape screen; js sets --fit. */
-html.touch #inv-panel, html.touch #craft-panel, html.touch #furnace-panel,
+html.touch #inv-panel,
 html.touch #chest-panel, html.touch #creative-panel { transform: scale(var(--fit, 1)); }
 html.touch #creative-search { font-size: 16px; }
 
@@ -120,8 +120,8 @@ const ROTATE_ART = `<svg viewBox="0 0 120 120" aria-hidden="true">
 const TAP_SLOP = 10          // px a finger may wander and still be a tap
 const HOLD_MS = 350          // a held tap is a right click: half a stack, or one item
 const HOTBAR_GUI_W = 182, HOTBAR_INSET = 1, HOTBAR_PITCH = 20
-const SCREENS = '#inventory, #crafting, #furnace, #chest, #creative'
-const PANELS = ['inv-panel', 'craft-panel', 'furnace-panel', 'chest-panel', 'creative-panel']
+const SCREENS = '#inventory, #chest, #creative'
+const PANELS = ['inv-panel', 'chest-panel', 'creative-panel']
 
 /* Android only: iOS has no navigator.vibrate, and asking is free. */
 const haptic = (ms = 8) => { try { navigator.vibrate?.(ms) } catch { /* not allowed */ } }

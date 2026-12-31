@@ -319,25 +319,4 @@ test.describe('the food they drop', () => {
     expect(r.once).toEqual([18, 12.8, 1])
     expect(r.twice).toEqual([20, 20])
   })
-
-  test('a smoker cooks meat and a blast furnace will not', async ({ page }) => {
-    const r = await page.evaluate(async () => {
-      const { smeltingResult } = await window.__src('crafting.js')
-      const { itemId, itemName } = await window.__src('items.js')
-      const beef = itemId('beef')
-      const name = (id) => (id ? itemName(id) : null)
-      return {
-        furnace: name(smeltingResult(beef, 'furnace')),
-        smoker: name(smeltingResult(beef, 'smoker')),
-        blast: name(smeltingResult(beef, 'blast_furnace')),
-        blastIron: name(smeltingResult(itemId('raw_iron'), 'blast_furnace')),
-        smokerIron: name(smeltingResult(itemId('raw_iron'), 'smoker')),
-        blastGlass: name(smeltingResult(itemId('sand'), 'blast_furnace')),
-      }
-    })
-    expect(r).toEqual({
-      furnace: 'Steak', smoker: 'Steak', blast: null,
-      blastIron: 'Iron Ingot', smokerIron: null, blastGlass: null,
-    })
-  })
 })

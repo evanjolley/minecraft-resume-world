@@ -694,9 +694,7 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
      */
     inv.armor?.fill(null)
     inv.offhand?.fill(null)
-    inv.craft?.cells?.fill(null)
     inv.carried = null
-    inv.refreshResult?.()
     inv.selected = 0
     inv.emitChange()
 
@@ -753,16 +751,6 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
      * false without making anything red in the file that paused it.
      */
     game.terrainAnim?.setPaused?.(false)
-
-    /*
-     * Furnaces are a side table keyed by POSITION, so the terrain fixture
-     * putting a furnace block back does not put its contents back -- and a
-     * furnace that is still burning goes on advancing on its own tick.
-     * test/42-furnace.spec.js clears them before its own tests and never
-     * after; test/45-buckets.spec.js clears them defensively, which is the
-     * tell that 42 leaks.
-     */
-    game.inventory?.furnaces?.clear?.()
 
     /*
      * The F3 overlay. Closing it is also what turns chunk borders and

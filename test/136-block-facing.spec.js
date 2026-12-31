@@ -94,15 +94,13 @@ test('facing cubes face the player, six-way cubes use pitch, pillars take the cl
   const info = await page.evaluate(async () => {
     const { BLOCK_TYPES } = await window.__src('blocks.js')
     const { dropFor, ITEMS, itemId } = await window.__src('items.js')
-    const { FURNACE_BLOCKS } = await window.__src('furnace.js')
     const id = (k) => BLOCK_TYPES.find(b => b.key === k).id
     return {
       drop: dropFor(id('oak_log_z'), itemId('wooden_axe'))[0][0].id === id('oak_log'),
       noVariantItems: !ITEMS.some(i => /_(north|south|east|west|up|down|x|z)$/.test(i.key) && i.places >= 6000),
-      furnaceUse: FURNACE_BLOCKS.get(id('blast_furnace_west')),
     }
   })
-  expect(info).toEqual({ drop: true, noVariantItems: true, furnaceUse: 'blast_furnace' })
+  expect(info).toEqual({ drop: true, noVariantItems: true })
 })
 
 test('every state draws vanilla model faces turned by vanilla blockstate x/y', async ({ page }) => {

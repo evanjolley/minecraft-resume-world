@@ -363,24 +363,16 @@ test.describe('hovering an item names it', () => {
     })
     await page.evaluate(() => window.game.inventoryScreen.setOpen(true))
     await waitTicks(page, 2)
-    // AFTER opening: show() calls setCraftSize, which reallocates the grid.
-    await page.evaluate(() => {
-      const inv = window.game.inventory
-      inv.craft.cells[0] = { id: inv.slots[0].id, count: 1 }
-      inv.emitChange()
-    })
 
     const named = async (selector, nth) => {
       await hover(page, selector, nth)
       return (await tip(page))?.lines[0]
     }
-    // The hotbar row, the 3x9 above it, the armor column and the crafting
-    // grid: four containers on one screen, and before this exactly none of
-    // them said anything.
+    // The hotbar row, the 3x9 above it and the armor column: three
+    // containers on one screen, and before this none of them said anything.
     expect(await named('#inv-panel .gui-slot-main', 27)).toBe('Stone')  // hotbar 0
     expect(await named('#inv-panel .gui-slot-main', 0)).toBe('Stone')   // main grid
     expect(await named('#inv-panel .gui-slot-armor', 0)).toBe('Iron Helmet')
-    expect(await named('#inv-panel .gui-slot-craft', 0)).toBe('Stone')
 
     // Shot while something is actually hovered -- the empty-slot check below
     // leaves the screen with no tooltip on it, which is the picture nobody

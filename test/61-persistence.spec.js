@@ -202,44 +202,43 @@ test.describe('nicknames', () => {
 })
 
 test.describe('what blocks hold', () => {
-  test('sign text, a hung painting and a furnace\'s contents survive a reload', async ({ page }) => {
+  test('sign text, a hung painting and a chest\'s contents survive a reload', async ({ page }) => {
     await boot(page)
     const plan = await page.evaluate(() => {
       const g = window.game
       const { ids } = g
       const facing = ['north', 'south', 'east', 'west'].find((f) => ids[`painting_wall_${f}`] !== undefined)
-      // A sign, a painting and a furnace, each where the generator put air.
+      // A sign, a painting and a chest, each where the generator put air.
       window.noa.setBlock(ids.oak_sign, 2, 137, 9)
       g.signs.setSignText(2, 137, 9, ['Casey', 'was', 'here', ''])
       window.noa.setBlock(ids[`painting_wall_${facing}`], 4, 138, 9)
       g.paintings.registerPainting(4, 138, 9, facing, 'kebab')
-      window.noa.setBlock(ids.furnace, 6, 137, 9)
-      const f = g.inventory.furnaces.at([6, 137, 9], 'furnace')
-      // Fuel and output but no input, so it cannot burn while the test waits.
-      f.slots[2] = { id: g.itemId('stone'), count: 3 }
-      f.slots[1] = { id: g.itemId('coal'), count: 2 }
+      window.noa.setBlock(ids.chest, 6, 137, 9)
+      const c = g.inventory.chests.at([6, 137, 9])
+      c.slots[2] = { id: g.itemId('stone'), count: 3 }
+      c.slots[1] = { id: g.itemId('coal'), count: 2 }
       return { facing, tiles: g.persist.tiles() }
     })
     expect(plan.tiles.signs).toHaveLength(1)
     expect(plan.tiles.paintings).toEqual([[4, 138, 9, plan.facing, 'kebab']])
-    expect(plan.tiles.furnaces).toHaveLength(1)
+    expect(plan.tiles.chests).toHaveLength(1)
     await page.evaluate(() => window.game.persist.saveLocal())
 
     await reloadWorld(page)
 
     const after = await page.evaluate(() => {
       const g = window.game
-      const f = g.inventory.furnaces.peek([6, 137, 9])
+      const c = g.inventory.chests.peek([6, 137, 9])
       return {
         sign: g.signs.signTextAt?.(2, 137, 9)?.lines ?? null,
         painting: g.paintings.paintingAt(4, 138, 9)?.name ?? null,
-        furnace: f && f.slots.map((s) => s && { key: g.blockKey(s.id) === 'air' ? s.id : g.blockKey(s.id), count: s.count }),
+        chest: c && c.slots.map((s) => s && { key: g.blockKey(s.id) === 'air' ? s.id : g.blockKey(s.id), count: s.count }),
       }
     })
     expect(after.sign).toEqual(['Casey', 'was', 'here', ''])
     expect(after.painting).toBe('kebab')
-    expect(after.furnace?.[2]).toEqual({ key: 'stone', count: 3 })
-    expect(after.furnace?.[1]?.count).toBe(2)
+    expect(after.chest?.[2]).toEqual({ key: 'stone', count: 3 })
+    expect(after.chest?.[1]?.count).toBe(2)
   })
 })
 

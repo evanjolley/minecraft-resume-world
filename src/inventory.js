@@ -2,8 +2,6 @@ import { createItemIcon } from './blockIcon.js'
 import { SCALE as HUD_SCALE, FONT_PX, px } from './hud.js'
 import { stackMax, armorOf, ARMOR_SLOTS, itemId, itemName } from './items.js'
 import { TABS, tabItems, searchItems, creativeListClick, fullStack } from './creative.js'
-import { findRecipe, consumeGrid, smeltingResult, burnTicks } from './crafting.js'
-import { createFurnaces, FURNACE_BLOCKS, INPUT, FUEL, OUTPUT } from './furnace.js'
 import { createChests, CHEST_SIZE } from './chests.js'
 /*
  * Not a layering violation despite the direction it points: menu.js exports
@@ -29,12 +27,13 @@ import { requestLockPersistently, cancelPersistentLock } from './menu.js'
  * outside this file had to change; for a stick or a pickaxe there is no block
  * at all, and `itemPlaces()` is what interact.js asks before placing.
  *
- * Around that sit four more containers, all of them slots the inventory
- * sprite has always drawn and nothing has ever filled:
+ * Around that sit two more containers:
  *
  *   armor    4 slots, helmet down to boots, only accepting matching pieces
  *   offhand  1 slot, holds anything
- *   craft    the 2x2 (or the 3x3 at a table), plus its result
+ *
+ * The sprite's 2x2 crafting grid is drawn but has no slots: survival
+ * crafting was cut (docs/CUT-FEATURES.md).
  *
  * They are separate arrays rather than an extension of `slots` because they
  * are separate CONTAINERS -- `add()` must never drop a pickaxe into the
@@ -52,14 +51,6 @@ export function createInventory() {
     armor: new Array(4).fill(null),
     /** One slot. An array of one so every container reads the same way. */
     offhand: new Array(1).fill(null),
-    /*
-     * The crafting grid currently open. `size` is 2 in the inventory and 3 at
-     * a crafting table; `cells` is always size*size, reallocated on the swap
-     * rather than kept at 9 and partly ignored -- a 9-cell array pretending
-     * to be a 2x2 is how a recipe ends up matching against cells the player
-     * cannot see.
-     */
-    craft: { size: 2, cells: new Array(4).fill(null), result: null },
     selected: 0,
     // The stack glued to the mouse pointer while a screen is open.
     carried: null,
@@ -73,53 +64,20 @@ export function createInventory() {
 
   /*
    * Area name -> the array behind it. THE one place that mapping is written.
-   *
-   * `inv.craft.cells` is read through `inv` on every call rather than captured,
-   * because setCraftSize REPLACES the array when you open a crafting table --
-   * a captured reference would go on addressing the closed screen's 2x2.
-   *
-   * 'result' is deliberately absent: it is a single stack, not an array, so it
-   * has no index to subscript. `stackAt`/`slotSet` below are where the result
-   * slot joins in, and they are the entry points anything outside the click
+   * `stackAt`/`slotSet` below are the entry points anything outside the click
    * machinery should use.
    */
   const container = (area) => (
     area === 'armor' ? inv.armor
       : area === 'offhand' ? inv.offhand
-        : area === 'craft' ? inv.craft.cells
-          : area === 'furnace' ? (inv.openFurnace?.slots ?? NO_FURNACE)
-            : area === 'chest' ? (inv.openChest?.slots ?? NO_CHEST)
+        : area === 'chest' ? (inv.openChest?.slots ?? NO_CHEST)
               : inv.slots
   )
 
-  /*
-   * What `container('furnace')` answers with when no furnace is open.
-   *
-   * A frozen three-null array rather than null, because every caller does
-   * `container(area)[index]` and a null here would throw from a repaint that
-   * lands one frame after the screen closed. Frozen so a stray write is a
-   * TypeError at the moment of the bug rather than an item vanishing into a
-   * shared scratch array.
-   */
-  const NO_FURNACE = Object.freeze([null, null, null])
   const NO_CHEST = Object.freeze(new Array(CHEST_SIZE * 2).fill(null))
 
   /*
-   * THE WORLD'S FURNACES, on the inventory model.
-   *
-   * They live here rather than in main.js for the same reason `inv.screen`
-   * does: everything that needs them already has the inventory, and the
-   * alternative is threading a fifth handle through main.js -- a file two
-   * other agents are editing right now. furnace.js owns the mechanics; this
-   * owns nothing but the reference and which one is open.
-   */
-  inv.furnaces = createFurnaces()
-  /** The furnace state behind the open furnace screen, or null. */
-  inv.openFurnace = null
-  inv.setFurnace = (f) => { inv.openFurnace = f; changed() }
-  /*
-   * The world's chests (chests.js), same arrangement as the furnaces. The
-   * open one is a chestView: { size: 27 | 54, slots, parts }.
+   * The world's chests (chests.js), on the inventory model. The open one is a chestView: { size: 27 | 54, slots, parts }.
    */
   inv.chests = createChests()
   inv.openChest = null
@@ -129,7 +87,7 @@ export function createInventory() {
    * then fall into empty slots. Doing it in that order is what stops a
    * 64-stack of dirt fragmenting across six slots.
    *
-   * Only ever touches the main 36. Armor, offhand and the crafting grid are
+   * Only ever touches the main 36. Armor and offhand are
    * placed by hand, never by a pickup.
    * @returns leftover count that didn't fit
    */
@@ -211,73 +169,11 @@ export function createInventory() {
     changed()
   }
 
-  /* ---------------- crafting ---------------- */
-
-  /*
-   * Recompute what the grid makes. Called after every mutation of it rather
-   * than lazily on paint, because the RESULT SLOT IS A SLOT: you can click it,
-   * and a lazily-computed result means the click and the display can disagree.
-   */
-  const refreshResult = () => {
-    const { cells, size } = inv.craft
-    const hit = findRecipe(cells, size, size)
-    inv.craft.result = hit ? { id: hit.id, count: hit.count } : null
-  }
-  inv.refreshResult = refreshResult
-
-  /**
-   * Swap the grid between 2x2 and 3x3, returning whatever was in the old one.
-   *
-   * Minecraft throws the grid's contents on the floor when you close the
-   * screen, and now so does this -- `discard` routes them to the dropped-item
-   * entities if any are installed. It used to hand them back to the inventory,
-   * which was the stand-in for exactly this.
-   */
-  inv.setCraftSize = (size) => {
-    for (const s of inv.craft.cells) if (s) discard(s.id, s.count)
-    inv.craft = { size, cells: new Array(size * size).fill(null), result: null }
-    changed()
-  }
-
-  /** Empty the grid out. Called when a screen closes. */
-  inv.clearCraft = () => {
-    let moved = false
-    for (let i = 0; i < inv.craft.cells.length; i++) {
-      const s = inv.craft.cells[i]
-      if (!s) continue
-      inv.craft.cells[i] = null
-      discard(s.id, s.count)
-      moved = true
-    }
-    // A carried stack has nowhere to go either, and Minecraft drops that too.
-    if (inv.carried) { discard(inv.carried.id, inv.carried.count); inv.carried = null; moved = true }
-    if (moved) { refreshResult(); changed() }
-  }
-
-  /**
-   * Take the crafted result.
-   *
-   * Take-only: nothing can be PUT here, which is why this is its own function
-   * rather than a branch in clickSlot. This is the PLAIN click; the
-   * shift-click "craft as many as fit" is a different code path entirely and
-   * lives in quickMoveStack below, which is also true of vanilla -- ResultSlot
-   * splits them into onTake and onQuickCraft.
-   */
-  const takeResult = () => {
-    const result = inv.craft.result
-    if (!result) return
-    const max = stackMax(result.id)
-    if (inv.carried) {
-      // Merging onto a full hand is refused rather than clamped: a partial
-      // craft would consume the ingredients for items you didn't receive.
-      if (inv.carried.id !== result.id) return
-      if (inv.carried.count + result.count > max) return
-      inv.carried.count += result.count
-    } else {
-      inv.carried = { id: result.id, count: result.count }
-    }
-    consumeGrid(inv.craft.cells)
-    refreshResult()
+  /** Drop a carried stack when a screen closes, as Minecraft does. */
+  inv.clearCarried = () => {
+    if (!inv.carried) return
+    discard(inv.carried.id, inv.carried.count)
+    inv.carried = null
     changed()
   }
 
@@ -290,25 +186,8 @@ export function createInventory() {
    */
   const accepts = (area, index, id) => {
     if (area === 'armor') return armorOf(id)?.slot === ARMOR_SLOTS[index]
-    if (area !== 'furnace') return true
-    /*
-     * The furnace's own two picky slots, both vanilla:
-     *
-     *   FurnaceResultSlot.mayPlace  returns false unconditionally -- the
-     *     output is take-only, exactly like the crafting result.
-     *   FurnaceFuelSlot.mayPlace    `isFuel(stack) || isBucket(stack)`, which
-     *     is why you cannot park a stack of dirt in the fuel slot. The bucket
-     *     half is vanilla's allowance for the EMPTY bucket a lava bucket
-     *     leaves behind -- it burns for nothing, but it has to be allowed back
-     *     into the slot it appears in. The lava bucket itself needs no
-     *     special case here: it is in FUELS now (recipes.js), so `burnTicks`
-     *     already says yes.
-     */
-    if (index === OUTPUT) return false
-    if (index === FUEL) return burnTicks(id) > 0 || id === BUCKET
     return true
   }
-  const BUCKET = itemId('bucket')
 
   /* ---------------- shift-click (quick move) ---------------- */
 
@@ -334,15 +213,13 @@ export function createInventory() {
    * whole feature turns on, so it is spelled out rather than derived.
    *
    * quickMoveStack's ranges index the MENU's slot list -- the order the screen
-   * calls addSlot in -- and that order is not `inv.slots`:
+   * calls addSlot in -- and that order is not `inv.slots`. The player screen
+   * is vanilla's InventoryMenu minus its crafting grid and result:
    *
-   *   InventoryMenu (the 2x2 player screen)   CraftingMenu (the table)
-   *     0       result                          0      result
-   *     1-4     craft 0-3                       1-9    craft 0-8
-   *     5-8     armor 0-3 (helmet..boots)      10-36   slots 9-35
-   *     9-35    slots 9-35                     37-45   slots 0-8
-   *    36-44    slots 0-8
-   *    45       offhand 0
+   *     0-3     armor 0-3 (helmet..boots)
+   *     4-30    slots 9-35
+   *    31-39    slots 0-8
+   *    40       offhand 0
    *
    * The trap is the player's own 36. Minecraft's Inventory stores the hotbar
    * at 0-8 and the main grid at 9-35 -- exactly as `inv.slots` does -- but the
@@ -351,37 +228,9 @@ export function createInventory() {
    * 0-8. Read 36-44 as "the last nine of inv.slots" and shift-clicking from
    * the hotbar quietly moves the wrong row, in a way that looks correct until
    * something lands on the boundary.
-   *
-   * Note also what the crafting table does NOT have: no armor slots, no
-   * offhand. Vanilla's CraftingMenu really does stop at 46, which is why
-   * shift-clicking a helmet at a table can never equip it.
-   */
-  /*
-   * The furnace's menu, AbstractFurnaceMenu's own addSlot order:
-   *
-   *     0      input
-   *     1      fuel
-   *     2      output
-   *     3-29   slots 9-35        the main grid
-   *    30-38   slots 0-8         the hotbar, LAST, same trap as above
-   *
-   * No armor, no offhand and no crafting grid -- a furnace screen cannot
-   * equip a helmet, for the same reason a crafting table cannot.
-   */
-  const buildFurnaceMenu = () => {
-    const slots = [
-      { area: 'furnace', index: INPUT },
-      { area: 'furnace', index: FUEL },
-      { area: 'furnace', index: OUTPUT },
-    ]
-    for (let i = HOTBAR_SIZE; i < TOTAL_SLOTS; i++) slots.push({ area: 'main', index: i })
-    for (let i = 0; i < HOTBAR_SIZE; i++) slots.push({ area: 'main', index: i })
-    return slots
-  }
-
   /*
    * ChestMenu's addSlot order: the container's rows*9 first, then the main
-   * grid, then the hotbar LAST -- the furnace's trap again.
+   * grid, then the hotbar LAST -- the same trap.
    */
   const buildChestMenu = (size) => {
     const slots = []
@@ -391,13 +240,12 @@ export function createInventory() {
     return slots
   }
 
-  const buildMenu = (gridSize) => {
-    const slots = [{ area: 'result', index: 0 }]
-    for (let i = 0; i < gridSize * gridSize; i++) slots.push({ area: 'craft', index: i })
-    if (gridSize === 2) for (let i = 0; i < 4; i++) slots.push({ area: 'armor', index: i })
+  const buildMenu = () => {
+    const slots = []
+    for (let i = 0; i < 4; i++) slots.push({ area: 'armor', index: i })
     for (let i = HOTBAR_SIZE; i < TOTAL_SLOTS; i++) slots.push({ area: 'main', index: i })
     for (let i = 0; i < HOTBAR_SIZE; i++) slots.push({ area: 'main', index: i })
-    if (gridSize === 2) slots.push({ area: 'offhand', index: 0 })
+    slots.push({ area: 'offhand', index: 0 })
     return slots
   }
 
@@ -406,53 +254,27 @@ export function createInventory() {
    * read against the source line for line. Ends are EXCLUSIVE, as
    * moveItemStackTo's `endIndex` is.
    *
-   * Built once. The descriptors hold indices, not stacks, so they survive
-   * setCraftSize reallocating `inv.craft.cells` underneath them.
+   * Built once. The descriptors hold indices, not stacks.
    */
   const INV_MENU = {
-    slots: buildMenu(2),
+    slots: buildMenu(),
     chain: quickMoveInventoryMenu,
-    RESULT: 0,
-    CRAFT_START: 1, CRAFT_END: 5,
-    ARMOR_START: 5, ARMOR_END: 9,
-    INV_START: 9, INV_END: 36,
-    USE_ROW_START: 36, USE_ROW_END: 45,
-    SHIELD_SLOT: 45,
-  }
-  const FURNACE_MENU = {
-    slots: buildFurnaceMenu(),
-    chain: quickMoveFurnaceMenu,
-    // Named INPUT/FUEL/RESULT to match the three slots, not vanilla's bare
-    // 0/1/2 -- the chain below reads on the names.
-    INPUT_SLOT: 0, FUEL_SLOT: 1, RESULT: 2,
-    INV_START: 3, INV_END: 30,
-    USE_ROW_START: 30, USE_ROW_END: 39,
+    ARMOR_START: 0, ARMOR_END: 4,
+    INV_START: 4, INV_END: 31,
+    USE_ROW_START: 31, USE_ROW_END: 40,
+    SHIELD_SLOT: 40,
   }
   const chestMenu = (size) => ({
     slots: buildChestMenu(size), chain: quickMoveChestMenu, CHEST_END: size,
   })
   const CHEST_MENUS = { [CHEST_SIZE]: chestMenu(CHEST_SIZE), [CHEST_SIZE * 2]: chestMenu(CHEST_SIZE * 2) }
-  const TABLE_MENU = {
-    slots: buildMenu(3),
-    chain: quickMoveCraftingMenu,
-    RESULT: 0,
-    CRAFT_START: 1, CRAFT_END: 10,
-    INV_START: 10, INV_END: 37,
-    USE_ROW_START: 37, USE_ROW_END: 46,
-  }
 
   /*
-   * Which screen's menu is live.
-   *
-   * Keyed off the grid size rather than off the screen handle, because the
-   * MODEL has to answer this with no DOM attached -- the test suite drives
-   * clickSlot directly. `craft.size` is the model's own record of which
-   * container it is currently part of: 2 for the player inventory, 3 for a
-   * crafting table, set by show() on open and put back on close.
+   * Which screen's menu is live: an open chest's, else the player's own.
+   * Asked of the MODEL, with no DOM attached -- the test suite drives
+   * clickSlot directly.
    */
-  const openMenu = () => (
-    inv.openChest ? CHEST_MENUS[inv.openChest.size]
-      : inv.openFurnace ? FURNACE_MENU : inv.craft.size === 3 ? TABLE_MENU : INV_MENU)
+  const openMenu = () => (inv.openChest ? CHEST_MENUS[inv.openChest.size] : INV_MENU)
 
   /**
    * Slot.getItem, over whichever container the descriptor names.
@@ -465,22 +287,14 @@ export function createInventory() {
    * Road not taken: exporting `container` instead, which would hand the screen
    * a mutable array and invite it to write through it.
    */
-  const slotGet = (d) => (d.area === 'result' ? inv.craft.result : container(d.area)[d.index])
+  const slotGet = (d) => container(d.area)[d.index]
   inv.stackAt = slotGet
 
   /** Slot.set / Slot.setByPlayer. */
-  const slotSet = (d, stack) => {
-    if (d.area === 'result') inv.craft.result = stack
-    else container(d.area)[d.index] = stack
-  }
+  const slotSet = (d, stack) => { container(d.area)[d.index] = stack }
 
-  /**
-   * Slot.mayPlace. ResultSlot.mayPlace returns false unconditionally; armor
-   * slots are picky; everything else takes anything. `accepts` already
-   * encodes the armor rule for ordinary clicks, so this is the result slot
-   * plus a delegation rather than a second copy of the rule.
-   */
-  const mayPlace = (d, stack) => d.area !== 'result' && accepts(d.area, d.index, stack.id)
+  /** Slot.mayPlace: armor slots are picky, everything else takes anything. */
+  const mayPlace = (d, stack) => accepts(d.area, d.index, stack.id)
 
   /**
    * Slot.getMaxStackSize(stack) = min(the slot's own cap, the item's cap).
@@ -507,10 +321,8 @@ export function createInventory() {
    * 30-stack would land in the empty slot and fragment, where Minecraft fills
    * the 30 up to 64 and puts the remaining 6 in the empty one.
    *
-   * `reverseDirection` walks the range from the far end. Only the crafting
-   * RESULT slot ever passes true, in both menus, and that is why a crafted
-   * item lands in your RIGHTMOST free hotbar slot instead of the first free
-   * slot of your inventory.
+   * `reverseDirection` walks the range from the far end; a chest's contents
+   * pass true, filling the player from the hotbar end.
    */
   const moveItemStackTo = (menu, stack, startIndex, endIndex, reverseDirection) => {
     let moved = false
@@ -603,20 +415,7 @@ export function createInventory() {
     const armorAt = ARMOR_SLOTS.indexOf(equip)
     const armorSlot = armorAt < 0 ? -1 : m.ARMOR_START + armorAt
 
-    if (index === m.RESULT) {
-      if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, true)) return false
-      /*
-       * slot.onQuickCraft(itemstack1, itemstack) belongs here. All it does is
-       * add (original count - remaining count) to ResultSlot.removeCount so
-       * that checkTakeAchievements can award the "crafted N of X" statistic
-       * and the recipe unlock once per batch instead of once per item. There
-       * are no stats, advancements or recipe book here, so there is nothing
-       * for it to accumulate -- the half of that path that IS observable is
-       * the ingredient spend, and that happens in onTake below.
-       */
-    } else if (index >= m.CRAFT_START && index < m.CRAFT_END) {
-      if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, false)) return false
-    } else if (index >= m.ARMOR_START && index < m.ARMOR_END) {
+    if (index >= m.ARMOR_START && index < m.ARMOR_END) {
       if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, false)) return false
     } else if (armorSlot >= 0 && !slotGet(m.slots[armorSlot])) {
       /*
@@ -635,91 +434,6 @@ export function createInventory() {
       if (!moveItemStackTo(m, stack, m.USE_ROW_START, m.USE_ROW_END, false)) return false
     } else if (index >= m.USE_ROW_START && index < m.USE_ROW_END) {
       if (!moveItemStackTo(m, stack, m.INV_START, m.INV_END, false)) return false
-    } else if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, false)) {
-      return false
-    }
-    return true
-  }
-
-  /**
-   * CraftingMenu.quickMoveStack's if/else chain, verbatim.
-   *
-   * THE WIKI IS WRONG HERE, and this is the branch to read twice. The
-   * Inventory page says shift-clicking "immediately moves it between the
-   * inventory and the hotbar", full stop. At a crafting table the source
-   * tries the 3x3 GRID FIRST -- moveItemStackTo(stack, 1, 10, false) -- and
-   * only falls back to the hotbar<->main swap when the grid refuses, which it
-   * does only when all nine cells are occupied. So with any free cell,
-   * shift-clicking a stack in your inventory LOADS THE GRID with it.
-   *
-   * Verified identical in 1.20.1 and 1.21.1, so it is not a version quirk.
-   */
-  function quickMoveCraftingMenu(m, index, stack) {
-    if (index === m.RESULT) {
-      // access.execute(... onCraftedBy ...) sits here in vanilla: the item's
-      // own "you just made me" callback. Nothing in items.js has one.
-      if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, true)) return false
-      // slot.onQuickCraft -- see the note in the InventoryMenu chain.
-    } else if (index >= m.INV_START && index < m.USE_ROW_END) {
-      if (!moveItemStackTo(m, stack, m.CRAFT_START, m.CRAFT_END, false)) {
-        if (index < m.USE_ROW_START) {
-          if (!moveItemStackTo(m, stack, m.USE_ROW_START, m.USE_ROW_END, false)) return false
-        } else if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_START, false)) return false
-      }
-    } else if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, false)) {
-      return false
-    }
-    return true
-  }
-
-  /**
-   * AbstractFurnaceMenu.quickMoveStack's if/else chain, verbatim.
-   *
-   * THIS IS THE PART PEOPLE NOTICE. Shift-clicking at a furnace does not
-   * mean "move it to the other half of the screen": vanilla asks what the
-   * item IS. A smeltable goes to the input slot, a fuel goes to the fuel
-   * slot, and only something that is neither falls through to the ordinary
-   * main<->hotbar swap. Shift-click a stack of raw iron and a stack of coal
-   * into an open furnace and it starts running without you aiming at a slot
-   * once.
-   *
-   * The question is asked in that ORDER, and the order is visible: a log is
-   * both smeltable (into charcoal) and fuel, and vanilla sends it to the
-   * INPUT slot, not the fuel slot. Reversing the two tests would make every
-   * log in the game fuel and charcoal unobtainable.
-   *
-   *   } else if (index != 1 && index != 0) {
-   *     if (this.canSmelt(itemstack1)) {
-   *       if (!this.moveItemStackTo(itemstack1, 0, 1, false)) return EMPTY;
-   *     } else if (this.isFuel(itemstack1)) {
-   *       if (!this.moveItemStackTo(itemstack1, 1, 2, false)) return EMPTY;
-   *     } else if ...
-   *
-   * Note what the first branch is NOT: it is not "is this slot the input or
-   * the fuel slot, send it to the inventory" written twice. Clicking IN the
-   * input or fuel slot is the final `else`, which empties that slot into the
-   * player -- the whole player, both rows, in one range.
-   */
-  function quickMoveFurnaceMenu(m, index, stack) {
-    if (index === m.RESULT) {
-      /*
-       * Reversed, like both crafting results: a smelted ingot lands in your
-       * rightmost free hotbar slot. FurnaceResultSlot.onTake also awards the
-       * accumulated smelting experience here -- there is no XP system in this
-       * world for it to award into, which is the one piece of the furnace
-       * that is honestly missing rather than deliberately cut.
-       */
-      if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, true)) return false
-    } else if (index !== m.FUEL_SLOT && index !== m.INPUT_SLOT) {
-      if (smeltingResult(stack.id, inv.openFurnace?.kind)) {
-        if (!moveItemStackTo(m, stack, m.INPUT_SLOT, m.INPUT_SLOT + 1, false)) return false
-      } else if (burnTicks(stack.id)) {
-        if (!moveItemStackTo(m, stack, m.FUEL_SLOT, m.FUEL_SLOT + 1, false)) return false
-      } else if (index >= m.INV_START && index < m.INV_END) {
-        if (!moveItemStackTo(m, stack, m.USE_ROW_START, m.USE_ROW_END, false)) return false
-      } else if (index >= m.USE_ROW_START && index < m.USE_ROW_END) {
-        if (!moveItemStackTo(m, stack, m.INV_START, m.INV_END, false)) return false
-      }
     } else if (!moveItemStackTo(m, stack, m.INV_START, m.USE_ROW_END, false)) {
       return false
     }
@@ -762,26 +476,6 @@ export function createInventory() {
      */
     if (live.count === original.count) return null
 
-    // slot.onTake. Only ResultSlot overrides it, and what it does is spend
-    // the grid: ONE item out of every occupied cell, per craft.
-    if (d.area === 'result') {
-      consumeGrid(inv.craft.cells)
-      /*
-       * Container.setChanged -> slotsChanged -> slotChangedCraftingGrid. This
-       * has to happen BEFORE the repeat loop looks at the slot again, because
-       * the refreshed result is exactly what that loop terminates on.
-       */
-      refreshResult()
-      /*
-       * player.drop(itemstack1, false). A result that only PARTLY fitted does
-       * not go back in the slot -- it goes on the floor. Surprising, and it
-       * is the reason crafting into a nearly-full inventory can cost you the
-       * ingredients for items you never receive. The wiki's "moves it
-       * straight to the inventory" does not mention it.
-       */
-      if (live.count > 0) discard(live.id, live.count)
-    }
-
     return original
   }
 
@@ -803,9 +497,8 @@ export function createInventory() {
   const quickMove = (area, index) => {
     const menu = openMenu()
     const at = menu.slots.findIndex(d => d.area === area && d.index === index)
-    // A slot the open screen does not have: armor and offhand while a
-    // crafting table is up. Vanilla cannot even express the click -- there is
-    // no such cell on the screen to aim at.
+    // A slot the open screen does not have: armor and offhand while a chest
+    // is up. Vanilla cannot even express the click.
     if (at < 0) return
 
     let moved = quickMoveStack(menu, at)
@@ -815,10 +508,6 @@ export function createInventory() {
       moved = quickMoveStack(menu, at)
     }
 
-    // Any of those moves can have changed the crafting grid -- pulling an
-    // ingredient out of it, or, at a table, pushing one in -- and the result
-    // is derived from the grid.
-    refreshResult()
     changed()
   }
 
@@ -849,7 +538,6 @@ export function createInventory() {
      */
     if (shift) { quickMove(area, index); return }
 
-    if (area === 'result') { takeResult(); return }
 
     const cells = container(area)
     const slot = cells[index]
@@ -866,7 +554,6 @@ export function createInventory() {
         inv.carried = slot
         cells[index] = null
       }
-      if (area === 'craft') refreshResult()
       changed()
       return
     }
@@ -893,7 +580,6 @@ export function createInventory() {
           inv.carried = null
         }
       }
-      if (area === 'craft') refreshResult()
       changed()
       return
     }
@@ -911,7 +597,6 @@ export function createInventory() {
       cells[index] = inv.carried
       inv.carried = tmp
     }
-    if (area === 'craft') refreshResult()
     changed()
   }
 
@@ -937,11 +622,7 @@ export function createInventory() {
  *
  *   InventoryMenu   armor    x = 8,  y = 8 + i*18      (helmet .. boots)
  *                   offhand  x = 77, y = 62
- *                   craft    x = 98 + c*18, y = 18 + r*18
- *                   result   x = 154, y = 28
- *   CraftingMenu    craft    x = 30 + c*18, y = 17 + r*18
- *                   result   x = 124, y = 35
- *   both            main 3x9 x = 8 + c*18, y = 84 + r*18
+ *   every screen    main 3x9 x = 8 + c*18, y = 84 + r*18
  *                   hotbar   x = 8 + c*18, y = 142
  *                   items    16x16
  *
@@ -980,52 +661,8 @@ const DOLL_ORIGIN = { x: 36, y: 11 }
 const SLOT_PITCH = 18, SLOT_SIZE = 16
 const GRID_X = 8, GRID_Y = 84, BAR_Y = 142
 
-/* ------------------------------------------------------------------ *
- * The furnace screen.
- *
- * GEOMETRY is AbstractFurnaceMenu's addSlot calls and AbstractFurnaceScreen's
- * renderBg, in GUI pixels, same discipline as every panel above:
- *
- *   input     56, 17
- *   fuel      56, 53
- *   output   116, 35
- *   flame     56, 36, 14x14, and it BURNS DOWN -- vanilla blits
- *             (14 - k) pixels into the sprite and k pixels tall at
- *             y + 36 + 14 - k, where k = 13 * litTime / litDuration
- *   arrow     79, 34, 24x16, filled left to right to
- *             l = 24 * cookingProgress / cookingTotalTime
- *   title     centred: titleLabelX = (imageWidth - font.width(title)) / 2
- *
- * DRAWN, NOT BLITTED, and for exactly the reason the creative picker is (see
- * the long note at the bottom of this file): the art is
- * gui/container/furnace.png in the vanilla jar, and THE CE PACK HAS NO
- * FURNACE GUI AT ALL -- its gui/ directory is five files, crafting_table,
- * inventory, icons, widgets and heart_legacy. A deploy ships CE, so extracting
- * furnace.png would give a panel that looks right in development and 404s in
- * production. So the panel, the slot recesses, the flame and the arrow are
- * built from Minecraft's GUI palette in CSS at the same GUI-pixel scale, and
- * they look identical in both builds.
- *
- * What the flame and the arrow MEAN is not approximated: both are driven from
- * the furnace's own two clocks, scaled by vanilla's own 13 and 24.
- * ------------------------------------------------------------------ */
-const FURNACE_SLOTS = {
-  [INPUT]: { x: 56, y: 17 },
-  [FUEL]: { x: 56, y: 53 },
-  [OUTPUT]: { x: 116, y: 35 },
-}
-const FLAME = { x: 56, y: 36, w: 14, h: 14, steps: 13 }
-const ARROW = { x: 79, y: 34, w: 24, h: 16, steps: 24 }
-/** getLitProgress / getBurnProgress, both clamped to their sprite's width. */
-const litProgress = (f) => (f.burnTotal > 0
-  ? Math.min(FLAME.steps, Math.round((f.burn * FLAME.steps) / f.burnTotal)) : 0)
-const burnProgress = (f) => (f.cookTotal > 0
-  ? Math.min(ARROW.steps, Math.round((f.cook * ARROW.steps) / f.cookTotal)) : 0)
-
 const ARMOR_ORIGIN = { x: 8, y: 8 }
 const OFFHAND_ORIGIN = { x: 77, y: 62 }
-const CRAFT_2 = { grid: { x: 98, y: 18 }, result: { x: 154, y: 28 } }
-const CRAFT_3 = { grid: { x: 30, y: 17 }, result: { x: 124, y: 35 } }
 
 /*
  * The faint outlines Minecraft blits into an EMPTY armor or offhand slot, so
@@ -1036,17 +673,9 @@ const CRAFT_3 = { grid: { x: 30, y: 17 }, result: { x: 124, y: 35 } }
 const SLOT_HINTS = { armor: ARMOR_SLOTS, offhand: ['shield'] }
 
 /*
- * Container titles. Minecraft draws these as TEXT, not as part of the sprite,
- * at coordinates the menu class carries: CraftingScreen puts "Crafting" at
- * (28, 6) and every container puts "Inventory" at (8, imageHeight - 94).
- *
- * The survival inventory has no labels at all -- it has the player model
- * instead -- so only the crafting table gets them.
+ * Container titles. Minecraft draws these as TEXT, not as part of the sprite;
+ * every container puts "Inventory" at (8, imageHeight - 94).
  */
-const CRAFT_TABLE_LABELS = [
-  { text: 'Crafting', x: 28, y: 6 },
-  { text: 'Inventory', x: 8, y: GUI_H - 94 },
-]
 /** Minecraft's container label colour, 0x404040. */
 const LABEL_COLOR = '#404040'
 
@@ -1166,10 +795,6 @@ function createTooltip() {
 export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
   const screen = document.getElementById('inventory')
   const panel = document.getElementById('inv-panel')
-  const tableScreen = document.getElementById('crafting')
-  const tablePanel = document.getElementById('craft-panel')
-  const furnaceScreen = document.getElementById('furnace')
-  const furnacePanel = document.getElementById('furnace-panel')
   const chestScreen = document.getElementById('chest')
   const chestPanel = document.getElementById('chest-panel')
   const creativeScreen = document.getElementById('creative')
@@ -1178,11 +803,9 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
 
   carried.style.width = carried.style.height = px(SLOT_SIZE)
 
-  for (const [el, sprite] of [[panel, 'inventory'], [tablePanel, 'crafting_table']]) {
-    el.style.width = px(GUI_W)
-    el.style.height = px(GUI_H)
-    el.style.backgroundImage = `url(/ui/${sprite}.png)`
-  }
+  panel.style.width = px(GUI_W)
+  panel.style.height = px(GUI_H)
+  panel.style.backgroundImage = 'url(/ui/inventory.png)'
 
   /* ---- character preview ---- */
   const doll = document.createElement('div')
@@ -1271,8 +894,8 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     return cell
   }
 
-  /** The 36 main slots plus a crafting grid, laid out on one panel. */
-  const buildPanel = (host, size, geom) => {
+  /** The 36 main slots, laid out on one panel. */
+  const buildPanel = (host) => {
     // 9-35 fill the main grid, 0-8 the hotbar row beneath it -- the same
     // mapping Minecraft uses, which is why shift-clicking works the way it does.
     for (let i = HOTBAR_SIZE; i < TOTAL_SLOTS; i++) {
@@ -1281,87 +904,13 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     }
     for (let i = 0; i < HOTBAR_SIZE; i++) makeCell(host, 'main', i, GRID_X + i * SLOT_PITCH, BAR_Y)
 
-    for (let i = 0; i < size * size; i++) {
-      makeCell(host, 'craft', i,
-        geom.grid.x + (i % size) * SLOT_PITCH,
-        geom.grid.y + Math.floor(i / size) * SLOT_PITCH)
-    }
-    makeCell(host, 'result', 0, geom.result.x, geom.result.y)
   }
 
-  buildPanel(panel, 2, CRAFT_2)
+  buildPanel(panel)
   for (let i = 0; i < ARMOR_SLOTS.length; i++) {
     makeCell(panel, 'armor', i, ARMOR_ORIGIN.x, ARMOR_ORIGIN.y + i * SLOT_PITCH)
   }
   makeCell(panel, 'offhand', 0, OFFHAND_ORIGIN.x, OFFHAND_ORIGIN.y)
-
-  buildPanel(tablePanel, 3, CRAFT_3)
-  for (const { text, x, y } of CRAFT_TABLE_LABELS) {
-    const el = document.createElement('div')
-    el.className = 'gui-label'
-    el.textContent = text
-    el.style.left = px(x)
-    el.style.top = px(y)
-    el.style.fontSize = `${FONT_PX}px`
-    el.style.color = LABEL_COLOR
-    tablePanel.appendChild(el)
-  }
-
-  /* ---- the furnace panel ---- */
-  furnacePanel.style.width = px(GUI_W)
-  furnacePanel.style.height = px(GUI_H)
-  // The player's own 36, at the same coordinates every container screen uses.
-  for (let i = HOTBAR_SIZE; i < TOTAL_SLOTS; i++) {
-    const n = i - HOTBAR_SIZE
-    makeCell(furnacePanel, 'main', i,
-      GRID_X + (n % 9) * SLOT_PITCH, GRID_Y + Math.floor(n / 9) * SLOT_PITCH)
-      .classList.add('drawn-slot')
-  }
-  for (let i = 0; i < HOTBAR_SIZE; i++) {
-    makeCell(furnacePanel, 'main', i, GRID_X + i * SLOT_PITCH, BAR_Y).classList.add('drawn-slot')
-  }
-  for (const [index, at] of Object.entries(FURNACE_SLOTS)) {
-    makeCell(furnacePanel, 'furnace', Number(index), at.x, at.y).classList.add('drawn-slot')
-  }
-
-  /*
-   * The flame and the arrow. Two elements each: the dark shape vanilla's
-   * background sprite paints, and the lit part drawn over it. The lit part is
-   * CLIPPED rather than resized -- a 14px-tall flame scaled to 4px is a
-   * squashed flame, where vanilla shows the bottom 4 pixels of a full one.
-   */
-  const gauge = (cls, at) => {
-    const el = document.createElement('div')
-    el.className = `furnace-gauge ${cls}`
-    el.style.left = px(at.x)
-    el.style.top = px(at.y)
-    el.style.width = px(at.w)
-    el.style.height = px(at.h)
-    const fill = document.createElement('div')
-    fill.className = 'gauge-fill'
-    el.appendChild(fill)
-    furnacePanel.appendChild(el)
-    return fill
-  }
-  const flameFill = gauge('furnace-flame', FLAME)
-  const arrowFill = gauge('furnace-arrow', ARROW)
-
-  const furnaceTitle = document.createElement('div')
-  furnaceTitle.className = 'gui-label furnace-title'
-  furnaceTitle.style.top = px(6)
-  furnaceTitle.style.fontSize = `${FONT_PX}px`
-  furnaceTitle.style.color = LABEL_COLOR
-  furnacePanel.appendChild(furnaceTitle)
-  {
-    const el = document.createElement('div')
-    el.className = 'gui-label'
-    el.textContent = 'Inventory'
-    el.style.left = px(8)
-    el.style.top = px(GUI_H - 94)
-    el.style.fontSize = `${FONT_PX}px`
-    el.style.color = LABEL_COLOR
-    furnacePanel.appendChild(el)
-  }
 
   /*
    * THE CHEST PANEL, vanilla's ChestScreen over generic_54: imageHeight is
@@ -1408,22 +957,6 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
   }
   setChestRows(3)
 
-  /**
-   * Paint the two gauges from the open furnace's clocks.
-   *
-   * Cheap on purpose -- two style writes -- because this runs on every tick
-   * while the screen is open, unlike the slot repaint, which rebuilds icons
-   * and only runs when the contents actually change.
-   */
-  const paintGauges = () => {
-    const f = inv.openFurnace
-    const k = f ? litProgress(f) : 0
-    const l = f ? burnProgress(f) : 0
-    // Anchored at the BOTTOM: the flame burns down, not up.
-    flameFill.style.height = `${(k / FLAME.steps) * 100}%`
-    arrowFill.style.width = `${(l / ARROW.steps) * 100}%`
-  }
-
   const paintSlot = (cell, stack) => {
     cell.textContent = ''
     // The hint outline is the slot's own background, so it vanishes the
@@ -1440,49 +973,10 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     }
   }
 
-  /*
-   * SUBTLE: the crafting cells on the HIDDEN panel are painted too. They
-   * address the same `inv.craft.cells`, so leaving them stale means the 3x3
-   * still shows the last 2x2's contents for one frame when it opens -- and
-   * painting hidden DOM costs nothing next to the alternative of tracking
-   * which panel is live.
-   */
   inv.onChange(() => {
     for (const cell of cells) paintSlot(cell.el, inv.stackAt(cell))
     paintSlot(carried, inv.carried)
     carried.classList.toggle('hidden', !inv.carried)
-  })
-
-  /*
-   * THE FURNACES TICK HERE, and they tick whether or not a screen is open.
-   *
-   * `dt` is milliseconds; furnaces.advance converts it to Minecraft's 20 Hz
-   * itself, because noa's tick is 30 Hz and counting engine ticks would make
-   * every number in recipes.js 1.5x wrong.
-   *
-   * Installed from the SCREEN installer rather than from main.js, which is the
-   * one thing here that is not obviously right: a furnace is world state and
-   * main.js is where world state is wired. It is here because main.js is a
-   * shared file with two other agents in it today, and because inventory.js
-   * already owns `inv.furnaces`. Worth moving when the traffic dies down.
-   *
-   * The repaint is split in two on purpose. The gauges are two style writes
-   * and run every tick; the SLOTS rebuild item icons, so they are repainted
-   * only when a smelt actually moved something -- compared by a cheap
-   * signature rather than by trusting the tick count, because a furnace that
-   * is burning changes its clocks 20 times a second and its contents once
-   * every 200.
-   */
-  const slotSignature = (f) => (f ? f.slots.map(x => (x ? `${x.id}x${x.count}` : '-')).join() : '')
-  let lastSignature = ''
-  noa.on('tick', (dt) => {
-    inv.furnaces.advance(dt)
-    if (current !== 'furnace') return
-    paintGauges()
-    const sig = slotSignature(inv.openFurnace)
-    if (sig === lastSignature) return
-    lastSignature = sig
-    inv.emitChange()
   })
 
   // The carried stack follows the pointer, but only while a screen is open:
@@ -1509,23 +1003,16 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     repaint: () => inv.emitChange(),
   })
 
-  let current = null // null | 'inventory' | 'creative' | 'table' | 'furnace'
+  let current = null // null | 'inventory' | 'creative' | 'chest'
 
-  /*
-   * `at` is the furnace's state, and only the furnace screen takes one.
-   *
-   * A second parameter rather than a separate showFurnace(): every rule this
-   * function owns -- pointer lock, the input lock, emptying the crafting grid
-   * on the way out, hiding the tooltip -- applies to the furnace too, and a
-   * parallel entry point is how one of them gets forgotten.
-   */
+  /* `at` is the open chest's view; only the chest screen takes one. */
   const show = (which, at = null) => {
-    if (current === which && (inv.openFurnace === at || inv.openChest === at)) return
+    if (current === which && inv.openChest === at) return
     // A chest closing (or being swapped for another screen) shuts its lid.
     if (inv.openChest && inv.openChest !== at) { const was = inv.openChest; inv.openChest = null; was.onClose?.() }
-    // Leaving a screen empties its crafting grid, exactly as closing a
-    // container in Minecraft does.
-    if (current) inv.clearCraft()
+    // Leaving a screen drops the carried stack, as closing a container in
+    // Minecraft does.
+    if (current) inv.clearCarried()
     current = which
 
     // inv.open is set FIRST because releasing pointer lock below fires
@@ -1533,37 +1020,16 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     // event should open the pause menu.
     inv.open = !!which
     screen.classList.toggle('hidden', which !== 'inventory')
-    tableScreen.classList.toggle('hidden', which !== 'table')
     creativeScreen.classList.toggle('hidden', which !== 'creative')
-    furnaceScreen.classList.toggle('hidden', which !== 'furnace')
     chestScreen.classList.toggle('hidden', which !== 'chest')
-    /*
-     * The furnace KEEPS ITS CONTENTS when you close it -- that is the whole
-     * difference between it and a crafting grid, and it is why clearCraft
-     * above has no furnace equivalent. All that is dropped here is the
-     * REFERENCE, so `openMenu()` goes back to answering the player's own
-     * screen and the burning carries on in inv.furnaces without a screen.
-     */
-    inv.openFurnace = which === 'furnace' ? at : null
     inv.openChest = which === 'chest' ? at : null
     if (which === 'chest') setChestRows(at.size / 9)
-    else if (at) {
-      furnaceTitle.textContent = itemName(itemId(at.kind))
-      paintGauges()
-    }
     if (which === 'creative') creative.opened()
     // A tooltip outlives the screen it was drawn over otherwise: the pointer
     // never leaves the cell, it is the cell that goes away, so no mouseleave
     // ever fires and the box is still sitting there over the world.
     tooltip.hide()
     document.body.classList.toggle('inv-open', inv.open)
-
-    // Set on CLOSE as well as on open. `craft.size` is how the model knows
-    // which container it is part of -- openMenu() reads it to pick between
-    // InventoryMenu and CraftingMenu -- so leaving it at 3 after a table
-    // closes would have the next shift-click use the table's slot ranges
-    // against the player's own screen.
-    inv.setCraftSize(which === 'table' ? 3 : 2)
 
     // Pointer lock and a mouse-driven UI are mutually exclusive; releasing the
     // lock is what brings the cursor back. The world keeps ticking, so the sky
@@ -1612,8 +1078,8 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
   noa.inputs.unbind('alt-fire')
   noa.inputs.bind('alt-fire', 'Mouse3')
   noa.inputs.bind('inventory', 'KeyE')
-  // E CLOSES whichever screen is open, rather than swapping a crafting table
-  // for the inventory. That is Minecraft's behaviour and it is the one a
+  // E CLOSES whichever screen is open, rather than swapping a chest for the
+  // inventory. That is Minecraft's behaviour and it is the one a
   // player's hands already know.
   noa.inputs.down.on('inventory', () => show(current ? null : playerScreen()))
 
@@ -1658,32 +1124,6 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
     show(null)
   }, true)
 
-  /**
-   * Right-clicking a block that has a screen.
-   *
-   * Handed to interact.js rather than hooked from here, because interact.js
-   * owns the right-click and a second listener on the same input would race
-   * it -- the same bug the alt-fire rebind above exists to fix.
-   *
-   * @returns true if the block was consumed, which is interact.js's signal
-   *   not to place anything.
-   */
-  const CRAFTING_TABLE = itemId('crafting_table')
-  const useBlock = (blockId, position) => {
-    if (blockId === CRAFTING_TABLE) { show('table'); return true }
-    /*
-     * A furnace screen is bound to a POSITION, not to a block id: two
-     * furnaces side by side are two separate machines with separate
-     * contents. `furnaces.at` creates the state on first use, which is this
-     * world's stand-in for a block entity -- see the note in furnace.js about
-     * what that costs when a furnace is broken and replaced.
-     */
-    const kind = FURNACE_BLOCKS.get(blockId)
-    if (!kind) return false
-    show('furnace', inv.furnaces.at(position, kind))
-    return true
-  }
-
   const api = {
     /**
      * Open a chest screen over a chestView (chests.js). main.js resolves the
@@ -1691,11 +1131,7 @@ export function installInventoryScreen(noa, inv, inputLock, gamemode = null) {
      * on the view is called when the screen goes away.
      */
     openChest: (view) => show('chest', view),
-    setOpen, useBlock, openCraftingTable: () => show('table'), current: () => current,
-    /** Open a furnace by world position, for the console and the test suite --
-     *  the same path a right-click takes, minus aiming at one. */
-    openFurnace: (position, kind = 'furnace') =>
-      show('furnace', inv.furnaces.at(position, kind)),
+    setOpen, current: () => current,
     /*
      * The picker's handle, for the test suite and the console. Exposed rather
      * than reached through the DOM because "which tab is showing" and "how far

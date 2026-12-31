@@ -134,24 +134,6 @@ test.describe('desktop parity on a phone', () => {
     await waitFrames(page, 2)
   })
 
-  test('a crafting table opens by tap', async () => {
-    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
-    await set('crafting_table', X, Y, Z)
-    await tapWorld([X + 0.3, Y + 0.6, Z + 0.5])
-    await expect.poll(() => page.evaluate(() => window.game.inventoryScreen.current())).toBe('table')
-    await tapEl('#m-close')
-    await expect.poll(() => page.evaluate(() => window.game.inventoryScreen.current())).toBe(null)
-    await set(null, X, Y, Z)
-  })
-
-  test('a furnace opens by tap', async () => {
-    await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
-    await set('furnace', X, Y, Z)
-    await tapWorld([X + 0.3, Y + 0.6, Z + 0.5])
-    await expect.poll(() => page.evaluate(() => window.game.inventoryScreen.current())).toBe('furnace')
-    await set(null, X, Y, Z)
-  })
-
   test('a double chest opens all 54 slots by tap, and fits the screen', async () => {
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
     await page.evaluate(([x, y, z]) => {

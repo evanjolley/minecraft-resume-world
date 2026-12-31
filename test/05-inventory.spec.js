@@ -148,13 +148,6 @@ const itemId = (page, key) => page.evaluate(k => window.game.itemId(k), key)
 
 const armor = (page) => page.evaluate(() => window.game.inventory.armor.map(
   s => (s ? [s.id, s.count] : null)))
-const grid = (page) => page.evaluate(() => window.game.inventory.craft.cells.map(
-  s => (s ? [s.id, s.count] : null)))
-const result = (page) => page.evaluate(() => {
-  const r = window.game.inventory.craft.result
-  return r ? [r.id, r.count] : null
-})
-
 /** Exact inventory state: `[[slot, id, count], ...]`, everything else empty. */
 const setSlots = (page, spec) => page.evaluate((rows) => {
   const inv = window.game.inventory
@@ -163,24 +156,9 @@ const setSlots = (page, spec) => page.evaluate((rows) => {
   inv.emitChange()
 }, spec)
 
-/** Exact crafting grid state. Must run AFTER the screen is open: opening one
- *  calls setCraftSize, which empties the grid onto the floor. */
-const setGrid = (page, spec) => page.evaluate((rows) => {
-  const inv = window.game.inventory
-  inv.craft.cells.fill(null)
-  for (const [i, id, count] of rows) inv.craft.cells[i] = { id, count }
-  inv.refreshResult()
-  inv.emitChange()
-}, spec)
-
 const openInventory = async (page) => {
   await page.keyboard.press('KeyE')
   await expect(page.locator('#inventory')).toBeVisible()
-}
-
-const openTable = async (page) => {
-  await page.evaluate(() => window.game.inventory.screen.openCraftingTable())
-  await expect(page.locator('#crafting')).toBeVisible()
 }
 
 /*
@@ -220,9 +198,7 @@ test.describe('shift-click', () => {
       const inv = window.game.inventory
       inv.armor.fill(null)
       inv.offhand.fill(null)
-      inv.craft.cells.fill(null)
       inv.carried = null
-      inv.refreshResult()
       inv.emitChange()
     })
   })
@@ -310,88 +286,6 @@ test.describe('shift-click', () => {
     expect((await slots(page))[9]).toEqual([ID.dirt, 12])
   })
 
-  test('the crafting grid empties into the inventory', async ({ page }) => {
-    await openInventory(page)
-    await setSlots(page, [])
-    await setGrid(page, [[0, ID.dirt, 5]])
-
-    await shiftClick(page, areaCell(page, '#inv-panel', 'craft', 0))
-
-    expect((await slots(page))[9]).toEqual([ID.dirt, 5])
-    expect(await grid(page)).toEqual(nulls(4))
-  })
-
-  test('a crafted result fills the hotbar from the RIGHT-hand end', async ({ page }) => {
-    /*
-     * The result slot is the only one that passes reverseDirection = true --
-     * moveItemStackTo(stack, 9, 45, true) -- so it walks container 44 down to
-     * 9, and container 44 is inventory slot 8: the LAST hotbar slot.
-     *
-     * The wiki attributes the backwards walk to "an external inventory is
-     * open". It is not about the screen at all, it is about the slot, and it
-     * happens in the player's own inventory too, which is what this proves.
-     */
-    const log = await itemId(page, 'oak_log')
-    await setSlots(page, [])
-    await openInventory(page)
-    await setGrid(page, [[0, log, 1]])
-    expect(await result(page)).toEqual([ID.planks, 4])
-
-    await shiftClick(page, areaCell(page, '#inv-panel', 'result', 0))
-
-    const s = await slots(page)
-    expect(s[8]).toEqual([ID.planks, 4])
-    expect(s[9]).toBeNull()
-    expect(s[0]).toBeNull()
-  })
-
-  test('shift-clicking the result crafts repeatedly until the grid runs out', async ({ page }) => {
-    // The loop lives in doClick, not in the crafting code: quickMoveStack is
-    // called again for as long as the slot refills with the same item. Five
-    // logs is five crafts of four planks without a single extra click.
-    const log = await itemId(page, 'oak_log')
-    await setSlots(page, [])
-    await openInventory(page)
-    await setGrid(page, [[0, log, 5]])
-
-    await shiftClick(page, areaCell(page, '#inv-panel', 'result', 0))
-
-    expect((await slots(page))[8]).toEqual([ID.planks, 20])
-    expect(await grid(page)).toEqual(nulls(4))
-    expect(await result(page)).toBeNull()
-  })
-
-  test('repeated crafting stops on the craft the inventory cannot hold', async ({ page }) => {
-    /*
-     * The stopping point, which is the part a hand-written "craft while there
-     * is room" loop gets wrong.
-     *
-     * Every slot is full except slot 8, which has room for exactly 2 planks.
-     * Vanilla performs ONE craft: it merges 2, and the other 2 -- which fit
-     * nowhere -- are thrown on the floor by `player.drop(itemstack1, false)`.
-     * Then the loop goes round once more, finds nowhere at all for the next
-     * four, and stops without spending a second log.
-     *
-     * So: one log gone, two left, and the ingredients for the planks that
-     * landed on the floor are gone with it. The wiki's "moves it straight to
-     * the inventory" has no room for any of that.
-     */
-    const log = await itemId(page, 'oak_log')
-    await openInventory(page)
-    await page.evaluate(([cobble, planks]) => {
-      const inv = window.game.inventory
-      for (let i = 0; i < 36; i++) inv.slots[i] = { id: cobble, count: 64 }
-      inv.slots[8] = { id: planks, count: 62 }
-      inv.emitChange()
-    }, [ID.cobblestone, ID.planks])
-    await setGrid(page, [[0, log, 3]])
-
-    await shiftClick(page, areaCell(page, '#inv-panel', 'result', 0))
-
-    expect((await slots(page))[8]).toEqual([ID.planks, 64])
-    expect(await grid(page)).toEqual([[log, 2], null, null, null])
-  })
-
   test('an armor piece lands in its own slot, not the first free one', async ({ page }) => {
     // moveItemStackTo(stack, i, i + 1, false) -- a range of exactly one slot,
     // chosen by the item. Slot 9 is free and stays free.
@@ -453,54 +347,6 @@ test.describe('shift-click', () => {
 
     expect(await armor(page)).toEqual(nulls(4))
     expect((await slots(page))[9]).toEqual([helmet, 1])
-  })
-
-  test('at a crafting table an inventory stack loads the GRID, not the hotbar', async ({ page }) => {
-    /*
-     * THE WIKI IS WRONG ABOUT THIS ONE. It says shift-clicking "immediately
-     * moves it between the inventory and the hotbar". CraftingMenu tries
-     * moveItemStackTo(stack, 1, 10, false) FIRST, and the hotbar<->grid swap
-     * is only the fallback for when all nine cells are occupied.
-     *
-     * Identical in the 1.20.1 and 1.21.1 sources, so it is not a version
-     * quirk that the wiki is merely behind on.
-     */
-    await openTable(page)
-    await setSlots(page, [[0, ID.cobblestone, 10]])
-
-    await shiftClick(page, mainCell(page, '#craft-panel', 0))
-
-    expect(await grid(page)).toEqual([[ID.cobblestone, 10], ...nulls(8)])
-    expect((await slots(page))[0]).toBeNull()
-  })
-
-  test('at a crafting table a full grid falls back to the hotbar swap', async ({ page }) => {
-    // Nine cells of dirt: nothing to merge cobblestone into and nowhere to
-    // put it, so moveItemStackTo(1, 10) returns false and the hotbar slot
-    // takes the second branch, containers 10-37, i.e. inventory slot 9.
-    await openTable(page)
-    await setSlots(page, [[0, ID.cobblestone, 10]])
-    await setGrid(page, Array.from({ length: 9 }, (_, i) => [i, ID.dirt, 1]))
-
-    await shiftClick(page, mainCell(page, '#craft-panel', 0))
-
-    expect((await slots(page))[9]).toEqual([ID.cobblestone, 10])
-    expect(await grid(page)).toEqual(Array.from({ length: 9 }, () => [ID.dirt, 1]))
-  })
-
-  test('the crafting table result crafts repeatedly into the far hotbar slot too', async ({ page }) => {
-    // Same rule, different ranges: CraftingMenu reverses over containers
-    // 10-46, whose last entry is inventory slot 8. Proving it separately is
-    // the point -- the two menus have different numbers for the same slot.
-    const log = await itemId(page, 'oak_log')
-    await setSlots(page, [])
-    await openTable(page)
-    await setGrid(page, [[4, log, 3]])
-
-    await shiftClick(page, areaCell(page, '#craft-panel', 'result', 0))
-
-    expect((await slots(page))[8]).toEqual([ID.planks, 12])
-    expect(await grid(page)).toEqual(nulls(9))
   })
 
   test('shift-clicking an empty slot does nothing at all', async ({ page }) => {

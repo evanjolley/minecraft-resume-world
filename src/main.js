@@ -56,7 +56,6 @@ import { installWeather } from './weather.js'
 import { installItemEntities } from './itemEntity.js'
 import { installBeams } from './beam.js'
 import { installBuckets } from './bucket.js'
-import { installFurnaceDrops } from './furnace.js'
 import { installMobs } from './mobs.js'
 import { installFood } from './food.js'
 import { installHighlightStyle } from './highlight.js'
@@ -556,8 +555,8 @@ const authority = createAuthority({
 const entityAim = { targeted: () => null }
 
 const interaction = installInteraction(noa, inventory,
-  // useBlock is a thunk because inventoryScreen is declared further down; it
-  // only ever runs on a right-click, long after everything is constructed.
+  // useBlock only ever runs on a right-click, long after everything below
+  // is constructed.
   /*
    * ...and the SECOND thing a right-click can open is a sign.
    *
@@ -569,23 +568,21 @@ const interaction = installInteraction(noa, inventory,
    * clause here rather than a second listener on alt-fire, which would race
    * interact.js exactly as inventory.js's own note warns.
    *
-   * AND THE RULE FOR WHEN IT MAY NOT FIRE. Opening a crafting table is not
+   * AND THE RULE FOR WHEN IT MAY NOT FIRE. Opening a chest is not
    * building, which is why interact.js asks `useBlock` BEFORE it asks the
    * authority for `mayBuild`. Editing a sign IS building -- it writes text
    * into the world -- so this clause asks for the permission the surrounding
    * code has not asked for yet. Adventure and spectator right-click a sign and
    * read it, which is vanilla's behaviour and this world's rule stated once.
    *
-   * Order matters only in that `inventoryScreen.useBlock` gets first refusal;
-   * no id is both a sign and a furnace, so the || is a sequence and not a
+   * No id is two of these at once, so the || is a sequence and not a
    * priority.
    */
   {
     crack, held, swing, inputLock,
     entityTargeted: () => entityAim.targeted() !== null,
-    useBlock: (id, pos) => inventoryScreen.useBlock(id, pos)
-      // A hub travel sign is a door, not text to edit: it goes first.
-      || useTravelSign(pos)
+    // A hub travel sign is a door, not text to edit: it goes first.
+    useBlock: (id, pos) => useTravelSign(pos)
       // The climb's Easy and Hard signs and its checkpoint anchors.
       || (climbRun?.use(pos) ?? false)
       // Fence gates and wooden trapdoors open and close (blocks.js part 3).
@@ -698,21 +695,12 @@ const weather = installWeather(noa, { sky, authority, sounds })
 const drops = installItemEntities(noa, { inventory, authority, sounds, inputLock })
 
 /*
- * Buckets, and a furnace that stops haunting its own coordinate.
- *
- * Both hang off block CHANGES rather than off the inventory, which is why
- * they are wired here together and after `drops`:
- *
- *   installBuckets    right-click, its own fluid raycast, and two calls to
- *                     requestBlockChange. It reads the inputLock rather than
- *                     being ordered against interact.js -- see the note there.
- *   installFurnaceDrops  subscribes to authority.onBlockDestroyed, which is
- *                     new and is the general "this coordinate is gone" event.
- *                     `drops.popResource` is the same scatter a broken block's
- *                     own drop uses, so a furnace's contents land like ore.
+ * Buckets, and a chest that spills its contents when broken. Both hang off
+ * block CHANGES, so they are wired after `drops`: installChestDrops
+ * subscribes to authority.onBlockDestroyed, and `drops.popResource` is the
+ * scatter a broken block's own drop uses.
  */
 const buckets = installBuckets(noa, { inventory, authority, inputLock })
-installFurnaceDrops(inventory.furnaces, authority, drops.popResource)
 installChestDrops(inventory.chests, authority, drops.popResource, isChestId)
 
 /*

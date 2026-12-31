@@ -132,18 +132,12 @@ test.describe('the production build serves every file it asks for', () => {
     })
 
 
-    // Containers: crafting table, chest, furnace, then the creative picker.
-    await page.evaluate(() => window.game.inventory.screen.openCraftingTable())
-    await frames(page, 10)
-    await page.keyboard.press('Escape')
+    // Containers: chest, then the creative picker.
     await page.evaluate(() => {
       const { noa, game } = window
       noa.setBlock(game.ids.chest, 3, 200, 0)
       game.inventory.screen.openChestAt([3, 200, 0])
     })
-    await frames(page, 10)
-    await page.keyboard.press('Escape')
-    await page.evaluate(() => window.game.inventoryScreen.openFurnace([5, 200, 0], 'furnace'))
     await frames(page, 10)
     await page.keyboard.press('Escape')
     await page.evaluate(() => window.game.authority.requestGamemode('creative'))

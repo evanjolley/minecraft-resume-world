@@ -41,7 +41,7 @@ import { paintingEntries, registerPainting, clearPainting } from './paintingArt.
  * is part of the chunk the first time it is meshed: no setBlock storm at
  * boot, no item drops, no fluid ticks, no second mesh.
  *
- * TILE DATA (sign text, which painting hangs where, furnace contents) is
+ * TILE DATA (sign text, which painting hangs where, chest contents) is
  * saved per world as `tiles`; see "Tile data" below. NOT saved: AI Evan's
  * position, which resets to the door on every visit on purpose.
  *
@@ -327,12 +327,11 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       if (i < 0 || j < 0 || k < 0 || i >= data.shape[0] || j >= data.shape[1] || k >= data.shape[2]) continue
       if (data.get(i, j, k) !== e.was) {
         // The landscape moved under this edit. It describes nothing now, and
-        // neither does any sign text, painting or furnace restored onto it.
+        // neither does any sign text, painting or chest restored onto it.
         list.delete(pos)
         set.delete(pos)
         if (signTextAt(e.x, e.y, e.z) && !baselineSigns.has(pos)) clearSignText(e.x, e.y, e.z)
         if (paintingEntries().some(([k]) => k === pos)) clearPainting(e.x, e.y, e.z)
-        furnaces?.forget([e.x, e.y, e.z])
         chests?.forget([e.x, e.y, e.z])
         dropped++
         dirty = true
@@ -350,11 +349,11 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
   let collectState = () => lastSnapshot
 
   /* ------------------------------------------------------------------ *
-   * Tile data: sign text, paintings, furnace contents
+   * Tile data: sign text, paintings, chest contents
    * ------------------------------------------------------------------ *
    *
    * A voxel is an integer, so what a block HOLDS lives in side tables keyed
-   * by coordinate (signText.js, paintingArt.js, furnace.js). The overlay
+   * by coordinate (signText.js, paintingArt.js, chests.js). The overlay
    * restores the blocks without going through setBlock, so those tables have
    * to be restored separately or a saved sign comes back blank and a placed
    * painting comes back with no picture.
@@ -364,7 +363,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
    * changed is saved:
    *
    *   - anything at a coordinate the visitor edited (a sign they placed, a
-   *     painting they hung, a furnace they built), and
+   *     painting they hung, a chest they filled), and
    *   - a build's sign whose text they rewrote, found by comparing with the
    *     baseline the builds produced at boot, and
    *   - a TOMBSTONE for a build's sign or painting the visitor removed, so it
@@ -373,7 +372,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
    * Restored only where it still makes sense: an entry whose block edit was
    * dropped because the landscape moved (see the header) is dropped with it.
    */
-  let furnaces = null
   let chests = null
   let baselineSigns = new Map()
   let baselinePaintings = new Set()
@@ -421,18 +419,13 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       ...[...baselineSigns.keys()].filter((k) => !live.has(k)).map((k) => ['sign', ...parsePos(k)]),
       ...[...baselinePaintings].filter((k) => !hungNow.has(k)).map((k) => ['painting', ...parsePos(k)]),
     ]
-    const ovens = []
-    for (const { pos, f } of furnaces?.all() ?? []) {
-      if (!f.slots.some(Boolean) && f.burn <= 0) continue
-      ovens.push([...parsePos(pos), f.kind, f.slots.map(stackOut), f.burn, f.burnTotal, f.cook, f.cookTotal])
-    }
     // Chests: [x, y, z, [27 stacks]], only the ones holding something.
     const boxes = []
     for (const { pos, c } of chests?.all() ?? []) {
       if (!c.slots.some(Boolean)) continue
       boxes.push([...parsePos(pos), c.slots.map(stackOut)])
     }
-    return { signs, paintings, furnaces: ovens, chests: boxes, cleared }
+    return { signs, paintings, chests: boxes, cleared }
   }
 
   function restoreTiles(dim) {
@@ -453,16 +446,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     for (const [x, y, z, facing, name] of t.paintings ?? []) {
       if (!edited(dim, posKey(x, y, z))) continue
       try { registerPainting(x, y, z, facing, name); n++ } catch { /* that art no longer exists */ }
-    }
-    for (const [x, y, z, kind, slots, burn, burnTotal, cook, cookTotal] of t.furnaces ?? []) {
-      if (!furnaces) break
-      const k = posKey(x, y, z)
-      if (!edited(dim, k) && !String(keyOf.get(getVoxelID(x, y, z, ids)) ?? '').includes('furnace')) continue
-      const f = furnaces.at([x, y, z], kind)
-      f.slots = (slots ?? []).slice(0, 3).map(stackIn)
-      while (f.slots.length < 3) f.slots.push(null)
-      Object.assign(f, { burn: burn ?? 0, burnTotal: burnTotal ?? 0, cook: cook ?? 0, cookTotal: cookTotal ?? f.cookTotal })
-      n++
     }
     for (const [x, y, z, slots] of t.chests ?? []) {
       if (!chests) break
@@ -499,7 +482,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
   /*
    * SKIP THE 4 S SAVE WHEN NOTHING CHANGED. Block edits and the inventory
    * raise `dirty`; everything else a save carries (position, look, game mode,
-   * sign text, furnace and chest contents) is compared as a string of the
+   * sign text and chest contents) is compared as a string of the
    * live state and this world's tiles, without the clock. That costs a small
    * fraction of buildSave (no walk over every edit) and no IndexedDB write.
    * The time of day alone does not count: a standing player would otherwise
@@ -579,7 +562,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
    * @returns {{ restored: boolean }}
    */
   function attach({ inventory, sky, authority, dimensions, teleport, spawn, playerEntity, camera, placeOverride = null }) {
-    furnaces = inventory.furnaces ?? null
     chests = inventory.chests ?? null
     // What the builds wrote, before the visitor or the save touches anything.
     captureBaseline()
