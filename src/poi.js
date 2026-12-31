@@ -64,10 +64,10 @@ export const POIS = [
   },
   {
     id: 'harvard', name: 'Science Center', label: 'Harvard',
-    size: { w: 200, d: 195 }, biome: 'forest',
+    size: { w: 306, d: 195 }, biome: 'forest',
     load: () => import('./builds/poi/harvard.js'),
     // at the Harvard Yard gate, looking north across Tanner Fountain
-    spawn: { x: 93, z: 152, facing: 180 },
+    spawn: { x: 199, z: 152, facing: 180 },
   },
   {
     id: 'bilibili', name: 'Bilibili', label: 'Shanghai',

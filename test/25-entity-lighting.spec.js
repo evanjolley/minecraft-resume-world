@@ -71,7 +71,9 @@ const atTime = async (page, t) => {
  * the rig that moves, not the assertion. Open sky, nothing lit within 15.
  */
 const DARK_PLAYER = [HUB.spawnX + 20.5, SURFACE_Y, HUB.spawnZ + 9.5]
-const DARK_EVAN = [HUB.spawnX - 29.5, SURFACE_Y, HUB.spawnZ + 0.5]
+// Evan moved 10 south (2026-12-30): the hub's west path lanterns at
+// x -24 and -32, z +-3 reached his old spot at light 4.
+const DARK_EVAN = [HUB.spawnX - 29.5, SURFACE_Y, HUB.spawnZ + 10.5]
 
 async function stageInTheDark(page) {
   await page.evaluate((at) => {

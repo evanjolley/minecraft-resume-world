@@ -54,6 +54,35 @@ Vanilla, for reference, has no 2×3 **or** 3×2 variant. Its sizes are 1×1, 1×
 2×1, 2×2, 3×3, 3×4, 4×2, 4×3 and 4×4. Custom paintings are not restricted to
 that table, which is most of the point of having them.
 
+## Slots waiting for art
+
+Every POI has a framed, lit wall section waiting for one of Evan's own
+pictures (never stock or someone else's photo). The frame and its lamps are
+always built. The picture and its caption are hung by `paintingSlot()` in
+`src/builds/kit.js`, and only when a row with the slot's name is in
+`CUSTOM_PAINTINGS`. With no row, nothing hangs and nothing breaks.
+
+To fill one, drop the image in `paintings-src/`, add a row with the name and
+size below, and run `npm run paintings`. The row's `title` becomes the caption
+sign under the picture (wrapped to 15 characters a line). If the row's size
+does not match the slot, the build throws and says so.
+
+| POI | name | size (w x h) | aspect | where |
+| --- | --- | --- | --- | --- |
+| bilibili | `bilibili_video` (hung) | 5 x 3 | 5:3, a 16:9 frame crops 6% | studio, on the accent wall above the desk, pink frame, seen through the screen opening from the walk in |
+| harvard | `harvard_science_center` | 5 x 3 | 5:3 landscape | lecture hall, as the slide on the projection screen behind the stage; caption on the chalkboard |
+| nologo-ny | `nologo_ny` | 3 x 2 | 3:2 landscape | office floor (y 15), north brick wall between the benching desks, dark oak frame |
+| patronus-sf | `patronus_sf` | 3 x 2 | 3:2 landscape | office, east wall facing into the room between the two desk rows, oak frame |
+| the-climb | `the_climb` | 3 x 2 | 3:2 landscape | start, a short cobblestone wall left of the walk in; no caption, this POI has no signs |
+
+The hub has no slot. Its signs and paths are the whole of it, and a picture
+there would compete with the arrival view.
+
+Plot-local cells, bottom-left as the viewer sees it, for anyone moving one:
+bilibili `[46, 10, 11]` south, harvard `[125 + 106, 8, 42]` west (Science
+Center frame + DX), nologo-ny `[51, 16, 13]` south, patronus-sf `[74, 31, 37]`
+west, the-climb `[2, 1, 5]` west.
+
 ## Source formats are a mess, on purpose
 
 `millardnorth4.jpg` is an AVIF file. Nothing in its name says so, a browser

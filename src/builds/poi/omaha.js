@@ -31,7 +31,7 @@
  * Interiors past the commons are defaults (no public floor plan exists; see
  * docs/QUESTIONS-FOR-EVAN.md).
  */
-import { wallSign, tree } from '../kit.js'
+import { wallSign, tree, streetLamp } from '../kit.js'
 import { hangPainting } from '../../paintingArt.js'
 
 /* Ground: y = -1 is the top solid block (grass), feet stand at y = 0. */
@@ -245,6 +245,22 @@ function landscape(s) {
     if (z > lz0 - 4 && z < lz1 + 4) continue
     if (z > 195 && x > 38) continue
     tree(s, x, z, rnd() < 0.3 ? { log: 'birch_log', leaves: 'birch_leaves' } : undefined)
+  }
+  nightLights(s, lz0, lz1, lx0, lx1)
+}
+
+/** Street lights on 144th St, lamps round the drop-off loop and along the
+ *  front sidewalk, so the walk from the arrival to the doors reads at night. */
+function nightLights(s, lz0, lz1, lx0, lx1) {
+  const Z = meta.size.z - 1
+  const post = { post: 'andesite_wall', head: 'lantern', h: 4 }
+  for (let z = 4; z <= Z - 2; z += 13) if (Math.abs(z - 122) > 4) streetLamp(s, 11, z, post) // not in the arrival view
+  // the arrival (spawn x 5, z 122) gets a pair either side of its view
+  for (const z of [116, 128]) streetLamp(s, 11, z, post)
+  for (const z of [lz0 + 7, lz1 - 7]) { streetLamp(s, lx0 + 7, z, post); streetLamp(s, lx1 - 7, z, post) }
+  for (let z = NORTH[0]; z <= SOUTH[1]; z += 12) {
+    if (z >= PAV[0] - 2 && z <= PAV[1] + 2) continue
+    streetLamp(s, FRONT - 3, z, { ...post, h: 3 })
   }
 }
 
@@ -508,10 +524,14 @@ function stadium(s) {
     s.box([x - 1, 23, z], [x + 1, 24, z], P.lamp)
   }
   // scoreboard at the west end
+  // a cabinet three deep, not a sheet: grey case, black face toward the
+  // field, two lit digit panels and a lamp row that reads at night
+  s.box([x1 + 2, 3, z0 + 17], [x1 + 4, 10, z0 + 32], 'light_gray_concrete')
   s.box([x1 + 2, 4, z0 + 18], [x1 + 2, 9, z0 + 31], 'black_concrete')
-  s.pillar(x1 + 2, z0 + 20, 0, 3, 'light_gray_concrete')
-  s.pillar(x1 + 2, z0 + 29, 0, 3, 'light_gray_concrete')
-  s.box([x1 + 1, 9, z0 + 18], [x1 + 1, 9, z0 + 31], 'blue_concrete')
+  for (const zc of [z0 + 20, z0 + 27]) s.box([x1 + 2, 5, zc], [x1 + 2, 7, zc + 2], 'ochre_froglight')
+  for (let z = z0 + 18; z <= z0 + 31; z += 3) s.set(x1 + 2, 9, z, P.lamp)
+  for (const z of [z0 + 20, z0 + 29]) s.box([x1 + 3, 0, z], [x1 + 3, 2, z], 'light_gray_concrete')
+  s.box([x1 + 1, 10, z0 + 17], [x1 + 1, 10, z0 + 32], 'blue_concrete')
   // walk from the building down to the stadium
   s.rect([FRONT - 3, SOUTH[1] + 1], [FRONT - 1, z0 - 1], -1, P.walk)
 }

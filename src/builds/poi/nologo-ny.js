@@ -28,7 +28,7 @@
  * One name plaque, at the portico, in the place a building directory goes.
  * Nothing about clients, factories or margins.
  */
-import { wallSign, tree } from '../kit.js'
+import { wallSign, tree, paintingSlot } from '../kit.js'
 
 /* ---------------------------------------------------------------- layout */
 
@@ -430,6 +430,13 @@ function office(s) {
   // The kitchen counter, Mercer side.
   s.box([80, y, 47], [90, y, 47], 'smooth_quartz')
   s.set(82, y + 1, 47, 'barrel'); s.set(86, y + 1, 47, 'barrel')
+  // A picture slot on the plain brick of the north wall, between the
+  // monitors of the benching rows (x 49..51 has none) and under a ceiling
+  // lamp: a dark oak frame, sea lanterns either side, the caption under it.
+  // Evan's picture hangs only once 'nologo_ny' is a row in src/paintings.js.
+  s.box([48, y, 12], [52, y + 2, 12], 'dark_oak_planks')
+  for (const x of [47, 53]) s.set(x, y + 2, 12, 'sea_lantern')
+  paintingSlot(s, { name: 'nologo_ny', w: 3, h: 2, at: [51, y + 1, 13], facing: 'south', sign: [50, y, 13] })
   // A sofa and plants by the west windows.
   s.box([90, y, 28], [90, y, 33], 'light_gray_wool')
   for (const [px, pz] of [[85, 25], [85, 36], [36, 46], [36, 24]]) {
@@ -545,6 +552,12 @@ function streetFurniture(s) {
     s.set(x + 2 * dx, 5, z + 2 * dz, 'glowstone')
   }
   lamp(31, 53, -1, 0); lamp(31, 8, -1, 0); lamp(9, 53, 1, 0); lamp(96, 53, 1, 0); lamp(31, 78, 0, -1)
+  // and down the blocks between them, about every fifteen blocks, so no
+  // stretch of sidewalk falls dark at night
+  for (const z of [23, 38]) { lamp(31, z, -1, 0); lamp(9, z, 1, 0); lamp(96, z, 1, 0) }
+  lamp(9, 8, 1, 0); lamp(96, 8, 1, 0)
+  for (const x of [46, 58, 88]) lamp(x, 52, 0, 1)
+  for (const x of [48, 68, 88]) lamp(x, 78, 0, -1)
   // Citi Bike dock on the Houston sidewalk: a kiosk and eight bikes.
   s.box([68, -1, 53], [79, -1, 54], 'light_gray_concrete')
   s.pillar(68, 54, 0, 1, 'light_blue_concrete')

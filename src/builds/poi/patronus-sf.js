@@ -29,7 +29,7 @@
  * east (low x), Post along x on the north (low z), and Market cuts the
  * corner diagonally to the south-east, meeting both at the flatiron tip.
  */
-import { wallSign, tree } from '../kit.js'
+import { wallSign, tree, streetLamp, paintingSlot } from '../kit.js'
 
 const W = 130, D = 120
 // Streets.
@@ -309,6 +309,13 @@ function office(s) {
   for (let z = 44; z <= 47; z++) for (let yy = y; yy <= y + 2; yy++) {
     s.set(OX0 + 1, yy, z, hash(1, yy, z) < 0.5 ? 'black_concrete' : (yy === y ? 'lime_concrete' : 'light_blue_concrete'))
   }
+  // A picture slot on the east wall facing into the room, between the
+  // ends of the two desk rows: an oak frame, sea lanterns either side and
+  // the caption under it. Evan's picture hangs only once 'patronus_sf' is a
+  // row in src/paintings.js.
+  s.box([OX0, y, 36], [OX0, y + 2, 40], 'stripped_oak_wood')
+  for (const z of [35, 41]) s.set(OX0, y + 2, z, 'sea_lantern')
+  paintingSlot(s, { name: 'patronus_sf', w: 3, h: 2, at: [OX0 + 1, y + 1, 37], facing: 'west', sign: [OX0 + 1, y, 38] })
   // Kitchen: a quartz counter with the cold brew (a barrel) on it.
   s.box([OX0 + 2, y, OZ1 - 1], [OX0 + 10, y, OZ1 - 1], 'smooth_quartz')
   s.set(OX0 + 4, y + 1, OZ1 - 1, 'barrel'); s.set(OX0 + 7, y + 1, OZ1 - 1, 'barrel')
@@ -375,6 +382,10 @@ function plaza(s) {
   // London planes round the octagon, and along Market.
   for (const [x, z] of [[47, 28], [65, 28], [66, 43], [47, 44], [56, 25], [60, 46]]) {
     if (t(x, z) > 2) tree(s, x, z, { log: 'birch_log', leaves: 'oak_leaves' })
+  }
+  // Plaza lights: low dark posts with cool heads round the octagon's rim.
+  for (const [x, z] of [[46, 34], [66, 34], [49, 27], [63, 27], [50, 40], [62, 39]]) {
+    streetLamp(s, x, z, { post: 'polished_blackstone_wall', head: 'sea_lantern', h: 3 })
   }
   // Two low glass storefronts along the plaza's Post edge. Glass on the
   // street face AND the ends, a thin slab roof: they used to be a solid
@@ -461,6 +472,11 @@ function context(s) {
     if (z >= D - 1 || z < 0) continue
     if (i % 2) tree(s, x, z, { log: 'birch_log', leaves: 'oak_leaves' })
     else { s.pillar(x, z, 0, 6, 'polished_deepslate'); s.set(x, 7, z, 'glowstone') }
+  }
+  // The same posts down both Post St. sidewalks, so the arrival walk is lit.
+  for (const [x, z] of [[36, 9], [52, 9], [68, 9], [84, 9], [100, 9], [36, 22], [52, 22], [68, 22],
+    [84, 22], [100, 22], [29, 26], [29, 9]]) {
+    s.pillar(x, z, 0, 6, 'polished_deepslate'); s.set(x, 7, z, 'glowstone')
   }
 }
 

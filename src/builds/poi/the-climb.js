@@ -52,6 +52,7 @@
  * summarised in docs/pois/the-climb.md.
  */
 import { wordRows, wordWidth } from '../lettering.js'
+import { streetLamp, paintingSlot } from '../kit.js'
 
 export const SIZE = { w: 74, d: 76 }
 export const meta = {
@@ -82,7 +83,7 @@ export const STAGES = [
   { n: 4, name: 'Piano', quad: 'D',
     top: 'polished_blackstone', trim: 'white_concrete', pads: ['white_concrete', 'black_concrete'], lamp: 'sea_lantern' },
   { n: 5, name: 'Podcasts', quad: 'A',
-    top: 'gray_concrete', trim: 'black_concrete', pads: ['gray_wool', 'black_concrete'], lamp: 'redstone_lamp' },
+    top: 'gray_concrete', trim: 'black_concrete', pads: ['gray_wool', 'black_concrete'], lamp: 'ochre_froglight' },
   { n: 6, name: 'Hiking', quad: 'B',
     top: 'moss_block', trim: 'coarse_dirt', pads: ['stone', 'andesite', 'mossy_cobblestone'], lamp: 'glowstone' },
   { n: 7, name: 'Football', quad: 'C',
@@ -506,6 +507,8 @@ function start(s) {
   s.rect([r.x0 + 1, r.z0 + 1], [r.x1 - 1, r.z1 - 1], -1, 'planks')
   s.set(r.x0 + 2, -1, r.z0 + 2, 'glowstone')
   s.rect([4, 0], [r.x1, r.z0 - 1], -1, 'gravel')
+  // Lanterns on posts either side of the walk in, at the start pad.
+  for (const x of [3, r.x1 + 1]) streetLamp(s, x, r.z0 - 1)
 
   /* THE NAME PLAQUE, the only words here: block letters on a cobblestone
    * wall north of the course, read from the arrival facing +z, where +x is
@@ -516,6 +519,17 @@ function start(s) {
   s.box([x0 - 1, 8, z + 1], [x0 + w, 8, z + 1], 'mossy_cobblestone')
   s.pattern({ at: [x0, 2, z], plane: 'xy', legend: { '#': 'gold_block' }, rows: wordRows(text) })
   s.set(x0 - 1, 1, z, 'glowstone'); s.set(x0 + w, 1, z, 'glowstone')
+
+  /* A PICTURE SLOT on the left of the walk in, facing it (+x): a short
+   * cobblestone wall with glowstone at each end of its cap, like the plaque.
+   * Evan's picture hangs only once 'the_climb' is a row in src/paintings.js.
+   * No caption: this POI has no signs (header). */
+  for (let pz = 4; pz <= 8; pz++) {
+    s.set(1, 0, pz, 'mossy_cobblestone')
+    s.box([1, 1, pz], [1, 2, pz], 'cobblestone')
+    s.set(1, 3, pz, pz === 4 || pz === 8 ? 'glowstone' : 'mossy_cobblestone')
+  }
+  paintingSlot(s, { name: 'the_climb', w: 3, h: 2, at: [2, 1, 5], facing: 'west' })
 }
 
 /* ====================================================================== *
@@ -587,7 +601,7 @@ function setPieces(s) {
     s.box([x - 1, H + 4, z - 1], [x + 1, H + 7, z + 1], 'gray_concrete')
     s.box([x - 1, H + 8, z], [x + 1, H + 8, z], 'gray_concrete')
     s.set(x, H + 5, z - 2, 'black_stained_glass')
-    s.set(x + 1, H, z + 2, 'redstone_lamp'); s.set(x + 1, H + 1, z + 2, 'red_concrete')
+    s.set(x + 1, H, z + 2, 'ochre_froglight'); s.set(x + 1, H + 1, z + 2, 'red_concrete')
   }
 
   /* 6. HIKING: spruce, rock and dry grass. */
