@@ -1,8 +1,8 @@
-import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
-import { Texture } from '@babylonjs/core/Materials/Textures/texture'
-import { Color3 } from '@babylonjs/core/Maths/math.color'
-import { Mesh } from '@babylonjs/core/Meshes/mesh'
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
+import { Color3 } from '@babylonjs/core/Maths/math.color.js'
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { SIGN_GEOMETRY } from './blockMeshes.js'
 import { isSignId, isWallSign, isHangingSign, signNormal } from './blocks.js'
 

@@ -1,7 +1,7 @@
-import { Texture } from '@babylonjs/core/Materials/Textures/texture'
-import { Color3 } from '@babylonjs/core/Maths/math.color'
-import { Mesh } from '@babylonjs/core/Meshes/mesh'
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
+import { Color3 } from '@babylonjs/core/Maths/math.color.js'
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { PAINTINGS, artUrl, CUSTOM_PX_PER_BLOCK } from './paintings.js'
 import {
   isPaintingId, paintingNormal, PAINTING_WALL, PAINTING_KEYS, PAINTING_DEPTH,
