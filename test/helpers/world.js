@@ -611,6 +611,9 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
    */
   await page.evaluate(async () => (await window.__src('menu.js')).cancelPersistentLock?.())
     .catch(() => {})
+  /* The climb's run (mode, checkpoint) is in localStorage; a fresh visitor
+   * has none (src/climbRun.js). */
+  await page.evaluate(() => window.game.climb?._reset?.()).catch(() => {})
 
   if (home === 'overworld') await leaveWorld(page)
   else if (await page.evaluate(() => window.game.dimensions.active) !== home) {

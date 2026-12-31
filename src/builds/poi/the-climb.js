@@ -5,10 +5,12 @@
  * Research and the stage list: docs/pois/the-climb.md. This replaces
  * src/builds/ch6-the-climb.js for the hub-and-spoke world and keeps its
  * architecture, which was measured and tested: floating islands round a
- * central mast, every jump of a stage made OVER the island it starts from,
- * with water let into the island under the route, so a miss costs one stage
- * and no health. The islands spiral twice round the mast (quadrants A B C D,
- * then A B C D again, 28 blocks higher).
+ * central mast, every jump of a stage made OVER the island it starts from.
+ * There is nothing under the route to catch you: a miss is caught by
+ * src/climbRun.js instead, which puts you back at your checkpoint (easy
+ * mode) or at the start (hard mode) before you land, so a miss costs time
+ * and never health. The islands spiral twice round the mast (quadrants A B
+ * C D, then A B C D again, 28 blocks higher).
  *
  *   stage  quad  H   interest              palette
  *   1      A     0   Minecraft since 2011  cobblestone, planks, grass
@@ -47,12 +49,14 @@
  * y = -3. The build ceiling is +63 (CEILING_Y = SURFACE_Y + 64 in
  * src/dimensions.js).
  *
- * No signs. The one name plaque is block lettering on the wall by the
- * arrival. No facts on the course; the interests are from the corpus as
+ * Two signs only, Easy and Hard, in front of the start pad (src/climbRun.js
+ * reads the right-click). The name plaque is block lettering on the wall by
+ * the arrival. No facts on the course; the interests are from the corpus as
  * summarised in docs/pois/the-climb.md.
  */
 import { wordRows, wordWidth } from '../lettering.js'
 import { streetLamp } from '../kit.js'
+import { setSignText } from '../../signText.js'
 
 export const SIZE = { w: 74, d: 76 }
 export const meta = {
@@ -209,6 +213,24 @@ export const JUMPS = ROUTE.flatMap(({ stage, sprint, start, pads, end }) => {
   return chain.slice(1).map((to, i) => ({ stage, sprint, n: i + 1, from: chain[i], to }))
 })
 
+/*
+ * CHECKPOINTS, read by src/climbRun.js. Index 0 is the start pad; index n is
+ * the landing stage n ends on (the start of stage n + 1), which carries a
+ * respawn anchor flush in its floor. `stand` is where a reset puts your feet
+ * (plot-local, the middle of the pad) and `heading` faces the stage's first
+ * jump, so you come back looking up the course.
+ */
+const HEADING = { 'x+': Math.PI / 2, 'x-': -Math.PI / 2, 'z+': 0, 'z-': Math.PI }
+const middle = (r) => [(r.x0 + r.x1 + 1) / 2, r.y + 1, (r.z0 + r.z1 + 1) / 2]
+export const CHECKPOINTS = ROUTE.map((r, i) => ({
+  n: i,
+  stand: middle(r.start),
+  anchor: i === 0 ? null : [r.start.x0 + 1, r.start.y, r.start.z0 + 1],
+  heading: HEADING[MOVES[i].moves[0][0]],
+}))
+/** The two mode signs, plot-local, in front of the start pad. */
+export const MODE_SIGNS = { easy: [7, 0, 9], hard: [9, 0, 9] }
+
 /** Air blocks between two rectangles along x and z (negative = overlap). */
 export function gaps(a, b) {
   return {
@@ -338,36 +360,15 @@ const hash = (x, z, salt = 0) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
-/** Cells under the route from the second pad on, widened by one. */
-function netCells(st) {
-  const r = routeFrom(st)
-  const chain = [...r.pads.slice(1), r.end]
-  const out = new Set()
-  for (let i = 1; i < chain.length; i++) {
-    const a = chain[i - 1], b = chain[i]
-    for (let x = Math.min(a.x0, b.x0) - 2; x <= Math.max(a.x1, b.x1) + 2; x++) {
-      for (let z = Math.min(a.z0, b.z0) - 2; z <= Math.max(a.z1, b.z1) + 2; z++) out.add(key(x, z))
-    }
-  }
-  return out
-}
-
 const padKey = (st, i) => st.pads[i % st.pads.length]
 
 /* ====================================================================== *
  * GROUND, MOAT, ISLANDS
  * ====================================================================== */
 
-/** Stage 1 runs over the ground: grass, and its net dug three deep. */
+/** Stage 1 runs over the ground: plain grass, no pool under it. */
 function stage1Ground(s) {
-  const st = STAGES[0], r = routeFrom(st)
   s.rect([0, 0], [73, 75], -1, 'grass')
-  for (const c of netCells(st)) {
-    const [x, z] = c.split(',').map(Number)
-    if (distToRect(x, z, r.start) <= 1.5) continue
-    if (x < 2 || z < 8 || x > 34 || z > 36) continue
-    s.box([x, -3, z], [x, -1, z], 'water')
-  }
 }
 
 function moat(s) {
@@ -391,7 +392,6 @@ function island(s, st) {
   const cells = footprint(st)
   const rim = rimDistance(cells)
   const top = st.H - 1
-  const net = netCells(st)
   for (const c of cells) {
     const [x, z] = c.split(',').map(Number)
     const d = rim.get(c)
@@ -405,7 +405,6 @@ function island(s, st) {
       s.set(x, y, z, k)
     }
     s.set(x, top, z, d === 1 ? st.trim : st.top)
-    if (net.has(c) && d >= 3) s.set(x, top, z, 'water')
   }
   for (const c of cells) {
     const [x, z] = c.split(',').map(Number)
@@ -468,11 +467,13 @@ function course(s) {
       s.box([p.x0, p.y, p.z0], [p.x1, p.y, p.z1], padKey(st, i))
       if (p.y > 0) s.set(p.x0, p.y - 1, p.z0, st.lamp)
     })
-    // The landing on the next island is a lit checkpoint square.
+    // The landing on the next island is a lit checkpoint square, with a
+    // respawn anchor set flush into its floor (CHECKPOINTS below).
     const e = r.end
     if (r.stage < 8) {
       s.box([e.x0, e.y, e.z0], [e.x1, e.y, e.z1], STAGES[r.stage].trim)
-      s.set(e.x0 + 1, e.y, e.z0 + 1, STAGES[r.stage].lamp)
+      s.set(e.x1 - 1, e.y, e.z1 - 1, STAGES[r.stage].lamp)
+      s.set(...CHECKPOINTS[r.stage].anchor, 'respawn_anchor')
     }
   })
   // Stage-specific pad details.
@@ -509,6 +510,12 @@ function start(s) {
   s.rect([4, 0], [r.x1, r.z0 - 1], -1, 'gravel')
   // Lanterns on posts either side of the walk in, at the start pad.
   for (const x of [3, r.x1 + 1]) streetLamp(s, x, r.z0 - 1)
+  /* The mode choice: two standing signs facing the walk in (segment 8 faces
+   * -z, back at the arrival), on the gravel just short of the start pad. */
+  for (const [mode, [x, y, z]] of Object.entries(MODE_SIGNS)) {
+    s.set(x, y, z, 'oak_sign_r8')
+    setSignText(...s.toWorld(x, y, z), ['', mode === 'easy' ? 'Easy' : 'Hard', '', ''])
+  }
 
   /* THE NAME PLAQUE, the only words here: block letters on a cobblestone
    * wall north of the course, read from the arrival facing +z, where +x is

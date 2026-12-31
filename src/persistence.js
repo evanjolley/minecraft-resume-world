@@ -578,7 +578,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
    * @param {object} game
    * @returns {{ restored: boolean }}
    */
-  function attach({ inventory, sky, authority, dimensions, teleport, spawn, playerEntity, camera }) {
+  function attach({ inventory, sky, authority, dimensions, teleport, spawn, playerEntity, camera, placeOverride = null }) {
     furnaces = inventory.furnaces ?? null
     chests = inventory.chests ?? null
     // What the builds wrote, before the visitor or the save touches anything.
@@ -586,6 +586,10 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     if (enabled) restoreTiles(currentDimension())
     collectState = () => {
       const pos = noa.ents.getPosition(playerEntity())
+      /* A place that wants you back somewhere else on reload: the climb
+       * saves your checkpoint, not the mid-air spot a fall was at
+       * (src/climbRun.js). */
+      const over = placeOverride?.() ?? null
       const stack = (s) => {
         if (!s) return null
         const key = item(s.id)?.key
@@ -593,8 +597,8 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       }
       return {
         dimension: currentDimension(),
-        position: pos.map((v) => Math.round(v * 100) / 100),
-        heading: camera.heading, pitch: camera.pitch,
+        position: (over?.position ?? pos).map((v) => Math.round(v * 100) / 100),
+        heading: over?.heading ?? camera.heading, pitch: over ? 0 : camera.pitch,
         gamemode: authority.gamemode,
         time: sky.getTime(),
         inventory: {
