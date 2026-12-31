@@ -332,7 +332,10 @@ function plaza(s) {
     for (let x = OCT.x - OCT.r1 - 1; x <= OCT.x + OCT.r1 + 1; x++) {
       const d = octD(x, z)
       if (d > OCT.r1 + 0.5) continue
-      if (d > OCT.r1 - 0.5) { s.set(x, 0, z, 'polished_andesite_slab'); continue } // rim
+      // The rim sits flush with the plaza. It used to be a slab at y = 0, half
+      // a block above the street, which put the top seating step 1.5 below
+      // it: more than a jump, so nobody could climb out (Evan, 2026-12-30).
+      if (d > OCT.r1 - 0.5) { s.set(x, -1, z, 'polished_andesite'); continue } // rim
       let floor
       if (d > OCT.r2 + 0.5) floor = -1 - Math.min(3, Math.ceil(OCT.r1 - d))         // seating steps
       else floor = -7
@@ -347,6 +350,19 @@ function plaza(s) {
   // Clear the lower tier again (the wall pass above wrote its rim).
   for (let z = OCT.z - OCT.r2; z <= OCT.z + OCT.r2; z++) for (let x = OCT.x - OCT.r2; x <= OCT.x + OCT.r2; x++) {
     if (octD(x, z) <= OCT.r2 - 0.5) for (let y = -6; y <= -4; y++) s.set(x, y, z, 'air')
+  }
+  // A stair out of the pit. The pit floor is three below the first tier and
+  // the ring wall round it two and a half, so without this a player who
+  // drops in (adventure mode: no blocks, no flying) never gets out. Three
+  // wide, one block a step, open sky above: pit -> first tier -> seating
+  // steps (one apart) -> the rim, flush with the plaza.
+  for (let dx = -1; dx <= 1; dx++) {
+    const x = OCT.x + dx
+    s.box([x, -6, OCT.z - 1], [x, -6, OCT.z - 1], 'polished_granite')
+    s.box([x, -6, OCT.z - 2], [x, -5, OCT.z - 2], 'polished_granite')
+    s.box([x, -6, OCT.z - 3], [x, -4, OCT.z - 3], 'polished_granite')
+    s.box([x, -6, OCT.z - 4], [x, -4, OCT.z - 4], 'polished_granite')
+    s.box([x, -3, OCT.z - 4], [x, 0, OCT.z - 1], 'air')
   }
   // A passage south to the station, and the BART disc over it.
   s.clear([OCT.x - 1, -6, OCT.z + OCT.r2 - 1], [OCT.x + 1, -4, OCT.z + OCT.r2 + 2])
