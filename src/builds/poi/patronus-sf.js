@@ -30,8 +30,20 @@
  * corner diagonally to the south-east, meeting both at the flatiron tip.
  */
 import { wallSign, tree, streetLamp, paintingSlot } from '../kit.js'
+import { buildCity } from './sf-city.js'
 
 const W = 130, D = 120
+/*
+ * The plot was 130 x 120 around the lot. It is padded east and north so the
+ * neighbours across Montgomery and Post and the skyline to the north have
+ * room (src/builds/poi/sf-city.js). Everything in this file is still written
+ * in the old local coordinates; build() runs it at this offset, and meta
+ * below adds it to every point it exports.
+ */
+export const PAD = { x: 20, z: 48 }
+export const FULL = { w: 170, d: 168 }
+const sh = (p) => ({ ...p, x: p.x + PAD.x, z: p.z + PAD.z })
+const shBox = (b) => [b[0] + PAD.x, b[1], b[2] + PAD.z]
 // Streets.
 const POST = { walkN: [8, 11], road: [12, 19], walkS: [20, 23] }
 const MONT = { walkE: [14, 17], road: [18, 27], walkW: [28, 31] }
@@ -66,26 +78,26 @@ const LOBBY_CAR = { x0: 84, x1: 86, z0: 44, z1: 45 }
 export const meta = {
   id: 'patronus-sf',
   title: 'Patronus AI, San Francisco',
-  size: { x: W, y: 92, z: D },
+  size: { x: FULL.w, y: 96, z: FULL.d },
   groundY: 0,
   minY: -8,
   // On the Montgomery sidewalk by the flatiron tip, looking at the tower.
-  spawn: { x: 30, y: 0, z: 22, heading: 64 * Math.PI / 180 },   // matches src/poi.js (facing 64, pitch -20)
+  spawn: sh({ x: 30, y: 0, z: 22, heading: 64 * Math.PI / 180 }),   // matches src/poi.js (facing 64, pitch -20)
   places: {
-    plaza: { x: 50, y: 0, z: 46, heading: Math.PI / 2 },
-    lobby: { x: 85, y: 0, z: 56, heading: Math.PI },
-    office: { x: 92, y: OFFICE_Y, z: 52, heading: Math.PI },
-    bart: { x: 56, y: -6, z: 34, heading: 0 },
+    plaza: sh({ x: 50, y: 0, z: 46, heading: Math.PI / 2 }),
+    lobby: sh({ x: 85, y: 0, z: 56, heading: Math.PI }),
+    office: sh({ x: 92, y: OFFICE_Y, z: 52, heading: Math.PI }),
+    bart: sh({ x: 56, y: -6, z: 34, heading: 0 }),
   },
   /*
    * Elevator links for the registry: standing in `from` sends the player to
    * `to`. Neither end names a floor, and nothing should print the y.
    */
   links: [
-    { id: 'one-post-up', from: { min: [LOBBY_CAR.x0, 0, LOBBY_CAR.z0], max: [LOBBY_CAR.x1, 2, LOBBY_CAR.z1] },
-      to: { x: 92, y: OFFICE_Y, z: 51, heading: Math.PI } },
-    { id: 'one-post-down', from: { min: [91, OFFICE_Y, 53], max: [93, OFFICE_Y + 2, 55] },
-      to: { x: 85, y: 0, z: 49, heading: 0 } },
+    { id: 'one-post-up', from: { min: shBox([LOBBY_CAR.x0, 0, LOBBY_CAR.z0]), max: shBox([LOBBY_CAR.x1, 2, LOBBY_CAR.z1]) },
+      to: sh({ x: 92, y: OFFICE_Y, z: 51, heading: Math.PI }) },
+    { id: 'one-post-down', from: { min: shBox([91, OFFICE_Y, 53]), max: shBox([93, OFFICE_Y + 2, 55]) },
+      to: sh({ x: 85, y: 0, z: 49, heading: 0 }) },
   ],
 }
 
@@ -98,8 +110,8 @@ const hash = (x, y, z) => {
 /* ------------------------------------------------------------ the ground */
 
 function ground(s) {
-  for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
+  for (let z = -PAD.z; z < FULL.d - PAD.z; z++) {
+    for (let x = -PAD.x; x < FULL.w - PAD.x; x++) {
       const tt = t(x, z)
       let k = P.walk
       if (tt <= MARKET.walkN && tt > MARKET.road) k = P.asphalt
@@ -113,15 +125,15 @@ function ground(s) {
     }
   }
   // F-line tracks down the middle of Market: two pairs of rails.
-  for (let z = 0; z < D; z++) {
-    for (let x = 0; x < W; x++) {
+  for (let z = -PAD.z; z < FULL.d - PAD.z; z++) {
+    for (let x = -PAD.x; x < FULL.w - PAD.x; x++) {
       const tt = t(x, z)
       if ([-18, -20, -24, -26].includes(tt)) s.set(x, -1, z, 'polished_blackstone')
       if (tt === -22 && (x + z) % 6 < 3) s.set(x, -1, z, 'yellow_concrete')
     }
   }
   // Red-brick crosswalk bands across Market at Montgomery, and zebras on Post.
-  for (let z = 0; z < D; z++) {
+  for (let z = -PAD.z; z < FULL.d - PAD.z; z++) {
     for (let x = MONT.road[0]; x <= MONT.road[1]; x++) {
       const tt = t(x, z)
       if (tt <= MARKET.walkN && tt > MARKET.road && (x % 2 === 0)) s.set(x, -1, z, 'bricks')
@@ -417,59 +429,14 @@ function streetcar(s, x0, z0) {
   s.pillar(x0 + 6, z0 + 6, 4, 5, 'polished_deepslate')
 }
 
-/** Massing for a neighbour: hollow, one face gridded. */
-function block(s, [x0, z0], [x1, z1], h, { wall = 'light_gray_concrete', grid = 'white_concrete', win = 'light_blue_stained_glass' } = {}) {
-  s.hollow([x0, 0, z0], [x1, h, z1], { walls: wall, ceiling: wall })
-  for (let y = 1; y < h; y++) for (let x = x0; x <= x1; x++) for (const z of [z0, z1]) {
-    if (y % 3 && x % 2) s.set(x, y, z, win); else s.set(x, y, z, grid)
-  }
-  for (let y = 1; y < h; y++) for (let z = z0; z <= z1; z++) for (const x of [x0, x1]) {
-    if (y % 3 && z % 2) s.set(x, y, z, win); else s.set(x, y, z, grid)
-  }
-}
-
 function context(s) {
-  // One Montgomery Tower, across Montgomery: a white mid-century grid.
-  block(s, [0, 24], [12, 52], 82, { wall: 'white_concrete', grid: 'white_concrete', win: 'gray_stained_glass' })
-  // North of Post: the Crocker Galleria front with its glass vault behind.
-  block(s, [30, 0], [70, 6], 26, { wall: 'light_gray_concrete', grid: 'smooth_quartz', win: 'gray_stained_glass' })
-  for (let x = 72; x <= 100; x++) {
-    for (let dz = -3; dz <= 3; dz++) {
-      const y = 14 + Math.round(Math.sqrt(9 - dz * dz))
-      s.set(x, y, 3 + dz, 'light_blue_stained_glass')
-    }
-    s.box([x, 0, 0], [x, 13, 0], 'smooth_sandstone')
-    s.box([x, 0, 6], [x, 13, 6], x % 4 ? 'glass' : 'smooth_sandstone')
-  }
-  block(s, [102, 0], [129, 6], 40, { wall: 'light_gray_concrete', grid: 'stone', win: 'gray_stained_glass' })
-  block(s, [0, 0], [12, 6], 34)
-  // West along Market: an older stone office block on the lot line.
-  for (let z = LOT_Z; z < D; z++) for (let x = 108; x < W; x++) {
-    if (t(x, z) <= 1) continue
-    const edge = x === 108 || z === LOT_Z || t(x, z) <= 3
-    if (!edge) continue
-    for (let y = 0; y <= 30; y++) {
-      const win = y % 4 && (x + z) % 3 && y < 30
-      s.set(x, y, z, win ? 'glass' : 'smooth_sandstone')
-    }
-  }
-  for (let z = LOT_Z; z < D; z++) for (let x = 108; x < W; x++) if (t(x, z) > 1) s.set(x, 30, z, 'cut_sandstone')
-  // South of Market: low massing, the Palace Hotel side, stepped with the diagonal.
-  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-    const tt = t(x, z)
-    if (tt > MARKET.walkS) continue
-    const h = tt > MARKET.walkS - 3 ? 18 + ((Math.floor((x + z) / 14) % 3) * 6) : 0
-    if (!h) continue
-    for (let y = 0; y <= h; y++) {
-      const win = y % 3 && y < h && (x + z) % 3
-      s.set(x, y, z, win ? 'glass' : (Math.floor((x + z) / 14) % 2 ? 'bricks' : 'smooth_sandstone'))
-    }
-  }
+  // The neighbours and the skyline are closed volumes now, built by
+  // sf-city.js in full plot coordinates (see build below).
   // Streetcars on Market, lamps and trees on its north sidewalk.
   streetcar(s, 40, 23 + 18 + 4)
-  for (let i = 0; i < 9; i++) {
+  for (let i = -5; i < 14; i++) {
     const x = 36 + i * 10, z = LOT_Z + (x - LOT_X) + 4
-    if (z >= D - 1 || z < 0) continue
+    if (z >= FULL.d - PAD.z - 2 || z < 2 - PAD.z || x < 2 - PAD.x || x >= FULL.w - PAD.x - 2) continue
     if (i % 2) tree(s, x, z, { log: 'birch_log', leaves: 'oak_leaves' })
     else { s.pillar(x, z, 0, 6, 'polished_deepslate'); s.set(x, 7, z, 'glowstone') }
   }
@@ -483,10 +450,12 @@ function context(s) {
 /* ---------------------------------------------------------------- build */
 
 export function build(s, { towerH = 88 } = {}) {
-  ground(s)
-  context(s)
-  plaza(s)
-  tower(s, towerH)
-  lobby(s)
-  office(s)
+  const lot = s.at(PAD.x, 0, PAD.z, 'patronus-sf/lot')
+  ground(lot)
+  buildCity(s)
+  context(lot)
+  plaza(lot)
+  tower(lot, towerH)
+  lobby(lot)
+  office(lot)
 }

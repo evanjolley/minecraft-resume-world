@@ -29,10 +29,11 @@
  * Nothing about clients, factories or margins.
  */
 import { wallSign, tree, paintingSlot } from '../kit.js'
+import { buildCity } from './ny-city.js'
 
 /* ---------------------------------------------------------------- layout */
 
-const W = 116, D = 90
+const W = 130, D = 112
 // The building's footprint, inclusive.
 const BX0 = 33, BX1 = 93, BZ0 = 12, BZ1 = 50
 // Broadway: sidewalks and roadway along z, east (low x) of the building.
@@ -78,7 +79,7 @@ const P = {
 export const meta = {
   id: 'nologo-ny',
   title: 'No Logo, New York',
-  size: { x: W, y: 50, z: D },
+  size: { x: W, y: 60, z: D },
   groundY: 0,
   minY: -4,
   // On the Broadway sidewalk across from the portico, looking at it.
@@ -579,58 +580,11 @@ function streetFurniture(s) {
   for (const z of [sz0, sz0 + 3]) { s.set(sx0, 1, z, 'green_concrete'); s.set(sx0, 2, z, 'verdant_froglight') }
 }
 
-/* ----------------------------------------------------------- neighbours */
-
-/**
- * A loft building as massing: a hollow box with one detailed street face.
- * `face` is the side toward the street: 'x0' | 'x1' | 'z0' | 'z1'.
- * Styles: 'iron' (SoHo cast-iron front, white columns), 'brick'.
- */
-function loft(s, [x0, z0], [x1, z1], h, face, style = 'iron') {
-  const wall = style === 'iron' ? 'white_concrete' : 'bricks'
-  const band = style === 'iron' ? 'light_gray_concrete' : 'stone_bricks'
-  s.hollow([x0, 0, z0], [x1, h, z1], { walls: wall, ceiling: band, inside: undefined })
-  const fx = face === 'x0' ? x0 : face === 'x1' ? x1 : null
-  const fz = face === 'z0' ? z0 : face === 'z1' ? z1 : null
-  const [a, b] = fx !== null ? [z0, z1] : [x0, x1]
-  for (let u = a; u <= b; u++) {
-    for (let y = 0; y <= h; y++) {
-      const col = (u - a) % 3 === 0 || u === b
-      const line = y % 4 === 0
-      let k = col || line ? (col && !line ? wall : band) : y < 4 ? 'glass' : 'glass'
-      if (y === h) k = style === 'iron' ? 'smooth_quartz' : 'stone_bricks'
-      if (fx !== null) s.set(fx, y, u, k); else s.set(u, y, fz, k)
-    }
-    // cornice
-    const [ox, oz] = face === 'x0' ? [-1, 0] : face === 'x1' ? [1, 0] : face === 'z0' ? [0, -1] : [0, 1]
-    if (fx !== null) s.set(fx + ox, h, u + oz, 'smooth_quartz_slab'); else s.set(u + ox, h, fz + oz, 'smooth_quartz_slab')
-  }
-}
-
-function neighbours(s) {
-  // Across Broadway, a run of cast-iron loft fronts facing the Cable Building.
-  loft(s, [0, 0], [7, 14], 22, 'x1', 'iron')
-  loft(s, [0, 15], [7, 28], 26, 'x1', 'iron')
-  loft(s, [0, 29], [7, 39], 18, 'x1', 'brick')
-  loft(s, [0, 40], [7, 50], 24, 'x1', 'iron')
-  // North: 623 Broadway (cast iron, five storeys) and lofts to Mercer.
-  loft(s, [33, 0], [52, 11], 22, 'x0', 'iron')
-  loft(s, [53, 0], [93, 11], 30, 'x1', 'brick')
-  // Across Mercer.
-  loft(s, [110, 0], [115, 24], 20, 'x0', 'brick')
-  loft(s, [110, 25], [115, 50], 26, 'x0', 'iron')
-  // Across Houston: lower SoHo lofts.
-  loft(s, [0, 82], [7, 89], 14, 'z0', 'brick')
-  loft(s, [33, 82], [60, 89], 24, 'z0', 'iron')
-  loft(s, [61, 82], [93, 89], 16, 'z0', 'brick')
-  loft(s, [110, 82], [115, 89], 20, 'z0', 'iron')
-}
-
 /* ---------------------------------------------------------------- build */
 
 export function build(s) {
   streets(s)
-  neighbours(s)
+  buildCity(s, { W, D })
   floors(s)
   court(s)
   facades(s)

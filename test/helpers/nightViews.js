@@ -57,9 +57,11 @@ export const NIGHT_VIEWS = {
   ],
   'patronus-sf': [
     spawn('patronus-sf', 'sf-spawn'),
-    { name: 'sf-lobby', kind: 'interior', at: [98, 1, 55], heading: -2.3, pitch: 0.05 },
-    { name: 'sf-plaza', kind: 'outdoor', at: [44, 3, 46], heading: 2.3, pitch: 0.3 },
-    { name: 'sf-aerial', kind: 'outdoor', at: [0, 45, 0], heading: Math.atan2(80, 50), pitch: 0.25 },
+    // The SF plot is padded +20 x, +48 z (PAD in patronus-sf.js), so the
+    // build's old local coordinates are shifted by it here.
+    { name: 'sf-lobby', kind: 'interior', at: [98 + 20, 1, 55 + 48], heading: -2.3, pitch: 0.05 },
+    { name: 'sf-plaza', kind: 'outdoor', at: [44 + 20, 3, 46 + 48], heading: 2.3, pitch: 0.3 },
+    { name: 'sf-aerial', kind: 'outdoor', at: [0 + 20, 45, 0 + 48], heading: Math.atan2(80, 50), pitch: 0.25 },
   ],
   'the-climb': [
     spawn('the-climb', 'climb-spawn'),
