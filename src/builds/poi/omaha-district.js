@@ -552,7 +552,7 @@ function mutualTower(s) {
   }
   volume(s, {
     name: 'mutual-of-omaha', box: [x0 - 2, z0 - 1, x1 + 2, z1 + 1], y0, y1,
-    inside, skin, roof: 'smooth_stone', core: 'black_concrete', lit: 0.07, litKeys: WARM_ONLY,
+    inside, skin, roof: 'smooth_stone', core: 'light_blue_terracotta', lit: 0.07, litKeys: WARM_ONLY,
   })
   // the roof parapet and a lit crown cap
   for (let x = x0; x <= x1; x++) for (let z = z0 - 1; z <= z1 + 1; z++) {
