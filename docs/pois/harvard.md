@@ -53,7 +53,7 @@ OSM footprint, 4 m per char, north up (# = building, space = courtyard, p = plaz
 
 The plaza polygon is **about 118 m x 52 m**, a long lozenge running WNW-ESE (bearing 105/285) along the south side of the building, sitting on the lid of the Cambridge Street tunnel, with Harvard Yard (Holworthy, Stoughton, Hollis, Canaday) beyond its south edge and Memorial Hall to the west.
 
-Neighbours from the same OSM pull: Littauer Center (81 x 33 m, hipped roof) to the north-east, Memorial Hall to the west, Canaday Hall and Holworthy Hall in the Yard to the south, the Cambridge Fire Department HQ at 491 Broadway nearby.
+Neighbours from the same OSM pull: Littauer Center (81 x 33 m, hipped roof) to the WEST (OSM way 29530404's centroid is 125 m due west, bearing 269; an earlier pass said north-east, which was wrong), Memorial Hall to the west, Canaday Hall and Holworthy Hall in the Yard to the south, the Cambridge Fire Department HQ at 491 Broadway nearby.
 
 ## Heights
 
@@ -225,5 +225,16 @@ shift that makes room for it):
 - Holworthy Hall: 45 x 21, four storeys, hipped slate roof, two chimneys,
   three Yard-side entries with lamps, scattered lit windows. Moved 10 m
   south of its OSM position so the Yard fence line stays where it was.
-- Not built yet: Canaday, Stoughton, Hollis, Littauer (all in the OSM pull
-  above if someone extends this).
+- Built 2026-12-31 from docs/pois/harvard-additions.md (src/builds/poi/harvard-yard.js):
+  Canaday AB, CD and EFG, Stoughton and Phillips Brooks House at 1:1; Memorial
+  Church with its spire to y 61, University Hall, the John Harvard statue facing
+  west, Johnston Gate, Widener's steps and colonnade, the T headhouse, an
+  unsigned kiosk and red brick at the Square corner (ring 2, compressed 0.5
+  beyond 140 m); Yard elms and path lamps; the Science Center roof (y 45) as a
+  lookout with a lift. The plot is now 331 x 326 with a ceiling of 96; it grew
+  south and west only, so nothing built before moved.
+- Not built yet: Hollis, Littauer, Thayer, Harvard Hall, Massachusetts Hall,
+  Sever, Weld, and the Boston skyline (waiting on the vista system).
+- Correction: the blue-capped river-house tower is LOWELL House, not Eliot
+  (Eliot's cupola is turquoise or green, Dunster's gold and crimson); see
+  harvard-additions.md.
