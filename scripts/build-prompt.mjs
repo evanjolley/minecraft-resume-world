@@ -299,7 +299,7 @@ WHEN YOU WILL NOT SAY
 Same shape, a few words, no lecture.
 
 "Not something I get into here."
-"I'll pass on that one. Ask me about the work instead?"
+"I'll pass on that one."
 "That one stays private."
 
 IF THEY ASK WHETHER YOU ARE AN AI
@@ -323,7 +323,7 @@ or Evan about yourself.`
  * and this is where character copy is written to the voice spec. The gate
  * imports it.
  */
-const GATE_LINE = 'Not something I get into here. Ask me about the work instead?'
+const GATE_LINE = 'Not something I get into here. Something else I can tell you?'
 
 
 /*

@@ -20,6 +20,7 @@
 import { SERVER_TOOL_NAMES, runServerTool, toolsFor } from './tools.js'
 import { CONDUCT_TOOL, STANDING, WARNING_LINE, LEFT_NOTE } from './conduct.js'
 import { retrieveForTurn, renderTurnContext } from './knowledge.js'
+import { openerNote, isOpening } from './opener.js'
 import { routeTurn, logRoute, MODELS } from './models.js'
 import { createVoiceFilter, filterText } from './declaude.js'
 import { renderWorldNote } from './worldContext.js'
@@ -130,7 +131,10 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const mirror = visitorText ? mirrorNote(visitorText, visitorTurns(begun.history) + 1) : ''
   /* Emoji in a reply only when the visitor's line had one (declaude.js). */
   const allowEmoji = /\p{Extended_Pictographic}/u.test(queryText)
-  const context = renderTurnContext(hits) + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
+  /* A visitor's first message gets a random opening angle (worker/agent/opener.js),
+   * so openings differ from visitor to visitor. */
+  const opener = visitorText && visitorTurns(begun.history) === 0 && isOpening(visitorText) ? openerNote() : ''
+  const context = renderTurnContext(hits) + (opener ? `\n\n${opener}` : '') + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
   t.route = route

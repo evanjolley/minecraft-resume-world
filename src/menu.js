@@ -22,7 +22,7 @@ import { creditLines } from './credits.js'
  */
 const LINKS = [
   { label: 'My Resume', href: '/EvanJolley_Resume.pdf' },
-  { label: 'Previous Company', href: 'https://nologo.com' },
+  { label: 'Previous Company', href: 'https://nologo.evanjolley.com' },
   { label: 'Current Company', href: 'https://patronus.ai' },
   { label: 'Bilibili Channel', href: 'https://space.bilibili.com/3546866255923376' },
   { label: 'Options...', action: 'options' },

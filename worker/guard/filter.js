@@ -30,7 +30,7 @@ import { PUBLIC_LINES } from '../agent/frame.js'
  * Rejected: an LLM judge. Slower, costs a call, and is itself attackable.
  */
 
-const DEFAULT_GATE_LINE = 'Not something I get into here. Ask me about the work instead?'
+const DEFAULT_GATE_LINE = 'Not something I get into here. Something else I can tell you?'
 
 const ORDINALS = 'first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|'
   + 'thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|'
