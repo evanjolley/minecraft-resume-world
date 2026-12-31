@@ -124,13 +124,15 @@ function bayBridge(k: Kit): Part[] {
   return out
 }
 
-/** Bay water, then the city's land, both just under the ground line. */
+/** Bay water in tiles (haze is per vertex), then the city's land, just under the ground line. */
 function bay(k: Kit): Part[] {
+  const water: Part[] = []
+  for (let x = -1800; x < 1800; x += 300) for (let z = -1800; z < 1800; z += 300) water.push(k.box(x + 150, -2.6, z + 150, 300, 2, 300, WATER))
   return [
-    k.box(0, -2.6, 0, 3600, 2, 3600, WATER),
-    k.box(-330 - 50, -2.4, 360, 200, 2.2, 1100, CITY),   // South of Market to the Embarcadero
-    k.box(480, -2.4, 260, 1100, 2.2, 1300, CITY),       // the peninsula west and south
-    k.box(380, -2.4, -330, 700, 2.2, 260, CITY),        // north to the Marina
+    ...water,
+    k.box(-215, -2.4, 300, 130, 2.2, 1200, CITY),      // South of Market to the Embarcadero
+    k.box(480, -2.4, 260, 1100, 2.2, 1300, CITY),      // the peninsula west and south
+    k.box(380, -2.4, -330, 700, 2.2, 260, CITY),       // north to the Marina
   ]
 }
 

@@ -20,7 +20,7 @@ const OUT = process.env.OUT_DIR
   ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'pois', 'shots', 'vista')
 /** Compass bearing to look() heading: heading 0 looks +z (south), PI/2 +x (west). */
 const heading = (b) => (b + 180) * Math.PI / 180
-const VIEWS = [['nw-golden-gate', 304, 0.02, [165, 58, 5]], ['e-bay-bridge', 66, 0.04, [4, 58, 40]]]
+const VIEWS = [['nw-golden-gate', 304, 0.02, [150, 34, -30]], ['e-bay-bridge', 66, 0.04, [-30, 34, 60]]]
 const TIMES = [['noon', 6000], ['sunset', 12200], ['midnight', 18000]]
 
 const frameCost = (page) => page.evaluate(() => new Promise((resolve) => {

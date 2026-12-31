@@ -126,11 +126,11 @@ const shadeOf = (n: V3) => (n[1] > 0.7 ? 1 : n[1] < -0.7 ? 0.5 : 0.6 + 0.2 * Mat
 
 class Buf {
   pos: number[] = []; col: number[] = []; uv: number[] = []; idx: number[] = []
-  quad(q: Quad, rgb: V3, a: number, uv: [number, number] = [0, 0]) {
+  quad(q: Quad, rgb: V3, haze: (p: V3) => number, uv: [number, number] = [0, 0]) {
     const n = norm(cross(sub(q[1], q[0]), sub(q[3], q[0])))
     const s = shadeOf(n)
     const base = this.pos.length / 3
-    for (const p of q) { this.pos.push(...p); this.col.push(rgb[0] * s, rgb[1] * s, rgb[2] * s, a); this.uv.push(...uv) }
+    for (const p of q) { this.pos.push(...p); this.col.push(rgb[0] * s, rgb[1] * s, rgb[2] * s, haze(p)); this.uv.push(...uv) }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
   mesh(name: string, mat: ShaderMaterial): Mesh {
@@ -158,7 +158,7 @@ void main() {
   if (vL.x > 0.5 && vL.x < 1.5) k = step(0.5, fract(time * 0.5 + p));
   else if (vL.x > 1.5 && vL.x < 2.5) k = 0.35 + 0.65 * (0.5 + 0.5 * sin(time * 2.4 - p));
   else if (vL.x > 2.5) k = pow(max(0.0, sin(time * 1.2566 + p)), 24.0);
-  vec3 on = vC.rgb * k, off = vC.rgb * 0.3 * dark;
+  vec3 on = vC.rgb * k, off = vC.rgb * 0.6 * dark;
   gl_FragColor = vec4(mix(mix(off, fog, vC.a), on, night), 1.0);
 }`
 
@@ -187,7 +187,7 @@ export function buildVista(def: VistaDef) {
       const x = p[0] * s, z = p[2] * s
       return [ox + x * Math.cos(yaw) - z * Math.sin(yaw), oy + p[1] * s * st, oz + x * Math.sin(yaw) + z * Math.cos(yaw)]
     }
-    const haze = (q: Quad) => clamp01((Math.hypot(q[0][0], q[0][2]) - near) / (far - near)) * max
+    const haze = (p: V3) => clamp01((Math.hypot(p[0], p[2]) - near) / (far - near)) * max
     const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity]
     const grow = (q: Quad) => q.forEach(p => p.forEach((v, i) => { lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v) }))
     for (const part of l.build(kit, { rand })) {
@@ -195,14 +195,14 @@ export function buildVista(def: VistaDef) {
         const c = place(part.at), h = part.size / 2
         const box = partQuads({ kind: 'loft', x: c[0], z: c[2], sides: 4, turn: 45, color: part.color,
           rings: [{ y: c[1] - h, rx: h * SQ2, rz: h * SQ2 }, { y: c[1] + h, rx: h * SQ2, rz: h * SQ2 }] })
-        for (const q of box) lights.quad(q, hex(part.color), haze(q) * 0.5, [LIGHT_KIND[part.light], part.phase])
+        for (const q of box) lights.quad(q, hex(part.color), p => haze(p) * 0.5, [LIGHT_KIND[part.light], part.phase])
         continue
       }
       const rgb = hex(part.color)
       for (const q0 of partQuads(part)) {
         const q = q0.map(place) as Quad
         grow(q)
-        solid.quad(q, rgb, haze(q))
+        solid.quad(q, rgb, haze)
       }
     }
     const center: V3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]
