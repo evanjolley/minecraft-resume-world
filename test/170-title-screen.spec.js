@@ -1,11 +1,4 @@
-/*
- * THE TITLE SCREEN (src/titleScreen.js), against Java Edition 1.21's.
- *
- * Every other spec boots with `?play` and never sees it; this one boots the
- * URL a visitor types. The expected rectangles are Java's TitleScreen numbers
- * written out by hand at GUI scale 2, not read back from titleLayout(), so a
- * wrong layout function cannot agree with itself.
- */
+// Title screen vs Java 1.21 TitleScreen at GUI scale 2, numbers written by hand so titleLayout() cannot agree with itself.
 import { test, expect, devices } from '@playwright/test'
 
 const URL = '/?brain=stub&typing=off'

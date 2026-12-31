@@ -6,32 +6,9 @@ import {
 import { coast } from './helpers/surfaces.js'
 
 /*
- * How creative flight stops, which is a different question from how fast it
- * goes -- 10-gamemode.spec.js already asserts the two top speeds.
- *
- * VANILLA IS TWO RETENTIONS, both of them in Player.travel:
- *
- *   if (this.getAbilities().flying) {
- *     double d2 = this.getDeltaMovement().y;
- *     super.travel(input);                  // travelInAir's 0.91 hits x and z
- *     this.setDeltaMovement(...with(Y, d2 * 0.6));
- *   }
- *
- * 0.91 sideways, 0.6 vertically, and the vertical line throws away gravity
- * and the 0.98 vertical air drag along with it. The asymmetry is the feel:
- * you glide to a stop but you stop climbing at once.
- *
- * WHAT THE NUMBERS COME TO. Horizontal cruise is 10.889 b/s, so 0.5444 per
- * MC tick; releasing the key leaves 0.91^n of it and the remaining travel is
- * 0.5444 * 0.91 / 0.09 = 5.51 blocks, with a tenth of the speed 24.4 MC ticks
- * (1.22 s) away. Vertical cruise is 7.5 b/s and 0.6 per tick puts a tenth of
- * it 4.5 MC ticks (0.23 s) away -- five times quicker, and a bit over half a
- * block of coast.
- *
- * WHAT THIS CAUGHT. The horizontal had no decay modelled at all, only noa's
- * global airDrag of 0.1, which is a 0.33% haircut per tick against
- * Minecraft's 9%. A flier who let go of W coasted 68 blocks over ten seconds
- * and had still not fallen to a tenth of cruise when the measurement gave up.
+ * How creative flight stops (10-gamemode asserts top speeds). Vanilla Player.travel when flying keeps 0.91 of x/z
+ * (travelInAir) and sets y to d2 * 0.6, dropping gravity and the 0.98 drag. Horizontal: 0.5444/tick cruise coasts
+ * 5.51 blocks, a tenth at 24.4 ticks. Vertical: 7.5 b/s, a tenth at 4.5 ticks. noa global airDrag 0.1 alone coasts 68 blocks.
  */
 const MC = {
   CRUISE: 10.889,
@@ -44,7 +21,6 @@ const MC = {
   RISE_T10: 7,
 }
 
-/** Creative, airborne, well clear of the canopy, facing down the long axis. */
 async function takeOff(page) {
   await teleport(page, DROP_X, SURFACE_Y, DROP_Z)
   await settleOnGround(page)
@@ -55,8 +31,7 @@ async function takeOff(page) {
   await page.keyboard.down('Space')
   await page.waitForTimeout(700)
   await page.keyboard.up('Space')
-  // ...and then into genuinely open air, above the trees. teleport keeps
-  // `flying` true; it only zeroes velocity.
+  // teleport keeps flying true and zeroes velocity.
   await teleport(page, DROP_X, 205, DROP_Z)
   await look(page, { heading: HEADING.eastMinusX })
   await waitTicks(page, 3)
@@ -67,13 +42,7 @@ test.describe('creative flight slows down like Minecraft', () => {
     async ({ page }) => {
       await takeOff(page)
 
-      /*
-       * THREE SECONDS OF WARM-UP, because 0.91 a tick is a slow ramp as well
-       * as a slow stop: 90% of cruise is 1.2 s in and 98% is 2 s in. A
-       * shorter hold would start the coast from a speed that is not cruise,
-       * and every figure below is relative to where it started -- so it would
-       * quietly pass while measuring something else.
-       */
+      // 0.91 a tick ramps slowly too: 90% of cruise at 1.2 s.
       await page.keyboard.down('KeyW')
       await page.waitForTimeout(3000)
       await page.keyboard.up('KeyW')
@@ -88,12 +57,7 @@ test.describe('creative flight slows down like Minecraft', () => {
       expect(stop.dist, `glided ${stop.dist.toFixed(2)} blocks`)
         .toBeLessThan(MC.COAST_BLOCKS * 1.25)
 
-      /*
-       * The time, which is the half of this the owner actually reported. The
-       * band is +-30% of 37 ticks; the behaviour it replaced never reached a
-       * tenth of cruise at all inside ten seconds, so there is no risk of the
-       * old answer sneaking through a loose band.
-       */
+      // Band is +-30% of 37 ticks.
       expect(stop.t10, `fell to a tenth of cruise in ${stop.t10} ticks`).not.toBe(null)
       expect(stop.t10, `fell to a tenth of cruise in ${stop.t10} ticks`)
         .toBeGreaterThan(MC.COAST_T10 * 0.7)
@@ -116,9 +80,7 @@ test.describe('creative flight slows down like Minecraft', () => {
 
     const stop = await coast(page, 'v')
 
-    // flyingSpeed * 3 per tick against a 0.6 retention: 0.15/0.4 = 0.375
-    // blocks/tick = 7.5 b/s. Rising is deliberately slower than flying
-    // forwards, and that asymmetry is most of why flight reads as flight.
+    // flyingSpeed * 3 per tick against 0.6 retention = 7.5 b/s; rising is slower than flying forward.
     expect(Math.abs(top - MC.VERTICAL), `climbed at ${top.toFixed(3)} b/s`)
       .toBeLessThan(MC.VERTICAL * 0.03)
 
@@ -127,11 +89,7 @@ test.describe('creative flight slows down like Minecraft', () => {
     expect(stop.dist, `coasted up ${stop.dist.toFixed(2)} blocks`)
       .toBeLessThan(MC.RISE_BLOCKS * 2)
 
-    /*
-     * And the asymmetry itself, stated as a ratio so it survives any
-     * re-tuning of either number. 0.6 against 0.91 is 5.4x in the rates;
-     * asserted at 3x to leave room for where the keyup lands in a tick.
-     */
+    // Ratio, so it survives retuning: 0.6 vs 0.91 retention.
     expect(MC.COAST_T10 / stop.t10, 'the two axes decay at the same rate')
       .toBeGreaterThan(3)
   })

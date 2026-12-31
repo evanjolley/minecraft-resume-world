@@ -2,39 +2,11 @@ import { test, expect } from './fixtures.js'
 import { useGamemode, waitTicks, waitFrames } from './helpers/world.js'
 import { shot, shotRegion } from './helpers/shots.js'
 
-/*
- * THE SIGN AS AN ITEM, which is two of Evan's four reports on signs and ONE
- * bug underneath them:
- *
- *   "1. wood block texture in hand"
- *   "2. clipped texture in inventory"
- *
- * Neither is about the hand or the slot. `item/oak_sign.png` had never been
- * extracted, so blocks.js left `flatItem` off (its own comment said so, and
- * said why), and a block item with no `flat` flag is drawn by all three
- * renderers as a little cube of its block texture -- which for a sign is
- * `oak_planks`. A plank cube in the hand is report 1. The same plank cube
- * behind a slot's inset is report 2, because a cube icon is drawn at 0.58 of
- * the cell and a sprite is drawn at 1.0, so the cube reads as a crop.
- *
- * So the assertions here go at the CAUSE and at each of the three renderers
- * separately, because "flat" is answered three times in three files and this
- * world has already shipped a fix that landed in one of them:
- *
- *   - the sprite EXISTS and is sign-shaped, not plank-shaped;
- *   - the inventory icon is a sprite, with no cube faces in it;
- *   - the first-person viewmodel is in `item` mode, not `block` mode.
- *
- * The sprite-shape check is the one that would survive somebody "fixing" this
- * by marking the flag and leaving the art out, which is the exact failure
- * blocks.js's old comment predicted. A plank tile is 16x16 of opaque wood; a
- * sign sprite is a board on a post with transparent corners. Counting
- * transparent corners tells those two apart and nothing else here does.
- */
+// The sign as an item (sign reports 1 and 2): without item/oak_sign.png, flatItem was off and all three renderers drew a plank cube.
+// Checks the sprite exists and is sign-shaped (transparent corners), the inventory icon is a sprite, and the viewmodel is in item mode.
 
 const SPRITE = '/textures/item/oak_sign.png'
 
-/** Put one item in the selected slot and wait for its geometry. 15-held's. */
 async function hold(page, key) {
   await page.evaluate((k) => {
     const g = window.game
@@ -51,14 +23,7 @@ async function hold(page, key) {
   await waitFrames(page, 3)
 }
 
-/**
- * Decode a texture in the page and report its alpha, per pixel.
- *
- * In the PAGE rather than in node, deliberately: node could read the file off
- * disk and pass while the dev server served a 404, and a 404 sprite is
- * precisely the failure mode being guarded against. This goes through the
- * same URL the renderers do.
- */
+// Decoded in the page so a 404 from the dev server fails.
 const alphaOf = (page, url) => page.evaluate(async (src) => {
   const res = await fetch(src)
   if (!res.ok) return { status: res.status }
@@ -85,34 +50,18 @@ test.describe('the sign item has art of its own', () => {
     expect(sign.w).toBe(16)
     expect(sign.h).toBe(16)
 
-    /*
-     * The sample first, because an all-transparent image would satisfy every
-     * "is transparent" assertion below and an empty one would satisfy all of
-     * them. Vanilla's sprite is 132 opaque texels of 256 (a 13x9 board plus a 3x5
-     * post); asserted as a band
-     * rather than exactly, since the count is the pack's business and the
-     * SHAPE is the claim.
-     */
+    // Vanilla's sprite is 132 opaque texels of 256; a band, since the count belongs to the pack.
     const count = sign.opaque.flat().filter(Boolean).length
     expect(count).toBeGreaterThan(100)
     expect(count).toBeLessThan(200)
 
-    // A plank tile is the thing it used to be, and it is solid. If this ever
-    // fails the comparison below has stopped meaning anything.
     expect(planks.opaque.flat().every(Boolean)).toBe(true)
 
-    // The four corners of a sign are sky. The four corners of a plank are wood.
     for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) {
       expect(sign.opaque[y][x], `sign sprite is opaque at ${x},${y}`).toBe(false)
     }
 
-    /*
-     * And the silhouette itself: a wide row across the board (y = 6) and a
-     * narrow one across the post (y = 13). Vanilla's own numbers -- a 13-wide
-     * board at x 2..14 and a 3-wide post at x 7..9 -- so this also catches the
-     * sprite being replaced by some other item's art that happens to have
-     * transparent corners.
-     */
+    // Vanilla: a 13-wide board at x 2..14 (row 6) and a 3-wide post at x 7..9 (row 13).
     const width = (row) => row.filter(Boolean).length
     expect(width(sign.opaque[6])).toBe(13)
     expect(width(sign.opaque[13])).toBe(3)
@@ -146,16 +95,7 @@ test.describe('the sign item has art of its own', () => {
     })
 
     expect(icon.found, 'no visible creative cell for oak_sign').toBe(true)
-    /*
-     * WHAT THIS TEST DOES NOT CATCH, established by running the mutation
-     * rather than by reasoning about it: deleting the sprite from the build
-     * (by sending `flatFrom` back to `block`) leaves every assertion in this
-     * test PASSING. A CSS background-image that 404s still resolves to the
-     * URL string, so the icon is still "a sprite" by every question asked
-     * here and is an empty square on screen. The pixels are the first test's
-     * job and only the first test's job; this one is about SHAPE -- three
-     * faces of oak_planks, which is exactly what report 2 was looking at.
-     */
+    // This checks shape only: a 404 background-image still passes here; pixels are the first test's job.
     expect(icon.faces).toBe(0)
     expect(icon.flat).toBe(true)
     expect(icon.image).toContain('item/oak_sign.png')
@@ -178,7 +118,6 @@ test.describe('the sign item has art of its own', () => {
       }
     })
 
-    // `block` was the mode before the sprite existed, and it is report 1.
     expect(held.mode).toBe('item')
     expect(held.block).toBe(false)
     expect(held.item).toBe(true)

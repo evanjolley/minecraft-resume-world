@@ -2,20 +2,7 @@ import { test, expect } from './fixtures.js'
 import { ID, useGamemode, waitTicks } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * The creative item picker.
- *
- * Two halves, and they fail differently. The CATEGORISATION half is pure data
- * -- it can be interrogated without opening anything, and its most important
- * assertion is that the uncategorised report is empty, which is the whole
- * reason the rules have no catch-all. The SCREEN half needs the game open and
- * is checked through the picker's own handle rather than by reading class
- * names off the DOM, so restyling the panel does not break the suite.
- *
- * What is deliberately NOT here: anything about the survival screen. That is
- * test/05-inventory.spec.js's contract and this feature must not have moved
- * it. The last test below is the one that says so.
- */
+// Creative picker: categorisation is pure data; the screen is checked by interaction and shots.
 
 const creative = (page, fn, arg) => page.evaluate(
   ([body, a]) => new Function('c', 'a', body)(window.game.inventoryScreen.creative, a),
@@ -35,12 +22,7 @@ const closePicker = (page) => page.evaluate(() => window.game.inventoryScreen.se
 
 test.describe('the categories, which are rules and not a list', () => {
   test('every registered item lands in exactly one tab', async ({ page }) => {
-    /*
-     * The assertion this file exists for. `uncategorisedItems()` is the
-     * `unmappedDrops()` / `unmappedBlocks()` pattern a third time: the rule
-     * table has no catch-all, so an item nothing claims is a NAME here rather
-     * than a block sitting quietly in a default tab nobody scrolls to.
-     */
+    // No catch-all rule, so an unclaimed item shows up here by name.
     const unmapped = await page.evaluate(() => window.game.creative.uncategorised())
     expect(unmapped).toEqual([])
   })
@@ -51,32 +33,13 @@ test.describe('the categories, which are rules and not a list', () => {
       const ids = c.CATEGORY_TABS.flatMap(t => c.tabItems(t.id))
       return { total: c.PICKER_ITEMS.length, placed: ids.length, distinct: new Set(ids).size }
     })
-    // Exactly one tab each: as many placements as items, and no id twice.
     expect(placed).toBe(total)
     expect(distinct).toBe(total)
   })
 
   test('every registered block is reachable, and a stair family is ONE entry',
     async ({ page }) => {
-      /*
-       * REWRITTEN, and the reason is the owner reversing his own earlier call
-       * rather than anything this file got wrong. It used to assert the
-       * opposite -- "all 280 stair and slab variants included", one slot per
-       * registered id -- and then he played it:
-       *
-       *   "why are there different blocks for different orientations? There
-       *    is a top variant? ... direction of a stair should depend on how you
-       *    place it like real minecraft"
-       *
-       * It does, and always did (test/17-non-cube.spec.js). The variants are
-       * an engine constraint -- a noa block mesh is a thin instance, so
-       * orientation has to be the block id -- and the picker was the only
-       * place that constraint was visible. Now it is not.
-       *
-       * Water, lava and the barrier are the three registered blocks with no
-       * entry AND no family to reach them through, and that is items.js's
-       * rule rather than the picker's -- none of the three has an ITEM.
-       */
+      // One picker entry per family, not per orientation id, as vanilla lists them.
       const missing = await page.evaluate(() => window.game.creative.blocksWithoutEntry())
       expect(missing.sort()).toEqual(['barrier', 'lava', 'light', 'water'])
 
@@ -88,8 +51,7 @@ test.describe('the categories, which are rules and not a list', () => {
     })
 
   test('a slab inherits its tab from the cube it was cut from', async ({ page }) => {
-    // The structural rule: no slab or stair has a rule of its own, so a new
-    // family added to blocks.js is categorised the day it is declared.
+    // No slab or stair has its own rule, so new families categorise automatically.
     const where = await page.evaluate(() => {
       const c = window.game.creative
       const tab = (key) => c.ruleFor(key)?.tab
@@ -110,8 +72,7 @@ test.describe('the categories, which are rules and not a list', () => {
 
   test('the colour rules beat the material rules, which is what the tab means',
     async ({ page }) => {
-      // `blue_concrete` is colour first and concrete second. If the ordering
-      // of the rule table ever inverts, this is what says so.
+      // Colour rules run before material rules.
       const where = await page.evaluate(() => {
         const t = (k) => window.game.creative.ruleFor(k)?.tab
         return {
@@ -124,17 +85,14 @@ test.describe('the categories, which are rules and not a list', () => {
       expect(where.concrete).toBe('colored_blocks')
       expect(where.glass).toBe('colored_blocks')
       expect(where.dyedClay).toBe('colored_blocks')
-      // Undyed terracotta has no colour prefix, so it falls past to Natural --
-      // which is where vanilla files it, as a badlands block.
+      // Vanilla files undyed terracotta under Natural.
       expect(where.plainClay).toBe('natural_blocks')
       // Plain glass went to Functional Blocks in the 1.19.3 reshuffle.
       expect(where.plainGlass).toBe('functional_blocks')
     })
 
   test('an item that is not a block is never in a block tab', async ({ page }) => {
-    // `stone_pickaxe` is not stone and the `nether_brick` item is not the
-    // block. Both would be claimed by a material rule if the item rules did
-    // not run first.
+    // Item rules run before material rules.
     const where = await page.evaluate(() => {
       const t = (k) => window.game.creative.ruleFor(k)?.tab
       return {
@@ -152,20 +110,13 @@ test.describe('the categories, which are rules and not a list', () => {
 
   test('the tab set and order is vanilla, minus the three this world cannot fill',
     async ({ page }) => {
-      /*
-       * WAS four. Food & Drinks was the fourth and it was absent for a stated
-       * reason -- "nothing is edible here" -- which stopped being true the day
-       * potions landed. It sits at bottom column 2, which is vanilla's own
-       * slot for it, and Ingredients and Survival Inventory each shift right
-       * by one rather than leaving a hole where a tab used to be.
-       */
+      // Food & Drinks sits at bottom column 2, vanilla slot.
       expect(await tabs(page)).toEqual([
         'building_blocks', 'colored_blocks', 'natural_blocks', 'functional_blocks',
         'redstone_blocks', 'search',
         'tools_and_utilities', 'combat', 'food_and_drinks', 'ingredients', 'inventory',
       ])
-      // No tab is empty: an empty tab reads as a broken screen, and
-      // creative.js throws at module load rather than drawing one.
+      // creative.js throws at module load on an empty tab.
       const empty = await page.evaluate(() => window.game.creative.CATEGORY_TABS
         .filter(t => !window.game.creative.tabItems(t.id).length).map(t => t.id))
       expect(empty).toEqual([])
@@ -189,14 +140,7 @@ test.describe('the list is an infinite source, not a container', () => {
   })
 
   test('a plain left-click gives ONE, and clicking again adds one', async ({ page }) => {
-    /*
-     * This is the rule everyone gets wrong, including me before I looked it
-     * up. minecraft.wiki/w/Creative_inventory: "A single item can be grabbed
-     * using left-click, increasing with continued left-clicks on that item."
-     * The full stack is on shift, on middle-click and on the number keys.
-     * 1.8 really did hand you 64 on a plain click, which is where the
-     * folklore comes from.
-     */
+    // minecraft.wiki/w/Creative_inventory: left-click grabs one, more clicks add one; full stack is shift, middle-click or number keys.
     await openPicker(page)
     const counts = await page.evaluate((id) => {
       const inv = window.game.inventory
@@ -226,8 +170,7 @@ test.describe('the list is an infinite source, not a container', () => {
   })
 
   test('clicking a DIFFERENT entry while carrying deletes what you carry', async ({ page }) => {
-    // The list doubles as the bin, which is how you delete in creative
-    // without hunting for the destroy slot.
+    // The list doubles as the bin.
     await openPicker(page)
     const after = await page.evaluate(([held, other]) => {
       const c = window.game.creative
@@ -260,8 +203,7 @@ test.describe('the list is an infinite source, not a container', () => {
       const inv = window.game.inventory
       return [...inv.slots, ...inv.armor, ...inv.offhand].filter(Boolean).length
     })
-    // "Shift + clicking on the button clears the entire inventory, including
-    // the hotbar, off-hand slot, and armor slots." -- minecraft.wiki/w/Creative
+    // minecraft.wiki/w/Creative: shift-click the bin clears the whole inventory.
     expect(left).toBe(0)
   })
 })
@@ -296,26 +238,15 @@ test.describe('the screen', () => {
       await openPicker(page)
       await creative(page, "c.selectTab('building_blocks')")
       const big = await creative(page, 'return c.maxScroll()')
-      /*
-       * 124 entries at 9 wide is 14 rows against a 5-row window, so there are
-       * 9 rows to scroll through. It used to be 324 entries and 36 rows: the
-       * difference is the 224 orientation variants that stopped being items
-       * when the owner reversed the one-slot-per-id call. Asserted as a range
-       * rather than 9 exactly, because a new block in this tab is not a
-       * regression in scrolling.
-       */
+      // 124 entries at 9 wide is 14 rows in a 5-row window.
       expect(big).toBeGreaterThan(5)
 
       await creative(page, 'c.scrollTo(4)')
       expect(await creative(page, 'return c.scrollRow()')).toBe(4)
-      // Scrolling past the end clamps rather than showing empty rows.
       await creative(page, 'c.scrollTo(9999)')
       expect(await creative(page, 'return c.scrollRow()')).toBe(big)
 
-      // Redstone Blocks used to be the tab that fit (eight entries); blocks
-      // part 3 put plates, buttons, gates, trapdoors and the rail there. Tools
-      // fits in the five-row window, so there is nowhere to scroll -- which is
-      // the state vanilla ships a separate greyed scroller sprite for.
+      // Tools fits in five rows, so the scroller is greyed (vanilla sprite).
       await creative(page, "c.selectTab('tools_and_utilities')")
       expect(await creative(page, 'return c.maxScroll()')).toBe(0)
       expect(await page.locator('.creative-thumb.disabled').count()).toBe(1)
@@ -336,9 +267,6 @@ test.describe('the screen', () => {
     expect(all).toBe(await page.evaluate(() => window.game.creative.PICKER_ITEMS.length))
 
     await page.locator('#creative-search').fill('cherry stairs')
-    // ONE entry, as vanilla lists it. This asserted 8 -- the eight stair
-    // states, all of them named "Cherry Stairs" -- until the owner saw them
-    // in a row and asked for the vanilla arrangement back.
     expect(await creative(page, 'return c.listing().length')).toBe(1)
 
     await page.locator('#creative-search').fill('zzzz')
@@ -346,11 +274,7 @@ test.describe('the screen', () => {
   })
 
   test('the search listing is grouped by tab, not by registry order', async ({ page }) => {
-    /*
-     * 1.19.3: "The search tab now lists items sequentially grouped by the
-     * other tabs. For example, items found in building blocks always appear
-     * before items in redstone blocks."
-     */
+    // 1.19.3: search lists items grouped by the other tabs in order.
     await openPicker(page)
     await creative(page, "c.selectTab('search')")
     const ok = await page.evaluate(() => {
@@ -365,11 +289,6 @@ test.describe('the screen', () => {
   })
 
   test('the picker shows the tab you picked, every tab', async ({ page }) => {
-    /*
-     * Evidence, not an assertion -- see helpers/shots.js. A tabbed picker is
-     * a thing you have to LOOK at, and one screenshot per tab is what catches
-     * a tab whose contents are right and whose layout is not.
-     */
     await openPicker(page)
     for (const id of await tabs(page)) {
       await creative(page, 'c.selectTab(a)', id)

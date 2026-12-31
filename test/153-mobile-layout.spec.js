@@ -1,21 +1,10 @@
 import { test, expect, devices } from '@playwright/test'
 import { BOOT_URL, waitForWorld, waitFrames } from './helpers/world.js'
 
-/*
- * The phone HUD's geometry on the small screens that matter: does every
- * control fit, stay clear of every other, and give a thumb at least 44 px?
- *
- * One booted page per engine, resized through the four landscape sizes.
- * The phone test (touchUi.js) is decided once at boot, so resizing keeps the
- * touch layout; what changes is exactly what a different phone changes: the
- * viewport the CSS lays out into and the GUI scale menu.js derives from it.
- * Every size lands on GUI scale 2 (settings.js's touch floor), which is the
- * HUD these sizes have to share room with.
- */
+// Phone HUD geometry at four landscape sizes: every control fits, stays clear of the others, and is at least 44 px.
+// The touch layout is decided at boot, so resizing changes only the viewport and GUI scale (all sizes land on 2, settings.js's touch floor).
 
-/* [name, width, height, safe-area insets]. The notched iPhone 15 is its real
- * landscape layout viewport under viewport-fit=cover: 852 wide with the
- * notch and the home bar inset, which is what index.html asks for. */
+// iPhone 15 is its landscape viewport under viewport-fit=cover, notch and home bar inset.
 const SIZES = [
   ['iPhone SE', 667, 375, {}],
   ['iPhone 15', 734, 343, {}],
@@ -42,7 +31,6 @@ test.describe('phone HUD layout', () => {
   })
   test.afterAll(async () => { await ctx?.close() })
 
-  /** Every control's box, and the HUD's. */
   const measure = () => page.evaluate(() => {
     const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height } }
     const shown = (e) => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
@@ -56,7 +44,6 @@ test.describe('phone HUD layout', () => {
         ...all('#m-inv').map(r => ({ ...r, k: 'inv' })),
       ],
       stick: all('#touch-ui .tc-stick')[0] ?? null,
-      // The hotbar and the bars above it: hearts and hunger, armour, xp.
       hud: all('#hotbar, #status, #armor-row, #xp-row'),
       hotbar: all('#hotbar')[0],
     }
@@ -87,16 +74,13 @@ test.describe('phone HUD layout', () => {
         expect.soft(c.y, `${tag} top edge`).toBeGreaterThanOrEqual(0)
         expect.soft(c.x + c.w, `${tag} right edge`).toBeLessThanOrEqual(w - R)
         expect.soft(c.y + c.h, `${tag} bottom edge`).toBeLessThanOrEqual(h - B)
-        // Thumb-sized.
         expect.soft(Math.min(c.w, c.h), `${tag} under 44 px`).toBeGreaterThanOrEqual(MIN)
         // Not on the hotbar or the bars (the inventory button belongs there).
         if (c.k !== 'inv') for (const r of m.hud) expect.soft(overlap(c, r), `${tag} covers the HUD`).toBe(false)
       }
-      // No two controls of different kinds touch.
       for (const a of m.controls) for (const b of m.controls) {
         if (a.k < b.k) expect.soft(overlap(a, b), `${a.k} overlaps ${b.k}`).toBe(false)
       }
-      // Hotbar slots: 9 across; the touch target is the bar's full height.
       expect.soft(m.hotbar.w / 9, 'hotbar slot width').toBeGreaterThanOrEqual(MIN * 0.9)
       expect.soft(m.hotbar.h, 'hotbar height').toBeGreaterThanOrEqual(MIN)
       // Thumb reach: movement in the left 40%, jump in the right 30%.
@@ -105,7 +89,6 @@ test.describe('phone HUD layout', () => {
       expect.soft(dpadRight, 'd-pad within the left thumb').toBeLessThan(w * 0.4)
       expect.soft(jumpLeft, 'jump within the right thumb').toBeGreaterThan(w * 0.7)
 
-      // The joystick layout, same rules; it is round, so test it as a circle.
       await page.evaluate(() => window.game.touch.setOption('layout', 'joystick'))
       try {
         await waitFrames(page, 2)

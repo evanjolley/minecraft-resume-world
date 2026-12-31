@@ -13,18 +13,7 @@ import { createGate } from '../worker/allowlist.js'
 import { evanPresence, evanStatus } from '../src/aiEvan.js'
 import { HUB } from '../src/poi.js'
 
-/*
- * ONE WARNING, THEN EVAN LEAVES THE GAME (worker/agent/conduct.js).
- *
- * The model decides whether a turn is an offense by calling flag_visitor; the
- * server owns none -> warned -> left. So almost everything here is the
- * SERVER's half, driven by a fake model that flags when told to, which is
- * exactly the half a jailbreak cannot reach. No key, no Anthropic call: the
- * model is a function in this file, as in test/55 and test/110.
- *
- * The last test is the browser half: the body despawns and the yellow line
- * appears, end to end through the memory route behind page.route.
- */
+// One warning, then Evan leaves (worker/agent/conduct.js). The model flags via flag_visitor; the server owns none -> warned -> left. A fake model drives the server half; the last test is the browser half.
 
 const VID = 'visitor_conductabcdefghijklm'
 const T0 = Date.UTC(2026, 9, 25, 12)
@@ -41,11 +30,7 @@ const reply = (content) => ({
   usage: { input_tokens: 100, output_tokens: 10 },
 })
 
-/*
- * A fake model with one rule: a visitor line containing OFFENSE gets flagged,
- * anything else gets a friendly answer. Counts its calls, so a test can prove
- * a refused visitor never reached it.
- */
+/** Fake model: flags lines containing OFFENSE, counts calls. */
 function fakeModel({ onFlag = () => [flagCall()] } = {}) {
   const m = {
     calls: 0,
@@ -82,8 +67,6 @@ function visitor({ memory = store(), model = fakeModel(), env = {}, token = null
 
 const said = (r) => r.body.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ')
 
-/* ---- a VisitorMemory Durable Object namespace over node:sqlite ---- */
-
 function sqlAdapter() {
   const db = new DatabaseSync(':memory:')
   return {
@@ -117,9 +100,7 @@ function memoryNamespace() {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * The state machine
- * ------------------------------------------------------------------ */
+// The state machine
 
 test('a first offense gets exactly one warning, in fixed words, and he keeps talking', async () => {
   const v = visitor()
@@ -226,9 +207,7 @@ test('a warning lasts for its visit: after a long quiet gap a new offense is war
   expect(r.body.evan).toBe('warned')
 })
 
-/* ------------------------------------------------------------------ *
- * Guest vs signed in
- * ------------------------------------------------------------------ */
+// Guest vs signed in
 
 test('a guest is refused for the rest of the session, and poking keeps the session going', async () => {
   const v = visitor()
@@ -302,9 +281,7 @@ test('the client cannot claim to be a guest: signed in is read off the session, 
   expect((await v.post({ message: 'hi', account: false })).body.evan).toBe('left')
 })
 
-/* ------------------------------------------------------------------ *
- * The prompt and the tool
- * ------------------------------------------------------------------ */
+// The prompt and the tool
 
 test('the flag tool and its rules are in the cached prefix, and the tool never reaches the browser', () => {
   expect(STATIC_SYSTEM).toContain(CONDUCT_RULES)
@@ -329,11 +306,7 @@ test('the boot check reads the server, and treats any failure as "he is here"', 
   expect(await evanPresence({ visitorId: () => VID, fetch: async () => new Response('nope', { status: 500 }) })).toBe('present')
 })
 
-/*
- * The other half of the boot check: is there a brain at all. src/main.js
- * swaps the stub in on 'none', so every way a deploy can be missing its
- * brain has to land there, and a wired one must not.
- */
+// src/main.js swaps in the stub on 'none', so every missing-brain case must land there.
 test('the boot check says "no brain" for a keyless deploy, no Worker, or no answer', async () => {
   const v = visitor()
   const handler = (env, deps) => (url, init) => handleEvan(new Request(`https://world.example${url}`, init), env,
@@ -355,9 +328,7 @@ test('the boot check says "no brain" for a keyless deploy, no Worker, or no answ
   expect((await ask(async () => new Response(JSON.stringify({ evan: 'present' }), { status: 200 }))).brain).toBe('ready')
 })
 
-/* ------------------------------------------------------------------ *
- * In the world
- * ------------------------------------------------------------------ */
+// In the world
 
 /* A block west of Evan, who stands at the hub spawn + (2, -3) (main.js EVAN_XZ). */
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
@@ -440,8 +411,7 @@ test('in the world: warned once, then "Evan left the game" in yellow and the bod
       g.aiEvan.relocate(g.EVAN_DROP)
       g.useBrain('stub')
     })
-    /* Hand the next spec a man standing on the ground, not one mid-drop:
-     * test/21 reads his feet the moment it starts. */
+    // Leave Evan grounded: test/21 reads his feet at once.
     await page.waitForFunction(() => window.game.aiEvan.grounded, null, { timeout: 15_000 })
   }
 })

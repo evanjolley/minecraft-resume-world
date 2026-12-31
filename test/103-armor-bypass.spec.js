@@ -1,14 +1,6 @@
 import { test, expect } from './fixtures.js'
 
-/*
- * WHICH HITS ARMOR IGNORES, held against vanilla 1.21's damage_type tag
- * `bypasses_armor` (data/minecraft/tags/damage_type/bypasses_armor.json).
- *
- * The tag is restated here, not imported, so that editing armor.js cannot
- * quietly move the target with it. Each vanilla id maps to the cause name
- * this game raises for it; ids the game never raises map to null and are
- * listed anyway, so the whole tag is visible in one place.
- */
+// Hits that ignore armor, against vanilla 1.21's damage_type tag bypasses_armor (data/minecraft/tags/damage_type/bypasses_armor.json). Restated, not imported, so editing armor.js cannot move the target.
 const VANILLA_BYPASSES_ARMOR = {
   on_fire: 'onFire',
   in_wall: null,
@@ -31,7 +23,6 @@ const VANILLA_BYPASSES_ARMOR = {
 }
 const BYPASSING = Object.values(VANILLA_BYPASSES_ARMOR).filter(Boolean)
 
-/* Causes the game raises that vanilla does NOT let past armor. */
 const ARMORED = ['lava']
 
 const FULL_DIAMOND = ['diamond_helmet', 'diamond_chestplate', 'diamond_leggings', 'diamond_boots']

@@ -1,12 +1,4 @@
-/*
- * HARVARD YARD: the buildings added from docs/pois/harvard-additions.md
- * exist where the doc puts them, are real 3D volumes (solid through their
- * depth, not a sheet), carry light emitters for night, and the plot growth
- * moved nothing that was built before (the spawn, the Science Center, the
- * painting slot's wall, Memorial Hall's tower).
- *
- * Builds the harvard patch in the page, the same code a visitor runs.
- */
+// Harvard Yard additions (docs/pois/harvard-additions.md): placed per the doc, solid in depth, lit, and nothing older moved.
 import { test, expect } from './fixtures.js'
 
 const EMIT = /froglight|shroomlight|sea_lantern|lantern|glowstone/
@@ -26,7 +18,6 @@ async function patch(page) {
       const col = world.cols[pz * world.width + px]
       return world.palette[col[g0 + y]] ?? 'air'
     }
-    /* Probe a box: count solid cells, emitters and glass. */
     const probe = ({ x0, x1, z0, z1 }, y0, y1) => {
       let solid = 0, emit = 0, glass = 0, n = 0
       for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) {
@@ -64,7 +55,6 @@ async function patch(page) {
         roofAbove: (() => { for (let y = 40; y >= 8; y--) if (at(mx, y, mz) !== 'air') return y; return -1 })(),
       }
     }
-    // the church spire, the statue, the gate, the Square, the roof deck
     const t = Y.church.tower, cx = (t[0] + t[1]) >> 1, cz = (t[2] + t[3]) >> 1
     let spire = 0
     for (let y = 95; y > 0; y--) if (at(cx, y, cz) !== 'air') { spire = y; break }
@@ -81,7 +71,6 @@ async function patch(page) {
       widenerStep: [at(170, 0, Y.widener.steps[0]), at(170, 5, Y.widener.steps[1])],
       roofDeck: { rail: at(106 + 20, 45, 6), lamp: at(106 + 16, 46, 12) },
       links: (mod.meta.links ?? []).map(l => l.id),
-      // a walk from the John Harvard statue out through Johnston Gate into the Square
       walk: (() => {
         const pass = (x, z) => at(x, 0, z) === 'air' && at(x, 1, z) === 'air' && at(x, -1, z) !== 'air'
         const seen = new Set(), q = [[230, 232]]
@@ -97,14 +86,12 @@ async function patch(page) {
         }
         return false
       })(),
-      // the Tanner fountain's world position, now and on the old 306 x 195 frame
       fountainWorld: (() => {
         const M = g.plot.x0, cx = (poiMod.POIS.indexOf(poi) + 1) * 2048
         const now = [g.plot.x0 + 199 - g.originX, g.plot.z0 + 121 - g.originZ]
         const old = [M + 199 - (Math.floor((306 + 2 * M) / 2) - cx), M + 121 - Math.floor((195 + 2 * M) / 2)]
         return { now, old }
       })(),
-      // already built before the growth: spawn ground, Science Center slab, Holworthy, Memorial Hall tower
       spawn: mod.meta.spawn,
       before: { slab: at(106 + 12, 10, 50), holworthy: at(102 + 106, 5, 160), fountainWater: at(93 + 106, -1, 121), mhTower: at(52, 30, 92) },
     }

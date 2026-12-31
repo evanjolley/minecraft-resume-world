@@ -9,19 +9,8 @@ import { Visitor } from '../worker/world/visitor.js'
 import { invalidSave } from '../worker/world/save.js'
 import { checkNickname } from '../src/nickname.js'
 
-/*
- * ACCOUNTS ON THE WORKER: sessions, tampering, nicknames, passkeys, sync.
- *
- * NO BROWSER, like test/55: these are properties of server code. The Durable
- * Object is the real Visitor class, handed node:sqlite where the runtime
- * would hand it ctx.storage.sql, and the passkey is a software authenticator
- * built below from WebCrypto, so the verifier is checked against signatures
- * it did not produce itself.
- *
- * The browser half of login (navigator.credentials against a virtual
- * authenticator, through `wrangler dev`) is test/63-login-e2e.spec.js.
- */
-
+// Worker accounts without a browser: the real Visitor class over node:sqlite and a WebCrypto software passkey.
+// The browser half of login is test/63-login-e2e.spec.js.
 const ORIGIN = 'https://world.example'
 const SECRET = 'test-secret-that-is-at-least-32-characters-long'
 
@@ -172,8 +161,6 @@ const SAVE = (edits = [[1, 136, 2, 'stone', 'air']], updatedAt = Date.now()) => 
     inventory: { slots: [{ key: 'dirt', count: 3 }, null], armor: [], offhand: [], selected: 0 } },
   worlds: { overworld: { gen: 'g1-abc', edits } },
 })
-
-/* ================================================================== */
 
 test.describe('sessions', () => {
   test('a first visit mints a guest visitor id, and a refresh keeps it', async () => {
@@ -468,8 +455,6 @@ test.describe('AI Evan is keyed by the session, not by what the body claims', ()
     expect(env.AGENT_LIMIT.keys).toEqual([FORGED])
   })
 })
-
-/* ================================================================== */
 
 test.describe('passkeys belong to evanjolley.com, not to one host', () => {
   const WORLD = 'https://world.evanjolley.com'

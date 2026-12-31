@@ -1,16 +1,4 @@
-/*
- * THE ATLAS HUB (docs/hub-redesign.md concept A): what the first frame and
- * the gates promise.
- *
- *   - a fresh visitor, and anyone sent back with /hub, looks north from the
- *     rim pitched up 14 degrees, at the globe
- *   - every gate's travel sign is what the crosshair lands on from the gate's
- *     threshold, and a right click there travels to that POI
- *   - one beam per gate, all in one mesh, each in its gate's colour
- *   - the globe floats over the fountain behind the gates: solid, on a water
- *     column, gold rings
- *   - at midnight the signs, windows and cornices carry block light
- */
+// Atlas hub (docs/hub-redesign.md concept A): spawn view, gate signs, beams, globe and night lighting.
 import { test, expect } from './fixtures.js'
 import { SURFACE_Y, bootWorld, waitTicks, waitFrames, leaveWorld, teleport, aim, targetedBlock, settleOnGround } from './helpers/world.js'
 import { POIS, HUB } from '../src/poi.js'
@@ -25,7 +13,6 @@ async function waitForPlace(page, want, timeout = 8000) {
   await waitTicks(page, 5)
 }
 
-/* The step from a sign out into the plaza, by the way its text faces. */
 const OUT = { east: [-1, 0], west: [1, 0], south: [0, 1], north: [0, -1] }
 
 test.describe('Atlas hub', () => {
@@ -45,7 +32,6 @@ test.describe('Atlas hub', () => {
       expect(deg(cam.heading)).toBeCloseTo(HUB.facing, 0)
       expect(deg(cam.pitch)).toBeCloseTo(HUB.pitch, 0)
       expect(HUB.pitch).toBe(-14)
-      /* Straight ahead and up: the globe, not the floor. */
       const ahead = await fresh.evaluate(() => {
         const t = window.noa.targetedBlock
         return t ? [...t.position] : null
@@ -73,12 +59,10 @@ test.describe('Atlas hub', () => {
         id: s.id, at: s.at, key: BLOCK_BY_ID.get(window.noa.getBlock(...s.at))?.key,
       }))
     })
-    /* In POIS order, left to right from spawn. */
     expect(facings.map(s => s.id)).toEqual(POIS.map(p => p.id))
     for (const s of facings) {
       const facing = s.key.replace('oak_wall_sign_', '')
       const [ox, oz] = OUT[facing]
-      /* Two blocks out on the threshold, looking straight at the sign. */
       const feet = [s.at[0] + 0.5 + ox * 2, SURFACE_Y, s.at[2] + 0.5 + oz * 2]
       await teleport(page, ...feet)
       await settleOnGround(page)
@@ -112,13 +96,11 @@ test.describe('Atlas hub', () => {
     expect(out.list.map(b => b.id)).toEqual(POIS.map(p => p.id))
     for (const b of out.list) expect(b.colour, b.id).toEqual(out.marks[b.id].beam)
     expect(out.beacons.every(Boolean)).toBe(true)
-    /* Two meshes (core and glow), whatever the number of beams: two draws. */
+    /* Two meshes (core and glow) whatever the beam count. */
     expect(out.instances).toEqual([POIS.length, POIS.length])
     expect(out.enabled).toBe(true)
     expect(out.meshes).toBe(2)
-    /* One shimmer mesh frames all six portal windows. */
     expect(out.portals).toEqual({ n: POIS.length, on: true })
-    /* Mining a beacon puts its beam out; putting it back lights it again. */
     const at = out.list[0].at
     const id = await page.evaluate((at) => { const id = window.noa.getBlock(...at); window.noa.setBlock(0, ...at); return id }, at)
     await waitFrames(page, 15)
@@ -126,7 +108,6 @@ test.describe('Atlas hub', () => {
     await page.evaluate(([id, at]) => window.noa.setBlock(id, ...at), [id, at])
     await waitFrames(page, 15)
     expect(await page.evaluate(() => window.game.beams.list().length)).toBe(POIS.length)
-    /* Away from the hub there are none. */
     await page.evaluate(() => window.game.travel.teleportToPoi('omaha'))
     await waitForPlace(page, 'omaha')
     await waitFrames(page, 15)
@@ -179,8 +160,8 @@ test.describe('Atlas hub', () => {
         return {
           id: s.id,
           sign: bl.getBlockLight(x, y, z),
-          window: bl.getBlockLight(x + ox, y + 4, z + oz),   // the air in front of the window
-          cornice: bl.getBlockLight(x + ox, y + 8, z + oz),  // and of the cornice
+          window: bl.getBlockLight(x + ox, y + 4, z + oz),
+          cornice: bl.getBlockLight(x + ox, y + 8, z + oz),
         }
       })
     })

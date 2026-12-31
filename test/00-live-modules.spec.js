@@ -1,18 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { test, expect } from './fixtures.js'
 
-/*
- * Specs must reach src modules through window.__src, never a bare
- * `import('/src/...')` in page.evaluate.
- *
- * Once a dev server has seen a file change, vite serves the game's copy as
- * `/src/blocks.js?t=<edit time>`, and a bare `/src/blocks.js` is a second
- * module instance with its own state. A spec that mutates that copy tests
- * nothing, and against a server that has run for a few hours of edits,
- * 133:68/102/174 and 137:345 failed exactly that way. window.__src
- * (src/main.js, dev only) loads through a glob rewritten in the same pass as
- * the game's own imports, so it is always the live instance.
- */
+// Specs reach src through window.__src: once vite has seen an edit, a bare /src/x.js import is a second module instance.
 
 const DIR = new URL('.', import.meta.url)
 const files = [

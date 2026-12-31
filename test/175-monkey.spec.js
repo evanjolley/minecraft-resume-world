@@ -6,32 +6,10 @@ import {
 } from './helpers/play.js'
 import { POIS } from '../src/poi.js'
 
-/*
- * A SEEDED MONKEY: a long session of mixed real inputs, invariants after
- * every step.
- *
- * Every other spec tests one thing from a reset world in a fixed order. Evan
- * plays for minutes, mixing walking, flying, signs, /tp, chat and menus, and
- * that is where the black screens and the sinking came from. A mulberry32
- * stream picks each step and its parameters, so a seed is a replayable
- * session; after each step readInvariants (helpers/play.js) must come back
- * clean and the screen must not stay black.
- *
- * Replay a failure:
- *   SEED=<seed> WORLD_PORT=5223 npx playwright test -c test/playwright.config.js test/175-monkey.spec.js
- * More sessions locally: SEEDS=1,2,3,4,5 (or SEEDS=20 for seeds 1..20) and
- * MONKEY_STEPS=200; MONKEY_LOG=1 prints the step log of a passing run. Default: one seed, 60 steps, about a minute per browser.
- *
- * The step log prints on failure. Timing is real time, so a replay makes the
- * same choices but not the same frames; a failure that needs the frames
- * should still show up within a few replays.
- *
- * /api is routed to a 503 for the whole page, so talking to AI Evan costs
- * nothing (the boot URL already asks for the stub brain).
- */
+// Seeded monkey: mixed real inputs, readInvariants (helpers/play.js) after every step.
+// Replay: SEED=<seed> WORLD_PORT=5223 npx playwright test -c test/playwright.config.js test/175-monkey.spec.js. SEEDS=<n> for seeds 1..n, MONKEY_STEPS, MONKEY_LOG=1.
+// /api is routed to a 503, so AI Evan costs nothing.
 
-/* SEED=<n> replays exactly one seed. SEEDS=<n> alone means seeds 1..n, so
- * `SEEDS=203` is 203 sessions, not seed 203. */
 const parseSeeds = (s) => {
   if (process.env.SEED) return [Number(process.env.SEED)]
   if (!s) return [1]
@@ -45,7 +23,6 @@ const KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ControlLeft
 const PLACES = [...POIS.map(p => p.id), 'hub']
 const INCOMPLETE = ['/tp', '/tp nowhere', '/gamemode', '/time set', '/give', '/xyzzy', '/tp ha', '/', '/help', '/pois']
 
-/* Hold keys for a while, then let go. */
 async function hold(page, keys, ms) {
   for (const k of keys) await page.keyboard.down(k)
   await page.waitForTimeout(ms)
@@ -59,8 +36,6 @@ async function doubleTap(page) {
   await waitTicks(page, 2)
 }
 
-/* Close whatever is open, the way a player does: Escape, then E for the
- * inventory. Ends with no screen up unless dead. */
 async function closeAll(page) {
   for (let i = 0; i < 3; i++) {
     const open = await page.evaluate(() => {
@@ -78,10 +53,6 @@ async function closeAll(page) {
   }
 }
 
-/*
- * The actions, each `(page, rng, log) => Promise`. Weighted by how often a
- * person does them: mostly moving and looking, now and then a trip.
- */
 const ACTIONS = [
   [6, 'walk', async (page, r) => {
     const keys = [['KeyW'], ['KeyA'], ['KeyS'], ['KeyD'], ['KeyW', 'KeyA'], ['KeyW', 'KeyD']][Math.floor(r() * 6)]
@@ -105,8 +76,7 @@ const ACTIONS = [
     await hold(page, ['ShiftLeft', r() < 0.5 ? 'KeyW' : 'KeyS'], ms); return `${ms}ms`
   }],
   [4, 'look', async (page, r) => {
-    /* Real mouse moves: menu.js sets sensitivityMultOutsidePointerlock in
-     * the harness, so movement without a lock turns the camera. */
+    /* menu.js sets sensitivityMultOutsidePointerlock in the harness. */
     const { width, height } = page.viewportSize()
     const n = 2 + Math.floor(r() * 4)
     for (let i = 0; i < n; i++) await page.mouse.move(width * r(), height * r(), { steps: 3 })
@@ -114,8 +84,6 @@ const ACTIONS = [
     return `${n} moves`
   }],
   [3, 'fly', async (page, r) => {
-    /* Double-tap space to take off (creative), climb, drift, double-tap to
-     * fall and land. The flight Evan landed from onto a black screen. */
     await page.evaluate(() => window.game.authority.requestGamemode('creative'))
     await waitTicks(page, 2)
     await doubleTap(page)
@@ -134,13 +102,11 @@ const ACTIONS = [
   [3, 'tp', async (page, r) => {
     const to = PLACES[Math.floor(r() * PLACES.length)]
     await typeCommand(page, to === 'hub' ? '/hub' : `/tp ${to}`)
-    /* Half the time keep walking into the fade, as people do. */
     if (r() < 0.5) await hold(page, ['KeyW'], 300)
     await tripDone(page)
     return to
   }],
   [2, 'sign', async (page, r) => {
-    /* Back to the hub first, then the sign, mid-walk half the time. */
     if (await page.evaluate(() => window.game.travel.currentPlace()) !== 'hub') {
       await typeCommand(page, '/hub'); await tripDone(page)
     }
@@ -168,8 +134,7 @@ const ACTIONS = [
     return 'open and closed'
   }],
   [2, 'pause', async (page, r) => {
-    /* Escape opens the pause menu through the lost pointer lock, which a
-     * headless page never has; menu.open() is that handler's call. */
+    /* Headless never has pointer lock, so call the lost-lock handler's menu.open(). */
     await page.evaluate(() => window.game.menu.open())
     await page.waitForTimeout(100 + Math.floor(r() * 500))
     await page.keyboard.press('Escape')
@@ -185,7 +150,6 @@ const ACTIONS = [
   }],
   [1, 'perspective', async (page) => { await page.keyboard.press('F5'); await waitTicks(page, 2); return 'F5' }],
   [1, 'tab away', async (page, r) => {
-    /* Hidden while a trip runs, half the time. */
     const trip = r() < 0.5
     if (trip) await typeCommand(page, `/tp ${PLACES[Math.floor(r() * PLACES.length)]}`)
     await emulateHidden(page, true)
@@ -215,20 +179,14 @@ const ACTIONS = [
     await page.waitForFunction(() => !window.game.survival.dead, null, { timeout: 5000 })
     return 'died and respawned'
   }],
-  /* Appended, not interleaved, and they shift every seed's draws: a seed
-   * logged before these existed replays differently now. */
+  /* Appended actions shift every seed's draws; older seed logs replay differently. */
   [2, 'mine', async (page, r) => {
-    /* Hold the left button on whatever is under the crosshair, looking
-     * down some of the time so there is usually ground to break.
-     * resetWorld's voxel recorder puts the holes back. */
     if (r() < 0.6) await look(page, { pitch: 0.6 + r() * 0.9 })
     const ms = 200 + Math.floor(r() * 1400)
     await holdMouse(page, ms)
     return `${ms}ms`
   }],
   [2, 'use', async (page, r) => {
-    /* Right click: places the held block, opens a chest or a sign, or
-     * does nothing, whichever is under the crosshair. */
     await page.keyboard.press(`Digit${1 + Math.floor(r() * 9)}`)
     await holdMouse(page, 60, 'right')
     return 'right click'
@@ -237,7 +195,6 @@ const ACTIONS = [
     const names = await page.evaluate(() => window.game.dimensions.names)
     const to = r() < 0.5 ? 'overworld' : names[Math.floor(r() * names.length)]
     await typeCommand(page, `/world ${to}`)
-    /* A first visit builds the world, which is seconds under swiftshader. */
     await page.waitForFunction((n) => window.game.dimensions.active === n, to, { timeout: 45_000, polling: 100 })
     await tripDone(page)
     return to
@@ -279,9 +236,7 @@ test.describe('a seeded monkey plays for a while', () => {
       const since = await pageNow(page)
       for (let i = 0; i < STEPS; i++) {
         const [, name, act] = pick(r)
-        /* A player who died (lava in the Nether, a fall) respawns before
-         * anything else; chat and the inventory do not open over the death
-         * screen. closeAll is skipped on a fifth of steps, so check here. */
+        /* closeAll is skipped on a fifth of steps, so respawn here. */
         if (await page.evaluate(() => window.game.survival.dead)) await closeAll(page)
         const t0 = Date.now()
         let what

@@ -8,41 +8,13 @@ import { shot } from './helpers/shots.js'
 
 test.describe('world generation', () => {
   test('the page boots with no errors, failed requests or 404s', async ({ bootErrors }) => {
-    // Missing textures land here first: a 404 on /textures/*.png never throws,
-    // it just renders the block untextured, which no numeric assertion sees.
+    // A 404 on /textures/*.png only renders untextured, so catch it here.
     expect(bootErrors).toEqual([])
   })
 
   test('the hub is a 128 x 128 patch with an invisible wall around it',
     async ({ page }) => {
-      /*
-       * REWRITTEN TWICE, not relaxed once. This used to assert an 80x80 island
-       * with open void past its rim, then a 128x128 patch running -87..40 on
-       * x and -56..71 on z. The overworld is 256x256 now, at origin 128/16:
-       * x runs -128..127 (symmetric, spawn in the middle) and z runs -16..239
-       * (not symmetric, spawn at the START of the walk). Both facts are read
-       * from the helper rather than typed here, and 25-orientation asserts
-       * the literals.
-       *
-       * (It ran -40..87 until the terrain asset stopped being mirrored in X.
-       * Same patch, same spawn column, reached from the other end. The bounds
-       * then survived the overworld going from imported terrain to a generated
-       * superflat UNCHANGED, which is the point of deriving them from the
-       * patch origin rather than from what happens to be in the asset.)
-       *
-       * What is NOT relaxed: one block past each edge is still checked, and it
-       * is now the barrier rather than air. Off by one here and either you can
-       * walk into the void or the wall eats a column of real terrain.
-       *
-       * ASKED OF THE GENERATOR, not of noa.getBlock, for the reason the strata
-       * test below spells out at length: getBlock answers 0 for a chunk that is
-       * not resident, and 0 is also air. The far corner is 239 blocks out, past
-       * noa's horizontal load range from spawn, so the old getBlock version of
-       * this went from "there is a wall there" to "there is nothing loaded
-       * there" the moment the world's long axis flipped -- and the in-patch
-       * half of the check had been passing vacuously for the same reason.
-       * `voxelAt` asks what the world IS, resident or not.
-       */
+      // Bounds come from the helper (overworld 256x256, origin 128/16); 25-orientation asserts the literals.
       const gen = (x, y, z) =>
         page.evaluate(([a, b, c]) => window.game.voxelAt(a, b, c), [x, y, z])
 
@@ -56,32 +28,16 @@ test.describe('world generation', () => {
       expect(await gen(0, SURFACE_Y - 1, MIN_Z - 1)).toBe(ID.barrier)
       expect(await gen(0, SURFACE_Y - 1, MAX_Z + 1)).toBe(ID.barrier)
 
-      // The corner, which is where a "and" that should be an "or" shows up.
       expect(await gen(MIN_X - 1, SURFACE_Y - 1, MIN_Z - 1)).toBe(ID.barrier)
 
-      /*
-       * ...and the wall is really standing in the world, not only in the
-       * generator: noa has to agree about the edge nearest the player.
-       *
-       * THE -Z EDGE, which is 17 blocks behind spawn and by far the closest of
-       * the four now that the map is 256 and spawn sits near its north edge
-       * (the others are 128, 128 and 240). It has been the +X edge and the +Z
-       * edge before; the reason is unchanged and only the arithmetic moved. noa
-       * answers 0 for a chunk it has not loaded and 0 is also air, so probing
-       * a far edge here would go quietly vacuous rather than failing.
-       */
-      // Polled: resetWorld moves the player, and WebKit can still be loading
-      // the chunk this far out when the first spec of a file starts.
+      // The -Z edge is closest to spawn. noa answers 0 (air) for unloaded chunks, so a far edge would pass vacuously. Polled: WebKit may still be loading it.
       await expect.poll(() => getBlock(page, 0, SURFACE_Y - 1, MIN_Z - 1), { timeout: 15_000 })
         .toBe(ID.barrier)
     })
 
   test('the barrier is solid but draws nothing and cannot be targeted',
     async ({ page }) => {
-      // The three properties that make it a barrier rather than a wall of
-      // stone. Solidity is what stops you; the other two are what make it
-      // invisible, and both have to be true or you get a grey box on the
-      // horizon / a selection outline around thin air.
+      // Solid stops you; no material and no pick make it invisible.
       const props = await page.evaluate((id) => ({
         solid: window.noa.registry.getBlockSolidity(id),
         opaque: window.noa.registry.getBlockOpacity(id),
@@ -91,8 +47,7 @@ test.describe('world generation', () => {
       }), ID.barrier)
 
       expect(props.solid).toBe(true)
-      // opaque:true would cull the faces of the terrain standing against it
-      // and open the world's skin along the whole perimeter.
+      // opaque:true would cull the terrain faces touching it.
       expect(props.opaque).toBe(false)
       expect(props.material).toBe(0)
       expect(props.targetable).toBe(false)
@@ -100,26 +55,16 @@ test.describe('world generation', () => {
 
   test('the ground is vanilla strata: surface, dirt, stone, bedrock, void',
     async ({ page }) => {
-      /*
-       * REWRITTEN for the hub. The overworld is the spawn hub now: a 128 x 128
-       * plains patch with a stone-brick plaza in the middle, generated by
-       * src/builds/terrain.js. The plaza sits ON the ground, so the spawn
-       * column is plaza over stone; out in the grass a column reads grass,
-       * dirt, stone, bedrock and then void, which is what vanilla puts under
-       * a plains. Both are checked against the generator (voxelAt), not
-       * noa.getBlock, because 0 is both "air" and "not loaded".
-       */
+      // Hub: plaza over stone at spawn; elsewhere grass, dirt, stone, bedrock, void. Checked via the generator since noa 0 means air or unloaded.
       const gen = (x, y, z) =>
         page.evaluate(([a, b, c]) => window.game.voxelAt(a, b, c), [x, y, z])
       const ids = await page.evaluate(() => window.game.ids)
       const yMin = await page.evaluate(() => window.game.terrain.yMin)
 
-      // Under your feet at spawn: the plaza, with stone below it.
       expect(await gen(0, SURFACE_Y, 11)).toBe(ID.air)
       expect(await gen(0, SURFACE_Y - 1, 11)).toBe(ids.stone_bricks)
       expect(await gen(0, SURFACE_Y - 6, 11)).toBe(ids.stone)
 
-      // A plain grass column out past the plaza: grass over dirt over stone.
       const col = await page.evaluate(() => {
         const v = window.game.voxelAt, g = window.game.ids.grass
         for (let z = 30; z < 60; z++) for (let x = 30; x < 60; x++) {
@@ -139,30 +84,19 @@ test.describe('world generation', () => {
       expect(gy - y - 1, 'dirt layer depth').toBeGreaterThanOrEqual(2)
       expect(await gen(gx, y, gz)).toBe(ids.stone)
 
-      // Bedrock at the floor, void under it.
       expect(await gen(gx, yMin, gz)).toBe(ID.bedrock)
       expect(await gen(gx, yMin - 1, gz)).toBe(ID.air)
       expect(await gen(0, yMin, 11)).toBe(ID.bedrock)
     })
 
   test('the overworld is generated, not an imported asset', async ({ page }) => {
-    /*
-     * The one thing about this world you cannot tell by probing voxels, and
-     * the reason the change was worth making: no Mojang generator output
-     * ships for the overworld, so DECISIONS.md #1's licence question and the
-     * 404KB asset both stop applying to it.
-     *
-     * Asserted as terrain.source rather than by watching for a request to
-     * /terrain/terrain.bin, because a 404 that nobody notices would also mean
-     * "no request succeeded". This asks what the world IS made of.
-     */
+    // Generated terrain: no Mojang generator output ships (DECISIONS.md #1).
     expect(await page.evaluate(() => window.game.terrain.source)).toBe('generated')
   })
 
   test('the player comes to rest on the hub plaza, at the hub spawn',
     async ({ page }) => {
-      // src/poi.js HUB: spawn (0, 11), facing the sign ring. Feet at
-      // SURFACE_Y means standing on the plaza, not sunk into it or hovering.
+      // src/poi.js HUB: spawn (0, 11).
       const [x, y, z] = await page.evaluate(() =>
         [...window.noa.ents.getPositionData(window.noa.playerEntity).position])
       expect(y).toBeCloseTo(SURFACE_Y, 2)
@@ -176,74 +110,28 @@ test.describe('world generation', () => {
     })
 
   test('the world renders something other than a blank canvas', async ({ page }) => {
-    // Visual by nature: "did WebGL initialise and did terrain mesh" has no
-    // honest numeric form from outside the page, so this is the screenshot.
-    // The weak version -- asserting a canvas element exists -- passes even
-    // when swiftshader never came up, which is exactly the failure it should
-    // have caught, so it is deliberately not asserted here.
+    // Visual: a canvas existing passes even when swiftshader never came up.
     await shot(page, 'world-noon')
   })
 })
 
-/*
- * ------------------------------------------------------------------------
- * THE TWO WORLDS, AND THE ASSERTION THAT PASSES VACUOUSLY IF YOU GET IT WRONG
- *
- * "The world is empty" is the most dangerous sentence a probe in this repo
- * can be asked to check. Every wrong way of asking it -- a world that failed
- * to generate, a rectangle with no columns in it, a y range that starts above
- * the ceiling, or simply asking the wrong dimension -- returns "yes, empty".
- * So the census below counts what it LOOKED AT as well as what it found, and
- * the sample size is asserted before the result is.
- *
- * The complement matters just as much: the eight builds did not stop existing
- * because they changed address, and a refactor that quietly emptied
- * claude-opus-5-1 would leave the "default world is bare" test greener than
- * ever. Both worlds are censused with the same function, in the same session,
- * and the two answers are asserted against each other.
- * ------------------------------------------------------------------------
- */
+// An emptiness probe passes vacuously when asked wrong, so every census asserts its sample size first.
 test.describe('the default world is the hub', () => {
-  /*
-   * One booted page per worker, so a spec that ends in another world hands
-   * the next spec another world. Same pattern as 34-nether and 51-worlds.
-   * leaveWorld is a no-op when we never left.
-   */
+  // One booted page per worker: return to the default world after each test.
   test.afterEach(async ({ page }) => { await leaveWorld(page) })
 
-  /**
-   * Non-air blocks strictly ABOVE the ground, over the whole patch, read out
-   * of island.js's generator for whichever world is current.
-   *
-   * THE GENERATOR AND NOT noa.getBlock, because this reads 16384 columns and
-   * only a few hundred of them are ever resident in the chunk store. Asking
-   * noa would report the other fifteen thousand as air and the test would
-   * "pass" over a world it never looked at. (The switching test below asks
-   * noa DELIBERATELY, for the opposite reason.)
-   *
-   * It returns its own sample size, and every caller asserts on that first.
-   */
+  // Reads the generator, not noa.getBlock: only a few hundred of 16384 columns are resident. Returns its sample size.
   const survey = (page, surfaceY) => page.evaluate((y0) => {
     const v = window.game.voxelAt
     const t = window.game.terrain
     let columns = 0, sampled = 0, above = 0, grass = 0, green = 0
-    // World coordinates, derived from the live patch rather than hardcoded,
-    // so this reads the whole of whichever world is current.
     const x0 = -t.originX, z0 = -t.originZ
     const GRASS = window.game.ids.grass
     for (let z = z0; z < z0 + t.depth; z++) {
       for (let x = x0; x < x0 + t.width; x++) {
         columns++
         if (v(x, y0 - 1, z) === GRASS) grass++
-        /*
-         * `grass` counts the PRESET'S OWN LEVEL and `green` counts the whole
-         * column, and the pair stopped being the same number when the
-         * overworld grew relief. A column the hills raised has dirt or stone
-         * at y0 - 1 and its grass four blocks higher; a column they sank has
-         * air there. So the first is "how much of this world is still exactly
-         * as generated" and the second is "is this still a green world", and
-         * the assertions below want one of each.
-         */
+        // grass counts the preset level, green counts any grass in the column (hills move it).
         let hasGrass = false
         for (let y = y0 - 4; y <= t.yTop; y++) {
           if (y >= y0) sampled++
@@ -258,18 +146,10 @@ test.describe('the default world is the hub', () => {
   }, surfaceY)
 
   test('the hub is standing in the default world, and no POI is', async ({ page }) => {
-    /*
-     * REWRITTEN for hub and spoke. The default world is the 128 x 128 spawn
-     * hub; every POI is its own dimension built on first visit (src/poi.js).
-     * So this asserts a hub-sized patch that is mostly grass with something
-     * standing on it (plaza, lamps, signs, trees), and that the plaza ring
-     * of travel signs is there.
-     */
+    // Hub is 128 x 128; POIs are separate dimensions (src/poi.js).
     const s = await survey(page, SURFACE_Y)
     expect(s.world).toBe('overworld')
     expect(s.columns).toBe(128 * 128)
-    // `green`: columns with grass anywhere in them (the hills roll, so the
-    // grass is not all at one height).
     expect(s.green).toBeGreaterThan(128 * 128 / 2)
     expect(s.above).toBeGreaterThan(1_000)
 
@@ -277,8 +157,6 @@ test.describe('the default world is the hub', () => {
       const v = window.game.voxelAt, names = window.game.ids
       const signIds = new Set(Object.entries(names).filter(([k]) => k.includes('sign')).map(([, n]) => n))
       let n = 0
-      /* The Atlas plaza: six gates in a U back to z -36, four plaques by
-       * spawn at z 9 (src/builds/hub.js). */
       for (let z = -40; z <= 20; z++) for (let x = -32; x <= 32; x++)
         for (let y = 136; y < 142; y++) if (signIds.has(v(x, y, z))) n++
       return n

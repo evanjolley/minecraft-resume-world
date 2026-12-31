@@ -2,22 +2,7 @@ import { test, expect } from './fixtures.js'
 import { readFileSync } from 'node:fs'
 import { chatCommand } from './helpers/world.js'
 
-/*
- * CREDITS, reachable three ways and generated from the shipped data.
- *
- * Spec: the free textures (REFI Textures by MysticTempest, Pixel Perfection by
- * XSSheep and the CE contributors, both CC BY-SA 4.0, both modified) and
- * every sound whose licence asks for attribution must be credited on a screen
- * a visitor can reach, with a link to each source, and the texture atlas is
- * said to be CC BY-SA 4.0, and so must every third-party photo hung as a
- * painting (paintings-src/credits.json). The lines come from textures-src/credits.json and
- * sounds-src/free/credits.json through src/credits.js, so these assertions
- * read the same files: add a sound without a credit line and this fails.
- *
- *   - title screen: the Credits button opens a panel with the lines
- *   - Options > Credits & Attribution: the same lines in the options list
- *   - /credits in chat prints them as text, URL after each linked line
- */
+// Credits come from textures-src, sounds-src/free and paintings-src credits.json via src/credits.js; reachable from the title screen, Options and /credits.
 const TEXTURES = JSON.parse(readFileSync(new URL('../textures-src/credits.json', import.meta.url), 'utf8'))
 const SOUNDS = JSON.parse(readFileSync(new URL('../sounds-src/free/credits.json', import.meta.url), 'utf8'))
 const PHOTOS = JSON.parse(readFileSync(new URL('../paintings-src/credits.json', import.meta.url), 'utf8'))

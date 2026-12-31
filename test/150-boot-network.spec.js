@@ -1,28 +1,9 @@
 /*
- * BOOT ON A SLOW NETWORK, on the build that ships. Opt-in: PERF=1.
- *
+ * Boot on a slow network, on the shipped build. Opt in with PERF=1:
  *   npm run build:deploy
- *   PERF=1 WORLD_PORT=5243 npx playwright test -c test/playwright.config.js \
- *     test/150-boot-network.spec.js --project=chromium
- *
- * Add NO_GL_FLAGS=1 for the real GPU; under swiftshader the "first frame" and
- * "interactive" marks include CPU rasterising, which a phone does not pay.
- *
- * It serves dist/ with test/helpers/deployServer.js (deploy/_headers applied,
- * brotli, 304s, HTTP/2) rather than vite preview, because the warm-cache numbers are
- * only true if the caching rules are the deployed ones. Throttling is Chrome's
- * own (CDP Network.emulateNetworkConditions, the DevTools presets), so it is
- * Chromium only.
- *
- * Three marks per run, all from navigation start:
- *   card        first contentful paint, which is the loading card
- *   frame       the loading card hidden, which main.js does on the first render
- *   textured    the last terrain atlas page downloaded
- *   interactive ground under spawn and at the corners loaded, player at rest
- *               (the same gate test/helpers/world.js waitForWorld uses)
- * plus the bytes on the wire and the request count up to `frame`.
- *
- * It records, it does not budget. The numbers go to the console as a table.
+ *   PERF=1 WORLD_PORT=5243 npx playwright test -c test/playwright.config.js test/150-boot-network.spec.js --project=chromium
+ * Add NO_GL_FLAGS=1 for the real GPU. Serves dist/ via helpers/deployServer.js so deployed caching rules apply.
+ * Throttling is CDP Network.emulateNetworkConditions (Chromium only). Marks: card (FCP), frame, textured, interactive. Records only.
  */
 import { test, expect, chromium } from '@playwright/test'
 import { existsSync } from 'node:fs'
@@ -73,14 +54,7 @@ test.describe('boot on a throttled network (PERF=1)', () => {
   test.skip(!process.env.PERF, 'opt-in: PERF=1')
   test.skip(({ browserName }) => browserName !== 'chromium', 'CDP throttling is Chromium only')
 
-  /*
-   * Its own Chromium, launched with the server's certificate pinned
-   * (`--ignore-certificate-errors-spki-list`). With only `ignoreHTTPSErrors`
-   * the page loads but Chrome never WRITES a response served under a
-   * certificate error to its HTTP cache, so the "warm" rows used to be cold
-   * boots over a warm connection. Pinned, the cert is valid and caching is
-   * real; the `cached` column counts requests the HTTP cache answered.
-   */
+  // Pin the cert: Chrome does not cache responses served under a certificate error.
   let server, browser
   test.beforeAll(async () => {
     if (!existsSync(join(DIST, 'index.html'))) throw new Error('no dist/: run `npm run build:deploy` first')
@@ -92,11 +66,7 @@ test.describe('boot on a throttled network (PERF=1)', () => {
     server?.close()
   })
 
-  /* One visit in a NEW page of `context` (a new tab, as a returning visitor
-   * would open, rather than a same-URL navigation Chrome may treat as a reload). */
-  /* `play` skips the title screen, so the rows measure the world's boot the
-   * way they did before it existed; `title` is one visit as typed, timed to
-   * the title screen showing (it shows on the first frame). */
+  // A new tab per visit, not a same-URL navigation Chrome may treat as a reload. play skips the title screen.
   async function visit(context, cond, { title = false } = {}) {
     const page = await context.newPage()
     await page.addInitScript(MARKS)
@@ -145,10 +115,7 @@ test.describe('boot on a throttled network (PERF=1)', () => {
       rows.push({ network: name, cache: 'cold', ...await visit(context, cond) })
       rows.push({ network: name, cache: 'warm, same day', ...await visit(context, cond) })
       await context.close()
-      /* Back after a day. Every response of the first visit claims to be a
-       * day old already (deployServer's ageSeconds), so the max-age=86400
-       * entries (paintings) are stale and revalidate, and the immutable /h/
-       * and /assets/ ones are still fresh. */
+      // Responses claim to be a day old, so max-age=86400 entries revalidate.
       server.ageSeconds = 86_400 + 60
       context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
       await visit(context, cond)

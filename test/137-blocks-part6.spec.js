@@ -4,11 +4,7 @@ import {
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * BLOCKS PART 6 (docs/fidelity/CHECKLIST.md, Blocks): signs in every wood,
- * hanging signs, banners, beds, chests and the rest of the rails.
- * Ids duplicated on purpose so a renumber fails here loudly.
- */
+// Blocks part 6 (docs/fidelity/CHECKLIST.md): signs in every wood, hanging signs, banners, beds, chests, rails. Ids duplicated so a renumber fails loudly.
 const BIRCH_SIGN = 5139 // spruce is 5119, the first wood after oak
 const OAK_HANGING_SIGN = 5339
 const WHITE_BANNER = 5435
@@ -80,8 +76,7 @@ test('part 6 ids, drops, sounds and creative tabs cover every new block', async 
       items: ['birch_sign', 'oak_hanging_sign', 'red_banner', 'red_bed', 'chest', 'powered_rail', 'detector_rail', 'activator_rail']
         .map(k => items.itemId?.(k) ?? null) }
   })
-  // Part 6 ends at 5956; 5957 is the beacon (blocks.js BEACON_ID, the hub's
-  // gates) and 5958 the invisible light block (LIGHT_ID, test/201).
+  // Part 6 ends at 5956; 5957 is BEACON_ID and 5958 LIGHT_ID.
   expect(r.count).toBe(5958 - 5119 + 1)
   expect(r.byKey.beacon).toBe(5957)
   expect(r.byKey.light).toBe(5958)
@@ -108,11 +103,9 @@ test('signs in every wood and hanging signs place, carry text and render', async
   await pad(page)
   const y = PY + 1
   const woods = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'cherry', 'pale_oak', 'crimson', 'warped', 'bamboo']
-  // Standing (16 rotations from the heading) and wall (clicked side) for a non-oak wood.
   expect(await variant(page, BIRCH_SIGN, 'south', [0, 1, 0], HEADING.southPlusZ)).toBe('birch_sign_r8')
   expect(await variant(page, BIRCH_SIGN, 'south', [0, 1, 0], HEADING.southPlusZ + Math.PI / 8)).toBe('birch_sign_r9')
   expect(await variant(page, BIRCH_SIGN, 'north', [0, 0, 1])).toBe('birch_wall_sign_south')
-  // Hanging: under a ceiling it faces the player; on a wall it sticks out square to it.
   expect(await variant(page, OAK_HANGING_SIGN, 'south', [0, -1, 0])).toBe('oak_hanging_sign') // the canonical is the north ceiling state
   expect(await variant(page, OAK_HANGING_SIGN, 'south', [0, 0, 1], HEADING.westPlusX)).toBe('oak_wall_hanging_sign_east')
 
@@ -141,7 +134,6 @@ test('signs in every wood and hanging signs place, carry text and render', async
   }, [CX, y, CZ, woods.length])
   for (const [a, b] of rendered.out) { expect(a).toBe(true); expect(b).toBe(true) }
   expect(rendered.stats.signs).toBeGreaterThanOrEqual(woods.length * 2)
-  // The ceiling hanging sign needs its block: take it away and the sign goes.
   await put(page, ID.air, CX - 6, y + 3, CZ - 2)
   await waitTicks(page, 2)
   expect(await keyAt(page, CX - 6, y + 2, CZ - 2)).toBe('air')
@@ -174,27 +166,19 @@ test('hanging signs: attached under a non-full block or sneaking, 16 rotations, 
   await pad(page)
   const y = PY + 2
   const x = CX - 4, z = CZ - 4
-  // Under a full block, looking up: the four-way (not attached) state, facing back at you.
   await put(page, ID.stone, x, y + 1, z)
   expect(await hang(page, x, y, z, { heading: HEADING.southPlusZ })).toBe('oak_hanging_sign')
-  // The same ceiling while sneaking: attached, and the rotation is the sixteenth of yaw + 180.
   expect(await hang(page, x + 1, y, z, { heading: HEADING.southPlusZ, sneaking: true })).toBe('air')   // no block above it
   await put(page, ID.stone, x + 1, y + 1, z)
   expect(await hang(page, x + 1, y, z, { heading: HEADING.southPlusZ, sneaking: true })).toBe('oak_hanging_sign_r8')
   expect(await hang(page, x + 2, y, z, { heading: Math.PI / 8 })).toBe('air')
   await put(page, ID.stone, x + 2, y + 1, z)
   expect(await hang(page, x + 2, y, z, { heading: Math.PI / 8, sneaking: true })).toBe('oak_hanging_sign_r9')
-  // Under a fence post: not a full bottom face, so attached without sneaking,
-  // and the post's centre holds it up.
   await put(page, await fenceId(page), x + 3, y + 1, z)
   expect(await hang(page, x + 3, y, z, { heading: HEADING.westPlusX })).toBe('oak_hanging_sign_r12')
-  // Under another hanging sign on the player's axis: not attached (vanilla
-  // lines a chain of them up); across that axis, attached.
   expect(await hang(page, x, y - 1, z, { heading: HEADING.southPlusZ })).toBe('oak_hanging_sign')
   expect(await hang(page, x + 3, y - 1, z, { heading: HEADING.southPlusZ })).toBe('oak_hanging_sign_r8')
 
-  // Every wood has 16 attached rotations that are hanging signs with a
-  // sixteenth-turn normal, drop the wood's sign and carry text.
   const r = await page.evaluate(async () => {
     const b = await window.__src('blocks.js')
     const out = []
@@ -215,12 +199,10 @@ test('hanging signs: attached under a non-full block or sneaking, 16 rotations, 
     expect(e.n[2]).toBeCloseTo(Math.cos(e.s * Math.PI / 8), 6)
   }
 
-  // Support: the fence goes, the sign under it goes.
   await put(page, ID.air, x + 3, y + 1, z)
   await waitTicks(page, 2)
   expect(await keyAt(page, x + 3, y, z)).toBe('air')
 
-  // End to end through the placement seam: looking up, sneaking, at a stone ceiling.
   await put(page, ID.stone, x + 5, y + 1, z)
   await look(page, { heading: HEADING.northMinusZ + Math.PI / 8, pitch: -1.3 })
   await page.evaluate(() => { window.noa.inputs.state.sneak = true })
@@ -242,16 +224,14 @@ test('wall hanging signs need a full face or a wall hanging sign beside them', a
   await put(page, ID.stone, x, y, z + 1)
   const aim = { heading: 0.4, pitch: 0.1, normal: [0, 0, -1] }
   expect(await hang(page, x, y, z, aim)).toMatch(/^oak_wall_hanging_sign_(east|west)$/)
-  // Nothing beside it (and nothing above to fall back to): it cannot stay.
   expect(await hang(page, x + 3, y, z, aim)).toBe('air')
-  // A fence post beside it is not a full face.
   await put(page, await fenceId(page), x + 3, y, z + 1)
   expect(await hang(page, x + 3, y, z, aim)).toBe('air')
   // Another wall hanging sign on the same axis beside it carries it, so a
   // row of them can run off one wall.
   const first = await keyAt(page, x, y, z)
   expect(await hang(page, x, y, z - 1, aim)).toBe(first)
-  // Once placed it stays when its wall goes (canSurvive is Block's default).
+  // canSurvive is Block's default, so it stays when its wall goes.
   await put(page, ID.air, x, y, z + 1)
   await waitTicks(page, 2)
   expect(await keyAt(page, x, y, z)).toBe(first)
@@ -277,7 +257,6 @@ test('every sign has a back: text on both faces, and the screen edits the side y
   expect(st.back).toBe('Back')
   expect(st.stats.backs).toBeGreaterThanOrEqual(2)
 
-  // The screen: standing behind the standing sign (south of it, +z side) opens its back.
   await teleport(page, x + 0.5, y, z + 2.5)
   const opened = await page.evaluate(([x, y, z]) => {
     const scr = window.game.signScreen ?? null
@@ -309,13 +288,11 @@ test('banners: 16 colours, standing and wall, flag above the post and below a wa
   for (let c = 0; c < 16; c++) {
     await put(page, WHITE_BANNER + c * 20, CX - 7 + c, y, CZ)
   }
-  // Wall banners on a stone wall, facing south.
   for (let c = 0; c < 8; c++) {
     await put(page, ID.stone, CX - 3 + c, y + 2, CZ + 3)
     await put(page, WHITE_BANNER + c * 20 + 16 + 1, CX - 3 + c, y + 2, CZ + 4)
   }
   expect(await keyAt(page, CX - 3, y + 2, CZ + 4)).toBe('white_wall_banner_south')
-  // A banner is walked through (noCollission).
   const solid = await page.evaluate(([x, yy, z]) => window.game.shapes.shapeBoxesFor(window.noa.getBlock(x, yy, z)) ?? null, [CX, y, CZ])
   expect(solid === null || solid.length === 0).toBe(true)
   await camera(page, CX + 0.5, y + 1.8, CZ + 9, HEADING.northMinusZ, 0.1)
@@ -332,14 +309,11 @@ test('beds: two blocks, head the way you face, either half takes the other', asy
   // Collision is the 9 px slab.
   const box = await page.evaluate(([x, yy, z]) => window.game.shapes.shapeBoxesFor(window.noa.getBlock(x, yy, z)), [CX, y, CZ])
   expect(box[0][4]).toBeCloseTo(9 / 16, 5)
-  // Breaking the head takes the foot.
   await put(page, ID.air, CX, y, CZ + 1)
   expect(await keyAt(page, CX, y, CZ)).toBe('air')
-  // Refused when the head cell is taken.
   await put(page, ID.stone, CX + 2, y, CZ + 1)
   await put(page, RED_BED + 2, CX + 2, y, CZ) // south foot
   expect(await keyAt(page, CX + 2, y, CZ)).toBe('air')
-  // A row of all sixteen colours, for the screenshot.
   for (let c = 0; c < 16; c++) await put(page, WHITE_BED + c * 8 + 2, CX - 7 + c, y, CZ - 4)
   expect(await keyAt(page, CX - 7, y, CZ - 3)).toBe('white_bed_south_head')
   await camera(page, CX + 0.5, y + 2.2, CZ + 1, HEADING.northMinusZ, 0.45)
@@ -349,14 +323,12 @@ test('beds: two blocks, head the way you face, either half takes the other', asy
 test('chests: facing, lid opens and closes with sounds, double when placed side by side', async ({ page }) => {
   await pad(page)
   const y = PY + 1
-  // The front faces the player.
   expect(await variant(page, CHEST, 'north')).toBe('chest_south_single_0')
   const south = await page.evaluate(async () => (await window.__src('blocks.js')).chestId('south', 'single', 0))
   await put(page, south, CX, y, CZ)
   await put(page, south, CX + 1, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('chest_south_pos_0')
   expect(await keyAt(page, CX + 1, y, CZ)).toBe('chest_south_neg_0')
-  // Open: both halves run their lid to 90 degrees and the open sound plays.
   const played = await page.evaluate(async ([x, yy, z]) => {
     const b = await window.__src('blocks.js')
     const heard = []
@@ -384,13 +356,11 @@ test('chests: facing, lid opens and closes with sounds, double when placed side 
     window.noa.getBlock(x, yy, z) === 5883 + 16 && window.noa.getBlock(x + 1, yy, z) === 5883 + 20,
   [CX, y, CZ], { timeout: 5000, polling: 20 })
   expect(await keyAt(page, CX, y, CZ)).toBe('chest_south_pos_0')
-  // Break one half: the other goes back to a single chest.
   await put(page, ID.air, CX + 1, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('chest_south_single_0')
   // Collision is ChestBlock's 14 px box.
   const box = await page.evaluate(([x, yy, z]) => window.game.shapes.shapeBoxesFor(window.noa.getBlock(x, yy, z)), [CX, y, CZ])
   expect(box[0][4]).toBeCloseTo(14 / 16, 5)
-  // Four single chests, one per facing, for the screenshot.
   for (const [i, f] of ['north', 'south', 'east', 'west'].entries()) {
     const id = await page.evaluate(async (ff) => (await window.__src('blocks.js')).chestId(ff, 'single', 0), f)
     await put(page, id, CX - 4 + i * 2, y, CZ - 3)
@@ -407,12 +377,10 @@ test('rails: curves, slopes, and powered/detector/activator rails', async ({ pag
   await put(page, RAIL, CX, y, CZ + 1)
   await put(page, RAIL, CX - 1, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('rail_south_east')
-  // A rail with one neighbour one block up slopes toward it.
   await put(page, ID.stone, CX + 3, y, CZ)
   await put(page, RAIL, CX + 3, y + 1, CZ)
   await put(page, RAIL, CX + 3, y, CZ + 1)
   expect(await keyAt(page, CX + 3, y, CZ + 1)).toBe('rail_ascending_north')
-  // Powered rails never curve; they slope.
   await put(page, POWERED_RAIL, CX - 4, y, CZ)
   await put(page, POWERED_RAIL, CX - 4, y, CZ + 1)
   await put(page, POWERED_RAIL, CX - 5, y, CZ)
@@ -423,7 +391,6 @@ test('rails: curves, slopes, and powered/detector/activator rails', async ({ pag
     return SHAPE_BOXES.rail_ascending_north[0][9]
   })
   expect(slope).toMatchObject({ axis: 0, deg: 45, rescale: true })
-  // A loop of all four curves plus detector and activator rails.
   const loop = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]]
   for (const [dx, dz] of loop) await put(page, RAIL, CX - 2 + dx, y, CZ - 5 + dz)
   expect(await keyAt(page, CX - 2, y, CZ - 5)).toMatch(/^rail_(south|north)_(east|west)$/)
@@ -442,7 +409,6 @@ test('chests hold 27 slots, a double chest 54, and the contents are saved', asyn
   await put(page, south, CX - 3, y, CZ)
   await page.evaluate((id) => { window.__chestClosedId = id }, south)
 
-  // Open a single chest: the chest screen, 27 slots, the lid swings open.
   const single = await page.evaluate(([x, yy, z]) => {
     const inv = window.game.inventory
     inv.slots[0] = { id: 1, count: 10 }
@@ -457,11 +423,9 @@ test('chests hold 27 slots, a double chest 54, and the contents are saved', asyn
     }
   }, [CX - 3, y, CZ])
   expect(single).toEqual({ screen: 'chest', size: 27, first: { id: 1, count: 10 }, shown: 27, title: 'Chest' })
-  // The lid is opening: the block leaves the closed stage.
   await page.waitForFunction(([x, yy, z]) => window.noa.getBlock(x, yy, z) !== window.__chestClosedId, [CX - 3, y, CZ],
     { timeout: 5000, polling: 20 })
 
-  // Close: the lid shuts, and the stack is still in the chest when it reopens.
   const reopened = await page.evaluate(([x, yy, z]) => {
     const inv = window.game.inventory
     inv.screen.setOpen(false)
@@ -473,7 +437,6 @@ test('chests hold 27 slots, a double chest 54, and the contents are saved', asyn
   }, [CX - 3, y, CZ])
   expect(reopened).toEqual({ closed: null, s: { id: 1, count: 10 }, slot0: null })
 
-  // A double chest: 54 slots, Large Chest, the 'pos' half on top.
   await put(page, south, CX + 3, y, CZ)
   await put(page, south, CX + 4, y, CZ)
   const double = await page.evaluate(([x, yy, z]) => {
@@ -491,11 +454,9 @@ test('chests hold 27 slots, a double chest 54, and the contents are saved', asyn
   }, [CX + 3, y, CZ])
   expect(double).toEqual({ size: 54, title: 'Large Chest', neg: { id: 1, count: 5 }, posTop: null })
 
-  // Saved with the world's tile data, under the item key.
   const saved = await page.evaluate(() => window.game.persist.tiles().chests)
   expect(saved.some(([x, , , slots]) => x === CX - 3 && slots[0]?.count === 10 && slots[0]?.key)).toBe(true)
 
-  // A solid block on top keeps it shut.
   await put(page, 1, CX - 3, y + 1, CZ)
   const blocked = await page.evaluate(([x, yy, z]) => {
     window.game.inventory.screen.openChestAt([x, yy, z])
@@ -526,7 +487,6 @@ test('rails follow RailState: a finished track never bends, a T takes the south-
   await put(page, RAIL, CX + 3, y, CZ + 3)        // east (FACINGS.east is -x)
   await put(page, RAIL, CX + 4, y, CZ + 3)
   expect(await keyAt(page, CX + 4, y, CZ + 3)).toBe('rail_south_east')
-  // Removing a rail reshapes nothing.
   await put(page, ID.air, CX + 4, y, CZ + 4)
   expect(await keyAt(page, CX + 4, y, CZ + 3)).toBe('rail_south_east')
   // A rail laid one block up from the end of a run tips that end into a slope.

@@ -4,13 +4,7 @@ import {
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * FENCES, PANES, IRON BARS AND CARPETS (docs/fidelity/CHECKLIST.md, Blocks).
- *
- * 16 ids per material, one per north/south/east/west mask; the mask-0 id is
- * the item. Ids duplicated on purpose (see 66-torch.spec.js): a renumber
- * should fail here loudly.
- */
+// Fences, panes, bars, carpets (docs/fidelity/CHECKLIST.md). 16 ids per material, one per NSEW mask; mask 0 is the item. Ids duplicated so a renumber fails loudly.
 const OAK_FENCE = 726
 const NETHER_BRICK_FENCE = 854
 const GLASS_PANE = 870
@@ -55,7 +49,6 @@ test('a lone fence is a post, and a run connects both ways', async ({ page }) =>
   await put(page, OAK_FENCE, CX, y, CZ)
   expect(await getBlock(page, CX, y, CZ)).toBe(OAK_FENCE)
 
-  // A second fence to the north (-z): both gain an arm toward each other.
   await put(page, OAK_FENCE, CX, y, CZ - 1)
   expect(await getBlock(page, CX, y, CZ)).toBe(OAK_FENCE + N)
   expect(await getBlock(page, CX, y, CZ - 1)).toBe(OAK_FENCE + S)
@@ -64,7 +57,6 @@ test('a lone fence is a post, and a run connects both ways', async ({ page }) =>
   await put(page, ID.stone, CX + 1, y, CZ)
   expect(await getBlock(page, CX, y, CZ)).toBe(OAK_FENCE + N + W)
 
-  // Break the north fence: the arm goes away again.
   await put(page, ID.air, CX, y, CZ - 1)
   expect(await getBlock(page, CX, y, CZ)).toBe(OAK_FENCE + W)
 })
@@ -101,7 +93,6 @@ test('connected and carpet blocks render and are targetable', async ({ page }) =
   await shot(page, 'connected-blocks')
 })
 
-/* ---- fidelity audit part 2 ---- */
 const PALE_OAK_FENCE = 2050
 const CRIMSON_FENCE = 2066
 const WHITE_STAINED_PANE = 2114
@@ -184,7 +175,6 @@ test('walls connect, drop the post on a straight run, rise under a cube, and can
   expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + N + S + WALL_TALL)
   await put(page, ID.air, CX, y + 1, CZ)
   expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + N + S)
-  // A pane joins a wall.
   await put(page, GLASS_PANE, CX + 1, y, CZ)
   expect(await getBlock(page, CX + 1, y, CZ)).toBe(GLASS_PANE + E)
   expect(await getBlock(page, CX, y, CZ)).toBe(COBBLESTONE_WALL + WALL_POST + N + S + W)

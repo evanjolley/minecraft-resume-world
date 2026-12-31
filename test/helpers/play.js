@@ -1,18 +1,4 @@
-/*
- * PLAYING LIKE A PERSON, AND CHECKING THE WORLD AFTER EVERY MOVE.
- *
- * Shared by specs 174 to 177. The rest of the suite tests one feature per
- * test, in a fixed order, from a reset world; Evan's bugs came from long
- * mixed sessions (a sign clicked mid-walk, a flight ended over a POI, a void
- * death after a world change). These helpers drive real inputs and then ask
- * the page one question, `invariants()`, that every moment of play must
- * answer yes to.
- *
- * Rejected: asserting invariants from a requestAnimationFrame hook inside the
- * page. It sees every frame, but a frame mid-trip is black on purpose, so
- * every check would need the same "for how long" logic the in-page watch
- * below already keeps, and a failure would carry no step log.
- */
+// Shared by specs 174 to 177: drive real inputs through long mixed sessions and check `invariants()` after every step.
 import sharp from 'sharp'
 
 /* Deterministic PRNG (mulberry32): one seed replays the same choices. */
@@ -27,19 +13,12 @@ export function mulberry32(seed) {
   }
 }
 
-/* How long the travel fade may stay opaque, and the screen black, before it
- * counts as stuck. travel.js lifts its own fade by 6 s (FADE_GUARD_MS). */
+/* travel.js lifts its own fade by 6 s (FADE_GUARD_MS). */
 export const STUCK_MS = 6000
-/* Below this the player should be dead, not falling (island.js VOID_Y -70). */
+/* island.js VOID_Y */
 const VOID_Y = -70
 
-/*
- * A watch inside the page, installed once: what a one-shot check from outside
- * cannot see. When the fade went opaque, when the player went under the void,
- * the longest gap between two rendered frames while the tab was visible.
- * Polled at 100 ms from a timer, like renderWatchdog.js, so a stalled render
- * loop cannot hide its own stall.
- */
+/* In-page watch polled at 100 ms from a timer, like renderWatchdog.js, so a stalled render loop cannot hide its stall. */
 export function installPlayWatch(page) {
   return page.evaluate(() => {
     if (window.__playWatch) return
@@ -48,7 +27,6 @@ export function installPlayWatch(page) {
     }
     const frame = () => {
       const now = performance.now()
-      /* A hidden tab draws nothing by design; only a visible stall counts. */
       if (!document.hidden && now - w.lastFrame > w.maxGap) { w.maxGap = now - w.lastFrame; w.gapAt = now }
       w.lastFrame = now
       requestAnimationFrame(frame)
@@ -66,17 +44,11 @@ export function installPlayWatch(page) {
   })
 }
 
-/* The page clock, for readInvariants' `since`. */
 export const pageNow = (page) => page.evaluate(() => Math.round(performance.now()))
 
-/* Forget the longest frame gap so far: for steps that stall on purpose. */
 export const resetFrameGap = (page) =>
   page.evaluate(() => { const w = window.__playWatch; if (w) { w.maxGap = 0; w.lastFrame = performance.now() } })
 
-/*
- * Every invariant that needs only the page, in one round trip. Returns a list
- * of broken rules (empty when all hold) plus the facts behind them.
- */
 export function readInvariants(page, { since = 0 } = {}) {
   return page.evaluate(([stuckMs, voidY, since]) => {
     const { noa, game } = window
@@ -87,13 +59,7 @@ export function readInvariants(page, { since = 0 } = {}) {
     const finite = (a) => a.every(Number.isFinite)
     if (!finite(p) || !finite([...pd._renderPosition])) bad.push(`player position not finite ${JSON.stringify(p)}`)
 
-    /*
-     * INSIDE A BLOCK: the voxel at the body's centre column, at the shins and
-     * at the chest. Shaped blocks (slabs, stairs, panes) register as NOT
-     * solid with noa (blockMeshes.js, shapeBoxesFor), so a solid answer is a
-     * full cube the body is overlapping. Skipped for spectator, which flies
-     * through walls by design, and while dead.
-     */
+    // Shaped blocks register as not solid with noa, so a solid voxel at the body is a full cube overlap.
     const noclip = game.authority.caps?.().noClip
     if (finite(p) && !noclip && !game.survival.dead) {
       const solidAt = (y) => {
@@ -110,17 +76,10 @@ export function readInvariants(page, { since = 0 } = {}) {
     if (w && w.maxGap > 2500) bad.push(`no frame drawn for ${Math.round(w.maxGap)} ms while visible`)
 
     const rs = game.renderState()
-    /* The watchdog repairing something means something broke first. The tick
-     * clock resync is the one repair a slow software-GL frame can cause on
-     * its own, so it is reported in the facts but not failed on. */
+    /* A tick clock resync can come from one slow software-GL frame, so it is not failed on. */
     const repairs = rs.repairs.filter(r => r.t >= since && !/tick clock/.test(r.what))
     if (rs.contextLost) bad.push('WebGL context lost')
 
-    /*
-     * UI STATE AGREES WITH ITSELF. A screen the input lock still counts with
-     * nothing on screen is the "keys stopped working" bug; two screens at
-     * once is the one before it.
-     */
     const inv = !!game.inventory.open
     const open = { chat: game.chat.isOpen, menu: game.menu.isOpen, inventory: inv,
       sign: !!game.signScreen?.isOpen, dead: !!game.survival.dead }
@@ -136,8 +95,6 @@ export function readInvariants(page, { since = 0 } = {}) {
   }, [STUCK_MS, VOID_Y, since])
 }
 
-/* The share of near-black pixels on the whole page, overlay included: what
- * the visitor actually sees. JPEG and a downscale keep it to tens of ms. */
 export async function darkShare(page) {
   const { data, info } = await sharp(await page.screenshot({ type: 'jpeg', quality: 40 }))
     .resize(160, 90, { fit: 'fill' }).greyscale().raw().toBuffer({ resolveWithObject: true })
@@ -146,12 +103,7 @@ export async function darkShare(page) {
   return dark / (data.length / info.channels)
 }
 
-/*
- * NOT BLACK FOR LONG. A trip is black on purpose for a second or so, so a
- * black screen is polled until it clears; still black after STUCK_MS is the
- * bug Evan reported. 0.9 rather than 1: the hotbar and chat are drawn on top
- * of a black canvas and are not "a picture".
- */
+/* A trip is black on purpose briefly; 0.9 because hotbar and chat draw over a black canvas. */
 export async function expectNotStuckBlack(page, label) {
   const t0 = Date.now()
   let d = await darkShare(page)
@@ -165,7 +117,6 @@ export async function expectNotStuckBlack(page, label) {
   }
 }
 
-/* Chat as a visitor types it. `submit: false` leaves the line unsent. */
 export async function typeCommand(page, line, { submit = true } = {}) {
   await page.keyboard.press(line.startsWith('/') ? 'Slash' : 'KeyT')
   await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
@@ -191,12 +142,6 @@ export async function arrivedAt(page, id, timeout = 15_000) {
 export const tripDone = (page, timeout = 15_000) => page.waitForFunction(
   () => !window.game.travel.busy, null, { timeout, polling: 50 })
 
-/*
- * Stand in front of a hub sign, put the crosshair on it and right-click with
- * the real mouse. Same search as 172-prod-never-black's clickSign, including
- * its fallback to the seam the click calls when noa's ray misses a thin wall
- * sign. Returns how the trip was started.
- */
 export async function clickSign(page, id, { mouse = true } = {}) {
   const aimed = await page.evaluate(async (id) => {
     const { noa, game } = window
@@ -238,12 +183,7 @@ export async function clickSign(page, id, { mouse = true } = {}) {
   return 'mouse'
 }
 
-/*
- * Pretend the tab went to the background and came back. A headless page is
- * always "visible", so document.hidden and visibilityState are shadowed on
- * the document and the events fired by hand; the timers keep their real
- * speed, which is the case Evan hits only when the browser does not throttle.
- */
+/* Headless pages are always visible, so document.hidden is shadowed and events fired by hand. */
 export async function emulateHidden(page, hidden) {
   await page.evaluate((h) => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => h })
@@ -253,7 +193,6 @@ export async function emulateHidden(page, hidden) {
   }, hidden)
 }
 
-/* Back to the real properties (deleting the shadow exposes the prototype's). */
 export const restoreVisibility = (page) => page.evaluate(() => {
   delete document.hidden
   delete document.visibilityState
@@ -261,9 +200,6 @@ export const restoreVisibility = (page) => page.evaluate(() => {
   window.dispatchEvent(new Event('focus'))
 })
 
-/* Where AI Evan stands and whether that is sane: feet in a non-solid voxel,
- * a full block somewhere in the 0.6 under him, at rest. Read from the live
- * voxels, since what matters is what the engine is colliding him against. */
 export const evanFooting = (page) => page.evaluate(async () => {
   const { noa, game } = window
   const p = game.EVAN_POS

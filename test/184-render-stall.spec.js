@@ -1,17 +1,6 @@
 import { test, expect } from './fixtures.js'
 
-/*
- * A STALLED FRAME LOOP HEALS ITSELF AND REPORTS ITSELF (src/renderWatchdog.js,
- * src/bugReport.js installAutoReport).
- *
- * Evan, live, 2026-12-30: about 7 s of black after the-climb hub sign, with
- * ticks, sound and chat input alive. Not reproduced under automation, cause
- * unproven, so this spec makes the symptom by hand: after a trip,
- * requestAnimationFrame stops calling back. Within 2 s a frame must be drawn
- * anyway (the watchdog's timer), an automatic /bug must be queued with the
- * raw counters in it, and once rAF works again the loop must be ONE loop
- * (the restarted chain folded into the old one), not two.
- */
+// A stalled frame loop heals and reports itself (src/renderWatchdog.js, installAutoReport in src/bugReport.js). Stops rAF callbacks by hand after a trip: a frame must draw within 2 s, an auto /bug must queue, and rAF resuming must leave one loop, not two.
 
 async function mockBug(page) {
   const posts = []
@@ -43,7 +32,6 @@ test('rAF stops after a trip: a frame within 2 s, a report queued, one loop afte
     await g.travel.teleportToPoi('the-climb')
   })
   await page.waitForFunction(() => !window.game.travel.busy, null, { timeout: 20_000 })
-  /* Let a few real frames go by, then stop every rAF callback. */
   await page.waitForTimeout(500)
   const t0 = await page.evaluate(() => {
     const real = window.requestAnimationFrame.bind(window)
@@ -73,7 +61,6 @@ test('rAF stops after a trip: a frame within 2 s, a report queued, one loop afte
   /* The report waits for the stall to end. */
   expect(posts.length).toBe(0)
 
-  /* rAF back: everything it held runs, the stall ends, the report goes. */
   await page.evaluate(() => {
     const s = window.__rafStub
     window.requestAnimationFrame = s.real

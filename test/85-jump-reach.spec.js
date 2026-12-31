@@ -1,32 +1,9 @@
 import { test, expect } from './fixtures.js'
 
 /*
- * How far a flat jump REACHES, from a standstill and with a run-up, walking
- * and sprinting, against vanilla's own tick recurrence (travelInAir, 0.42
- * jump, 0.546 launch-tick friction, 0.91 in the air, 0.0196 / 0.02548 air
- * accel, +0.2 sprint boost).
- *
- * WHAT "REACH" MEANS, and why it is not the resting position after the
- * landing. Vanilla's Entity.collide resolves Y before X and Z, so on the
- * tick you land the floor is found at the box's OLD horizontal position and
- * only then does the tick's full 50 ms of horizontal movement happen. Where
- * you can land is therefore the position at the start of the landing tick
- * (`reach0`, down through the take-off height; `reach1`, down through one
- * block up for landing on a step). noa sweeps all three axes together on a
- * 33 ms step, so its resting position after a landing is short of vanilla's
- * by about two thirds of a vanilla tick of travel (walk standstill 1.33
- * against 1.456) while the reach matches. That leftover is the landing
- * tick's slide, not the jump, and nothing on a course depends on it.
- *
- * Vanilla, simulated tick by tick from take-off:
- *   walk  standstill  reach0 1.294  reach1 0.846  (rest 1.456)
- *   walk  run-up      reach0 1.849  reach1 1.309  (rest 2.035)
- *   sprint standstill reach0 2.623  reach1 1.886  (rest 2.876)
- *   sprint run-up     reach0 3.344  reach1 2.488  (rest 3.629)
- *
- * Distances are measured from the LIFT-OFF position, the last grounded
- * position before the body leaves the floor; noa sees the key a step before
- * that and the ground step in between is input latency, not the jump.
+ * Flat jump reach against vanilla tick recurrence (travelInAir, 0.42 jump, 0.546 launch friction, 0.91 air, 0.0196 / 0.02548 accel, +0.2 sprint).
+ * Reach is the position at the start of the landing tick (Entity.collide resolves Y first), measured from lift-off.
+ * Vanilla reach0 / reach1: walk 1.294 / 0.846, walk run-up 1.849 / 1.309, sprint 2.623 / 1.886, sprint run-up 3.344 / 2.488.
  */
 const VANILLA = {
   walk0: { reach0: 1.294, reach1: 0.846 },

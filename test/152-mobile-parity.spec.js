@@ -1,17 +1,7 @@
 import { test, expect, devices } from '@playwright/test'
 import { BOOT_URL, OP_PASSPHRASE, waitForWorld, waitTicks, waitFrames, usePad, useGamemode, PAD_X0, PAD_Y, PAD_Z } from './helpers/world.js'
 
-/*
- * Desktop features, done by touch. test/150 covers the controls themselves
- * and test/151 the GUI layer (inventory, creative, signs, pause); this walks
- * the rest of the desktop feature list on a phone: blocks you use by tapping
- * them, chat commands with tappable completion, AI Evan's conversation and
- * tour while the d-pad is held, sprint-swimming and crawling on the d-pad,
- * options, the account panel and the archive world.
- *
- * Pixel 7 in Chromium (real CDP touches) and iPhone 15 in WebKit (touch
- * events built in the page, as test/150 explains).
- */
+// Desktop features by touch on a phone. Pixel 7 in Chromium (CDP touches), iPhone 15 in WebKit (touch events built in the page, see test/150).
 
 const DEVICE = { chromium: devices['Pixel 7 landscape'], webkit: devices['iPhone 15 landscape'] }
 
@@ -34,12 +24,9 @@ async function send(type, changed) {
 }
 const down = (id, x, y) => send('touchstart', [{ id, x, y }])
 const up = (id, x, y) => send('touchend', [{ id, x, y }])
-/* Start and end pipelined, not awaited one by one: under software GL a CDP
- * round trip can take longer than HOLD_MS, and the page would rightly read
- * that as a press-and-hold. */
+/* Pipelined: under software GL a CDP round trip can exceed HOLD_MS and read as a hold. */
 async function tapAt(x, y) { await Promise.all([down(9, x, y), up(9, x, y)]) }
 
-/** A real tap on a DOM button (mobileUi's buttons, menus). */
 async function tapEl(sel) {
   await waitFrames(page, 2)
   const box = await page.locator(sel).first().boundingBox()
@@ -76,14 +63,12 @@ async function stand(x, y, z, heading = Math.PI / 2, pitch = 0.35) {
   await waitFrames(page, 2)
   await waitTicks(page, 4)
 }
-/** Tap a point of the world through the touch layer, a little off the crosshair. */
 async function tapWorld(P) {
   const s = await project(P)
   await tapAt(s.x, s.y)
   await waitTicks(page, 4)
 }
 
-/* The chat bar, by tap: the Chat button, then type, then Send. */
 async function chatSend(text) {
   await tapEl('#m-top .m-chat')
   await expect.poll(() => page.evaluate(() => window.game.chat.isOpen)).toBe(true)
@@ -104,7 +89,7 @@ test.setTimeout(120_000)
 
 test.describe('desktop parity on a phone', () => {
   let restorePad = null
-  const X = PAD_X0 + 3, Y = PAD_Y, Z = PAD_Z // the cell in front of the player
+  const X = PAD_X0 + 3, Y = PAD_Y, Z = PAD_Z
 
   test.beforeAll(async ({ browser, browserName }) => {
     test.setTimeout(150_000)
@@ -138,7 +123,7 @@ test.describe('desktop parity on a phone', () => {
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
     await page.evaluate(([x, y, z]) => {
       const g = window.game
-      // Placed through the game so the pair joins, as a player's placement does.
+      // Placed through the game so the pair joins.
       window.noa.setBlock(g.ids.chest, x, y, z)
       window.noa.setBlock(g.ids.chest, x, y, z + 1)
     }, [X, Y, Z])
@@ -168,7 +153,6 @@ test.describe('desktop parity on a phone', () => {
       await tapWorld(aim)
       await expect.poll(keyAt, { timeout: 3000 }).toMatch(open)
       await page.waitForTimeout(300)
-      // An open gate swings its leaves to the posts: tap the post.
       await tapWorld(key.includes('gate') ? [X + 0.5, Y + 0.7, Z + 0.08] : aim)
       await expect.poll(keyAt, { timeout: 3000 }).not.toMatch(open)
       await set(null, X, Y, Z)
@@ -176,13 +160,11 @@ test.describe('desktop parity on a phone', () => {
   }
 
   test('a water bucket pours where tapped, and the empty one scoops it back', async () => {
-    // Turned away a little: the finger, not the crosshair, picks the cell.
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2 + 0.35, 0.6)
     const name = () => page.evaluate(() => window.game.itemName(window.game.inventory.slots[0]?.id))
     const wb = await page.evaluate(() => window.game.itemId('water_bucket'))
     await page.evaluate((i) => { const inv = window.game.inventory; inv.slots[0] = { id: i, count: 1 }; inv.select(0); inv.emitChange?.() }, wb)
     const water = await ID('water')
-    // The top of the pad block in front.
     await tapWorld([X + 0.5, Y, Z + 0.5])
     await expect.poll(() => block(X, Y, Z)).toBe(water)
     await expect.poll(name).toBe('Bucket')
@@ -195,7 +177,6 @@ test.describe('desktop parity on a phone', () => {
   })
 
   test('sprint-swimming: double-tap d-pad forward in water', async () => {
-    // A pool on the pad: 6 long, 2 deep.
     await page.evaluate(([x0, y, z, w]) => {
       for (let x = x0; x < x0 + 8; x++) for (let dz = -1; dz <= 1; dz++) for (let dy = 0; dy < 3; dy++)
         window.noa.setBlock(w, x, y + dy, z + dz)
@@ -209,7 +190,7 @@ test.describe('desktop parity on a phone', () => {
       await waitTicks(page, 20)
       const p = await page.evaluate(() => ({ ...window.game.perspective.posture }))
       await up(1, u.x, u.y)
-      // Under water only a sprint lies you down: this IS the sprint-swim.
+      // Under water only a sprint lies you down.
       expect(p.pose).toBe('swimming')
       expect(p.swimming).toBe(true)
     } finally {
@@ -272,7 +253,6 @@ test.describe('desktop parity on a phone', () => {
   })
 
   test('AI Evan: a tapped question gets a paced reply; his tour runs with the d-pad held', async () => {
-    // A stranger to him, as test/112 sets it up: he asks a name first.
     await page.evaluate(() => {
       const g = window.game
       g.useBrain('stub')
@@ -288,12 +268,10 @@ test.describe('desktop parity on a phone', () => {
     const sent = Date.now()
     await chatSend('my name is Tess')
     await page.waitForFunction(() => window.game.roster.displayNameOf(window.game.LOCAL_ID) === 'Tess', null, { timeout: 15_000 })
-    // His answer is typed out at a person's pace, not dropped in at once.
     await expect.poll(async () => (await lines()).length, { timeout: 15_000 }).toBeGreaterThan(n0 + 1)
     expect(Date.now() - sent).toBeGreaterThan(600)
     await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
     await page.waitForTimeout(1000)
-    // Keep the visitor at his side, as following him on foot would.
     await page.evaluate(() => {
       window.__follow = setInterval(() => {
         const [x, y, z] = window.game.EVAN_POS
@@ -305,7 +283,6 @@ test.describe('desktop parity on a phone', () => {
     const from = (await lines()).length
     const t0 = Date.now()
     await chatSend('give me a tour')
-    // Hold forward the whole way, as a phone player would while following him.
     const u = await centre(DPAD_UP)
     await down(1, u.x, u.y)
     try {
@@ -320,9 +297,7 @@ test.describe('desktop parity on a phone', () => {
     expect(await page.evaluate(() => window.game.touch.held)).toEqual([])
     await page.evaluate(() => window.game.travel.teleportToHub())
     await page.waitForFunction(() => !window.game.travel.busy && window.game.travel.currentPlace() === 'hub', null, { timeout: 30_000 })
-    /* Leaving the overworld and coming back rebuilds its chunks from the
-     * terrain, which has no pad in the sky: lay it again for the tests after
-     * this one, or the next one to stand on it falls through. */
+    /* Leaving the overworld rebuilds its chunks without the sky pad, so lay it again. */
     await usePad(page, { length: 20 })
   })
 
@@ -331,14 +306,13 @@ test.describe('desktop parity on a phone', () => {
     await expect.poll(() => page.evaluate(() => window.game.inputLock.locked)).toBe(true)
     await tapEl('#pause-buttons button:text-is("Options...")')
     const bob = page.locator('button', { hasText: /^View Bobbing/ }).first()
-    // Options has tabs/pages on some builds: open Video Settings if the button is not on the first.
     if (!(await bob.isVisible())) await tapEl('button:text-matches("Video Settings", "i")')
     const before = await page.evaluate(() => window.game.menu.settings?.get?.('viewBobbing'))
     const label0 = await bob.textContent()
     await tapEl('button:text-matches("^View Bobbing")')
     await expect(bob).not.toHaveText(label0)
     if (before !== undefined) expect(await page.evaluate(() => window.game.menu.settings.get('viewBobbing'))).toBe(!before)
-    await tapEl('button:text-matches("^View Bobbing")') // put it back
+    await tapEl('button:text-matches("^View Bobbing")')
     const slider = page.locator('.mc-slider', { hasText: /Render Distance/ }).first()
     await expect(slider).toBeVisible()
     const t0 = await slider.textContent()
@@ -362,8 +336,6 @@ test.describe('desktop parity on a phone', () => {
       }
       return { out, vw: innerWidth, vh: innerHeight }
     })
-    // The choice screen appears only after a passkey lands on another
-    // device's world; unhide it to measure it the way it would show.
     for (const choice of [false, true]) {
       if (choice) await page.evaluate(() => document.getElementById('profile-choice')?.classList.remove('hidden'))
       const { out, vw } = await check()
@@ -377,14 +349,12 @@ test.describe('desktop parity on a phone', () => {
     await page.evaluate(() => document.getElementById('profile-choice')?.classList.add('hidden'))
     await page.evaluate(() => window.game.profile.close?.())
   })
-  /* ---- blocks you use by tapping them, and things you hold or throw ---- */
   const keyHere = (x, y, z) => page.evaluate(([a, b, c]) => window.game.blockKey(window.noa.getBlock(a, b, c)), [x, y, z])
   const give = (key, slot = 0) => page.evaluate(([k, s]) => {
     const inv = window.game.inventory
     inv.slots[s] = { id: window.game.itemId(k), count: 1 }; inv.select(s); inv.emitChange?.()
   }, [key, slot])
   const clearHand = () => page.evaluate(() => { window.game.inventory.slots[0] = null; window.game.inventory.emitChange?.() })
-  /* Placed through the game with no target, so it faces from the player as a hand would. */
   const putFacing = (key, x, y, z) => page.evaluate(([k, a, b, c]) => {
     window.noa.targetedBlock = null
     window.noa.setBlock(window.game.ids[k], a, b, c)
@@ -394,11 +364,9 @@ test.describe('desktop parity on a phone', () => {
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0.1)
     await putFacing('oak_door', X + 1, Y, Z)
     await expect.poll(() => keyHere(X + 1, Y + 1, Z)).toMatch(/oak_door.*upper/)
-    // Its upper half, so the tap is plainly on the door and not the floor.
     await tapWorld([X + 1.1, Y + 1.3, Z + 0.5])
     await expect.poll(() => keyHere(X + 1, Y, Z), { timeout: 3000 }).toMatch(/_open_/)
     await page.waitForTimeout(300)
-    // Open, the leaf lies along a side of the cell: tap where it now is.
     const leaf = await page.evaluate(([x, y, z]) => window.game.shapes.shapeBoxesFor(window.noa.getBlock(x, y, z))?.[0], [X + 1, Y, Z])
     await tapWorld([X + 1 + (leaf[0] + leaf[3]) / 2, Y + 1.3, Z + (leaf[2] + leaf[5]) / 2])
     await expect.poll(() => keyHere(X + 1, Y, Z), { timeout: 3000 }).not.toMatch(/_open_/)
@@ -418,7 +386,7 @@ test.describe('desktop parity on a phone', () => {
     await putFacing('oak_button', X, Y, Z)
     await tapWorld([X + 0.5, Y + 0.06, Z + 0.5])
     await expect.poll(() => keyHere(X, Y, Z), { timeout: 3000 }).toMatch(/pressed/)
-    // A wooden button stays down 30 ticks, 1.5 s, then lets go on its own.
+    // A wooden button stays down 30 ticks (1.5 s).
     await expect.poll(() => keyHere(X, Y, Z), { timeout: 5000 }).not.toMatch(/pressed/)
     await set(null, X, Y, Z)
   })
@@ -436,7 +404,6 @@ test.describe('desktop parity on a phone', () => {
   test('food is eaten by holding a finger down, as in Bedrock', async () => {
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, -0.2)
     const s = await centre('#game')
-    // Food the same way: a hungry player eats a steak by holding.
     await page.evaluate(() => { window.game.survival.food = 10; window.game.survival.saturation = 0 })
     await give('cooked_beef')
     await down(7, s.x, s.y - 60)
@@ -448,8 +415,6 @@ test.describe('desktop parity on a phone', () => {
 
   test('a sign is edited on its back side by tapping it from behind', async () => {
     await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5, Math.PI / 2, 0.1)
-    // A standing sign whose text faces away from the player: east, +x, since
-    // the player stands west of it. Picked by the game's own sign normal.
     const key = await page.evaluate(async () => {
       const { signNormal } = await window.__src('blocks.js')
       for (let r = 0; r < 16; r++) {
@@ -485,12 +450,11 @@ test.describe('desktop parity on a phone', () => {
     const b = await tab.boundingBox()
     await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
     await expect.poll(() => page.evaluate(() => window.game.inventoryScreen.creative.currentTab())).toBe('search')
-    // A tap on the field itself, which is what raises a phone's keyboard.
     const f = await page.locator('#creative-search').boundingBox()
     expect(f).not.toBeNull()
     await page.touchscreen.tap(f.x + f.width / 2, f.y + f.height / 2)
     await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('creative-search')
-    // 16 px or more, or iOS zooms the page in on focus.
+    // Under 16 px iOS zooms the page on focus.
     expect(await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('creative-search')).fontSize))).toBeGreaterThanOrEqual(16)
     await page.keyboard.type('diamond')
     await expect.poll(() => page.evaluate(() => document.getElementById('creative-search').value)).toBe('diamond')

@@ -1,29 +1,17 @@
 import { test, expect } from './fixtures.js'
 import { look, HEADING, waitTicks, settleOnGround, PAD_X0, PAD_Y, PAD_Z } from './helpers/world.js'
 
-/*
- * Climbing, cobwebs, slime and honey: the block-movement rows of
- * docs/fidelity/CHECKLIST.md. The rules live in src/blockMovement.js and
- * src/physics.js (createBlockMoves).
- *
- * The world has no ladder, cobweb or honey texture yet, so these specs give
- * an existing block the field instead (a def gains `climbable`, `stuckIn` or
- * `slide` for the length of one test). blockMovement() reads the def live,
- * so this exercises exactly the code a real ladder will. Short grass is the
- * stand-in for the non-solid ones, honeycomb for the solid honey.
- *
- * Vanilla numbers, per tick then per second:
- *   climb up    (0.2 - 0.08) * 0.98 = 0.1176  -> 2.352 b/s
- *   climb down  0.15                          -> 3.0 b/s
- *   cobweb fall (0 - 0.08) * 0.98 * 0.05      -> 0.0784 b/s
- *   cobweb walk 0.098 * 0.25                  -> 0.49 b/s
- *   honey slide 0.05                          -> 1.0 b/s
- */
+// Climbing, cobwebs, slime and honey (docs/fidelity/CHECKLIST.md; src/blockMovement.js, src/physics.js). Existing blocks get the def field for one test since the textures do not exist yet.
+// Vanilla per tick, then per second:
+// climb up    (0.2 - 0.08) * 0.98 = 0.1176  -> 2.352 b/s
+// climb down  0.15                          -> 3.0 b/s
+// cobweb fall (0 - 0.08) * 0.98 * 0.05      -> 0.0784 b/s
+// cobweb walk 0.098 * 0.25                  -> 0.49 b/s
+// honey slide 0.05                          -> 1.0 b/s
 
 const X = PAD_X0 + 6
 const Z = PAD_Z
 
-/** Flag `key`'s def with `field` for the test, and say its id. */
 const flag = (page, key, field, value) => page.evaluate(async ([k, f, v]) => {
   const { BLOCK_BY_ID } = await window.__src('blocks.js')
   const def = [...BLOCK_BY_ID.values()].find((b) => b.key === k)
@@ -40,7 +28,6 @@ const fill = (page, id, x, y0, y1, z) => page.evaluate(([i, a, b0, b1, c]) => {
   for (let y = b0; y <= b1; y++) window.noa.setBlock(i, a, y, c)
 }, [id, x, y0, y1, z])
 
-/** Mean vertical speed over `ms` of game time, after `warm` ms. */
 const verticalSpeed = (page, warm = 500, ms = 600) => page.evaluate(([w, m]) => new Promise((resolve) => {
   const noa = window.noa
   let t = 0, y0 = null

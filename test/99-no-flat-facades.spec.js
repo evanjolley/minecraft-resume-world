@@ -1,19 +1,4 @@
-/*
- * NO CARDBOARD BUILDINGS: no structure at the hub, omaha, harvard, bilibili
- * or the-climb is a one-block facade with open air behind it.
- *
- * The check builds each place's patch in the page (the same code a visitor
- * runs) and looks at every wall block three or more blocks up. A block is
- * part of a FREE-STANDING SHEET when it has a solid neighbour along a wall
- * line and, at right angles to that line, a clear run of RAY blocks of air
- * on BOTH sides. A closed building fails that test, because a ray going in
- * through one wall meets the wall opposite. Sheets of at least MIN_AREA
- * connected blocks fail the spec and are printed with their bounds, so the
- * message says where to look.
- *
- * Leaves, logs, fences, bars, glass and light blocks are not walls.
- * Also prints the build time and blocks placed per place (perf evidence).
- */
+// No one-block facades: a wall block 3+ up is a free-standing sheet when it has a solid neighbour along a line and RAY clear air on both sides across it. Sheets of MIN_AREA or more fail.
 import { test, expect } from './fixtures.js'
 
 const RAY = 400
@@ -55,7 +40,6 @@ for (const id of PLACES) {
         const alongZ = (S(x, y, z - 1) || S(x, y, z + 1)) && clear(x, y, z, 1, 0) && clear(x, y, z, -1, 0)
         if (alongX || alongZ) sheet.set(`${x},${y},${z}`, [x, y, z])
       }
-      // connected components
       const seen = new Set(), bad = []
       for (const [key, p0] of sheet) {
         if (seen.has(key)) continue

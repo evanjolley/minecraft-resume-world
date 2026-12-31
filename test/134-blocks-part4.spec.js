@@ -4,11 +4,7 @@ import {
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * BLOCKS PART 4 (docs/fidelity/CHECKLIST.md, Blocks): doors, the four extra
- * trapdoor woods, lanterns, soul torches, levers, crops, saplings, sugar
- * cane. Ids duplicated on purpose so a renumber fails here loudly.
- */
+// Blocks part 4 (docs/fidelity/CHECKLIST.md): doors, trapdoor woods, lanterns, soul torches, levers, crops, saplings, sugar cane. Ids duplicated so a renumber fails loudly.
 const OAK_DOOR = 4352 // 32 states: facing x hinge x open x half
 const IRON_DOOR = OAK_DOOR + 12 * 32
 const MANGROVE_TRAPDOOR = 4768
@@ -81,20 +77,16 @@ test('doors: two tall, facing from the player, open from either half, iron stays
   await put(page, OAK_DOOR, CX + 1, y, CZ)
   expect(await keyAt(page, CX + 1, y, CZ)).toBe('oak_door_south_right_lower')
 
-  // Breaking either half takes the other.
   await put(page, ID.air, CX, y + 1, CZ)
   expect(await getBlock(page, CX, y, CZ)).toBe(ID.air)
-  // No room above: no door.
   await put(page, ID.stone, CX - 2, y + 1, CZ)
   await put(page, OAK_DOOR, CX - 2, y, CZ)
   expect(await getBlock(page, CX - 2, y, CZ)).toBe(ID.air)
 
-  // Iron does not open by hand.
   await put(page, IRON_DOOR, CX + 3, y, CZ)
   expect(await keyAt(page, CX + 3, y + 1, CZ)).toBe('iron_door_south_left_upper')
   expect(await use(page, CX + 3, y, CZ)).toBe(false)
 
-  // The item: one Oak Door, which places the canonical id.
   const item = await page.evaluate(async () => {
     const items = await window.__src('items.js')
     return { places: items.itemPlaces(items.ITEM_BY_KEY.get('oak_door').id),
@@ -111,7 +103,6 @@ test('new trapdoor woods, lanterns, soul torches and levers place their states',
   expect(await use(page, CX, y, CZ)).toBe(true)
   expect(await keyAt(page, CX, y, CZ)).toMatch(/_open$/)
 
-  // Lantern: a top-face click stands it; an underside click hangs it.
   await put(page, LANTERN, CX + 1, y, CZ)
   expect(await keyAt(page, CX + 1, y, CZ)).toBe('lantern')
   await put(page, ID.stone, CX + 2, y + 2, CZ)

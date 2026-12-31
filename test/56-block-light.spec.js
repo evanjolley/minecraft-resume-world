@@ -2,28 +2,11 @@ import { test, expect } from './fixtures.js'
 import { waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID, measureFps } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * BLOCK LIGHT -- does a glowstone light anything but itself.
- *
- * Reported as "glowstone emits no light when placed" (docs/REPORTED.md 5), and
- * docs/lighting.md established that the complaint was not about glowstone: the
- * engine had no light value at all. src/blockLight.js now gives it one.
- *
- * WHAT THIS FILE DOES NOT PROVE, said here so nobody reads the screenshots and
- * concludes otherwise: SKY LIGHT IS NOT BUILT. The dark room below is dark
- * because the test sets the clock to midnight, not because it has a roof. The
- * same room at noon is bright, and a cave at noon is bright, exactly as they
- * were before this file existed.
- *
- * The block ids are duplicated from blocks.js rather than imported, for the
- * reason helpers/world.js gives for duplicating the others: if someone
- * renumbers them, these tests should fail rather than quietly follow along.
- */
+// Block light: does glowstone light anything but itself (docs/REPORTED.md 5).
 const GLOWSTONE = 129
 const MIDNIGHT = 18000
 const NOON = 6000
 
-/** Room centre, on the same flat platform 36-face-shading.spec.js builds on. */
 const CX = 20
 const CZ = 20
 const FLOOR = SURFACE_Y
@@ -31,7 +14,6 @@ const FLOOR = SURFACE_Y
 const R = 3
 const CEIL = FLOOR + 4
 
-/** Mean luminance of the whole viewport, 0..1. Decoded in-page; see spec 36. */
 async function brightness(page) {
   const buf = await page.screenshot()
   return page.evaluate((url) => new Promise((resolve) => {
@@ -57,7 +39,6 @@ const lightAt = (page, x, y, z) =>
 const setBlock = (page, id, x, y, z) =>
   page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
 
-/** A sealed stone box with clear air inside, centred on (CX, CZ). */
 async function buildRoom(page) {
   await page.evaluate(([cx, cz, floor, ceil, r, stone, air]) => {
     for (let dx = -r - 1; dx <= r + 1; dx++) {
@@ -80,15 +61,9 @@ async function standInside(page) {
   await waitTicks(page, 3)
 }
 
-/* ------------------------------------------------------------------ *
- * Propagation -- the numbers, which is where the discrimination lives
- * ------------------------------------------------------------------ */
-
 test('a glowstone floods light that falls off one level per block', async ({ page, terrain }) => {
   await terrain.keep([CX - 6, FLOOR, CZ - 6], [CX + 6, CEIL, CZ + 6])
   await buildRoom(page)
-  // Open air corridor along +X inside the room, then a long open run outside
-  // it, so the falloff is measured in a straight line with nothing in the way.
   await page.evaluate(([cx, cz, y, air]) => {
     for (let dx = 0; dx <= 20; dx++) window.noa.setBlock(air, cx + dx, y, cz)
   }, [CX, CZ, FLOOR + 1, ID.air])
@@ -116,9 +91,7 @@ test('taking the glowstone away takes its light with it', async ({ page, terrain
 
   await setBlock(page, ID.air, CX, FLOOR + 1, CZ)
   await waitTicks(page, 2)
-  // Removal is the half that cannot be done by re-propagating, because
-  // propagation only ever raises a value. If the removal BFS is skipped these
-  // stay at 15/13 forever.
+  // Propagation only raises values, so removal needs its own BFS.
   expect(await lightAt(page, CX, FLOOR + 1, CZ)).toBe(0)
   expect(await lightAt(page, CX + 2, FLOOR + 1, CZ)).toBe(0)
 })
@@ -129,8 +102,6 @@ test('a wall stops light, and knocking a hole in it lets light through', async (
   await setBlock(page, GLOWSTONE, CX, FLOOR + 1, CZ)
   await waitTicks(page, 2)
 
-  // Just outside the room's +X wall. Sealed, so nothing reaches it, even
-  // though it is only 5 blocks from a level-15 emitter.
   const outside = [CX + R + 2, FLOOR + 1, CZ]
   expect(await lightAt(page, ...outside)).toBe(0)
 
@@ -141,7 +112,6 @@ test('a wall stops light, and knocking a hole in it lets light through', async (
 
   await setBlock(page, ID.stone, CX + R + 1, FLOOR + 1, CZ)
   await waitTicks(page, 2)
-  // Sealing it again has to run the same removal pass an emitter removal does.
   expect(await lightAt(page, ...outside)).toBe(0)
 })
 
@@ -154,17 +124,12 @@ test('two glowstones do not add up, they take the max', async ({ page, terrain }
   // Midpoint is 2 from each. Vanilla is a max, not a sum: 13, never 26 or 15.
   expect(await lightAt(page, CX, FLOOR + 1, CZ)).toBe(13)
 
-  // Removing one must leave the other's contribution standing -- this is the
-  // reseed branch of the removal BFS, and it is the one that silently breaks.
+  // The reseed branch of the removal BFS.
   await setBlock(page, ID.air, CX - 2, FLOOR + 1, CZ)
   await waitTicks(page, 2)
   expect(await lightAt(page, CX, FLOOR + 1, CZ)).toBe(13)
   expect(await lightAt(page, CX - 2, FLOOR + 1, CZ)).toBe(11)
 })
-
-/* ------------------------------------------------------------------ *
- * Pixels -- what the report was actually about
- * ------------------------------------------------------------------ */
 
 test('a glowstone in a dark room brightens the room', async ({ page, terrain }) => {
   await terrain.keep([CX - 6, FLOOR, CZ - 6], [CX + 6, CEIL, CZ + 6])
@@ -180,26 +145,11 @@ test('a glowstone in a dark room brightens the room', async ({ page, terrain }) 
   const lit = await brightness(page)
   await shot(page, 'block-light-room-glowstone')
 
-  // Not a tuned threshold: an unlit room and a glowstone-lit one are far
-  // enough apart that anything above noise proves the light landed.
+  // Unlit and lit rooms are far apart, so this is not a tuned threshold.
   expect(lit).toBeGreaterThan(dark * 1.5)
 })
 
-/*
- * THE ASSERTION THAT WAS BUILT TO FAIL, AND DID.
- *
- * This test used to read "the same room at noon is still bright, because sky
- * light is not built", and it asserted `noon > night * 1.5` -- a sealed room
- * lit by the sun, recorded as a number so that the next person would not have
- * to rediscover that it was known to be wrong. It failed on 2026-09-16, which
- * is what it was for. `src/blockLight.js` grew a sky channel and
- * `test/65-sky-light.spec.js` is the file that owns the subject now.
- *
- * It is INVERTED rather than deleted. The claim has a direction, and a test
- * that says "a roof works" is worth more here than one less test: this room is
- * the same room the midnight case above is photographed in, so the pair now
- * says the light in it comes from the glowstone and from nothing else.
- */
+// Roofed room: sky light must not leak in at noon.
 test('the same room at noon is dark too, because it has a roof', async ({ page, terrain }) => {
   await terrain.keep([CX - 6, FLOOR, CZ - 6], [CX + 6, CEIL, CZ + 6])
   await buildRoom(page)
@@ -213,14 +163,10 @@ test('the same room at noon is dark too, because it has a roof', async ({ page, 
   const night = await brightness(page)
   console.log(`[roof] sealed room at noon ${noon.toFixed(4)}, at midnight ${night.toFixed(4)}`)
 
-  // The clock moved and the room did not. Not "noon is dark" on its own, which
-  // a black screen would satisfy -- the two readings have to be the SAME, and
-  // one of them is taken with the sun directly overhead.
+  // Noon and night readings must match; a black screen alone would satisfy noon is dark.
   expect(noon).toBeLessThan(night * 1.3)
   expect(noon).toBeGreaterThan(night * 0.7)
 
-  // And the control, so this is not measuring a broken renderer: the same
-  // clock, the same camera, outside.
   await page.evaluate((t) => window.game.sky.setTime(t), NOON)
   await teleport(page, CX + 10.5, FLOOR + 1, CZ + 10.5)
   await settleOnGround(page)
@@ -231,10 +177,6 @@ test('the same room at noon is dark too, because it has a roof', async ({ page, 
   expect(outside).toBeGreaterThan(noon * 3)
 })
 
-/* ------------------------------------------------------------------ *
- * Cost
- * ------------------------------------------------------------------ */
-
 test('an edit next to many emitters stays under a frame', async ({ page, terrain }) => {
   await terrain.keep([CX - 6, FLOOR, CZ - 6], [CX + 6, CEIL, CZ + 6])
   await buildRoom(page)
@@ -242,8 +184,7 @@ test('an edit next to many emitters stays under a frame', async ({ page, terrain
 
   const before = await measureFps(page, 1500)
 
-  // Eight emitters in one small room: every edit near them re-floods all of
-  // them, which is the worst case docs/lighting.md flagged as unmeasured.
+  // Eight emitters: the worst case docs/lighting.md flagged.
   await page.evaluate(([cx, cz, y, glow]) => {
     for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, -3], [0, 3], [-3, 0], [3, 0]]) {
       window.noa.setBlock(glow, cx + dx, y, cz + dz)
@@ -269,7 +210,6 @@ test('an edit next to many emitters stays under a frame', async ({ page, terrain
   // 16ms is one frame at 60Hz. Propagation runs synchronously inside setBlock,
   // so anything above this is a visible hitch every time a torch is placed.
   expect(edits.worst).toBeLessThan(16)
-  // Steady-state framerate must not move: the shader work is one max() and the
-  // vertex pass only runs on remesh.
+  // Shader work is one max(); the vertex pass only runs on remesh.
   expect(after).toBeGreaterThan(before * 0.75)
 })

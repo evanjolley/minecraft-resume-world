@@ -1,20 +1,4 @@
-/*
- * PERFORMANCE BUDGET: boot to the hub, and frame cost at the hub and every POI.
- *
- * GOAL.md's budgets are "boot under 4 s, 60 fps on a real GPU". This suite
- * usually runs under swiftshader (test/helpers/launch.js GL_FLAGS), where
- * every frame is CPU-rasterised and neither number means anything absolute.
- * So the spec does two things:
- *
- *   - under swiftshader it RECORDS (boot ms, median frame ms, meshes, active
- *     meshes, draw calls per place) and asserts only loose ceilings that a
- *     regression would blow through: boot under 15 s, no place drawing more
- *     than 4x the hub's meshes
- *   - with NO_GL_FLAGS=1 (a real GPU) it asserts the real budgets: boot under
- *     4 s, median frame under 1000/60 ms (plus 2 ms of rAF jitter)
- *
- * A fresh page, not the shared fixture: the boot is the thing being timed.
- */
+// Performance budget (GOAL.md: boot under 4 s, 60 fps on a real GPU). Under swiftshader it records and asserts loose ceilings; NO_GL_FLAGS=1 asserts the real budgets. Fresh page: the boot is what is timed.
 import { test, expect } from '@playwright/test'
 import { BOOT_URL, waitForWorld, waitTicks, chatCommand } from './helpers/world.js'
 import { POIS } from '../src/poi.js'
@@ -23,9 +7,7 @@ const REAL_GPU = !!process.env.NO_GL_FLAGS
 
 const sample = (page) => page.evaluate(() => new Promise((resolve) => {
   const deltas = []
-  /* The CPU cost of a frame too (scene.render), because headless rAF is
-   * capped at 60 Hz: a median of 16.7 ms says "on budget" but not by how
-   * much. */
+  /* Headless rAF caps at 60 Hz, so also time scene.render. */
   const scene = window.noa.rendering.getScene()
   const render = scene.render.bind(scene)
   const cpu = []
@@ -52,10 +34,7 @@ const sample = (page) => page.evaluate(() => new Promise((resolve) => {
 
 test('boot to the hub, then frame cost at the hub and every POI', async ({ page }) => {
   test.setTimeout(300_000)
-  /* Every write to the game canvas's width reallocates its WebGL drawing
-   * buffer. noa's canvas workaround used to do 24 of them in the first 12
-   * frames (50 to 78 ms of boot, real GPU); main.js keeps one toggle. Babylon's
-   * own sizing makes the third. Counted, not timed, so it holds on swiftshader. */
+  /* Each canvas width write reallocates the WebGL buffer; counted, not timed. */
   await page.addInitScript(() => {
     window.__canvasWidthWrites = 0
     const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')
@@ -101,15 +80,7 @@ test('boot to the hub, then frame cost at the hub and every POI', async ({ page 
   for (const r of rows) expect(r.meshes, `${r.place} mesh count vs hub`).toBeLessThan(hub * 4 + 200)
 })
 
-/*
- * LIGHT SEEDING FAST PATHS (EFFICIENCY.md, light seeding pass). blockLight.js
- * seeds a uniform chunk's sky light in one fill, skips emitter scans of
- * uniform layers, and floods interior voxels with their chunk in hand. Two
- * things must hold: the paths are taken (counts, so this holds on
- * swiftshader), and the light is byte identical to the general code, which
- * `window.__lightSlowPath` switches back on for a second boot of the same
- * world. Compared at the hub and at patronus-sf (roofs, glass, lamps).
- */
+/* blockLight.js seeding fast paths (EFFICIENCY.md) must be taken and match `window.__lightSlowPath` byte for byte. */
 test('light seeding fast paths are taken and the light is byte identical', async ({ browser }) => {
   test.setTimeout(300_000)
   const settled = (page) => page.waitForFunction(() => {

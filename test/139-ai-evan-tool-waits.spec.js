@@ -2,20 +2,10 @@ import { test, expect } from './fixtures.js'
 import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
 import { HUB } from '../src/poi.js'
 
-/*
- * A TOOL WAITS FOR HIS MOUTH, with the human typing pace ON.
- *
- * With pacing, the agent loop reaches a tool call seconds before the line
- * he said first is "typed". npc.js wraps every agent tool so it starts only
- * once every line queued before it is on screen (whenQuiet), and gives up
- * waiting after QUIET_MAX_MS (15 s) so a wedged queue cannot freeze him.
- * Both halves are measured here in the engine, through the offline brain's
- * real "come here" chain: get_player_state, then "On my way." + walk_to.
- */
+// With pacing on, npc.js starts each agent tool only once earlier lines are on screen (whenQuiet), giving up after QUIET_MAX_MS (15 s).
 
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
-/* Inside LEAVE_RADIUS (7) so the talk survives, far enough that the walk
- * lasts long enough to see it start. */
+/* Inside LEAVE_RADIUS (7). */
 const FIVE_AWAY = [HUB.spawnX + 0.5 + 2, SURFACE_Y, HUB.spawnZ + 0.5 + 2]
 
 async function chat(page, text) {
@@ -26,8 +16,6 @@ async function chat(page, text) {
   await page.waitForFunction(() => !window.game.chat.isOpen, null, { timeout: 5000 })
 }
 
-/* Record, in page time: when each Evan line lands, when walk_to was
- * called, and when he first starts walking. */
 const watch = (page, { onLookup = null } = {}) => page.evaluate((onLookup) => {
   const t0 = performance.now()
   const w = { lines: [], toolAt: null, walkAt: null, lookupAt: null, lookedAt: null }
@@ -47,10 +35,6 @@ const watch = (page, { onLookup = null } = {}) => page.evaluate((onLookup) => {
     if (w.toolAt === null && /tool_use/.test(String(a[0])) && a[1] === 'walk_to') w.toolAt = performance.now() - t0
     if (w.lookupAt === null && /tool_use/.test(String(a[0])) && a[1] === 'get_player_state') w.lookupAt = performance.now() - t0
     if (w.lookedAt === null && /tool_result/.test(String(a[0])) && a[1] === 'get_player_state') w.lookedAt = performance.now() - t0
-    /* Optionally put a line in his mouth the moment the lookup returns
-     * (every tool waits for quiet itself, so earlier would be drained
-     * before the next model call), so the reply that follows lands while
-     * he is still typing it. */
     if (onLookup && /tool_result/.test(String(a[0])) && a[1] === 'get_player_state') {
       window.game.aiEvan._speak({ type: 'say', text: onLookup })
       onLookup = null
@@ -84,9 +68,7 @@ async function meetEvan(page) {
 }
 
 async function cleanUp(page) {
-  /* Let the turn finish first (stop the walk, free the mouth, unpace), or
-   * its closing line lands in the next spec's chat and is read as a reply
-   * there. */
+  /* Let the turn finish or its closing line leaks into the next spec's chat. */
   await page.evaluate(() => {
     window.__unwatch?.()
     const e = window.game.aiEvan
@@ -110,9 +92,6 @@ test('paced: walk_to starts only once every line queued before it is on screen',
   try {
     await meetEvan(page)
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
-    /* A long line goes into his mouth as the lookup returns, so when the
-     * reply's "On my way." + walk_to arrive he is still typing it: the walk
-     * has to wait for that line AND for "On my way." behind it. */
     const LONG = 'Give me a second, I was just looking at how the roof on this build came together.'
     await watch(page, { onLookup: LONG })
     await chat(page, 'come here')
@@ -123,12 +102,9 @@ test('paced: walk_to starts only once every line queued before it is on screen',
     expect(said(LONG)).toBeDefined()
     expect(said('On my way.')).toBeDefined()
     expect(w.toolAt).not.toBeNull()
-    /* The tool call came before the line it follows was on screen, so the
-     * wait was real, and the walk did not start until that line was up. */
     expect(w.toolAt).toBeLessThan(said(LONG))
     expect(w.walkAt).toBeGreaterThanOrEqual(said(LONG))
     expect(w.walkAt).toBeGreaterThanOrEqual(said('On my way.'))
-    /* ...and not long after it: the gate lets go when the mouth is free. */
     expect(w.walkAt - said('On my way.')).toBeLessThan(500)
   } finally {
     await cleanUp(page)
@@ -141,7 +117,6 @@ test('paced: a wedged line queue releases the tool after the 15 s limit', async 
     await meetEvan(page)
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
     await watch(page)
-    /* A stream that never ends holds his mouth for good. */
     await page.evaluate(() => window.game.aiEvan._speak({ type: 'delta', text: 'Hmm, let me think about' }))
     await chat(page, 'come here')
     await page.waitForFunction(() => window.__w.walkAt !== null, null, { timeout: 60_000 })
@@ -151,10 +126,8 @@ test('paced: a wedged line queue releases the tool after the 15 s limit', async 
     const waited = w.walkAt - w.toolAt
     expect(waited).toBeGreaterThanOrEqual(15_000 - 50)
     expect(waited).toBeLessThan(15_000 + 1500)
-    /* Nothing jumped the wedged stream: the line is still behind it. */
     expect(w.lines.map((l) => l.text)).not.toContain('On my way.')
-    /* The lookup is read-only, so it did not wait behind the wedged line:
-     * the whole 15 s went on walk_to alone. */
+    /* The read-only lookup does not wait behind a wedged line. */
     console.log(`wedged: get_player_state ran in ${Math.round(w.lookedAt - w.lookupAt)} ms`)
     expect(w.lookedAt).not.toBeNull()
     expect(w.lookedAt - w.lookupAt).toBeLessThan(500)
@@ -170,14 +143,12 @@ test('paced: walking out of the talk mid-turn stops it: nothing more said, no wa
     await meetEvan(page)
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
     await watch(page)
-    /* A long line in his mouth, so "On my way." and walk_to queue behind it. */
     const LONG = 'Give me a second, I was just looking at how the roof on this build came together.'
     await page.evaluate((t) => {
       window.game.aiEvan._markHeard('come here')
       window.game.aiEvan._speak({ type: 'say', text: t })
     }, LONG)
     await chat(page, 'come here')
-    /* The model's reply is in (walk_to asked for) but nothing of it is up. */
     await page.waitForFunction(() => window.__w.toolAt !== null, null, { timeout: 15_000 })
     const before = await page.evaluate(() => window.__w.lines.map((l) => l.text))
     expect(before).not.toContain('On my way.')
@@ -191,7 +162,6 @@ test('paced: walking out of the talk mid-turn stops it: nothing more said, no wa
     expect(said).not.toContain(LONG)
     expect(w.walkAt).toBeNull()
     expect(await page.evaluate(() => window.game.aiEvan.composing)).toBe(false)
-    /* And he can be talked to again straight away. */
     await page.evaluate(() => window.game.aiEvan._setPacing(false))
     await chat(page, 'hello')
     await page.waitForFunction(() => window.__w.lines.length > 0, null, { timeout: 15_000 })
@@ -204,8 +174,6 @@ test('the conversation ending mid walk_to stops him on the spot and hands his le
   test.setTimeout(60_000)
   try {
     await meetEvan(page)
-    /* Far enough for a walk that is still going when the talk ends, close
-     * enough (inside LEAVE_RADIUS) that the talk is alive to end. */
     const e0 = await page.evaluate(() => [...window.game.aiEvan.position])
     await teleport(page, e0[0] + 6, SURFACE_Y, e0[2] + 0.5)
     await settleOnGround(page)
@@ -216,7 +184,6 @@ test('the conversation ending mid walk_to stops him on the spot and hands his le
       const results = []
       console.log = (...a) => { if (/tool_result/.test(String(a[0])) && a[1] === 'walk_to') results.push(String(a[2])); return log.apply(console, a) }
       e.hear('come here')
-      /* Wait for him to be walking, and a little into it. */
       const t0 = performance.now()
       while (!e.walking && performance.now() - t0 < 15_000) await new Promise((res) => setTimeout(res, 5))
       if (!e.walking) { console.log = log; return { started: false } }
@@ -225,7 +192,6 @@ test('the conversation ending mid walk_to stops him on the spot and hands his le
       e._setTalking(false)
       const stoppedAt = [...e.position]
       const walkingAfter = e.walking
-      /* The hold is released after the short abort linger, not the tool's. */
       const t1 = performance.now()
       while (g.evanMind.held && performance.now() - t1 < 5000) await new Promise((res) => setTimeout(res, 20))
       const releasedMs = performance.now() - t1
@@ -239,9 +205,7 @@ test('the conversation ending mid walk_to stops him on the spot and hands his le
     expect(r.heldBefore).toBe(true)
     expect(r.walkingAfter).toBe(false)
     expect(r.releasedMs).toBeLessThan(1200)
-    /* Momentum only: he does not carry on to the old destination. */
     expect(r.drift).toBeLessThan(0.8)
-    /* Nothing was recorded for the dead turn. */
     expect(r.said).toBe(0)
   } finally {
     await cleanUp(page)
@@ -256,7 +220,6 @@ test('evanMind.during: a tool ended by the conversation ending releases after a 
     await m.during('take_to_place', () => Promise.reject(abort), { linger: 8000 }).catch(() => {})
     while (m.held && performance.now() - t0 < 9000) await new Promise((res) => setTimeout(res, 20))
     const abortMs = performance.now() - t0
-    /* Any other failure keeps the tool's linger. */
     await m.during('walk_to', () => Promise.reject(new Error('stuck')), { linger: 1500 }).catch(() => {})
     const heldAfterFail = m.held
     const t1 = performance.now()
@@ -275,7 +238,6 @@ test('tour.js: the conversation ending stops the tour at its next pause, and a l
   const pois = { get: () => place, list: () => [place], poiAt: () => place, canTeleport: true, teleportPlayer: async () => {} }
   const abortErr = () => Object.assign(new Error('the conversation ended'), { name: 'AbortError' })
 
-  /* 1. Ended while he waits for a visitor who fell behind: no more legs. */
   {
     let pos = [0.5, 1, 0.5]
     let legs = 0
@@ -292,8 +254,6 @@ test('tour.js: the conversation ending stops the tour at its next pause, and a l
     expect(legs).toBe(1)
   }
 
-  /* 2. Ended mid-leg: the leg's walk rejects (npc.js endWalk) and the tour
-   * does not start the next one. */
   {
     let pos = [0.5, 1, 0.5]
     let legs = 0
@@ -312,8 +272,6 @@ test('tour.js: the conversation ending stops the tour at its next pause, and a l
     expect(legs).toBe(2)
   }
 })
-
-/* ---- no page: the abort and the busy retry, at the seam ---- */
 
 test('agent.js: reset aborts the backend call, and the late reply is neither said nor recorded', async () => {
   const { createAgentSession, createToolRegistry } = await import('../src/agent.js')
@@ -335,7 +293,6 @@ test('agent.js: reset aborts the backend call, and the late reply is neither sai
   expect(await turn).toEqual({ aborted: true })
   expect(events).toEqual([])
   expect(session.transcript).toEqual([])
-  /* A new turn after the reset runs normally and is not disturbed by the old one. */
   const fresh = createAgentSession({ backend: async () => ({ content: [{ type: 'text', text: 'hello' }], stop_reason: 'end_turn' }), tools: createToolRegistry() })
   const ev2 = []
   await fresh.send('hi', (e) => ev2.push(e))
@@ -386,7 +343,6 @@ test('evanBackend: passes the abort signal to fetch, and retries a "busy" refusa
   expect(reply.content[0].text).toBe('Hi again.')
   expect(n).toBe(3)
   expect(signals.every((s) => s === ctl.signal)).toBe(true)
-  /* Still busy after every retry: the refusal is said, not hung on. */
   n = -100
   const stuck = await evanBackend({ visitorId: () => 'v'.repeat(22), fetch, busyRetryMs: [5, 5] })({ messages: [{ role: 'user', content: 'hi' }], tools: [] })
   expect(stuck.busy).toBe(true)

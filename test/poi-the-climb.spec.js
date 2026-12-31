@@ -1,16 +1,5 @@
-/*
- * POI: THE CLIMB (src/builds/poi/the-climb.js), proved.
- *
- * Node side: the route obeys the measured jump table (checkJumps), every pad
- * stands on something with four blocks of air over it, every water block is
- * held in, and nothing above the ground is there to catch a fall (the run
- * in src/climbRun.js resets a miss instead; test/192-climb-modes.spec.js).
- *
- * Browser side: every jump played from a standstill in the test-only preview
- * world (test/helpers/previewWorld.js, id 'climb'), with the same player as
- * test/99-climb.spec.js: walking first, sprint only where the stage allows.
- * CLIMB_ONLY=<stage> narrows it to one stage.
- */
+// POI the climb (src/builds/poi/the-climb.js). Node side: route obeys the jump table, pads have headroom, water is held in, no fall catchers (src/climbRun.js resets a miss).
+// Browser side: every jump played from a standstill in the 'climb' preview world. CLIMB_ONLY=<stage> narrows to one stage.
 import { test, expect } from './fixtures.js'
 import { test as nodeTest } from '@playwright/test'
 import { waitTicks, leaveWorld } from './helpers/world.js'
@@ -19,7 +8,6 @@ import { fakeStamper } from './helpers/fakeStamper.js'
 import * as climb from '../src/builds/poi/the-climb.js'
 
 const gaps = climb.gaps
-/** The moat: the two corridors, dug at ground level. */
 const isMoat = (k) => {
   const [x, , z] = k.split(',').map(Number)
   return (x >= 35 && x <= 37) || (z >= 38 && z <= 40)
@@ -52,10 +40,7 @@ nodeTest.describe('the climb POI, measured', () => {
         if (at(x + dx, y + dy, z + dz) === 'air') bad.push(`water leaks at (${x}, ${y}, ${z})`)
       }
     }
-    /* NO CATCHERS: the course reads clean. Nothing under any pad that is
-     * there to break a fall (water, hay, slime, honey, cobweb, powder snow)
-     * anywhere above the ground; src/climbRun.js resets a fall instead. The
-     * moat at ground level (y < 0) is landscape and the summit's dive pool. */
+    // No fall catchers above ground; the moat (y < 0) is landscape.
     const CATCH = new Set(['water', 'hay_block', 'slime_block', 'honey_block', 'cobweb', 'powder_snow'])
     for (const [k, v] of s.map) {
       const [, y] = k.split(',').map(Number)
@@ -65,7 +50,6 @@ nodeTest.describe('the climb POI, measured', () => {
   })
 })
 
-/** The cell of rect `a` nearest rect `b`, as the centre of that block. */
 function nearestCell(a, b) {
   const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2
   const x = Math.min(a.x1, Math.max(a.x0, Math.round(cx)))
@@ -73,9 +57,6 @@ function nearestCell(a, b) {
   return [x, z]
 }
 
-/** Where to stand for a jump and where to look. A one-block or two-block pad
- *  is stood on at its middle; a stretch of island at the cell nearest the
- *  landing, which is where anybody would walk to before jumping. */
 function plan(j) {
   const small = (r) => r.x1 - r.x0 <= 1 && r.z1 - r.z0 <= 1
   const [fx, fz] = small(j.from)
@@ -94,7 +75,6 @@ function plan(j) {
   }
 }
 
-/** One jump, played in the page. Resolves with where the player came down. */
 function play(page, p, sprint) {
   return page.evaluate(async ([p, sprint]) => {
     const noa = window.noa
@@ -103,16 +83,12 @@ function play(page, p, sprint) {
     const S = noa.inputs.state
     const stop = () => { S.forward = false; S.sprint = false; S.jump = false }
     stop()
-    /* Full health before every jump, and alive: one bad landing earlier in
-     * the run must not leave the player dead on a death screen, which reads
-     * as every later jump "not moving". */
+    // Reset health each jump so an earlier death does not fail every later one.
     window.game.survival.reset()
     noa.ents.setPosition(ent, p.from)
     body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
     window.game.survival.clearFallTracking()
-    /* Wait for the take-off block to be meshed and the player to be resting
-     * on it: a teleport fifty blocks up lands in a chunk that may not exist
-     * yet, and a jump from inside an unloaded chunk is a fall. */
+    // Wait for the take-off block to mesh; a jump from an unloaded chunk is a fall.
     const fx = Math.floor(p.from[0]), fy = Math.floor(p.from[1]) - 1, fz = Math.floor(p.from[2])
     for (let i = 0; i < 300; i++) {
       await new Promise(r => setTimeout(r, 20))
@@ -129,31 +105,23 @@ function play(page, p, sprint) {
         const grounded = body.atRestY() < 0
         const h = Math.atan2(p.aim[0] - pos[0], p.aim[1] - pos[2])
         if (!airborne) noa.camera.heading = h
-        /* Let go of forward once the feet are over the landing pad, as a
-         * player does. Since the landing follows vanilla's momentum
-         * (physics.js createLanding), a sprint jump that keeps W held until
-         * touchdown slides about half a block on, off a one-deep pad. */
+        // Release W over the landing pad: landing keeps vanilla momentum (physics.js createLanding).
         const L = p.land
         if (airborne && !landedAt && pos[0] > L.x0 + 0.3 && pos[0] < L.x1 - 0.3
             && pos[2] > L.z0 + 0.3 && pos[2] < L.z1 - 0.3) released = true
         if (!landedAt && !released) { S.forward = true; S.sprint = sprint }
         else if (released) { S.forward = false; S.sprint = false }
-        /* Jump when the front of the feet is over nothing solid. */
         const fxp = Math.floor(pos[0] + Math.sin(noa.camera.heading) * 0.35)
         const fzp = Math.floor(pos[2] + Math.cos(noa.camera.heading) * 0.35)
         const feet = Math.floor(pos[1] + 0.01)
         const under = noa.getBlock(fxp, feet - 1, fzp)
         const footing = under !== 0 && noa.registry.getBlockSolidity(under)
-        /* ...or when there is a block in front of the feet: the first jump
-         * of every stage is a hop up from the island onto a pad, and there
-         * is no edge to run off, only a step to get on to. */
+        // Or jump at a step: each stage's first jump is a hop up from the island.
         const wall = noa.getBlock(fxp, feet, fzp)
         const blocked = wall !== 0 && noa.registry.getBlockSolidity(wall)
         S.jump = grounded && !jumped && (!footing || blocked)
         if (S.jump) jumped = true
-        /* Airborne only once the body has actually left the ground: the
-         * impulse lands on the tick AFTER the key, and counting the press as
-         * the take-off made every jump "land" before it began. */
+        // The impulse lands the tick after the key.
         if (jumped && !grounded) airborne = true
         if (airborne && grounded && !landedAt) { landedAt = ticks; stop() }
         if (landedAt && ticks - landedAt > 6) {

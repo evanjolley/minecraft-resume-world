@@ -1,17 +1,7 @@
 import { test, expect } from './fixtures.js'
 import { waitTicks, look, teleport, position, useGamemode, settleOnGround } from './helpers/world.js'
 
-/*
- * patronus-sf: a visitor who drops into the BART octagon in front of One
- * Post can walk back out. Evan got stuck there on the live site (adventure
- * mode, so no blocks and no flying): the pit floor was three below the first
- * tier and the rim a slab above the street, more than a jump at both.
- *
- * Movement only: adventure mode, dropped on the pit floor, then hold forward
- * and jump toward the north stair. Within ten seconds the feet must be at
- * street level. Coordinates come from the build's own meta.places.bart, so
- * the spec reads the same on a padded plot or the old one.
- */
+// patronus-sf: a visitor in the BART pit can walk out in adventure mode (Evan got stuck live). Coordinates from meta.places.bart.
 for (const mode of ['adventure', 'survival']) {
   test(`patronus-sf: a ${mode} player in the BART pit walks out to the plaza`, async ({ page }) => {
     test.setTimeout(90_000)

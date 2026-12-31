@@ -2,31 +2,13 @@ import { test, expect } from '@playwright/test'
 import { bootWorld, waitForWorld, chatCommand, waitTicks } from './helpers/world.js'
 
 /*
- * SIGN IN ON ONE DEVICE, PICK UP THE SAME WORLD ON ANOTHER.
- *
- * The whole loop through the real Worker: guest session, nickname, a block
- * edit, upgrading to an account with a passkey, syncing, then a second
- * browser context (a second device) that signs in with the same passkey and
- * finds the name and the block waiting.
- *
- * NEEDS A RUNNING WORKER, so it is skipped unless WORLD_API_E2E=1. Run it as:
- *
- *   npm run prompt:ci       # the Worker imports the generated prompt
- *   mkdir -p dist           # wrangler.toml's [assets] directory must exist
- *   npx wrangler@4 dev --port 8797 \
- *     --var SESSION_SECRET:local-dev-secret-at-least-32-characters \
+ * Sign in on one device, find the same world on another, through the real Worker. Skipped unless WORLD_API_E2E=1:
+ *   npm run prompt:ci && mkdir -p dist
+ *   npx wrangler@4 dev --port 8797 --var SESSION_SECRET:local-dev-secret-at-least-32-characters \
  *     --var PASSKEY_RP_ID:localhost --var PASSKEY_ORIGIN:http://localhost:5173
  *   WORLD_API_PROXY=http://localhost:8797 VITE_WORLD_API=1 npm run dev
- *   WORLD_API_E2E=1 npx playwright test -c test/playwright.config.js \
- *     test/63-login-e2e.spec.js --project=chromium
- *
- * Nothing here creates a Cloudflare resource: `wrangler dev` runs the Worker
- * and its Durable Object in a local workerd, with state under .wrangler/.
- *
- * CHROMIUM ONLY, because the passkey is Chromium's virtual authenticator
- * driven over CDP. The same credential is copied into the second context,
- * which is exactly what a synced passkey (iCloud Keychain, Google Password
- * Manager) does between a person's devices.
+ *   WORLD_API_E2E=1 npx playwright test -c test/playwright.config.js test/63-login-e2e.spec.js --project=chromium
+ * Chromium only: the passkey is the CDP virtual authenticator, copied to the second context like a synced passkey.
  */
 
 test.skip(!process.env.WORLD_API_E2E, 'needs wrangler dev; see the header')
@@ -52,7 +34,6 @@ const state = (page) => page.evaluate(() => ({ ...window.game.account.state,
 test('a passkey carries the name and the world to a second device', async ({ browser }) => {
   test.setTimeout(180_000)
 
-  /* ---- device A: a guest who names themselves, builds, and signs up ---- */
   const a = await device(browser)
   await bootWorld(a.page)
   await a.page.waitForFunction(() => window.game.account.state.online, null, { timeout: 10_000 })
@@ -81,7 +62,6 @@ test('a passkey carries the name and the world to a second device', async ({ bro
   const { credentials } = await a.cdp.send('WebAuthn.getCredentials', { authenticatorId: a.authenticatorId })
   expect(credentials).toHaveLength(1)
 
-  /* ---- device B: a stranger's browser, until the same passkey signs in ---- */
   const b = await device(browser)
   await b.cdp.send('WebAuthn.addCredential', { authenticatorId: b.authenticatorId, credential: credentials[0] })
   await bootWorld(b.page)
@@ -101,7 +81,6 @@ test('a passkey carries the name and the world to a second device', async ({ bro
   expect(await state(b.page)).toMatchObject({ account: true, visitor: guest.visitor, name: 'Casey' })
   expect(await b.page.evaluate(() => window.game.blockKey(window.noa.getBlock(3, 137, 3)))).toBe(key)
 
-  /* ---- and a forged token is not anyone ---- */
   const forged = await b.page.evaluate(async () => {
     const token = localStorage.getItem('world:v1:session')
     const [v, payload, mac] = token.split('.')

@@ -1,11 +1,7 @@
 import { test, expect } from './fixtures.js'
 import { chatCommand, grantOp, position, look, waitTicks, playerName } from './helpers/world.js'
 
-/*
- * The commands, against Java Edition 1.21's syntax and en_us.json wording.
- * /time has its own block in test/120-vanilla-sky.spec.js, and /summon and
- * /kill @e in test/121-mobs.spec.js.
- */
+// Commands against Java Edition 1.21 syntax and en_us.json wording. /time is in test/120, /summon and /kill @e in test/121.
 
 const sys = (out) => out.filter(l => l.kind === 'system').map(l => l.text)
 const errs = (out) => out.filter(l => l.kind === 'error').map(l => l.text)
@@ -20,7 +16,6 @@ test.describe('/tp', () => {
     const cam = await page.evaluate(() => [window.noa.camera.heading, window.noa.camera.pitch])
     expect(cam[0]).toBeCloseTo(Math.PI / 2, 3)
     expect(cam[1]).toBeCloseTo(10 * Math.PI / 180, 3)
-    // Your own name works as a target; somebody else's finds nobody.
     expect(sys(await chatCommand(page, `/tp ${name} 0 150 0`))).toHaveLength(1)
     expect(errs(await chatCommand(page, '/tp Notch 0 150 0'))).toEqual(['No entity was found'])
   })
@@ -47,7 +42,6 @@ test.describe('/tp', () => {
     await chatCommand(page, '/tp ^1 ^ ^')
     const [x2] = await position(page)
     expect(x2 - x1).toBeCloseTo(-1, 1)
-    // Mixing ^ with anything else is a parse error, as in vanilla.
     expect(errs(await chatCommand(page, '/tp ^ ~ ^')))
       .toEqual(['Cannot mix world & local coordinates (everything must either use ^ or not)'])
   })

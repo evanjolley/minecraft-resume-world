@@ -1,62 +1,11 @@
 /*
- * LOW END PERFORMANCE: the world on an average laptop and a phone, not on
- * the M4 Pro it is built on.
- *
- * OPT IN. `PERF=1` runs it; `npm test` skips it, because it boots four fresh
- * pages and walks every POI under CPU throttling, minutes of wall time.
- *
+ * Low-end performance. Opt in with PERF=1, against a production preview (dev serves unbundled modules):
  *   npm run build && npx vite preview --port 5242 --strictPort &
- *   PERF=1 NO_GL_FLAGS=1 WORLD_PORT=5242 npx playwright test \
- *     -c test/playwright.config.js --project=chromium test/99-perf-lowend.spec.js
- *
- * Against a PRODUCTION preview, not the dev server: dev serves hundreds of
- * unbundled modules and its boot says nothing about what a visitor loads.
- * The config reuses a server already listening on WORLD_PORT.
- *
- * HOW A WEAK MACHINE IS FAKED. Chromium's CDP `Emulation.setCPUThrottlingRate`
- * slows the renderer's main thread by the given factor (4 is Lighthouse's
- * "mid tier mobile"; 6 is a low end phone). The GPU is the real one
- * (NO_GL_FLAGS=1, ANGLE Metal) and is NOT throttled, so these profiles model
- * a slow CPU in front of a decent GPU. That is the right lever here: the
- * measured cost of this world is main thread work (chunk meshing, light),
- * while rendering is about 1 ms of CPU a frame. The mobile profile adds an
- * 844x390 LANDSCAPE viewport at deviceScaleFactor 3 with touch and Pixel 7's
- * Android Chrome user agent, which is what triples the pixels the GPU fills.
- * Landscape because portrait is the 'Rotate to play' overlay: a 390x844
- * page measured a paused world behind a card, not play. The UA is Android's,
- * not an iPhone's, because the engine underneath is Chromium either way and
- * an iOS UA would switch on IS_IOS paths WebKit owns.
- *
- * WHAT IS MEASURED, per profile:
- *   bootMs        navigation to a playable world (waitForWorld's gates)
- *   firstFrameMs  navigation to the first frame Babylon rendered
- *   hub p50/p95   120 frames standing at the hub once boot settled
- *   per POI       travel promise time (fade + build + hold), then rAF frame
- *                 deltas for the 3 s after arrival: p95 and worst, plus the
- *                 slowest single chunk call (chunkBudget.stats.worstCall)
- *   heapMB        used JS heap after the last POI
- *
- * BUDGETS, and why these numbers:
- *   - 4x throttle, boot under 6 s: GOAL.md's 4 s is a real-network desktop
- *     budget; 4x CPU on a local server is roughly a 2019 mid range laptop,
- *     where 6 s is the edge of "it loaded". 6x and mobile get 9 s.
- *   - hub p95 under 33.4 ms: never below 30 fps standing still at the hub
- *     (one dropped vsync allowed, two not).
- *   - worst frame in the 3 s after arrival under 100 ms (4x, mobile) /
- *     134 ms (6x). 100 ms is where a hitch starts to read as a freeze.
- *     chunkBudget.js stops a frame before a call that would overrun it, so
- *     the worst frame is set by the single heaviest chunk call (worstCall).
- *     That used to be 55 to 100 ms at 4x on a POI, half vertex light and
- *     half noa's greedy mesher, plus a 30 ms sky seeding scan. Light seeding
- *     and the vertex light write now run as sliced chunkBudget work
- *     (blockLight.js), so a call is noa's greedy mesher plus a chunk fill:
- *     16 to 21 ms at 4x, 25 to 32 ms at 6x, and the worst frame measured
- *     33 ms (4x) and 50 ms (6x) on 2026-12-28.
- *   - worstCall under 40 ms (4x, mobile) / 60 ms (6x): the target is about
- *     25 ms at 4x (6 ms unthrottled). A light write or seed scan creeping
- *     back into one call shows here before it shows in frames.
- *   - without throttling the 1x row only records; 99-perf-budget.spec.js
- *     already owns the desktop budgets.
+ *   PERF=1 NO_GL_FLAGS=1 WORLD_PORT=5242 npx playwright test -c test/playwright.config.js --project=chromium test/99-perf-lowend.spec.js
+ * CDP setCPUThrottlingRate slows the main thread (4 = Lighthouse mid-tier mobile, 6 = low-end phone); the GPU is real and unthrottled.
+ * Mobile is 844x390 landscape at DPR 3 with an Android UA (portrait shows the rotate card; an iOS UA flips IS_IOS paths).
+ * Budgets: boot < 6 s at 4x (9 s at 6x and mobile); hub p95 < 33.4 ms; worst frame after arrival < 100 ms (134 ms at 6x);
+ * chunkBudget worstCall < 40 ms (60 ms at 6x). The 1x row only records; 99-perf-budget owns desktop budgets.
  */
 import { test, expect, devices } from '@playwright/test'
 import { BOOT_URL, waitForWorld, waitTicks } from './helpers/world.js'
@@ -113,7 +62,7 @@ for (const prof of PROFILES) {
     await waitForWorld(page)
     const bootMs = Date.now() - t0
     if (prof.mobile) {
-      /* The point of the landscape viewport: measure play, not the card. */
+      // Landscape so play is measured, not the rotate card.
       await expect(page.locator('#m-rotate')).toBeHidden()
       expect(await page.evaluate(() => document.documentElement.classList.contains('touch'))).toBe(true)
     }
@@ -125,7 +74,6 @@ for (const prof of PROFILES) {
     })
     if (REAL_GPU) expect(renderer, 'NO_GL_FLAGS run must be on the real GPU').not.toMatch(/swiftshader/i)
 
-    /* Let the boot backlog drain, then stand still. */
     await page.waitForFunction(() => window.game.chunkBudget.backlog() === 0, null, { timeout: 60_000, polling: 200 })
     await waitTicks(page, 30)
     const hub = await frames(page, { n: 120 })

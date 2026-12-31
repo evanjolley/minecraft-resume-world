@@ -1,21 +1,4 @@
-/*
- * THE DEPLOYED BUILD, WITH AND WITHOUT EVAN'S DEV COOKIE.
- *
- * Serves dist/ the way production does (test/helpers/deployServer.js) with
- * the real worker/dev/vanilla.js in front of /v/* and /api/dev/*, as
- * wrangler.toml's run_worker_first does. Then:
- *
- *   a visitor     boots on the free set, never touches /v/, and gets a bare
- *                 404 for the vanilla manifest
- *   Evan          opens an unlock link, presses Unlock, and the same page
- *                 boots with every texture/sound directory answered from /v/
- *
- * Which set loaded is read from textures/.source through the page, the same
- * file F3 reads, so the service worker's rewrite is what is being tested.
- *
- * Skips when dist/ has no vanilla set (no local Minecraft install).
- * DEPLOY_BUILT=1 reuses dist/ as 160 does.
- */
+// Deployed build with and without Evan's dev cookie: dist/ via helpers/deployServer.js with worker/dev/vanilla.js in front of /v/* and /api/dev/*. A visitor gets the free set; an unlocked Evan gets /v/. Skips without a vanilla set; DEPLOY_BUILT=1 reuses dist/.
 import { test, expect, chromium } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -115,7 +98,6 @@ test.describe('vanilla assets only for the dev cookie', () => {
     await page.waitForFunction(() => !!(window.noa && window.game), null, { timeout: 120_000, polling: 200 })
     expect(await textureSource(page)).toBe('vanilla')
     expect(await soundSource(page)).toBe('vanilla')
-    // The engine's own requests went to /v/: the atlas pages and the HUD.
     expect(vanillaHits.some((p) => /^\/v\/[0-9a-f]{12}\/textures\/atlas\d+\.png$/.test(p))).toBe(true)
     expect(vanillaHits.some((p) => /^\/v\/[0-9a-f]{12}\/ui\//.test(p))).toBe(true)
 

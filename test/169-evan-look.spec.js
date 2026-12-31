@@ -1,25 +1,12 @@
 import { test, expect } from './fixtures.js'
 import { teleport, waitTicks, settleOnGround, SURFACE_Y } from './helpers/world.js'
 
-/*
- * WHERE AI EVAN'S HEAD POINTS (src/npc.js, stepLook).
- *
- * Evan, from play: "AI Evan is always looking at me, even when he is running
- * away." The head used to aim at the visitor every tick with no clamp, so a
- * walk away from you was a walk with his face turned backwards. Vanilla mobs
- * do three things instead, and these specs hold him to them:
- *
- * - walking, the head leads with the body along the travel heading
- * - standing near you, LookAtPlayerGoal looks now and then, not always
- * - the head never turns more than 75 degrees from the body
- *
- * The look goals roll dice, so every test seeds them (_setLookRandom).
- */
+// Where Evan's head points (src/npc.js stepLook): leads along travel when walking, looks now and then when near (LookAtPlayerGoal), never more than 75 degrees from the body.
+// Look goals are random, so tests seed them (_setLookRandom).
 
 const HEAD_MAX = (75 * Math.PI) / 180
 const EPS = 1e-3
 
-/** A small seeded PRNG (mulberry32), so a run is the same run every time. */
 const SEEDED = `(seed) => () => {
   seed |= 0; seed = (seed + 0x6D2B79F5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -43,9 +30,7 @@ test.afterEach(async ({ page }) => { await resetEvan(page) })
 
 test('walking away from the visitor, his head faces where he is going', async ({ page }) => {
   const start = await evanAt(page)
-  // The visitor two blocks behind him; he walks six blocks the other way.
-  // West, -x: six east of him the hub's plaques by spawn (x 6 and 7) stand
-  // in his way, and the walk round them is not "where he is going".
+  // West, -x: plaques east of him at x 6 and 7 would force a detour.
   await teleport(page, start[0] + 2, SURFACE_Y + 1, start[2])
   await settleOnGround(page)
   const r = await page.evaluate(async ({ target, src }) => {
@@ -71,29 +56,23 @@ test('walking away from the visitor, his head faces where he is going', async ({
   }
   const moving = r.filter((s) => s.speed > 1)
   expect(moving.length, 'he never got going').toBeGreaterThan(20)
-  /* The turn from facing the visitor to facing the way he goes is a
-   * LookControl turn, 10 degrees a vanilla tick: under a second. After it,
-   * the head stays within 30 degrees of travel. */
+  // LookControl turns 10 degrees a vanilla tick; afterwards the head stays within 30 degrees of travel.
   const firstAhead = moving.findIndex((s) => delta(s.travel, s.head) < Math.PI / 6)
   expect(firstAhead, 'his head never came round to face the way he walks').toBeGreaterThanOrEqual(0)
   expect(firstAhead).toBeLessThan(30)
   const after = moving.slice(firstAhead)
   const ahead = after.filter((s) => delta(s.travel, s.head) < Math.PI / 6).length
   expect(ahead / after.length).toBeGreaterThan(0.9)
-  // Never looking back over his shoulder at the visitor behind him.
   for (const s of after) expect(delta(s.travel, s.head)).toBeLessThanOrEqual(HEAD_MAX + 0.2)
   for (const s of r) expect(Math.abs(s.rel)).toBeLessThanOrEqual(HEAD_MAX + EPS)
 })
 
 test('standing near the visitor, he looks at them sometimes, not every tick', async ({ page }) => {
   const start = await evanAt(page)
-  /* Five blocks off: inside LookAtPlayerGoal's 8, outside the greeting, and
-   * marked talking so no greeting opens a conversation and holds his gaze. */
+  // Inside LookAtPlayerGoal's 8 blocks, outside the greeting; talking set so no greeting holds his gaze.
   await page.evaluate(() => window.game.aiEvan._setTalking(true))
-  // West: five east of him is the hub's plaque at x 7.
   await teleport(page, start[0] - 5, SURFACE_Y + 1, start[2])
   await settleOnGround(page)
-  // A greeting from an earlier test is a conversation; let it go quiet first.
   await page.waitForFunction(() => !window.game.aiEvan.look.engaged, null, { timeout: 15000 })
   await waitTicks(page, 2)
   const r = await page.evaluate(async (src) => {
@@ -133,7 +112,6 @@ test('when you speak to him he looks at you, and lets go once it is quiet', asyn
   await settleOnGround(page)
   const r = await page.evaluate(async (src) => {
     const e = window.game.aiEvan
-    // Dice that never start a goal on their own, so only the conversation acts.
     e._setLookRandom(() => 0.999)
     e._markHeard('hello')
     const ticks = (n) => new Promise((res) => {

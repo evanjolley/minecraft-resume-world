@@ -1,28 +1,8 @@
-/*
- * Measuring the SHAPE of a speed change, not just its steady state.
- *
- * helpers/world.js's measureSpeed answers "how fast, once it has settled",
- * which is the only question ordinary ground raises -- it settles in four
- * ticks. Ice does not settle in four ticks, and neither does creative flight:
- * the entire mechanic is how long the change takes. So these two measure the
- * transient at both ends, the ramp up and the coast down.
- *
- * BOTH COUNT TICKS, never wall clock, for the reason measureSpeed's comment
- * spells out at length: micro-game-shell discards a tick backlog when it falls
- * behind, so simulated time and the laptop's clock are different quantities
- * and only one of them is the game.
- */
+// Transient speed: ramp up and coast down (ice, creative flight). Counted in ticks, never wall clock (see measureSpeed).
 
 import { PAD_X0, PAD_Y, PAD_Z } from './world.js'
 
-/**
- * Re-surface a pad built by usePad with some other block.
- *
- * usePad lays stone, which is the right default for every existing speed test
- * and is exactly what these ones need to replace. The pad is already loaded
- * and meshed by the time this runs, so the writes stick without the polling
- * usePad itself needs.
- */
+/** Re-surface a usePad pad; it is already loaded, so writes stick. */
 export async function pave(page, blockId, length) {
   await page.evaluate(([x0, y, z, len, block]) => {
     for (let i = -2; i < len; i++) {
@@ -31,14 +11,7 @@ export async function pave(page, blockId, length) {
   }, [PAD_X0, PAD_Y, PAD_Z, length, blockId])
 }
 
-/**
- * Hold `keys` from a standstill and report how long the ramp took.
- *
- * `t90` is in TICKS, and is the index of the first tick at or above 90% of the
- * speed the window ended at -- so it is a fraction of that run's own top speed
- * rather than of a number passed in, and a spec can assert the ramp without
- * also asserting the speed.
- */
+/** Hold `keys` from rest. `t90` is the tick index reaching 90% of the run's own final speed. */
 export async function rampUp(page, keys, ms = 3000) {
   for (const k of keys) await page.keyboard.down(k)
   try {
@@ -62,18 +35,7 @@ export async function rampUp(page, keys, ms = 3000) {
 }
 
 /**
- * Let go and watch the player stop. Call with every key already released.
- *
- * Reports `t10`, the ticks taken to fall to a tenth of the speed it started
- * at, and `dist`, how far the player travelled doing it. t10 is the honest
- * measure of "slowdown time": a geometric decay never technically reaches
- * zero, so "how long to stop" is always a question about a threshold, and a
- * tenth is far enough down to be dominated by the retention rather than by
- * where in the tick the key came up.
- *
- * `ticks` is a cap-limited run to 2% and is reported so a spec can say
- * "and it did stop" rather than inferring it.
- *
+ * Release and watch the player stop: `t10` ticks to a tenth of the start speed, `dist` travelled, `ticks` to 2%.
  * @param axis 'h' for the horizontal plane, 'v' for the vertical.
  */
 export function coast(page, axis = 'h', maxTicks = 300) {
@@ -99,7 +61,7 @@ export function coast(page, axis = 'h', maxTicks = 300) {
       resolve({
         v0,
         ticks,
-        // null means it never got there inside the cap, which is a result.
+        // null means it never got there inside the cap.
         t10,
         stopped: ticks < cap,
         dist: ax === 'h' ? Math.hypot(x1 - x0, z1 - z0) : Math.abs(y1 - y0),

@@ -7,17 +7,7 @@ import { mockUpstream } from '../worker/agent/mock.js'
 import { HUB } from '../src/poi.js'
 import { localPlan } from '../src/evanMind/planner.js'
 
-/*
- * THE LIVE SESSION OF 2026-12-30, as specs. A visitor at Omaha said "hey"
- * and "what can you do?" to AI Evan (Chrome, M4 Pro). What they saw:
- *
- *   - a quick fade to black that stayed black, audio still playing, until a
- *     tab switch brought the picture back (travel.js setFade);
- *   - the reply never shown, and the approach greeting said three times
- *     instead (npc.js: a trip ended the conversation mid-reply);
- *   - trips nobody asked for, Omaha -> Harvard -> Bilibili -> New York,
- *     while climbing stairs (evanMind guideTo / lead_tour_step).
- */
+// Live session of 2026-12-30: a fade stuck black (travel.js setFade), the reply lost to a trip (npc.js), and unrequested trips (evanMind lead_tour_step).
 
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 const REPLY = 'I can walk you around the places in my life. There is a tour through school, Harvard, a few jobs and a parkour spot.'
@@ -72,8 +62,7 @@ async function home(page) {
   await stranger(page)
 }
 
-/* A CSS transition that never finishes, the way Evan's Chrome left the
- * fade: whatever the inline style says, the opacity animates for minutes. */
+// A transition that never finishes, as Evan Chrome left the fade.
 const stickTransitions = (page) => page.evaluate(() => {
   const s = document.createElement('style')
   s.id = 'stuck-transition'
@@ -97,7 +86,6 @@ test('a trip whose fade transition never finishes still gives the picture back, 
   /* Within the fade's own length plus a beat, not the watchdog's seconds. */
   await page.waitForFunction(fadeLifted, null, { timeout: 600, polling: 50 })
   expect(await page.evaluate(() => window.__vis)).toBe(0)
-  /* And the render loop is drawing. */
   expect(await page.evaluate(() => window.game.renderState().msSinceRender)).toBeLessThan(1000)
 })
 
@@ -105,7 +93,6 @@ test('the watchdog lifts a fade that is drawn black though its style says transp
   test.setTimeout(30_000)
   await page.evaluate(() => window.game.travel.teleportToHub())
   await page.waitForFunction(() => !window.game.travel.busy, null, { timeout: 20_000 })
-  /* The trip's own fade has settled. */
   await page.waitForTimeout(500)
   /* Opaque at once, then asked to lift under a transition that never ends:
    * the style says '0', the screen stays black. */
@@ -160,12 +147,10 @@ test('"what can you do?" at Omaha: the reply is shown, the trip to Harvard ends 
     await chat(page, 'hey')
     await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
     await page.waitForTimeout(1200)
-    /* Paced, as on the live site. */
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
     await chat(page, 'what can you do?')
     await page.waitForFunction(() => window.game.dimensions.active === 'poi:harvard' && !window.game.travel.busy, null, { timeout: 60_000 })
     await page.waitForFunction(fadeLifted, null, { timeout: 600, polling: 50 })
-    /* Keep beside him through the turn's walk, like a visitor would. */
     await page.waitForFunction(() => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing, null, { timeout: 60_000 })
 
     const lines = await evanLines(page)
@@ -173,7 +158,6 @@ test('"what can you do?" at Omaha: the reply is shown, the trip to Harvard ends 
     expect(all).toContain('I can walk you around the places in my life')
     expect(all).toContain('a few jobs and a parkour spot')
     expect(lines.filter((l) => GREETING.test(l))).toHaveLength(1)
-    /* The chat line is on top, not under a black overlay. */
     const onTop = await page.evaluate(() => {
       const el = [...document.querySelectorAll('#chat-lines .chat-line')].at(-1)
       const r = el.getBoundingClientRect()
@@ -196,7 +180,6 @@ test('trips and walking back to him never repeat the greeting, and a paced reply
   await chat(page, 'my name is Tess')
   await page.waitForFunction(() => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing, null, { timeout: 15_000 })
 
-  /* A long paced line in his mouth, then the visitor is carried off. */
   const LONG = 'Give me a second, I was just looking at how the roof on this build came together, it took a while.'
   await page.evaluate((t) => { window.game.aiEvan._setPacing(true); window.game.aiEvan._speak({ type: 'say', text: t }) }, LONG)
   await page.evaluate(() => window.game.travel.teleportToPoi('omaha'))
@@ -210,7 +193,6 @@ test('trips and walking back to him never repeat the greeting, and a paced reply
     await besideEvan(page)
     await page.waitForTimeout(800)
   }
-  /* Walked off for real and back: still not a stranger. */
   await page.evaluate(() => {
     const [x, y, z] = window.game.EVAN_POS
     window.noa.ents.setPosition(window.noa.playerEntity, [x + 12, y + 0.2, z])
@@ -250,13 +232,7 @@ test('his mind never takes the visitor on a trip', async ({ page }) => {
   expect(r).toEqual({ trips: 0, at: 'poi:omaha', busy: false })
 })
 
-/*
- * SNAPPY TRIPS. The black between places is the fade out, the world switch,
- * the hold for the ground and the fade in. Measured here as the time the
- * overlay is drawn at all (visibility not hidden) per trip, worlds prewarmed
- * the way a hub sign or AI Evan's reply prewarms them. Bounded for the
- * software rasteriser; the numbers are logged for comparison.
- */
+// Black time per trip = overlay visible, worlds prewarmed. Bounded for the software rasteriser.
 test('the black between places is short', async ({ page }) => {
   test.setTimeout(90_000)
   const times = []

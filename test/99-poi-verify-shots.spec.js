@@ -39,7 +39,6 @@ async function frame(page, id, name, [lx, ly, lz], heading, pitch = 0) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 }
 
-/** Four high corner views aimed at the plot's centre. */
 async function corners(page, id, prefix, { cx, cz, h, out = 25, look: aim = 0 }) {
   const { w, d } = POI_BY_ID[id].size
   const pts = [['ne', -out, -out], ['nw', w + out, -out], ['sw', w + out, d + out], ['se', -out, d + out]]
@@ -50,7 +49,6 @@ async function corners(page, id, prefix, { cx, cz, h, out = 25, look: aim = 0 })
   }
 }
 
-/** Photo mode: no hand, no HUD, a longer view so far corners are drawn. */
 async function photoMode(page) {
   await page.addStyleTag({ content: '#hud, #crosshair { display: none !important }' })
   await page.evaluate(() => {
@@ -111,7 +109,6 @@ const PLAN = {
     await aim('omaha-bridge-approach', [150, 2, 140], [150, 12, 190])
     await frame(page, 'omaha', 'omaha-state-line', [48, 17, 207], E, 0.25)
   },
-  // Inside Millard North and the district's other interiors (POI=omaha-rooms, TIME=midnight).
   'omaha-rooms': async (page) => {
     const M = 340
     const at = (from, to) => Math.atan2(to[0] - from[0], to[2] - from[2])
@@ -144,7 +141,6 @@ const PLAN = {
     await frame(page, 'harvard', 'harvard-memorial-hall', [150, 6, 150], E - 0.5, -0.25)
     await frame(page, 'harvard', 'harvard-memorial-west', [135, 3, 97], E, -0.3)
     await frame(page, 'harvard', 'harvard-holworthy', [222, 3, 192], N - 0.3, -0.15)
-    // the Yard additions (docs/pois/harvard-additions.md)
     await frame(page, 'harvard', 'harvard-yard', [240, 2, 205], -0.5, -0.12)
     await frame(page, 'harvard', 'harvard-tercentenary', [175, 2, 238], N, -0.35)
     await frame(page, 'harvard', 'harvard-widener-steps', [175, 7, 266], N, -0.05)

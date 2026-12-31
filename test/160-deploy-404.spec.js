@@ -1,32 +1,6 @@
-/*
- * NO 404s IN THE BUILD THAT SHIPS.
- *
- * Every other spec runs against `vite dev` over public/, which on a developer's
- * machine is usually the vanilla texture and sound set. The deployed site is
- * the free set (textures=refi, sounds=free) moved under content-hashed /h/<hash>/
- * directories, and a file the ce build never produced is invisible to the
- * whole rest of the suite: dev serves the vanilla copy, production serves a
- * 404 and the HUD quietly falls back to something worse. That is how the
- * status-effect icons went missing from production without one red test.
- *
- * So this builds the real thing (`npm run build:deploy`, the same command the
- * deploy runs), serves it with test/helpers/deployServer.js (deploy/_headers,
- * brotli, HTTP/2, /api answered 503 as an offline Worker), and drives a real
- * session through it: boot, every POI, the archive world, every screen, every
- * status effect, a sign, mobs, the pause menu and F3, AI Evan talking over a
- * mocked /api/evan, and the touch profile. Every response >= 400 and every
- * failed request is recorded; the test fails on any that is not on the
- * deliberate list below.
- *
- * After the session it also asks the server, from the page, for every URL the
- * game CAN build from its own tables (every effect icon, every item sprite,
- * every block icon, every sound in the manifest), because a session only
- * proves the paths it happened to walk.
- *
- * Chromium only: it launches its own browser with the server's SPKI pinned so
- * the certificate is valid and the page behaves as it does in production.
- * DEPLOY_BUILT=1 reuses an existing dist/ instead of rebuilding it (~10 s).
- */
+// No 404s in the shipped build. Other specs run vite dev over public/ (often vanilla assets); production uses the free set under hashed /h/<hash>/ dirs.
+// Builds with npm run build:deploy, serves via test/helpers/deployServer.js (/api answers 503), drives a full session, then HEADs every URL the game can build from its tables.
+// Chromium only (SPKI pinned for a valid cert). DEPLOY_BUILT=1 reuses dist/.
 import { test, expect, chromium, devices } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -39,12 +13,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'dist')
 const PORT = (Number(process.env.WORLD_PORT) || 5173) + 2
 
-/*
- * The deliberate misses, and nothing else.
- *   the cape     built with --no-cape (docs/DEPLOYMENT.md); main.js handles it
- *   /api/*       deployServer answers 503, which account.js and the brain
- *                check read as "offline"; /api/evan is mocked per test
- */
+// Deliberate misses only: the cape (--no-cape, docs/DEPLOYMENT.md) and /api/* (503, read as offline).
 const ALLOWED = [
   /\/skins\/evan-cape\.png$/,
   /^https:\/\/127\.0\.0\.1:\d+\/api\//,
@@ -58,14 +27,11 @@ function record(page, bad) {
     if (r.status() >= 400 && !allowed(r.url())) bad.add(`${r.status()} ${r.url()}`)
   })
   page.on('requestfailed', (r) => {
-    // An aborted request the page itself cancelled (a navigation, a superseded
-    // image src) is not a missing file.
     if (/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) return
     if (!allowed(r.url())) bad.add(`failed ${r.url()} (${r.failure()?.errorText})`)
   })
 }
 
-/* Booted when noa exists, the ground at the hub is loaded and the body is down. */
 async function booted(page) {
   await page.waitForFunction(() => !!(window.noa && window.game), null, { timeout: 60_000, polling: 100 })
   await page.waitForFunction(() => {
@@ -116,15 +82,12 @@ test.describe('the production build serves every file it asks for', () => {
         + sse('reply', { content: [{ type: 'text', text: 'Hey, welcome in.' }], stop_reason: 'end_turn' }),
     }))
 
-    // The URL a visitor types: no test flags. So the title screen comes
-    // first, and Play is clicked the way a visitor would.
     await page.goto(`https://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' })
     await page.locator('#title [data-title="play"]').click({ timeout: 120_000 })
     await booted(page)
     await idle(page)
     await frames(page, 30)
 
-    // Operator and survival, so every screen is reachable.
     await page.evaluate(async () => {
       const a = window.game.authority
       await a.requestOp('diamond-pickaxe')
@@ -132,7 +95,6 @@ test.describe('the production build serves every file it asks for', () => {
     })
 
 
-    // Containers: chest, then the creative picker.
     await page.evaluate(() => {
       const { noa, game } = window
       noa.setBlock(game.ids.chest, 3, 200, 0)
@@ -143,7 +105,6 @@ test.describe('the production build serves every file it asks for', () => {
     await page.evaluate(() => window.game.authority.requestGamemode('creative'))
     await page.keyboard.press('KeyE')
     await frames(page, 10)
-    // Every creative tab, so every item icon in the picker is drawn.
     const tabs = await page.locator('.creative-tab, [data-tab]').count()
     for (let i = 0; i < tabs; i++) {
       await page.locator('.creative-tab, [data-tab]').nth(i).click({ force: true }).catch(() => {})
@@ -151,7 +112,6 @@ test.describe('the production build serves every file it asks for', () => {
     }
     await page.keyboard.press('Escape')
 
-    // A sign, its edit screen, and the pause menu and F3.
     await page.evaluate(() => {
       const { noa, game } = window
       noa.setBlock(game.ids.oak_sign, 7, 200, 0)
@@ -168,14 +128,12 @@ test.describe('the production build serves every file it asks for', () => {
     await frames(page, 10)
     await page.keyboard.press('F3')
 
-    // Mobs, their textures and their particles.
     await page.evaluate(() => {
       const [x, y, z] = window.noa.ents.getPosition(window.noa.playerEntity)
       for (const k of ['cow', 'pig', 'sheep', 'chicken']) window.game.mobs.summon(k, x + 3, y, z + 3)
     })
     await frames(page, 30)
 
-    // AI Evan, on the real brain against a mocked Worker.
     await page.evaluate(async () => {
       const g = window.game
       g.useBrain('evan')
@@ -186,7 +144,6 @@ test.describe('the production build serves every file it asks for', () => {
       g.aiEvan._setTalking(false)
     })
 
-    // Every POI, then the hub, each loaded and drawn.
     const pois = await page.evaluate(() => window.game.dimensions.list?.() ?? null)
     const worlds = (pois ?? []).filter((n) => n.startsWith?.('poi:'))
     for (const w of [...new Set([...worlds, 'poi:omaha', 'poi:harvard', 'poi:bilibili', 'poi:nologo-ny',
@@ -197,15 +154,11 @@ test.describe('the production build serves every file it asks for', () => {
       await frames(page, 20)
     }
 
-    /*
-     * Every URL the game can build from its own tables. Each HEAD goes through
-     * the page's fetch so the hashed prefix is the bundle's own.
-     */
+    // HEADs go through the page's fetch so the hashed prefix is the bundle's own.
     const probed = await page.evaluate(async () => {
       const dirs = await (await fetch('/asset-dirs.json')).json()
       const urls = new Set()
       const manifest = await (await fetch(`${dirs.sounds}/manifest.json`)).json()
-      // The same walk src/sounds.js makes over the manifest.
       const grab = (n) => urls.add(`${dirs.sounds}/${n}.ogg`)
       for (const [group, sets] of Object.entries(manifest.groups)) {
         for (const [set, count] of Object.entries(sets)) for (let i = 1; i <= count; i++) grab(`${set}/${group}${i}`)

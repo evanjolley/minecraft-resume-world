@@ -1,15 +1,7 @@
 import { test, expect } from './fixtures.js'
 import { waitTicks, look, teleport, position, useGamemode, settleOnGround } from './helpers/world.js'
 
-/*
- * bilibili: the stair from the forecourt to the studio goes slab, block,
- * slab, block, half a block a step. Evan walked up the first slab and then
- * stopped dead at the first full block, 0.5 above his feet: a step vanilla
- * takes without a jump (maxUpStep 0.6, from any feet height).
- *
- * Movement only: adventure mode, dropped at the foot of the stair, hold W
- * north, no Space. The feet must reach the threshold, nine blocks up.
- */
+// Slab-and-block stair, half a block a step, must walk up without jumping (vanilla maxUpStep 0.6).
 test('bilibili: the slab and block stair walks to the top without jumping', async ({ page }) => {
   test.setTimeout(90_000)
   const res = await page.evaluate(() => window.game.travel.teleportToPoi('bilibili'))
@@ -20,7 +12,6 @@ test('bilibili: the slab and block stair walks to the top without jumping', asyn
     const mod = await window.__src('builds/poi/bilibili.js')
     const { POI_BY_ID, poiGeometry, POI_GROUND_Y } = await window.__src('poi.js')
     const g = poiGeometry(POI_BY_ID.bilibili)
-    // The foot of the stair: one past its lowest step, centred on its width.
     const steps = (mod.STUDIO.y0 + 1) * 2
     const footZ = mod.TV.z1 + steps + 1
     const pad = mod.PAD ?? { x: 0, z: 0 }                    // the set sits at PAD in the grown plot

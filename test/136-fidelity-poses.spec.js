@@ -25,8 +25,6 @@ const pose = (page) => page.evaluate(() => {
   }
 })
 
-/* ---------------- a long pool ---------------- */
-
 const POOL_MIN = [10, 180, 10]
 const POOL_MAX = [44, 185, 12]
 
@@ -35,7 +33,6 @@ async function pool(page, terrain) {
   await page.evaluate(() => {
     window.noa.ents.getPhysics(window.noa.playerEntity).body.gravityMultiplier = 0
   })
-  // A stone floor under the water, so nothing sinks out of a pool in the sky.
   const FLOOR_MIN = [POOL_MIN[0], POOL_MIN[1] - 1, POOL_MIN[2]]
   const FLOOR_MAX = [POOL_MAX[0], POOL_MIN[1] - 1, POOL_MAX[2]]
   await terrain.keep(FLOOR_MIN, POOL_MAX)
@@ -82,12 +79,10 @@ test.describe('swimming pose', () => {
       await page.keyboard.up('KeyW')
       await page.keyboard.up('ControlLeft')
     }
-    // Sprint released: the swim ends, the box comes back.
     await waitTicks(page, 30)
     const after = await pose(page)
     expect(after.pose).toBe('standing')
     expect(after.box).toBeCloseTo(1.8, 3)
-    // Without sprint the gear is the plain swim again (19-fluids measures it).
     expect(await page.evaluate(() => window.game.movement?.isSprinting?.() ?? false)).toBe(false)
   })
 
@@ -211,8 +206,6 @@ test.describe('swimming pose', () => {
   })
 })
 
-/* ---------------- crawling ---------------- */
-
 test.describe('crawling', () => {
   const ROOF = [PAD_X0 + 3, PAD_X0 + 6]
   test('a 1-block gap forces the swimming pose; it holds until clear', async ({ page, flatGround }) => {
@@ -224,7 +217,6 @@ test.describe('crawling', () => {
         for (let x = x0; x <= x1; x++)
           for (let z = z0 - 1; z <= z0 + 1; z++) window.noa.setBlock(stone, x, y, z)
       }, [...ROOF, PAD_Y + 1, PAD_Z, ID.stone])
-      // Put the player under the 1-high roof, as a trapdoor or a piston would.
       await teleport(page, ROOF[0] + 0.5, PAD_Y, PAD_Z + 0.5)
       await settleOnGround(page)
       await look(page, { heading: HEADING.westPlusX })
@@ -241,7 +233,6 @@ test.describe('crawling', () => {
       expect(Math.abs(v - 1.295) / 1.295, `crawl ${v.toFixed(3)}`).toBeLessThan(0.05)
       // Still under the roof: still down.
       if ((await position(page))[0] < ROOF[1] + 0.6) expect((await pose(page)).pose).toBe('swimming')
-      // Out the far end, the pose stands back up.
       await page.keyboard.down('KeyW')
       await expect.poll(async () => (await position(page))[0], { timeout: 15000 })
         .toBeGreaterThan(ROOF[1] + 1.5)
@@ -279,8 +270,6 @@ test.describe('crawling', () => {
   })
 })
 
-/* ---------------- view bobbing ---------------- */
-
 test.describe('view bobbing: GameRenderer.bobView', () => {
   test('walking bobs the camera by vanilla\'s amounts; the hand takes the same transform', async ({ page, flatGround }) => {
     await flatGround.build()
@@ -317,7 +306,6 @@ test.describe('view bobbing: GameRenderer.bobView', () => {
       expect(s.hx).toBeCloseTo(s.x, 6)
       expect(s.hy).toBeCloseTo(s.y, 6)
     }
-    // It actually moves: the camera dips by close to a tenth of a block.
     const dip = Math.max(...samples.map(s => -s.y))
     expect(dip).toBeGreaterThan(0.05)
     expect(dip).toBeLessThanOrEqual(0.1001)
@@ -364,8 +352,6 @@ test.describe('view bobbing: GameRenderer.bobView', () => {
     }
   })
 })
-
-/* ---------------- equip ---------------- */
 
 test.describe('first-person equip: ItemInHandRenderer.mainHandHeight', () => {
   test('a hotbar change dips 0.4 a tick, swaps at the bottom, rises back', async ({ page }) => {

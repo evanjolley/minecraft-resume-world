@@ -1,12 +1,4 @@
-/*
- * THE OMAHA DISTRICT: src/builds/poi/omaha.js, west to east from
- * Millard North to the river. Builds the POI's patch in node (the same code
- * the page runs) and checks that every landmark is where the layout says,
- * is a real 3D thing of the right height, carries its own light for night,
- * and that the two walks (the West Dodge Expressway and the Bob Kerrey
- * bridge) can be walked end to end with nothing more than a one-block hop.
- * The last test travels there in the page and times the load.
- */
+// Omaha district (src/builds/poi/omaha.js): landmarks placed and lit, and both walks passable with one-block hops.
 import { test, expect } from './fixtures.js'
 import { POI_BY_ID } from '../src/poi.js'
 import { poiPatch } from '../src/builds/poiWorld.js'
@@ -26,7 +18,6 @@ test.beforeAll(() => {
   plot = { x0: 44, z0: 44 }        // POI_MARGIN; the plot's patch corner
 })
 
-/** The block key at plot-local x, y, z. */
 const key = (x, y, z) => {
   const col = world.cols[(plot.z0 + z) * world.width + plot.x0 + x]
   return world.palette[col[136 + y - world.yMin]]
@@ -90,11 +81,7 @@ test.describe('the Omaha district', () => {
     expect(key(BRIDGE.line, BRIDGE.deckY - 1, BRIDGE.z)).toBe('polished_andesite')
   })
 
-  /*
-   * Walk a centreline: from each sample to the next, the feet may rise at
-   * most one block or drop at most three, with ground under the feet and
-   * two blocks of air above.
-   */
+  // Feet may rise at most one block or drop at most three between samples.
   function walk(pts) {
     let y = pts[0].y
     const trail = []
@@ -127,11 +114,7 @@ test.describe('the Omaha district', () => {
     expect(r.end[1]).toBe(0)
   })
 
-  /*
-   * Saved positions: the plot grew from the school alone (200 x 268) to the
-   * district with the school at MILLARD.x, and the row's `frame` keeps the
-   * old world origin, so a school block keeps its world coordinate.
-   */
+  // The row frame keeps positions saved when the plot was the school alone (200 x 268) on the same block.
   test('a saved position at Millard North still lands on the same block', async () => {
     const { poiGeometry, POI_MARGIN: M, POIS } = await import('../src/poi.js')
     const row = POI_BY_ID.omaha
@@ -144,8 +127,6 @@ test.describe('the Omaha district', () => {
       const newWorld = [M + district.MILLARD.x + lx - g.originX, M + district.MILLARD.z + lz - g.originZ]
       expect(newWorld).toEqual(oldWorld)
     }
-    // and the block there is still the school's: compare a column with the
-    // school built alone
     const school = await import('../src/builds/poi/millard-north.js')
     const alone = poiPatch({ ...row, size: { w: 200, d: 268 }, frame: undefined, spawn: { x: 5, z: 122, facing: 90 } }, school)
     for (const [lx, lz] of [[80, 26], [47, 120]]) {

@@ -1,17 +1,7 @@
 import { test, expect, devices } from '@playwright/test'
 import { BOOT_URL, waitForWorld, waitTicks, waitFrames, usePad, PAD_X0, PAD_Y, PAD_Z } from './helpers/world.js'
 
-/*
- * AI EVAN ON A PHONE: the same conversation as on a desktop, start to end.
- * Tapping him opens the chat box his words go through (the same hear() the
- * T key reaches), and walking off with the d-pad ends the conversation the
- * same way walking off with WASD does (npc.js endConversation: the session
- * is reset).
- *
- * Pixel 7 in Chromium only, with real touches through CDP. test/150-touch
- * covers the controls themselves in both engines; this is one check that
- * the AI Evan path survives them.
- */
+// AI Evan on a phone: tapping him opens chat, walking off with the d-pad ends the conversation (npc.js endConversation). Pixel 7 Chromium only.
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
@@ -37,7 +27,6 @@ const centre = (sel) => page.evaluate((s) => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }, sel)
 
-/** Where a world point is on screen (the camera math src/touch aims with). */
 const project = (p) => page.evaluate((P) => {
   const cam = window.noa.camera
   const eye = [...cam.getTargetPosition()]
@@ -83,7 +72,6 @@ test.afterAll(async () => {
 })
 
 test('phone: tapping AI Evan talks to him through chat, and walking off with the d-pad ends it', async () => {
-  /* A stranger, him three blocks ahead on the pad, the visitor facing him. */
   await page.evaluate(([x, y, z]) => {
     const g = window.game
     g.aiEvan._setTalking(false)
@@ -107,8 +95,6 @@ test('phone: tapping AI Evan talks to him through chat, and walking off with the
   await up(9, s.x, s.y)
   await expect.poll(() => page.evaluate(() => window.game.chat.isOpen), { timeout: 3000 }).toBe(true)
 
-  /* Typed on the phone keyboard and sent: it reaches HIM (the name tool
-   * runs), the same path the desktop T key takes. */
   await page.keyboard.type('my name is Tess')
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.game.roster.displayNameOf(window.game.LOCAL_ID) === 'Tess', null, { timeout: 15_000 })
@@ -120,7 +106,6 @@ test('phone: tapping AI Evan talks to him through chat, and walking off with the
   await expect.poll(() => page.evaluate(() => window.game.inputLock.locked)).toBe(false)
   expect(await page.evaluate(() => window.game.aiEvan.session.transcript.length)).toBeGreaterThan(0)
 
-  /* Turn away (+x) and hold d-pad forward until well past LEAVE_RADIUS. */
   await look(Math.PI / 2, 0)
   const fwd = await centre('.tc-dpad .tc-btn:nth-child(2)')
   await down(1, fwd.x, fwd.y)
@@ -133,7 +118,6 @@ test('phone: tapping AI Evan talks to him through chat, and walking off with the
   } finally {
     await up(1, fwd.x, fwd.y)
   }
-  /* endConversation fired: not talking, the session reset. */
   await expect.poll(() => page.evaluate(() => window.game.aiEvan.talking), { timeout: 3000 }).toBe(false)
   expect(await page.evaluate(() => window.game.aiEvan.session.transcript.length)).toBe(0)
 

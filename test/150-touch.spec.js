@@ -1,19 +1,8 @@
 import { test, expect, devices } from '@playwright/test'
 import { BOOT_URL, waitForWorld, waitTicks, waitFrames, usePad, armApexSampler, readApex, useGamemode, PAD_X0, PAD_Y, PAD_Z } from './helpers/world.js'
 
-/*
- * Touch controls (src/touch), on an emulated phone in each engine: a Pixel 7
- * in Chromium, an iPhone 15 in WebKit, both landscape, both hasTouch+isMobile.
- *
- * Its own context, not the shared desktop fixture: the controls install only
- * on a `pointer: coarse` device, which is a property of the context.
- *
- * TWO WAYS IN. Chromium gets real touches through CDP's
- * Input.dispatchTouchEvent, so the browser itself builds the TouchEvents,
- * touch-action and all. WebKit has no CDP, and page.touchscreen can only tap,
- * so there the same gestures are dispatched as TouchEvent-shaped events on
- * the touch layer. The gesture logic under test is identical either way.
- */
+// Touch controls on emulated phones (Pixel 7 Chromium, iPhone 15 WebKit, landscape), in their own context since install needs pointer: coarse.
+// Chromium gets real CDP touches; WebKit has no CDP, so TouchEvent-shaped events are dispatched on the touch layer.
 
 const DEVICE = {
   chromium: devices['Pixel 7 landscape'],
@@ -51,7 +40,6 @@ async function drag(id, x0, y0, x1, y1, steps = 8) {
 }
 async function tapAt(x, y) { await down(9, x, y); await page.waitForTimeout(60); await up(9, x, y) }
 
-/** Centre of an element on screen. */
 const centre = (sel) => page.evaluate((s) => {
   const r = document.querySelector(s).getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
@@ -124,7 +112,6 @@ test.describe('touch controls', () => {
   })
 
   test.afterEach(async () => {
-    // Lift every finger a failed test left down.
     for (const [id, p] of [...active]) await up(id, p.x, p.y)
   })
 
@@ -135,7 +122,6 @@ test.describe('touch controls', () => {
     // Pointer lock is a no-op on phones (mobileUi.js): asking changes nothing.
     await page.evaluate(() => window.noa.container.setPointerLock(true))
     expect(await page.evaluate(() => !!document.pointerLockElement)).toBe(false)
-    // The page itself refuses browser gestures.
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('touch-ui')).touchAction)).toBe('none')
   })
 
@@ -240,7 +226,6 @@ test.describe('touch controls', () => {
     const x0 = vp.width * 0.65, y0 = vp.height * 0.5
     await down(6, x0, y0)
     await drag(6, x0, y0, x0 + 80, y0, 6)
-    // Jump with a third finger while the other two are down.
     const j = await centre('.tc-right .tc-btn')
     await down(7, j.x, j.y)
     await waitTicks(page, 2)

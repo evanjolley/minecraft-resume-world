@@ -1,20 +1,6 @@
-/*
- * Phone screenshots for a person to look at: Pixel 7 (Chromium) and
- * iPhone 15 (WebKit), landscape, at the device's own pixel ratio, on the real
- * GPU. Written to docs/mobile/<phone>-<scene>.png at CSS pixel size (the
- * device-pixel shots were 31 MB for the set, in a public repo).
- *
- *   SHOTS=1 NO_GL_FLAGS=1 WORLD_PORT=5255 npx playwright test \
- *     -c test/playwright.config.js test/154-mobile-shots.spec.js
- *
- * Scenes: the hub, each POI on arrival, chat open with the keyboard up, the
- * inventory, creative, a chest, pause and the touch settings.
- *
- * THE KEYBOARD. A headless browser has none, so the page's visualViewport
- * is swapped for one the test shrinks (test/151 does the same), and a grey
- * block is painted where the keyboard would sit, so the picture shows what
- * stays visible above it.
- */
+// Phone screenshots for review (Pixel 7 Chromium, iPhone 15 WebKit) written to docs/mobile/<phone>-<scene>.png at CSS pixel size to keep the public repo small.
+// SHOTS=1 NO_GL_FLAGS=1 WORLD_PORT=5255 npx playwright test -c test/playwright.config.js test/154-mobile-shots.spec.js
+// Headless has no keyboard, so visualViewport is swapped and a grey block painted in its place.
 import { test, devices } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -78,7 +64,6 @@ test('phone screenshots', async ({ browser, browserName }) => {
   await page.evaluate(async () => { await window.game.travel.teleportToHub() })
   await waitTicks(page, 10)
 
-  // Chat with the keyboard up: about half a landscape phone.
   await tap('#m-top .m-chat')
   await page.keyboard.type('/he')
   const kb = Math.round(page.viewportSize().height * 0.5)
@@ -106,7 +91,6 @@ test('phone screenshots', async ({ browser, browserName }) => {
   await shot('creative')
   await reset()
 
-  // A chest straight ahead at eye height, opened by a tap at the screen centre.
   await page.evaluate(async () => { await window.game.authority.requestGamemode('survival') })
   const at = await page.evaluate(() => {
     const noa = window.noa

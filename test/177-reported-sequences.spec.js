@@ -6,28 +6,9 @@ import {
   clickSign, emulateHidden, restoreVisibility, pageNow,
 } from './helpers/play.js'
 
-/*
- * THE SEQUENCES EVAN HIT, AND THEIR NEIGHBOURS.
- *
- * Each reported bug came from a moment the isolated specs never stage:
- *   1. the first jump after spawn moved wrong;
- *   2. a hub sign clicked, then a black screen with the sheep still audible;
- *   3. a flight ended with a double tap, a landing, then a black screen.
- * The fixes are in src/renderWatchdog.js, src/renderLerp.js, src/viewBob.js
- * and src/travel.js. These put the same moments under different timing:
- * moving when the sign is clicked, landing from several heights, the tab
- * hidden or the window resized while the fade is up.
- *
- * What is measured on every frame is the camera: the player's render
- * position (what the camera follows), in world coordinates. A black screen
- * with the game running was a camera somewhere absurd, so "every frame's
- * camera is near the body" is the invariant, along with the picture itself.
- */
+// Reported sequences: first jump after spawn, a hub sign click then black screen, a flight ending in a double tap then black screen (fixes in src/renderWatchdog.js, renderLerp.js, viewBob.js, travel.js). The invariant: every frame's camera stays near the body.
 
-/* Per-frame recorder of the player's render position against its body,
- * and a per-tick one of the body alone. Frames under software GL can be
- * 100 ms apart on a fresh page, so trajectories are read from ticks and the
- * camera from frames. */
+// Frames under software GL can be 100 ms apart, so trajectories come from ticks and the camera from frames.
 const startFrames = (page) => page.evaluate(() => {
   const { noa } = window
   const scene = noa.rendering.getScene()
@@ -55,9 +36,6 @@ const stopFrames = async (page, { ticks = false } = {}) => {
   return ticks ? out : out.rows
 }
 
-/* Largest frame-to-frame camera step outside a trip, the fastest the camera
- * moved between two frames (frames under software GL are uneven, so a step
- * alone says little), and the largest gap between the camera and the body. */
 function frameStats(rows) {
   let maxStep = 0, maxSpeed = 0, maxLag = 0, maxStepAt = -1
   for (let i = 0; i < rows.length; i++) {
@@ -90,11 +68,7 @@ const doubleTap = async (page) => {
 }
 
 test.describe('1. the first jump after spawn', () => {
-  /*
-   * A FRESH page, not the shared one: the claim is about the first jump a
-   * new visitor makes. Jumps in place, three times; the first must rise and
-   * land like the others and the camera must never leave the body.
-   */
+  // A fresh page: the claim is about a new visitor's first jump.
   test('a fresh page: the first jump matches the next ones and the camera stays on the body', async ({ browser }) => {
     test.setTimeout(120_000)
     const page = await browser.newPage()
@@ -107,10 +81,7 @@ test.describe('1. the first jump after spawn', () => {
       for (let i = 0; i < 3; i++) {
         await startFrames(page)
         await page.keyboard.down('Space'); await page.waitForTimeout(80); await page.keyboard.up('Space')
-        /* Falling is seen by the tick recorder, not sampled once a frame: with
-         * the suite's shared page also drawing (after 176, chromium), this
-         * page ran at 8 fps and the whole descent could fall between two
-         * frames, so a per-frame poll never saw it. */
+        // Falling is seen by the tick recorder; at 8 fps a whole descent can fit between frames.
         await page.waitForFunction(() => window.__frames.fell, null, { timeout: 5000, polling: 50 })
         await page.waitForFunction(() =>
           window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0, null, { timeout: 5000 })
@@ -164,12 +135,7 @@ test.describe('2. sign trips in motion', () => {
       if (how === 'sprinting') { await page.keyboard.down('ControlLeft'); await page.keyboard.down('KeyW') }
       if (how === 'jumping') { await page.keyboard.down('KeyW'); await page.keyboard.down('Space') }
       await page.waitForTimeout(250)
-      /* clickSign stands the player in front of the sign itself (a teleport
-       * the harness makes, not the visitor), so frames are recorded from the
-       * click on. */
-      /* Moving, the harness cannot hold the crosshair on the sign, so the
-       * trip is started through the seam the right-click calls; the double
-       * click is two real right-clicks. */
+      // Moving, the crosshair cannot hold the sign, so the trip starts through the right-click seam.
       await clickSign(page, id, { mouse: how === 'clicked twice' })
       await startFrames(page)
       if (how === 'clicked twice') {

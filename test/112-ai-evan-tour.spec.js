@@ -11,19 +11,8 @@ import { mockUpstream } from '../worker/agent/mock.js'
 import { HUB } from '../src/poi.js'
 import { TOUR_RULES } from '../worker/agent/tools.js'
 
-/*
- * THE TOUR: A* over voxels, the place table, and AI Evan taking a visitor to
- * a place in the hub-and-spoke world (the trip, then a walk to one of its
- * features) -- first with the offline stub brain, then end to end through
- * the memory Worker route (run in this test process, behind page.route), so
- * the server's record of the tour is checked too.
- */
+// The tour: A* over voxels, the place table, and AI Evan leading a visitor to a place and feature, with the stub brain and then through the memory Worker route.
 
-/* ------------------------------------------------------------------ *
- * Pure: the search, on hand-drawn worlds
- * ------------------------------------------------------------------ */
-
-/** A world from a set of solid "x,y,z" strings plus a floor at y = 0. */
 function grid(solids = [], { fluids = [] } = {}) {
   const S = new Set(solids)
   const F = new Set(fluids)
@@ -54,13 +43,11 @@ test('a wall is walked around, not through', () => {
 })
 
 test('one block is a step, two blocks is a wall', () => {
-  /* A one-high ledge across the whole way: he hops it. */
   const step = []
   for (let x = 5; x <= 12; x++) for (let z = -40; z <= 40; z++) step.push(`${x},1,${z}`)
   const p = findPath({ from: [0.5, 1, 0.5], to: [10.5, 0.5], ...grid(step), radius: 0.5 })
   expect(p.at(-1)).toEqual([10, 2, 0])
 
-  /* Two high: not climbed. He goes round the end of it instead. */
   const g = grid(wall(5, -40, 40, 2))
   const round = findPath({ from: [0.5, 1, 0.5], to: [10.5, 0.5], ...g, radius: 0.5 })
   expect(round.some(([, , z]) => Math.abs(z) > 40)).toBe(true)
@@ -77,7 +64,6 @@ test('water is not a floor, and corners are not cut', () => {
   const p = findPath({ from: [0.5, 1, 0.5], to: [9.5, 0.5], ...g, radius: 0.5 })
   for (const [x, , z] of p) expect(x >= 3 && x <= 6 && Math.abs(z) <= 1).toBe(false)
 
-  /* Two blocks touching at a corner: the diagonal between them is refused. */
   const c = grid([...wall(1, 0, 0), ...wall(0, 1, 1)])
   const q = findPath({ from: [0.5, 1, 0.5], to: [1.5, 1.5], ...c, radius: 0.2 })
   expect(q === null || q.length > 1).toBe(true)
@@ -105,7 +91,6 @@ test('the tour\'s places are the hub\'s POIs, in order, and the Worker prompt na
   expect(TOUR_RULES).not.toMatch(/walk_to_plot|plot/)
 })
 
-/** A fake POI directory: two places in one flat grid, a trip is a jump. */
 function fakeWorld({ follows = true } = {}) {
   const g = grid()
   const state = { at: 'hub', visitor: [0.5, 1, 0.5], trips: [], joins: 0 }
@@ -171,11 +156,7 @@ test('the guide waits for a visitor who falls behind, and gives up on one who le
   expect(r).toMatchObject({ arrived: false, place: 'omaha', reason: 'the visitor stopped following', visitorWithYou: false })
 })
 
-/* ------------------------------------------------------------------ *
- * In the world
- * ------------------------------------------------------------------ */
-
-/* A block west of Evan, who stands at the hub spawn + (2, -3) (main.js EVAN_XZ). */
+// Evan stands at hub spawn + (2, -3) (main.js EVAN_XZ).
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
 async function chat(page, text) {
@@ -188,7 +169,6 @@ async function chat(page, text) {
 
 const lineCount = (page) => page.evaluate(() => document.querySelectorAll('#chat-lines .chat-line').length)
 
-/** Wait for a chat line matching `re` among the lines after index `from`. */
 const waitForLine = (page, re, from, timeout) => page.waitForFunction(([src, n]) =>
   [...document.querySelectorAll('#chat-lines .chat-line')].slice(n).some((el) => new RegExp(src).test(el.textContent)),
 [re.source, from], { timeout })
@@ -196,11 +176,7 @@ const waitForLine = (page, re, from, timeout) => page.waitForFunction(([src, n])
 const lastLines = (page, n = 3) => page.evaluate((k) =>
   [...document.querySelectorAll('#chat-lines .chat-line')].slice(-k).map((el) => el.textContent), n)
 
-/**
- * Keep the visitor two blocks behind Evan, the way a follower would. Only
- * while he is near: across a trip the two of them are briefly in different
- * worlds' coordinates, and a follower does not walk 2048 blocks.
- */
+// Follow only while near: across a trip they are in different worlds' coordinates.
 const follow = (page) => page.evaluate(() => {
   window.__follow = setInterval(() => {
     const { noa, game } = window
@@ -227,13 +203,7 @@ async function sendEvanHome(page) {
 }
 
 async function meetEvan(page, name) {
-  /*
-   * A STRANGER, whatever ran before. Evan's `talking` flag lives as long as
-   * the page, and resetWorld cannot clear it: spawn is inside his
-   * LEAVE_RADIUS, so any earlier spec that stood at spawn (01, 11) left him
-   * mid-conversation, and walking up to him then produced no greeting to
-   * wait for. Reset him the way sendEvanHome does, then walk up.
-   */
+  // Evan's talking flag outlives resetWorld (spawn is inside LEAVE_RADIUS), so reset him as sendEvanHome does.
   await page.evaluate(() => {
     const g = window.game
     g.aiEvan._setTalking(false)
@@ -247,14 +217,11 @@ async function meetEvan(page, name) {
     && [...document.querySelectorAll('#chat-lines .chat-line')].at(-1)?.textContent.includes('What should I call you'), null, { timeout: 10_000 })
   await chat(page, `my name is ${name}`)
   await page.waitForFunction((n) => window.game.roster.displayNameOf(window.game.LOCAL_ID) === n, name, { timeout: 15_000 })
-  /* And the turn is over: he drops a line typed while he is still talking. */
   await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
-  /* A person's pace. The memory route refuses two typed lines inside
-   * LIMITS.minTurnGapMs, and the mock model answers instantly. */
+  // The memory route refuses lines inside LIMITS.minTurnGapMs.
   await page.waitForTimeout(1000)
 }
 
-/** The last take_to_place result in the stub session's transcript. */
 const lastTrip = (page) => page.evaluate(() => {
   const t = window.game.aiEvan.session.transcript
   const ids = new Set(t.flatMap((m) => (Array.isArray(m.content) ? m.content : []))
@@ -264,7 +231,6 @@ const lastTrip = (page) => page.evaluate(() => {
   return res ? JSON.parse(res.content) : null
 })
 
-/** Evan, the visitor, and where the feature he walked to is. */
 const whereAreWe = (page, place, feature) => page.evaluate(([id, f]) => {
   const { game, noa } = window
   const at = game.evanPois.get(id)?.features.find((x) => x.id === f)
@@ -284,11 +250,9 @@ test('with the offline brain, "tour" takes the visitor to the first place and wa
     expect(trip.features.length).toBeGreaterThan(0)
     const w = await whereAreWe(page, 'omaha', trip.feature)
     expect(w.world).toBe('poi:omaha')
-    /* He came along, and the visitor is with him. */
     expect(Math.hypot(w.evan[0] - w.visitor[0], w.evan[2] - w.visitor[2])).toBeLessThan(9)
     expect(Math.hypot(w.evan[0] - w.feature.x, w.evan[2] - w.feature.z)).toBeLessThan(2.5)
     expect((await lastLines(page, 1))[0]).toContain('Omaha')
-    /* It went through the tool, not around it. */
     const calls = await page.evaluate(() => window.game.aiEvan.session.transcript
       .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
       .filter((b) => b.type === 'tool_use').map((b) => b.name))
@@ -328,7 +292,6 @@ test('end to end with memory: the server holds the conversation and records the 
     }
     expect(new Set(bodies.map((b) => b.visitorId)).size).toBe(1)
 
-    /* And the server remembers who this is and where they have been. */
     expect(memory.get('name')).toBe('Remy')
     expect(memory.getJson('chapters_seen', [])).toEqual(['ch1'])
     expect(memory.render(Date.now())).toMatch(/seen="ch1"/)

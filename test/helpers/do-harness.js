@@ -1,37 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseSync } from 'node:sqlite'
 
-/*
- * FAKE DURABLE OBJECTS THAT RACE LIKE REAL ONES, AND CRASH ON DEMAND.
- * Used by test/140-concurrency.spec.js.
- *
- * The older worker specs (55, 60, 130, 132) call a Durable Object's fetch
- * directly, so two requests to one object interleave at EVERY await,
- * storage included. That is stricter than Cloudflare in one place and
- * looser in another, and neither finds the races that matter. This models
- * the runtime's input gate:
- *
- *   - One object runs one event at a time. While an event awaits ITS OWN
- *     STORAGE the gate stays shut, so a get-then-put on storage is atomic,
- *     as it is on Cloudflare.
- *   - When an event awaits anything else (a fetch, another object's stub,
- *     a model call) the gate OPENS and the next queued event runs. That is
- *     where real lost updates and resurrections happen.
- *   - Two different objects run truly concurrently.
- *
- * "Anything else" is every call through a stub from this harness: the stub
- * leaves the caller's gate on the way out and re-enters it on the way back.
- * AsyncLocalStorage carries "which object's event am I in" across awaits.
- *
- * FAULTS. Every namespace has `faults.arm(pred)`: the next storage write
- * (a KV put/delete or a SQL write) that `pred` matches throws, once. The
- * throw escapes the event, and the object is reset the way Cloudflare
- * resets one: the instance (its memory) is dropped and rebuilt on the next
- * call, storage stays. Writes that already landed stay landed, unless they
- * were inside storage.transaction / transactionSync, which roll back. That
- * is the worst honest case: a crash between two awaited writes keeps the
- * first one.
- */
+// Fake Durable Objects modelling the input gate, for test/140-concurrency.spec.js.
+// One event at a time per object; awaiting its own storage keeps the gate shut, awaiting anything else (any stub call) opens it. Different objects run concurrently. AsyncLocalStorage tracks the current object.
+// faults.arm(pred): the next matching storage write throws once; the instance is dropped and rebuilt, storage stays, transactions roll back.
 
 const als = new AsyncLocalStorage()
 
@@ -47,7 +19,6 @@ class Gate {
   }
 }
 
-/** Await `fn` as non-storage I/O: the current object's input gate opens. */
 export async function outside(fn) {
   const g = als.getStore()
   if (!g) return fn()
@@ -63,7 +34,6 @@ function faultSwitch() {
   const rules = []
   return {
     fired: [],
-    /** The next write matching pred throws, once. Returns the rule. */
     arm(pred, label = 'write') { const r = { pred, label, hit: false }; rules.push(r); return r },
     clear() { rules.length = 0 },
     check(op) {
@@ -75,8 +45,6 @@ function faultSwitch() {
     },
   }
 }
-
-/* ---- KV storage with transactions ---- */
 
 export function kvStorage(faults) {
   let m = new Map()
@@ -95,7 +63,6 @@ export function kvStorage(faults) {
       keys = keys.slice(0, limit)
       return new Map(keys.map((k) => [k, clone(m.get(k))]))
     },
-    /* All or nothing, like ctx.storage.transaction. */
     async transaction(fn) {
       const before = new Map([...m].map(([k, v]) => [k, clone(v)]))
       try { return await fn(api) } catch (e) { m = before; throw e }
@@ -104,8 +71,6 @@ export function kvStorage(faults) {
   }
   return api
 }
-
-/* ---- SQLite storage with transactionSync ---- */
 
 function sqlStorage(faults) {
   const db = new DatabaseSync(':memory:')
@@ -124,7 +89,7 @@ function sqlStorage(faults) {
   return {
     sql,
     db,
-    /* All or nothing, like ctx.storage.transactionSync (savepoints nest). */
+    // Savepoints nest.
     transactionSync(fn) {
       const name = `t${depth++}`
       db.exec(`SAVEPOINT ${name}`)
@@ -149,8 +114,6 @@ function sqlStorage(faults) {
   }
 }
 
-/* ---- a namespace of gated objects ---- */
-
 /**
  * @param {(state, env) => object} make   builds the object class instance
  * @param {'kv'|'sql'} kind
@@ -174,17 +137,14 @@ export function namespace(make, kind, envOf = () => ({})) {
       if (!s.inst) s.inst = make(s.state, envOf())
       return s
     },
-    /** The live instance (for assertions), built if needed. */
     instance: (id) => ns.slot(id).inst,
     storage: (id) => ns.slot(id).state.storage,
-    /** Run one event on an object, through its input gate. */
     async deliver(id, method, ...args) {
       const s = ns.slot(id)
       await s.gate.enter()
       try {
         return await als.run(s.gate, () => s.inst[method](...args))
       } catch (e) {
-        /* An exception out of an event resets the object; storage stays. */
         s.inst = null
         ns.crashes++
         throw e
@@ -192,9 +152,7 @@ export function namespace(make, kind, envOf = () => ({})) {
         s.gate.leave()
       }
     },
-    /* Network latency for a hop, (id, url) -> ms. Lets a spec hold one
-     * call on the wire so a chosen interleaving happens every run instead
-     * of by microtask luck. */
+    // Per-hop latency (id, url) -> ms, to force a chosen interleaving.
     latency: null,
     get(id) {
       return {

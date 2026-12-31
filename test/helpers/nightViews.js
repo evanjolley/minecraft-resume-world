@@ -1,10 +1,4 @@
-/*
- * The views the night pass photographs (99-night-shots) and asserts on
- * (181-night-light). Plot-local [x, y, z] (centre of the block is added
- * here); heading 0 looks +z, PI looks -z, PI/2 looks +x; pitch > 0 looks
- * down. `kind` is 'spawn' (the POIS row's own arrival view), 'interior' or
- * 'outdoor'. The hub's coordinates are world x, z with y above the ground.
- */
+// Night pass views (99-night-shots, 181-night-light). Plot-local [x, y, z]; heading 0 looks +z, PI -z, PI/2 +x; pitch > 0 looks down. Hub coords are world x, z.
 import { POI_BY_ID, poiGeometry, POI_GROUND_Y } from '../../src/poi.js'
 
 const N = Math.PI, S = 0, E = -Math.PI / 2, W = Math.PI / 2

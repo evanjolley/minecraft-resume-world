@@ -3,39 +3,11 @@ import sharp from 'sharp'
 import { teleport, look, waitFrames, HEADING } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * HOW A LEAF IS DRAWN.
- *
- * Reported from play: "texture for cherry blossom leaves is incorrect I can
- * see through it".
- *
- * The texture was innocent and so was the pack. `cherry_leaves.png` comes out
- * of the 1.21.8 jar byte-for-byte -- 216 opaque texels, 40 fully transparent,
- * none in between -- and it is the LEAST holey leaf in the set, against oak's
- * 172 and birch's 144. Nor is it tinted: the CHERRY tint in blocks.js exists
- * for the CE fallback, the build applies a tint only when the source is close
- * to grey (chroma 0.22), and vanilla cherry measures 0.327.
- *
- * What was wrong was the MATERIAL, and it was wrong for every leaf at once.
- * Leaves shared an atlas page with water, materials are one per page, and the
- * flag that makes water translucent (`useAlphaFromDiffuseTexture`) makes the
- * whole page BLEND -- which in Babylon costs the alpha cutout
- * (`_shouldTurnAlphaTestOn` is `!needAlphaBlending && needAlphaTesting`) and
- * costs the depth write (`setAlphaMode` sets `depthMask = mode === 0`). A leaf
- * stopped being a cutout and became a stack of unsorted blended quads.
- *
- * Cherry is where the owner noticed because cherry is the densest leaf in the
- * game: a blossom canopy is the one the eye expects to be a solid mass.
- *
- * So the contract here is about the MATERIAL rather than about the picture.
- * The screenshots are evidence, not assertions -- "does a cherry tree look
- * like a cherry tree" is not a number.
- */
+// How a leaf is drawn. Reported: cherry leaves see-through. Leaves shared an atlas page with water, and the water flag made the page blend, which in Babylon drops the alpha cutout and depth write. This guards the material; screenshots are evidence only.
 
 const Y = 230, X0 = 70, Z0 = 70
 const ID = { oak: 158, birch: 170, cherry: 200, cherry_log: 196 }
 
-/** Three leaf walls in a row against open sky, one block thick. */
 async function buildWalls(page) {
   await teleport(page, X0, Y + 1, Z0 + 10)
   await page.waitForFunction(([y, x0, z0, ids]) => {
@@ -52,7 +24,6 @@ async function buildWalls(page) {
   }, [Y, X0, Z0, ID], { timeout: 30_000, polling: 100 })
 }
 
-/** A trunk and a rounded canopy, sized like a vanilla cherry tree. */
 async function buildTree(page) {
   await teleport(page, X0, Y + 1, Z0 + 14)
   await page.waitForFunction(([y, x0, z0, ids]) => {
@@ -72,12 +43,7 @@ async function buildTree(page) {
   }, [Y, X0, Z0, ID], { timeout: 30_000, polling: 100 })
 }
 
-/*
- * Hold the camera in mid-air. Lifted from 46-water-look, including the reason
- * it is undone in an afterEach: the rig hangs in the sky, a failed assertion
- * skips the rest of the body, and a player nailed into the air is inherited by
- * every test after it in the shared world.
- */
+// Pin the camera in mid-air (from 46-water-look); unpinned in afterEach.
 const pin = (page, x, y, z) => page.evaluate(([a, b, c]) => {
   const noa = window.noa
   if (window.__pin) noa.off('tick', window.__pin)
@@ -95,13 +61,7 @@ const unpin = (page) => page.evaluate(() => {
   window.__pin = null
 })
 
-/**
- * Every terrain material in the scene, keyed by atlas file.
- *
- * `needAlphaBlending()` can answer `undefined` -- Babylon's last clause is
- * `this._opacityFresnelParameters?.isEnabled` -- so it is coerced rather than
- * compared, which is also why this cannot be a toBe(false).
- */
+/** Terrain materials by atlas file. needAlphaBlending() can return undefined, so it is coerced. */
 const terrainMaterials = (page) => page.evaluate(() => {
   const scene = window.noa.rendering.getScene()
   const out = {}
@@ -118,7 +78,6 @@ const terrainMaterials = (page) => page.evaluate(() => {
   return out
 })
 
-/** Where a block's side face samples from. */
 const faceMaterial = (page, id) => page.evaluate((b) => {
   const reg = window.noa.registry
   const d = reg.getMaterialData(reg.getBlockFaceMaterial(b, 2))
@@ -140,34 +99,17 @@ test.describe('leaves', () => {
       + ' this line is measuring anything').toContain(leaf.file)
     expect(Object.keys(mats)).toContain(water.file)
 
-    /*
-     * The leaf page. Blending is the fault: it takes the ALPHATEST define away
-     * and it takes the depth write away, and the cutout is the whole reason a
-     * leaf has holes you can see the sky through rather than a haze you can
-     * see the far side of the tree through.
-     */
+    // Blending removes ALPHATEST and the depth write.
     expect(mats[leaf.file].blend, 'the leaf page is blending again').toBe(false)
     expect(mats[leaf.file].test, 'the leaf page lost its alpha cutout').toBe(true)
     expect(leaf.hasAlpha, 'the leaf page stopped declaring an alpha channel,'
       + ' which is what buys the cutout').toBe(true)
 
-    /*
-     * ...and the water page, which is the fluid contract this fix must not
-     * break. 46-water-look owns what that looks like; this owns the flag.
-     */
+    // Water must still blend (46-water-look owns how it looks).
     expect(mats[water.file].blend, 'water stopped blending -- it is opaque again')
       .toBe(true)
 
-    /*
-     * BACKFACE CULLING STAYS OFF, and it is off for a reason that is about
-     * noa rather than about Babylon. noa's greedy mesher opens its mask loop
-     * with `if (id0 === id1) continue`, so it never draws a face between two
-     * leaf blocks: a canopy in this engine is a HOLLOW SHELL one quad thick,
-     * where vanilla's is nine layers of quads. Cull the shell's far side and
-     * cherry's forty transparent texels look straight through the tree to the
-     * sky -- measured at 23.9% sky inside the canopy crop with culling on
-     * against 16.2% with it off, on the same tree from the same camera.
-     */
+    // Backface culling stays off: noa's greedy mesher skips faces between leaves, so a canopy is a hollow shell; culling let sky through (23.9% vs 16.2%).
     expect(mats[leaf.file].cull, 'the far side of a canopy is the only thing'
       + ' standing in for the layers noa will not mesh').toBe(false)
 
@@ -184,15 +126,7 @@ test.describe('leaves', () => {
     await waitFrames(page, 20)
     await shot(page, 'cherry-outside')
 
-    /*
-     * CAN YOU SEE THROUGH IT -- the owner's own words, as a number.
-     *
-     * The crop sits wholly inside the canopy silhouette, nine blocks of leaves
-     * deep, so any sky in it came through the tree. 2.1% of the crop, which is
-     * the pinholes where a hole in the near shell lines up with a hole in the
-     * far one. Culling the shell's back faces takes it to 14.3% and the tree
-     * turns into lace; that measurement is why backFaceCulling stays off above.
-     */
+    // Sky inside the canopy crop: 2.1% now, 14.3% with back faces culled.
     const png = await page.screenshot()
     const { data, info } = await sharp(png)
       .extract({ left: 560, top: 300, width: 180, height: 140 })
@@ -207,10 +141,6 @@ test.describe('leaves', () => {
     expect(sky / px, 'you can see the sky through a nine-block-deep cherry canopy')
       .toBeLessThan(0.06)
 
-    /*
-     * From inside the canopy, which is where leaf rendering goes wrong and
-     * where the blended version showed its far faces over its near ones.
-     */
     await pin(page, X0 + 2.5, Y + 6.5, Z0 + 1.5)
     await look(page, { heading: HEADING.northMinusZ, pitch: -0.25 })
     await waitFrames(page, 20)

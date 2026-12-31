@@ -4,11 +4,7 @@ import {
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * BLOCKS PART 3 (docs/fidelity/CHECKLIST.md, Blocks): ladders, snow layers,
- * pressure plates, buttons, fence gates, trapdoors, rails. Ids duplicated on
- * purpose so a renumber fails here loudly.
- */
+// Blocks part 3 (docs/fidelity/CHECKLIST.md): ladders, snow, plates, buttons, gates, trapdoors, rails. Ids duplicated so a renumber fails loudly.
 const LADDER = 3970 // north, south, east, west
 const SNOW = 3974 // 1..8 layers
 const OAK_PLATE = 3982
@@ -70,10 +66,8 @@ test('ladder: the Ladder item places, hangs on its wall, is climbable and 3 px d
   expect(await getBlock(page, CX, y, CZ)).toBe(LADDER)
   const b = await boxes(page, LADDER)
   expect(b).toEqual([[0, 0, 13 / 16, 1, 1, 1]])
-  // Take the wall away and the ladder comes off with it.
   await put(page, ID.air, CX, y, CZ + 1)
   expect(await getBlock(page, CX, y, CZ)).toBe(ID.air)
-  // With nothing behind it, it cannot be placed at all.
   await put(page, LADDER + 2, CX, y, CZ)
   expect(await getBlock(page, CX, y, CZ)).toBe(ID.air)
 })
@@ -111,7 +105,6 @@ test('plates, buttons and rails need their support and do not collide', async ({
   expect(await getBlock(page, CX + 3, y, CZ)).toBe(OAK_BUTTON)
   await put(page, ID.air, CX + 3, y, CZ + 1)
   expect(await getBlock(page, CX + 3, y, CZ)).toBe(ID.air)
-  // Floor ones go when the floor does.
   await put(page, ID.air, CX + 2, PY, CZ)
   expect(await getBlock(page, CX + 2, y, CZ)).toBe(ID.air)
 })

@@ -1,21 +1,4 @@
-/*
- * Phones: the GUI layer (src/mobileUi.js). One emulated device per engine,
- * because each engine is one phone: WebKit is an iPhone, Chromium a Pixel.
- *
- *   npx playwright test -c test/playwright.config.js test/151-mobile-ui.spec.js
- *
- * Its own page, not the shared fixture's: the shared world is a 1280x720
- * desktop, and the whole question here is a different device. Serial in one
- * page per device, because booting under software GL is the expensive part.
- *
- * Two things a headless browser cannot do, and how this stands in for them:
- *   - safe-area insets are always 0 off a real notch, so the layout reads
- *     them through --sa-* variables (defaulting to env()) and these tests
- *     set notch-sized values;
- *   - there is no on-screen keyboard, so window.visualViewport is replaced
- *     before boot by one whose height the test controls, which is the only
- *     thing the page ever learns about a keyboard anyway.
- */
+// Phones (src/mobileUi.js): WebKit as an iPhone, Chromium as a Pixel, on their own page. Headless has no notch and no on-screen keyboard, so --sa-* insets are set and visualViewport is faked before boot.
 import { test as base, expect, devices } from '@playwright/test'
 import { bootWorld, OP_PASSPHRASE } from './helpers/world.js'
 
@@ -42,20 +25,13 @@ const fakeViewport = () => {
   Object.defineProperty(window, 'visualViewport', { get: () => vv, configurable: true })
 }
 
-/*
- * A finger, dispatched in the page. Playwright's touchscreen only taps, and
- * a held press is the gesture that matters most in an inventory, so touches
- * are built by hand here. These are untrusted events, which is fine for the
- * slot screens (they are the page's own listeners); BUTTONS are tapped with
- * page.touchscreen so their clicks are real.
- */
+// Touches built by hand: Playwright's touchscreen only taps. Buttons use page.touchscreen so their clicks are real.
 const touch = (page, sel, { hold = 0, dy = 0, nth = 0 } = {}) => page.evaluate(async ([s, holdMs, dyPx, n]) => {
   const el = [...document.querySelectorAll(s)].filter(e => e.getClientRects().length)[n]
   const r = el.getBoundingClientRect()
   const x = r.left + r.width / 2, y = r.top + r.height / 2
   const mk = (type, yy) => {
-    // A plain Event carrying the touch lists: WebKit will not construct a
-    // Touch from script, and the page reads nothing else off the event.
+    // WebKit will not construct a Touch from script.
     const t = { identifier: 1, target: el, clientX: x, clientY: yy }
     const ev = new Event(type, { bubbles: true, cancelable: true })
     Object.defineProperties(ev, {
@@ -70,8 +46,7 @@ const touch = (page, sel, { hold = 0, dy = 0, nth = 0 } = {}) => page.evaluate(a
 }, [sel, hold, dy, nth])
 
 const tapEl = async (page, sel) => {
-  // Two frames first: the phone layer fits screens in an animation frame
-  // after they open, and a box read before that is where the button WAS.
+  // The phone layer fits screens a frame after they open.
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
   const box = await page.locator(sel).first().boundingBox()
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
@@ -160,11 +135,9 @@ test('chat opens from a tap and its input stays above the keyboard', async () =>
   expect(bar.y).toBeGreaterThan(0)
   const send = await page.locator('#m-send').boundingBox()
   expect(send.y + send.height).toBeLessThanOrEqual(vp.height - KB + 0.5)
-  // The log moved up with it.
   const log = await page.locator('#chat').boundingBox()
   expect(log.y + log.height).toBeLessThanOrEqual(bar.y + 0.5)
 
-  // Autocomplete is tappable.
   await page.keyboard.type('/he')
   await expect(page.locator('#chat-suggest .chat-suggestion').first()).toBeVisible()
   await tapEl(page, '#chat-suggest .chat-suggestion')
@@ -192,7 +165,6 @@ test('the inventory works by tap: pick up, place, split by holding', async () =>
   })
   await tapEl(page, '#m-inv')
   await expect(page.locator('#inventory')).toBeVisible()
-  // The panel fits the screen, tabs and all.
   const vp = page.viewportSize()
   const p = await page.locator('#inv-panel').boundingBox()
   expect(p.y).toBeGreaterThanOrEqual(0)

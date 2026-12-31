@@ -1,16 +1,4 @@
-/*
- * The free sound set's credits are complete, and only name licences a public
- * site may use.
- *
- * sounds-src/free/credits.json is what the in-game credits screen lists and
- * what ships as /sounds/credits.json. CC BY requires a credit for every file
- * it covers, so the claim under test is: build the free set the way
- * `npm run build:deploy` does, then every .ogg it produced is named by
- * exactly one entry, and every entry names a file that shipped.
- *
- * Node only, no page: it runs build-sounds.mjs into a temp dir (never into
- * public/, which may hold Evan's vanilla set).
- */
+// Free sound credits: build the free set into a temp dir (never public/) as build:deploy does; CC BY needs every shipped .ogg named by exactly one credits.json entry, and every entry shipped.
 import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -62,8 +50,6 @@ test.describe('free sound credits', () => {
   })
 
   test('the gaps the free set used to have are filled', () => {
-    // Three hurt samples like vanilla, pigs that make a sound, sand that
-    // breaks with its own sample rather than gravel's.
     expect(manifest.sets.hurt).toEqual(['damage/hit1', 'damage/hit2', 'damage/hit3'])
     for (const set of ['pigSay', 'pigDeath', 'shatter', 'potionThrow', 'splash', 'swim',
       'doorOpen', 'doorClose', 'cave', 'waterAmbient', 'chestOpen', 'chestClose', 'pickup']) {

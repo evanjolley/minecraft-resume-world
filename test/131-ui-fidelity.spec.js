@@ -2,13 +2,7 @@ import { test, expect } from './fixtures.js'
 import { waitTicks, chatCommand, OP_PASSPHRASE } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * The Sounds, Menus and HUD rows of docs/fidelity/CHECKLIST.md, each pinned
- * to a vanilla 1.21 number: sounds.json and the callers' playSound
- * arguments for the mix, PauseScreen / OptionsScreen / DeathScreen geometry
- * in GUI pixels, Gui.java timers for the HUD. Numbers are written out here
- * rather than imported so a retune fails this file.
- */
+// Sounds, Menus and HUD rows of docs/fidelity/CHECKLIST.md, pinned to vanilla 1.21 numbers written out so a retune fails.
 
 const resetOptions = (page) => page.evaluate(async () => {
   const { settings } = await window.__src('settings.js')
@@ -36,7 +30,6 @@ test.describe('sound mix against vanilla', () => {
     expect(byEvent.step.mud.pitch).toBeCloseTo(0.95, 6)
     // No randomisation on block events, as Entity.playStepSound.
     for (const e of Object.values(byEvent)) expect(e.stone.vary).toBe(0)
-    // GRASS is (1.0, 1.0), not the old 0.6.
     expect(await page.evaluate(() => window.game.sounds.mixFor('step', 'grass').volume)).toBeCloseTo(0.15, 6)
   })
 
@@ -186,7 +179,6 @@ test.describe('menus against vanilla layout', () => {
     await waitTicks(page, 30)
     expect(await page.evaluate(() => window.noa.rendering.camera.fov * 180 / Math.PI)).toBeCloseTo(90, 0)
 
-    // Video: render distance and GUI scale.
     await page.getByRole('button', { name: 'Video Settings...' }).click()
     await shot(page, 'ui-video')
     // 10 vanilla chunks = 160 blocks = 5 of this world's 32-block chunks.
@@ -205,7 +197,6 @@ test.describe('menus against vanilla layout', () => {
     await page.keyboard.press('Escape')
     expect(await page.evaluate(() => window.game.menu.screen)).toBe('options')
 
-    // Controls > Mouse Settings: sensitivity and invert.
     await page.getByRole('button', { name: 'Controls...' }).click()
     await page.getByRole('button', { name: 'Mouse Settings...' }).click()
     const before = await page.evaluate(async () => {

@@ -11,13 +11,7 @@ import { mockUpstream, mockSummariser } from '../worker/agent/mock.js'
 import { createGate } from '../worker/allowlist.js'
 import { runTurn } from '../worker/agent/turn.js'
 
-/*
- * AI EVAN'S MEMORY: the per-visitor store, the turn loop that uses it, and
- * the knowledge retrieval behind the tour. No browser, no key, no Durable
- * Object: the store runs over node:sqlite through the same three-method
- * adapter the Durable Object uses, and the model is a fake that behaves like
- * one. test/112-ai-evan-tour.spec.js drives the same handler from a real page.
- */
+// AI Evan memory: per-visitor store, turn loop and knowledge retrieval, run over node:sqlite with no browser, key or Durable Object.
 
 const VID = 'visitor_abcdefghijklmnopqrstu'
 const T0 = Date.UTC(2026, 9, 25, 12)
@@ -50,10 +44,6 @@ function visitor({ memory = store(), upstream = mockUpstream, chunks = [], vid =
 const toolUse = (reply) => reply.content.find((b) => b.type === 'tool_use')
 const result = (id, data, is_error = false) => ({ type: 'tool_result', tool_use_id: id, content: JSON.stringify(data), is_error })
 
-/* ------------------------------------------------------------------ *
- * The store
- * ------------------------------------------------------------------ */
-
 test('a first-time visitor renders as someone he has not met', () => {
   expect(store().render(T0)).toMatch(/not met this visitor before/)
 })
@@ -85,10 +75,6 @@ test('a pending client tool call is found past trailing server results', () => {
   ]
   expect(pendingToolUses(history).map((p) => p.id)).toEqual(['a'])
 })
-
-/* ------------------------------------------------------------------ *
- * The turn loop
- * ------------------------------------------------------------------ */
 
 test('the server holds the transcript: the browser sends one message and the history accumulates', async () => {
   const v = visitor()
@@ -144,7 +130,6 @@ test('the visit turn cap is enforced on the server, where it cannot be forged', 
   for (let i = 0; i < LIMITS.maxTurnsPerVisit; i++) expect((await v.say(`q${i}`)).status).toBe(200)
   const over = await v.say('one more')
   expect(over.status).toBe(429)
-  /* A new visit, after the gap, starts the count again. */
   v.advance(LIMITS.visitGapMs + 1)
   expect((await v.say('back again')).status).toBe(200)
 })
@@ -230,10 +215,6 @@ test('a malformed visitor id is refused before anything is touched', async () =>
   expect((await v.say('hi')).status).toBe(400)
 })
 
-/* ------------------------------------------------------------------ *
- * Across visits
- * ------------------------------------------------------------------ */
-
 test('a returning visitor is remembered: name, facts, summary and tour progress reach the prompt', async () => {
   const v = visitor()
   const r1 = await v.say('hi, my name is Sam')
@@ -242,7 +223,6 @@ test('a returning visitor is remembered: name, facts, summary and tour progress 
   const r2 = await v.say('give me a tour')
   await v.results(result(toolUse(r2.body).id, { arrived: true, place: 'omaha', chapter: 'ch1', label: 'Millard North' }))
 
-  /* An hour later the visit has ended; the alarm consolidates it. */
   v.advance(60 * 60 * 1000)
   expect(await consolidatePending(v.memory, mockSummariser, v.now)).toHaveLength(1)
 
@@ -260,7 +240,6 @@ test('a returning visitor is remembered: name, facts, summary and tour progress 
   expect(seen.memoryBlock).toMatch(/seen="ch1"/)
   expect(reply.content[0].text).toMatch(/Sam/)
 
-  /* And the raw transcript of the old visit is gone. */
   const old = v.memory.sql.all('SELECT COUNT(*) AS n FROM messages WHERE visit_id = 1')[0].n
   expect(old).toBe(0)
 })
@@ -307,10 +286,6 @@ test('parseConsolidation tolerates junk', () => {
   expect(parseConsolidation('{"title":"t","summary":"s","facts":[{"kind":"about"}]}').facts).toEqual([])
 })
 
-/* ------------------------------------------------------------------ *
- * Knowledge and the prompt
- * ------------------------------------------------------------------ */
-
 const CHUNKS = [
   { id: 'interview-ch4-the-custom-crm', label: 'The custom CRM', source: 'Evan', text: 'He wrote a crawler and a CRM for the sales team. It took weeks and broke often.', kind: 'story', chapter: 'ch4' },
   { id: 'interview-ch3-why-the-channel', label: 'Why he started the channel', source: 'Evan', text: 'A channel about something, with videos posted every week for years.', kind: 'story', chapter: 'ch3' },
@@ -341,11 +316,7 @@ test('the cached prefix is byte-stable and visitor memory sits after the breakpo
   expect(toolsFor(['take_to_place', 'set_player_name'])).toEqual(toolsFor(['set_player_name', 'take_to_place']))
 })
 
-/*
- * Haiku 5.5 has no server-side refusal fallback, and the field or its beta
- * header sent to it is a request error. A bigger model named by AGENT_MODEL
- * still gets both. The fetch is stubbed: nothing here reaches the API.
- */
+// Haiku 5.5 has no refusal fallback; sending the field or beta header is a request error. Fetch is stubbed.
 test('the refusal fallback goes only to a model that has one, header and field together', async () => {
   const seen = []
   const real = globalThis.fetch
@@ -383,13 +354,7 @@ test('the newest message carries the second cache breakpoint, on a copy', () => 
   expect(messages.at(-1).content).toBe('tour?')
 })
 
-/*
- * THE HAIKU CACHE MINIMUM. Haiku 5.5 caches a prefix of 512 tokens or more
- * (Anthropic prompt caching docs); a shorter one silently never caches. The
- * shared prefix is tools then system[0]. Sized here at 4 characters a token,
- * which overstates tokens for this English-and-JSON text, against twice the
- * minimum, and with the STUB prompt, which is far shorter than the real one.
- */
+// Haiku 5.5 caches prefixes of 512+ tokens only (Anthropic prompt caching docs). Prefix is tools then system[0], sized at 4 chars a token.
 test('the shared cached prefix clears the Haiku minimum, is identical across visitors, and the turn note sits after both breakpoints', () => {
   const tools = toolsFor(['set_player_name', 'take_to_place', 'walk_to'])
   const a = chatBody({ env: {}, staticSystem: STATIC_SYSTEM, memoryBlock: 'VISITOR A', messages: [{ role: 'user', content: 'hi' }, { role: 'system', content: 'RETRIEVED A' }], tools })
@@ -398,10 +363,7 @@ test('the shared cached prefix clears the Haiku minimum, is identical across vis
   const prefix = (x) => JSON.stringify([x.tools, x.system[0]])
   expect(prefix(a)).toBe(prefix(b))
   expect(prefix(a).length / 4).toBeGreaterThan(2 * 512)
-  /* Exactly two markers: 1h on the shared system block, 5m on the newest
-   * user or assistant message. None in the tools (the system marker covers
-   * them), none on the memory block or on a turn note (system message
-   * content is text only). */
+  // Exactly two markers: 1h on the shared system block, 5m on the newest user or assistant message.
   const marks = (x) => JSON.stringify(x).match(/"cache_control"/g).length
   expect(marks(a)).toBe(2)
   expect(marks(b)).toBe(2)
@@ -415,14 +377,7 @@ test('the shared cached prefix clears the Haiku minimum, is identical across vis
   expect(b.messages[1]).toEqual({ role: 'system', content: 'RETRIEVED 0' })
 })
 
-/*
- * APPEND-ONLY ACROSS TURNS. What turn N+1 sends must start with exactly what
- * turn N sent plus the reply it got, byte for byte (cache markers aside, they
- * are not part of the bytes the cache or the thinking check key on). A note
- * sent once and dropped, a rewritten reply or a moved message would each show
- * up here. Three turns: a typed line, a tool round trip, and a typed line on
- * a model that returns a signed thinking block. The fetch is stubbed.
- */
+// Append-only: turn N+1 must start with turn N plus its reply, byte for byte (cache markers aside).
 test('turn N+1 starts with turn N request plus its reply, byte for byte', async () => {
   const sent = []
   const replies = [
@@ -448,9 +403,7 @@ test('turn N+1 starts with turn N request plus its reply, byte for byte', async 
     globalThis.fetch = real
   }
   expect(sent).toHaveLength(3)
-  /* Cache markers out, and a lone text block back to the string it was
-   * stored as (the breakpoint is put on a copy in block form; the API renders
-   * both the same). */
+  // Drop cache markers and restore lone text blocks to strings.
   const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => {
     if (k === 'cache_control') return undefined
     if (k === 'content' && Array.isArray(v) && v.length === 1 && v[0].type === 'text') return v[0].text
@@ -463,25 +416,16 @@ test('turn N+1 starts with turn N request plus its reply, byte for byte', async 
     expect(JSON.stringify(next.messages.slice(0, now.messages.length))).toBe(JSON.stringify(now.messages))
     expect(next.messages[now.messages.length]).toEqual(strip({ role: 'assistant', content: replies[n].content }))
   }
-  /* Every request ends on its turn note, after the visitor's message, and
-   * no system message ever trails without a reply after it in history. */
   for (const b of sent) expect(b.messages.at(-1).role).toBe('system')
   const last = strip(sent[2]).messages
   expect(last.filter((m) => m.role === 'system')).toHaveLength(3)
-  /* The stored transcript is that same sequence plus the last reply, its
-   * signed thinking block included, so turn 4 would replay it unchanged. */
   const stored = memory.history(memory.currentVisit().id)
   expect(stored.at(-1).content[0]).toEqual({ type: 'thinking', thinking: '', signature: 'sig-abc' })
   expect(JSON.stringify(strip(stored))).toBe(JSON.stringify([...last, { role: 'assistant', content: replies[2].content }]))
 })
 
 test('the Worker entry module exports only things workerd accepts as entrypoints', async () => {
-  /*
-   * workerd treats every named export of `main` as an entrypoint and refuses
-   * to START if one is a plain value, so worker/main.js exports only the
-   * handler and the Durable Object classes. `wrangler deploy --dry-run`
-   * does not start the runtime, so this is the only check that catches it.
-   */
+  // workerd refuses to start if a named export of main is a plain value.
   const M = await import('../worker/main.js')
   for (const [name, value] of Object.entries(M)) {
     if (name === 'default') expect(typeof value.fetch).toBe('function')
@@ -490,13 +434,7 @@ test('the Worker entry module exports only things workerd accepts as entrypoints
   expect(M.VisitorMemory).toBeDefined()
 })
 
-/*
- * The memory block is in the system prompt, and a thinking block is bound to
- * the exact conversation that produced it. If the block changes mid-visit the
- * API refuses the next turn (the first live run: one good reply, then a 400
- * every turn). So every turn of one visit must see the same bytes, even after
- * the visit is created and the visitor names themselves mid-visit.
- */
+// A thinking block is bound to its conversation, so a mid-visit change to the memory block makes the API refuse the next turn.
 test('the memory block stays byte-identical for every turn of one visit', async () => {
   const v = visitor()
   const blocks = []

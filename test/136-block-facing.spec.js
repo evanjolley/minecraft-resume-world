@@ -4,12 +4,7 @@ import {
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * ORIENTED FULL CUBES (docs/fidelity/CHECKLIST.md, Blocks): facing and axis
- * placement, per-state faces turned like vanilla's blockstates, the
- * multi-front tables, glazed terracotta per facing, and the noa face order
- * read back from the terrain mesh itself. src/cubeFacing.js has the maths.
- */
+// Oriented full cubes (docs/fidelity/CHECKLIST.md, Blocks).
 const PY = 200
 const CX = 90
 const CZ = 40
@@ -46,10 +41,7 @@ const place = (page, key, x, y, z, normal = null) => page.evaluate(async ([k, a,
   const id = BLOCK_TYPES.find(d => d.key === k).id
   const noa = window.noa
   noa.targetedBlock = n ? { normal: n, position: [a, b, c] } : null
-  // Written INTO noa's result object, never replaced: the shape picker keeps
-  // using this object every tick, and a bare { position } has no
-  // _localPosition, so the first real hit after this threw inside noa's tick
-  // and stopped the clock for every spec that ran afterwards.
+  // Mutate noa result object in place: the shape picker reuses it each tick and needs _localPosition.
   if (n) noa._pickResult.position.splice(0, 3, a + 0.5, b + 0.5, c + 0.5)
   noa.setBlock(id, a, b, c)
   noa.targetedBlock = null
@@ -89,8 +81,6 @@ test('facing cubes face the player, six-way cubes use pitch, pillars take the cl
   expect([await keyAt(page, CX, y, CZ + 2), await keyAt(page, CX + 1, y, CZ + 2),
     await keyAt(page, CX + 2, y, CZ + 2), await keyAt(page, CX + 3, y, CZ + 2)])
     .toEqual(['oak_log_x', 'quartz_pillar_z', 'hay_block', 'crimson_stem_x'])
-  // Every state drops the base item, sounds and mines like it, and only the
-  // base is an item.
   const info = await page.evaluate(async () => {
     const { BLOCK_TYPES } = await window.__src('blocks.js')
     const { dropFor, ITEMS, itemId } = await window.__src('items.js')
@@ -122,7 +112,6 @@ test('every state draws vanilla model faces turned by vanilla blockstate x/y', a
   expect(faces.furnace_east.east).toBe('furnace_front')
   expect(faces.furnace_south.south).toBe('furnace_front')
   expect(faces.furnace_west.west).toBe('furnace_front')
-  // Multi-front tables (crafting_table.json and friends).
   expect([faces.crafting_table.north, faces.crafting_table.west, faces.crafting_table.south, faces.crafting_table.east])
     .toEqual(['crafting_table_front', 'crafting_table_front', 'crafting_table_side', 'crafting_table_side'])
   expect([faces.cartography_table.north, faces.cartography_table.east, faces.cartography_table.south, faces.cartography_table.west])
@@ -146,7 +135,6 @@ test('every state draws vanilla model faces turned by vanilla blockstate x/y', a
   expect(faces.piston.north).toBe('piston_top')
   expect(plain(faces.piston_down.down)).toBe('piston_top')
   expect(plain(faces.piston_down.north)).toBe('piston_side')
-  // Dispenser vertical model.
   expect([plain(faces.dispenser_up.up), plain(faces.dispenser_down.down)])
     .toEqual(['dispenser_front_vertical', 'dispenser_front_vertical'])
   // Glazed terracotta: north 90, south 270, east 180 on the south-facing
@@ -169,10 +157,7 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
     window.noa.setBlock(BLOCK_TYPES.find(b => b.key === 'furnace_east').id, x, yy, z)
   }, [CX, y, CZ])
   await waitTicks(page, 6)
-  /*
-   * For each quad of the block's surface: its outward normal, the material
-   * name its atlas index belongs to, and for the top, where v = 0 lies.
-   */
+  // Per quad: outward normal, material name, and for the top where v = 0 lies.
   const read = await page.evaluate(async ([x, yy, z]) => {
     const { ATLAS_PAGES } = await window.__src('blocks.js')
     const noa = window.noa
@@ -196,7 +181,6 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
         const page = ATLAS_PAGES.find(p => url.includes(p.file)) ?? null
         out[face] = { index, name: page ? page.names[index] : null, url }
         if (face === '+y') {
-          // v of the vertex nearest +z (south) and nearest -z
           const vs = [0, 1, 2, 3].map(i => ({ z: pos[q * 12 + i * 3 + 2], v: uv[q * 8 + i * 2 + 1], x: pos[q * 12 + i * 3], u: uv[q * 8 + i * 2] }))
           const south = vs.reduce((a, b) => (b.z > a.z ? b : a)); const north = vs.reduce((a, b) => (b.z < a.z ? b : a))
           const west = vs.reduce((a, b) => (b.x > a.x ? b : a)); const east = vs.reduce((a, b) => (b.x < a.x ? b : a))
@@ -218,8 +202,6 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
   expect(read.upFrame.vSouth).toBeLessThan(read.upFrame.vNorth)
   expect(read.upFrame.uWest).toBeGreaterThan(read.upFrame.uEast)
 
-  // Screenshot record: four furnaces in a ring, each facing outward, seen
-  // from the south-east, plus an observer showing its arrow on top.
   await page.evaluate(async ([x, yy, z]) => {
     const { BLOCK_TYPES } = await window.__src('blocks.js')
     const id = (k) => BLOCK_TYPES.find(b => b.key === k).id
@@ -236,7 +218,6 @@ test('noa face order and the up-face frame, read back from the terrain mesh', as
     noa.setBlock(id('oak_log_z'), x + 1, yy, z - 1)
   }, [CX, y, CZ])
   await teleport(page, CX - 3.5, y + 2.5, CZ + 4.5)
-  // Looking north-west-ish back at the ring (heading between north and west).
   await look(page, { heading: Math.PI - 0.6, pitch: 0.45 })
   await waitTicks(page, 8)
   await shot(page, 'block-facing-ring')
@@ -255,7 +236,6 @@ test('unoriented cubes draw a turned-back top that keeps tint and animation', as
       .filter(b => !/__o[a-d]{2}$/.test(faceMaterials(b)[2]) && b.id < 6000 && !b.faces)
       .map(b => b.key)
     const anims = atlasLayout().flatMap(p => p.anims).map(a => a.name)
-    // Mean colour of a texture as served.
     const mean = async (name) => {
       const img = new Image(); img.src = `/textures/${name}.png`; await img.decode()
       const c = document.createElement('canvas'); c.width = c.height = 16
@@ -281,7 +261,6 @@ test('unoriented cubes draw a turned-back top that keeps tint and animation', as
   expect(info.plainTops).toEqual([])
   for (const a of ['magma__obd', 'sea_lantern__obd', 'prismarine__obd']) expect(info.anims).toContain(a)
   expect(info.onPage).toBe(true)
-  // Tint survives the copy: green, and the same mean as the plain texture.
   expect(info.grass[1]).toBeGreaterThan(info.grass[0])
   expect(info.grass).toEqual(info.grassBase)
   expect(info.leaves[1]).toBeGreaterThan(info.leaves[2])
@@ -290,8 +269,6 @@ test('unoriented cubes draw a turned-back top that keeps tint and animation', as
 test('/fill and /setblock place the default state, not the placement hook\'s', async ({ page }) => {
   await pad(page)
   const y = PY + 1
-  // Aim like a click on an east/west face and look east, so the hook (if it
-  // ran) would turn the log to axis=x and the stairs to face east.
   await look(page, { heading: HEADING.east, pitch: 0 })
   const out = await page.evaluate(async ([x, yy, z]) => {
     const { BLOCK_TYPES } = await window.__src('blocks.js')
@@ -303,7 +280,6 @@ test('/fill and /setblock place the default state, not the placement hook\'s', a
     const fill = await a.requestFill({ from: [x, yy, z], to: [x + 1, yy, z], id: id('oak_log') })
     const set = await a.requestBlockChange({ id: id('stone_stairs'), position: [x, yy, z + 2], cause: 'command' })
     const fur = await a.requestBlockChange({ id: id('furnace'), position: [x + 1, yy, z + 2], cause: 'command' })
-    // A click still goes through the hook.
     const placed = await a.requestBlockChange({ id: id('oak_log'), position: [x, yy, z + 4], cause: 'place' })
     noa.targetedBlock = null
     const key = (p) => BLOCK_TYPES.find(b => b.id === noa.getBlock(...p)).key

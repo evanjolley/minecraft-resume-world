@@ -181,8 +181,6 @@ async function startRegistration(env) {
   return { guest, auth, verify: { token: guest.token, body: { challengeToken: opts.challengeToken, credential, nickname: 'Casey' } } }
 }
 
-/* ================================================================== */
-
 test.describe('the harness races like a Durable Object', () => {
   class Naive {
     constructor(state) { this.storage = state.storage }
@@ -217,8 +215,6 @@ test.describe('the harness races like a Durable Object', () => {
     expect((await (await hit(ns, false)).json()).n).toBe(2)
   })
 })
-
-/* ================================================================== */
 
 test.describe('double fire: two identical requests in the same millisecond', () => {
   test('POST /api/session as a stranger: two guests, no storage written', async () => {
@@ -457,8 +453,6 @@ test.describe('double fire: two identical requests in the same millisecond', () 
   })
 })
 
-/* ================================================================== */
-
 test.describe('replay after the first one finished', () => {
   test('the same chat message again, later, is a new turn (by design) and is charged once more', async () => {
     const env = makeEnv()
@@ -477,8 +471,6 @@ test.describe('replay after the first one finished', () => {
     expect((await account(env, '/api/auth/passkey/register/verify', verify)).status).toBe(400)
   })
 })
-
-/* ================================================================== */
 
 test.describe('crash halfway, then retry: every multi-step write converges', () => {
   test('a model call that dies mid-stream: no open reservation, the lease is released, the retry answers', async () => {

@@ -9,40 +9,11 @@ import { VisitorMemory } from '../worker/agent/visitorMemory.js'
 import { MemoryStore, nodeSql, LIMITS } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
 
-/*
- * FIRST TOKEN UNDER 2 SECONDS, THROUGH THE WHOLE GUARD (docs/GOAL.md: "First
- * token under 2s (currently ~8s)").
- *
- * No browser. The request goes in at routeGuard, the way worker/main.js
- * routes /api/evan: rate limits on the Durable Object fakes, the spend
- * ledger, worker/guard/brain.js (meter, filter.stream() hold-back), the
- * brain's turn (agent/entry.js runTurnCore, BM25 before the model, the
- * declauding voice), and the SSE writer that only releases whole sentences.
- * The model is agent/mock.js, the same replies production's mock gives,
- * slowed to a model's pace: a first-token delay, then a few characters at a
- * time. The clock stops at the first `event: text` byte the client could
- * read off the response body.
- *
- * Two numbers, because they fail for different reasons:
- *   - with an instant model, what the guard and the turn cost on their own
- *   - with a model's pace, what a visitor waits for the first words
- *
- * The mock's "a question" path is the slow one on purpose: corpus_lookup is
- * a server tool, so the turn makes TWO model calls before any text, which is
- * the worst first-token case the brain has.
- *
- * WHAT THIS FOUND. filter.stream() (worker/guard/filter.js) holds back at
- * least 96 characters, and the SSE writer (guard/evan.js) only sends whole
- * sentences, so a sentence leaves only once 96 more characters exist behind
- * it. Chat replies are one to three short sentences, usually under that, so
- * for most turns the first words arrive when the WHOLE reply has been
- * generated: TTFT = model first token + generation of the reply. At Haiku's
- * pace that is a couple of hundred ms, which is why the budget still holds,
- * but streaming only buys anything on long replies (the last test).
- */
+// First token under 2 s through the whole guard (docs/GOAL.md), no browser: routeGuard, DO fakes, spend ledger, brain.js filter, runTurnCore, and the SSE sentence writer.
+// Model is agent/mock.js slowed to a model's pace; the question path is worst case (two model calls before text).
+// filter.stream() holds back 96 chars and SSE sends whole sentences, so short replies arrive whole: streaming only helps long replies.
 
-/* A Haiku-class model with a cached prefix: ~600 ms to the first token, then
- * ~500 characters a second (6 characters every 12 ms). */
+// Haiku-class with cached prefix: about 600 ms to first token, then about 500 chars/s.
 const FIRST_TOKEN_MS = 600
 const PIECE_MS = 12
 const TTFT_BUDGET_MS = 2000
@@ -101,15 +72,8 @@ const memory = () => new MemoryStore(nodeSql(new DatabaseSync(':memory:')),
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-/*
- * A spoken answer long enough to stream: three sentences, so the first one
- * can leave while the rest are still being "generated". Swapped in for the
- * mock's one-line narration; the turn's shape (which tools, how many calls)
- * stays the mock's.
- */
 const LONG = 'Good question, and a fair one to start with. Here is what I have on that, from the notes. Ask me more if you want the longer version.'
 
-/** agent/mock.js at a model's pace. `calls` counts model calls per turn. */
 function pacedMock({ firstTokenMs, pieceMs, text = LONG }) {
   const calls = []
   const inner = async (args) => {
@@ -129,10 +93,6 @@ function pacedMock({ firstTokenMs, pieceMs, text = LONG }) {
   return { inner, calls }
 }
 
-/**
- * One streamed /api/evan turn through routeGuard. Reads the body as it
- * arrives and returns when the first text event landed and the whole thing.
- */
 async function timedTurn(message, model) {
   const env = makeEnv()
   const t0 = performance.now()
@@ -164,7 +124,6 @@ test('with an instant model, the guard and the turn add little before the first 
   console.log(`guard overhead: first text ${Math.round(r.ttft)} ms, whole turn ${Math.round(r.total)} ms, ${m.calls.length} model calls`)
   expect(r.ttft).not.toBeNull()
   expect(r.events.at(-1)).toBe('reply')
-  /* Generous for a loaded machine; on a quiet one this is tens of ms. */
   expect(r.ttft).toBeLessThan(750)
 })
 

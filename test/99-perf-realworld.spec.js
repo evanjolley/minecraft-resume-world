@@ -1,41 +1,7 @@
-/*
- * REAL WORLD PERFORMANCE: the deploy build on the real GPU at the sizes a
- * visitor actually plays at, not 1280x720 at DPR 1.
- *
- * OPT IN. `PERF=1` runs it, and it needs the real GPU:
- *
- *   npm run build:deploy
- *   PERF=1 NO_GL_FLAGS=1 WORLD_PORT=5267 npx playwright test \
- *     -c test/playwright.config.js --project=chromium test/99-perf-realworld.spec.js
- *
- * It serves dist/ itself through test/helpers/deployServer.js (HTTP/2,
- * brotli, deploy/_headers), so no vite server is involved; WORLD_PORT only
- * satisfies the config's webServer, and DEPLOY_PORT (default 5268) is where
- * dist/ is served. `HEADED=1` launches a visible window, which on a ProMotion
- * MacBook runs rAF at 120 Hz; headless Chromium is capped at 60 Hz, so the
- * 120 Hz budget is checked there as "frame work fits 8.3 ms" with vsync off
- * (UNCAPPED, the default headless mode), where a frame's gap IS its cost.
- *
- * SURFACES: 1512x982 and 1728x1117 CSS at DPR 2 (14" and 16" MacBook Pro,
- * fullscreen), 2560x1440 at DPR 1 (a 27" monitor), 1280x720 for the old
- * baseline.
- *
- * PHASES, each sampled with rAF: idle at the hub, mouse look (camera heading
- * turned every frame), walking, a long sprint across chunk boundaries with
- * the pointer lock faked (the chunk budget reads document.pointerLockElement
- * to pick its play budget), and the 3 s after arriving at patronus-sf.
- *
- * BUDGETS (real GPU only):
- *   - uncapped frame p95 under 8.3 ms at every surface, idle/look/walk/sprint:
- *     the frame's work fits a 120 Hz display
- *   - never above 16.7 ms p95 at DPR 2 fullscreen in any phase
- *   - render scale stays 1 at default settings (the GPU has headroom, so Auto
- *     must not have touched the picture)
- *   - perfSummary() has the fields /bug reads
- * Plus a forced-pressure check: Auto lowers the scale when told the GPU is
- * over budget and raises it back after, and a fixed Render Scale setting is
- * honoured.
- */
+// Real-world performance: deploy build, real GPU, real visitor surfaces. Opt in:
+// npm run build:deploy
+// PERF=1 NO_GL_FLAGS=1 WORLD_PORT=5267 npx playwright test -c test/playwright.config.js --project=chromium test/99-perf-realworld.spec.js
+// dist/ is served by helpers/deployServer.js on DEPLOY_PORT (5268). Headless is capped at 60 Hz, so the 120 Hz budget is checked as frame work under 8.3 ms with vsync off. Budgets: p95 under 8.3 ms everywhere, under 16.7 ms at DPR 2 fullscreen, render scale stays 1 at defaults.
 import { test, expect, chromium } from '@playwright/test'
 import { startDeployServer } from './helpers/deployServer.js'
 import { existsSync } from 'node:fs'
@@ -73,7 +39,6 @@ async function boot(surface, qs = '') {
   const ctx = await browser.newContext({ viewport: { width: surface.width, height: surface.height },
     deviceScaleFactor: surface.dpr, ignoreHTTPSErrors: true })
   const page = await ctx.newPage()
-  /* A playing visitor has the pointer locked; the chunk budget reads it. */
   await page.addInitScript(() => {
     Object.defineProperty(Document.prototype, 'pointerLockElement', {
       get() { return window.__locked ? document.querySelector('canvas') : null }, configurable: true })
@@ -93,7 +58,6 @@ async function boot(surface, qs = '') {
   return { ctx, page }
 }
 
-/* rAF gaps over `ms`, with an optional action per frame. */
 const sample = (page, ms, phase) => page.evaluate(async ({ ms, phase }) => {
   const noa = window.noa
   window.__perf.tick.length = 0
@@ -151,9 +115,7 @@ for (const surface of SURFACES) {
     /* Default settings and a GPU with headroom: the picture is untouched. */
     expect(after.renderScale, 'Auto must not lower the scale with GPU headroom').toBe(1)
     expect(after.hardwareScaling).toBe(1)
-    /* The atlas pages became texture arrays by a GPU copy, never by the
-     * synchronous readback that froze a frame for up to ~90 ms after
-     * arriving (src/atlasArray.js), and the arrays are byte identical. */
+    // Atlas arrays built by GPU copy, never a synchronous readback (src/atlasArray.js).
     expect(atlas.stats.readbacks, 'atlas readbacks').toBe(0)
     expect(atlas.stats.gpuCopies).toBeGreaterThan(0)
     for (const v of atlas.verify) expect(v.diff, `${v.mat} array vs strip`).toBe(0)
@@ -174,7 +136,6 @@ test('render scale: fixed setting and Auto under pressure', async () => {
   const eng = () => page.evaluate(() => window.noa.rendering.getScene().getEngine().getHardwareScalingLevel())
   expect(await eng()).toBe(1)
 
-  /* A fixed choice applies at once, is saved, and Auto stays out of it. */
   const fixed = await page.evaluate(() => {
     window.game.renderScale.set(50)
     return { scale: window.game.renderScale.get(), mode: window.game.renderScale.mode(),
@@ -185,7 +146,6 @@ test('render scale: fixed setting and Auto under pressure', async () => {
   await page.evaluate(() => window.game.renderScale.set(0))
   expect(await eng()).toBe(1)
 
-  /* Auto under forced pressure: GPU time reported over a whole frame. */
   const lowered = await page.evaluate(async () => {
     const fs = window.game.frameStats
     const realAvail = fs.gpuAvailable

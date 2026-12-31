@@ -1,52 +1,9 @@
-/*
- * MOBILE PERFORMANCE: the world on a landscape phone, with the touch
- * controls installed and in use while every number is taken.
- *
- * OPT IN. `PERF=1` runs it; `npm test` skips it (minutes of throttled wall
- * time, and it needs the deploy build).
- *
- *   npm run build:deploy
- *   PERF=1 NO_GL_FLAGS=1 WORLD_PORT=5255 npx playwright test \
- *     -c test/playwright.config.js --project=chromium test/154-mobile-perf.spec.js
- *
- * WHAT IS SERVED. dist/ from build:deploy, through test/helpers/deployServer.js
- * (HTTP/2, brotli, the real _headers) on WORLD_PORT + 2. That is the build a
- * phone downloads, lazy touch chunk included, and it lets the 4G row reuse the
- * same server. Rejected: `vite preview`, which ignores _headers and would need
- * a second server for the network row.
- *
- * THE PHONES. Pixel 7 (844x390 at DPR 2.6) and iPhone 15 (852x393 at DPR 3),
- * LANDSCAPE, because portrait is the rotate prompt and nobody plays there.
- * Both run in Chromium: CPU throttling is a CDP call WebKit does not have, so
- * the iPhone row is the iPhone's surface (pixels, DPR, touch) on Chromium's
- * engine, not Safari's. The GPU is the real one (NO_GL_FLAGS=1) and is not
- * throttled; the CPU runs at 1x and 4x (Lighthouse's mid tier mobile).
- *
- * TOUCH IS LIVE. Real CDP touches on the real #touch-ui layer during every
- * measured window: the d-pad's forward arrow held, a second finger dragging
- * to look, and the jump button tapped. Touch's own cost is measured directly:
- * every listener on #touch-ui is wrapped (an init script, before the lazy
- * chunk installs them) and its synchronous time, which includes the synthetic
- * keydown it dispatches into game-inputs, is summed and divided by frames.
- *
- * MEASURED per profile:
- *   firstFrameMs   navigation to Babylon's first rendered frame
- *   bootMs         navigation to a playable world (waitForWorld's gates)
- *   hub p50/p95    150 frames at the hub, d-pad and look drag in use
- *   touchMs/frame  synchronous touch handler time per frame in that window
- *   per POI        travel promise time; then 3 s of frames with touch in use:
- *                  p95 and worst
- *   dpad / look    input-to-motion: the touchstart / first touchmove (by the
- *                  event's own timestamp) to
- *                  the first frame drawn after the player moved / turned
- *   4G cold        a cold load on Chrome's 4G preset (Pixel 7, 4x): first
- *                  frame, interactive, the touch chunk's arrival and the
- *                  moment the controls are installed
- *
- * BUDGETS (4x rows, real GPU only): hub p95 < 33.4 ms, worst frame after a
- * POI arrival < 100 ms, touch < 1 ms per frame. Same numbers and reasons as
- * test/99-perf-lowend.spec.js.
- */
+// Mobile performance on landscape phones with live touch input. Opt in with PERF=1; needs the deploy build:
+// npm run build:deploy
+// PERF=1 NO_GL_FLAGS=1 WORLD_PORT=5255 npx playwright test -c test/playwright.config.js --project=chromium test/154-mobile-perf.spec.js
+// Serves dist/ via test/helpers/deployServer.js on WORLD_PORT + 2 (vite preview ignores _headers).
+// Pixel 7 and iPhone 15 surfaces, both on Chromium since WebKit has no CDP CPU throttling. Real GPU; CPU at 1x and 4x.
+// Budgets (4x, real GPU): hub p95 < 33.4 ms, worst frame after POI arrival < 100 ms, touch < 1 ms per frame, as in test/99-perf-lowend.spec.js.
 import { test, expect } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -71,12 +28,10 @@ const PROFILES = []
 for (const phone of Object.keys(PHONES)) for (const rate of [1, 4]) PROFILES.push({ phone, rate })
 
 const BUDGET = { hubP95: 33.4, worst: 100, touchPerFrame: 1 }
-/* Chrome DevTools' 4G preset, the same one test/150-boot-network uses. */
 const NET_4G = { latency: 165, downloadThroughput: 9 * 1024 * 1024 / 8 * 0.9, uploadThroughput: 1.5 * 1024 * 1024 / 8 * 0.9 }
 
 const pct = (a, p) => a.length ? +a[Math.min(a.length - 1, Math.floor(a.length * p))].toFixed(1) : 0
 
-/* Before any app code: stamp the first frame, and wrap #touch-ui's listeners. */
 const INIT = () => {
   window.__perf = { touchMs: 0, touchCalls: 0 }
   const iv = setInterval(() => {
@@ -96,12 +51,11 @@ const INIT = () => {
     }
     return add.call(this, type, fn, opts)
   }
-  /* The touchstart that began the current latency probe, by its own clock. */
   addEventListener('touchstart', (e) => { window.__perf.lastStart = e.timeStamp }, { capture: true, passive: true })
   addEventListener('touchmove', (e) => { window.__perf.lastMove = e.timeStamp }, { capture: true, passive: true })
 }
 
-/** CDP touches: a map of live points, sent whole each time as CDP wants. */
+// CDP wants the full set of live points each time.
 function touches(cdp) {
   const live = new Map()
   const send = (type) => cdp.send('Input.dispatchTouchEvent', {
@@ -120,10 +74,6 @@ const centreOf = (page, sel) => page.evaluate((s) => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }, sel)
 
-/*
- * Frame deltas for `ms` (or `n` frames) while a "thumb" walks and a second
- * finger looks around, plus the touch handler time spent inside the window.
- */
 async function framesWithTouch(page, t, { ms = 0, n = 0 }) {
   const up = await centreOf(page, '.tc-dpad .tc-btn:nth-child(2)')
   const jump = await centreOf(page, '.tc-right')
@@ -148,7 +98,6 @@ async function framesWithTouch(page, t, { ms = 0, n = 0 }) {
   let i = 0
   while (!done) {
     i++
-    // Sweep the look finger left and right, 6 px a step.
     const x = lx + 120 * Math.sin(i / 10)
     await t.move(2, x, ly + 20 * Math.sin(i / 7))
     if (i % 25 === 0) { await t.down(3, jump.x, jump.y); await t.up(3) }
@@ -159,11 +108,7 @@ async function framesWithTouch(page, t, { ms = 0, n = 0 }) {
   return { frames: r.d, touchMs: r.touchMs, calls: r.calls }
 }
 
-/*
- * Input to motion. The page notes the touchstart's own timestamp, then
- * watches each frame for the change; the answer is the start of the first
- * rAF whose frame shows it.
- */
+// Latency from the touchstart's own timestamp to the first rAF showing the change.
 async function latency(page, t, kind) {
   const target = kind === 'dpad'
     ? await centreOf(page, '.tc-dpad .tc-btn:nth-child(2)')

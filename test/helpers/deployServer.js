@@ -1,25 +1,4 @@
-/*
- * A static server for dist/ that behaves like the Cloudflare asset host the
- * deploy build ships to, closely enough for boot timing to mean something.
- *
- * `vite preview` is the wrong thing to time: it ignores deploy/_headers, so a
- * "warm cache" run there measures sirv's caching rules, not ours. This one:
- *
- *   - applies the `_headers` file in the served dir (path globs ending in `*`,
- *     every matching block adds its headers, the same rule Cloudflare uses)
- *   - compresses text with brotli the way Cloudflare does for text content
- *     types, and leaves PNG/WOFF2/OGG/PDF alone
- *   - answers If-None-Match with 304, so a revalidated request costs one round
- *     trip and no body, as it does in production
- *   - answers /api/* with 503, which account.js reads as "offline, stay a guest"
- *   - speaks HTTP/2 over TLS (a throwaway self-signed cert from openssl), because
- *     Cloudflare does. Over HTTP/1.1 Chrome opens six connections per host,
- *     and on a 560 ms round trip the ~60 small PNGs behind the first frame
- *     queue for seconds -- a cost the real site never pays. Callers need
- *     `ignoreHTTPSErrors: true` on the browser context.
- *
- * Used only by the opt-in boot-network spec (PERF=1).
- */
+// Static dist/ server close to the Cloudflare asset host (used by PERF=1 specs): applies _headers globs, brotli for text, 304 on If-None-Match, 503 for /api/*, and HTTP/2 over TLS (HTTP/1.1's six connections distort boot timing). Callers need ignoreHTTPSErrors.
 import { createSecureServer } from 'node:http2'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -51,12 +30,7 @@ function parseHeaders(dir) {
 }
 const matches = (pattern, path) => pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern
 
-/*
- * `intercept(request)`, optional: a fetch-style handler that sees every
- * request first and returns a Response, or null to fall through to the
- * static files. 166-vanilla-dev passes worker/dev/vanilla.js through it, the
- * way wrangler.toml's run_worker_first puts the Worker in front of /v/*.
- */
+// `intercept(request)` sees every request first; return null to fall through (like run_worker_first in wrangler.toml).
 export function startDeployServer(dir, port, { intercept } = {}) {
   const rules = parseHeaders(dir)
   const cache = new Map()
@@ -104,11 +78,7 @@ export function startDeployServer(dir, port, { intercept } = {}) {
     const headers = { 'content-type': TYPES[ext] || 'application/octet-stream', etag: entry.etag,
       'cache-control': 'public, max-age=0, must-revalidate' }
     for (const r of rules) if (matches(r.pattern, url.pathname)) for (const [k, v] of r.headers) headers[k.toLowerCase()] = v
-    /* `server.ageSeconds`: pretend every response has sat in a shared cache
-     * this long. 150-boot-network sets a day to stand in for "the visitor
-     * comes back tomorrow": the browser stores each entry already that old,
-     * so max-age=86400 entries are stale on the next visit and year-long
-     * immutable ones are not, which is what a real day does to the cache. */
+    // Pretend every response is this old in cache (150-boot-network uses a day).
     if (server.ageSeconds) headers.age = String(server.ageSeconds)
     if (req.headers['if-none-match'] === entry.etag) { res.writeHead(304, headers); return res.end() }
     const useBr = entry.br && /\bbr\b/.test(req.headers['accept-encoding'] || '')
@@ -118,13 +88,7 @@ export function startDeployServer(dir, port, { intercept } = {}) {
     res.writeHead(200, headers)
     res.end(req.method === 'HEAD' ? undefined : body)
   })
-  /*
-   * The certificate's SPKI pin, for `--ignore-certificate-errors-spki-list`.
-   * `ignoreHTTPSErrors` alone gets the page to load, but Chrome does not WRITE
-   * a response served under a certificate error to its HTTP cache, so every
-   * "warm" visit over it is really a cold one with a warm connection. A
-   * browser launched with this pin treats the cert as valid, and caches.
-   */
+  // SPKI pin for --ignore-certificate-errors-spki-list: Chrome does not cache responses served under a cert error.
   server.ageSeconds = 0
   server.spki = createHash('sha256')
     .update(new X509Certificate(tls.cert).publicKey.export({ type: 'spki', format: 'der' }))

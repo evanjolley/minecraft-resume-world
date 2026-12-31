@@ -1,12 +1,4 @@
-/*
- * THE DEPLOY GATE TAKES THE NEW FREE TEXTURE SOURCE AND STILL REFUSES VANILLA.
- *
- * scripts/check-deploy-assets.mjs is the last thing between a build and a
- * public site, and it reads `.source` markers. The public texture set became
- * `refi` (REFI over Pixel Perfection CE) on 2026-12-30, so the allow-list grew
- * by one; this proves it grew by exactly one. Fixture dist/ directories, no
- * browser and no build: the check is a node script and is tested as one.
- */
+// scripts/check-deploy-assets.mjs allows the refi texture source and still refuses vanilla; fixture dist/ dirs, no browser.
 import { test, expect } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'

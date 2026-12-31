@@ -4,34 +4,9 @@ import {
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * The held item: a tool, an ingot or a block in the hand, in both views.
- *
- * WHY THE INTERESTING ASSERTIONS ARE ARITHMETIC AND NOT SCREENSHOTS. A
- * screenshot can tell you a sword is drawn. It cannot tell you the sword is
- * drawn where Minecraft draws it, and "looks about right" is exactly how this
- * repo twice ended up with something mounted end-for-end -- Babylon is
- * left-handed, Minecraft's model files are Y-down, and a pose that is half a
- * turn wrong on a cube is invisible.
- *
- * So the two `matches the Minecraft chain` tests below recompute Minecraft's
- * own transform chain from scratch, in plain right-handed arithmetic with no
- * Babylon in sight, and compare it against the world matrix the engine
- * actually built. Every corner of the item, both faces. If those agree, the
- * item is where Minecraft puts it, whatever the screenshot looks like.
- *
- * The screenshots are still taken. They are evidence for the things no number
- * here checks -- that the alpha cut-out is clean, that the extruded rim reads
- * as thickness when the item turns -- and they live in test/screenshots.
- */
+// Held item. The key tests recompute Minecraft's transform chain in plain right-handed maths and compare it with the engine's world matrix, since a half-turn error is invisible in a screenshot.
 
-/* ---------------- Minecraft's maths, reimplemented ---------------- */
-
-/*
- * Right-handed, column vectors, camera looking down -Z. Deliberately NOT the
- * engine's conventions: the whole value of this check is that it shares no
- * code and no handedness assumption with the thing it is checking.
- */
+// Right-handed, column vectors, camera down -Z: deliberately not the engine's conventions.
 const d = (x) => (x * Math.PI) / 180
 const mul = (A, B) => A.map((r) => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]))
 const app = (M, v) => [0, 1, 2].map(i => M[i][0] * v[0] + M[i][1] * v[1] + M[i][2] * v[2])
@@ -39,31 +14,14 @@ const Rx = (a) => [[1, 0, 0], [0, Math.cos(d(a)), -Math.sin(d(a))], [0, Math.sin
 const Ry = (a) => [[Math.cos(d(a)), 0, Math.sin(d(a))], [0, 1, 0], [-Math.sin(d(a)), 0, Math.cos(d(a))]]
 const Rz = (a) => [[Math.cos(d(a)), -Math.sin(d(a)), 0], [Math.sin(d(a)), Math.cos(d(a)), 0], [0, 0, 1]]
 
-/** ItemTransform.apply: rotationXYZ is JOML's Rx * Ry * Rz. */
 const display = ({ rotation: [rx, ry, rz] }) => mul(Rx(rx), mul(Ry(ry), Rz(rz)))
 
-/*
- * Every corner of the extruded slab, in Minecraft's item-model space centred on
- * the origin: 16 units across and 16 tall, and one unit (7.5 to 8.5) deep.
- * Both z values are included on purpose -- they are what proves the mesh has
- * real thickness rather than being a flat quad that happens to sit in the right
- * plane.
- */
 const CORNERS = []
 for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-1 / 32, 1 / 32]) CORNERS.push([x, y, z])
 
-/** The same corners in the engine's frame: it mirrors Minecraft's Z. */
 const MESH_CORNERS = CORNERS.map(([x, y, z]) => [x, y, -z])
 
-/**
- * ItemInHandRenderer, first person, at rest, projected to screen coordinates.
- *
- *   applyItemArmTransform    translate(0.56, -0.52, -0.72)
- *   applyItemArmAttackTransform  identity at swingProgress 0 -- rotateY(45)
- *                            and the trailing rotateY(-45) cancel
- *   ItemTransform.apply      translate(t/16), rotationXYZ(r), scale(s),
- *                            translate(-0.5) [baked into the geometry]
- */
+// ItemInHandRenderer first person at rest: translate(0.56, -0.52, -0.72), then ItemTransform.apply.
 function mcFirstPerson(v, disp) {
   let p = app(display(disp), v.map(c => c * disp.scale))
   p = [p[0] + disp.translation[0] / 16 + 0.56,
@@ -72,16 +30,7 @@ function mcFirstPerson(v, disp) {
   return [p[0] / -p[2], p[1] / -p[2]]
 }
 
-/**
- * ItemInHandLayer, third person, in the arm pivot's own frame.
- *
- *   translateToHand          leaves the stack at the SHOULDER
- *   rotateX(-90) rotateY(180) translate(1/16, 0.125, -0.625)
- *   ItemTransform.apply      as above
- *
- * then converted into playerModel.js's frame, which is Minecraft's reflected
- * through the origin at 16 model units to the block: x, y, z all negate.
- */
+// ItemInHandLayer third person, converted to playerModel.js's frame (x, y, z negated).
 function mcThirdPerson(v, disp) {
   let p = app(display(disp), v.map(c => c * disp.scale))
   p = [p[0] + disp.translation[0] / 16 + 1 / 16,
@@ -93,13 +42,10 @@ function mcThirdPerson(v, disp) {
 
 /* Verbatim from the vanilla model files. See DISPLAY in src/itemModel.js. */
 const GENERATED_FIRST = { rotation: [0, -90, 25], translation: [1.13, 3.2, 1.13], scale: 0.68 }
-const HANDHELD_FIRST = GENERATED_FIRST   // handheld.json repeats it unchanged
+const HANDHELD_FIRST = GENERATED_FIRST
 const GENERATED_THIRD = { rotation: [0, 0, 0], translation: [0, 3, 1], scale: 0.55 }
 const HANDHELD_THIRD = { rotation: [0, -90, 55], translation: [0, 4, 0.5], scale: 0.85 }
 
-/* ---------------- driving the world ---------------- */
-
-/** Put one item in the selected slot and wait for its geometry to land. */
 async function hold(page, key) {
   await page.evaluate((k) => {
     const g = window.game
@@ -108,19 +54,12 @@ async function hold(page, key) {
     g.inventory.select(0)
     g.inventory.emitChange()
   }, key)
-  /*
-   * The equip dip (heldItem.js, ItemInHandRenderer.tick) lowers the old item,
-   * swaps at the bottom and raises the new one, about seven ticks in all. Until
-   * it is back up the viewmodel sits up to 0.6 lower than the resting chain
-   * this file measures against, so wait for the swap AND the rise to finish.
-   */
+  // The equip dip (about seven ticks) lowers the viewmodel up to 0.6, so wait for it to finish.
   await page.waitForFunction(() => {
     const e = window.game.held.equip
     const slot = window.game.inventory.slots[window.game.inventory.selected]
     return e.shownId === (slot?.id ?? null) && e.progress <= 1e-6
   }, null, { timeout: 10_000, polling: 20 })
-  // The FIRST time any sprite is held its pixels are still being fetched, so
-  // this waits on the meshes rather than on a fixed number of ticks.
   await page.waitForFunction(() => {
     const g = window.game
     return g.held.mode !== 'item' || g.held.item.getTotalVertices() > 0
@@ -129,7 +68,6 @@ async function hold(page, key) {
   await waitFrames(page, 3)
 }
 
-/** Which of the three first-person meshes is actually being drawn. */
 const drawn = (page) => page.evaluate(() => {
   const h = window.game.held
   return {
@@ -138,19 +76,12 @@ const drawn = (page) => page.evaluate(() => {
   }
 })
 
-/*
- * The same question for the third-person fist, asked WITHOUT walking the
- * ancestors. In first person perspective.js disables the whole player model, so
- * isEnabled() would answer false for both meshes whatever is selected -- which
- * is correct behaviour and the wrong question. This asks only which of the two
- * the hotbar picked.
- */
+// Does not walk ancestors: perspective.js disables the whole player model in first person.
 const handDrawn = (page) => page.evaluate(() => {
   const h = window.game.perspective.hand
   return { block: h.block.isEnabled(false), item: h.item.isEnabled(false), mode: h.mode }
 })
 
-/** Project a mesh's corners through the camera, exactly as the GPU will. */
 const projectFirstPerson = (page, corners) => page.evaluate((cs) => {
   const mesh = window.game.held.item
   mesh.computeWorldMatrix(true)
@@ -163,7 +94,6 @@ const projectFirstPerson = (page, corners) => page.evaluate((cs) => {
   })
 }, corners)
 
-/** The same corners in the right arm pivot's frame, in model units. */
 const inArmPivot = (page, corners) => page.evaluate((cs) => {
   const mesh = window.game.perspective.hand.item
   const pivot = window.game.perspective.model.parts.armRight.pivot
@@ -177,7 +107,6 @@ const inArmPivot = (page, corners) => page.evaluate((cs) => {
   ])
 }, corners)
 
-/** Cycle F5 to a given perspective mode and let the render catch up. */
 async function perspective(page, want) {
   for (let i = 0; i < 3 && await page.evaluate(() => window.game.perspective.mode) !== want; i++) {
     await page.keyboard.press('F5')
@@ -187,14 +116,10 @@ async function perspective(page, want) {
   expect(await page.evaluate(() => window.game.perspective.mode)).toBe(want)
 }
 
-/* ---------------- the tests ---------------- */
-
 test.describe('the held item', () => {
   test('a non-block item gets a mesh, and the block cube is not drawn', async ({ page }) => {
     await hold(page, 'diamond_axe')
     expect(await drawn(page)).toEqual({ block: false, item: true, arm: false, mode: 'item' })
-    // A flat quad would be four vertices. Extrusion means the front and back
-    // faces plus a rim quad on every exposed pixel edge.
     expect(await page.evaluate(() => window.game.held.item.getTotalVertices()))
       .toBeGreaterThan(100)
   })
@@ -210,8 +135,6 @@ test.describe('the held item', () => {
     await hold(page, null)
     expect(await drawn(page)).toEqual({ block: false, item: false, arm: true, mode: 'empty' })
 
-    // Back to a tool, because the bug this replaces was exactly a two-state
-    // boolean collapsing "not a block" onto "empty hand".
     await hold(page, 'iron_ingot')
     expect(await drawn(page)).toEqual({ block: false, item: true, arm: false, mode: 'item' })
   })
@@ -221,7 +144,6 @@ test.describe('the held item', () => {
     await hold(page, 'iron_ingot')
     const before = await page.evaluate(() => ({ ...window.game.itemModelStats }))
 
-    // Hold the axe again, then sit through 30 frames of it being drawn.
     await hold(page, 'diamond_axe')
     await waitFrames(page, 30)
     const after = await page.evaluate(() => ({ ...window.game.itemModelStats }))
@@ -229,7 +151,6 @@ test.describe('the held item', () => {
     expect(after.builds, 'a cached sprite must not be extruded again').toBe(before.builds)
     expect(after.hits).toBeGreaterThan(before.hits)
 
-    // And a sprite never held before is built exactly once.
     await hold(page, 'stick')
     await waitFrames(page, 10)
     expect(await page.evaluate(() => window.game.itemModelStats.builds)).toBe(before.builds + 1)
@@ -263,12 +184,7 @@ test.describe('the held item', () => {
     }
   })
 
-  /*
-   * The failure mode worth a test of its own: handheld and generated share
-   * firstperson_righthand verbatim, so in first person a sword really IS held
-   * like an ingot. They part company in third person, and if they ever stop
-   * doing that it means the model parent stopped being read.
-   */
+  // handheld and generated share firstperson_righthand; they differ only in third person.
   test('a sword is held along the blade and an ingot is not', async ({ page }) => {
     await hold(page, 'diamond_sword')
     const sword = await inArmPivot(page, MESH_CORNERS)
@@ -276,9 +192,6 @@ test.describe('the held item', () => {
     const ingot = await inArmPivot(page, MESH_CORNERS)
     expect(sword).not.toEqual(ingot)
 
-    // The ingot lies flat across the fist: its 16-unit span runs along the
-    // pivot's x and z, and it is thin in y. The sword is turned out of that
-    // plane by handheld's -90 yaw and 55 roll, so its span reaches down y.
     const spread = (pts, axis) => Math.max(...pts.map(p => p[axis])) - Math.min(...pts.map(p => p[axis]))
     expect(spread(ingot, 1), 'a generated item is flat in the fist').toBeLessThan(1)
     expect(spread(sword, 1), 'a handheld item stands out of that plane').toBeGreaterThan(8)
@@ -293,13 +206,7 @@ test.describe('the held item', () => {
     expect(await handDrawn(page)).toEqual({ block: false, item: false, mode: 'empty' })
   })
 
-  /*
-   * gamemode.js snapshots `[held.mesh, ...held.mesh.getChildMeshes()]` ONCE at
-   * install and drives isVisible on the result, so a mesh created later would
-   * stay visible to a spectator forever. That is the reason heldItem.js keeps
-   * ONE item mesh and swaps its geometry instead of making one per item type,
-   * and this is the test that says so out loud.
-   */
+  // gamemode.js snapshots the held meshes once at install, so heldItem.js must reuse one mesh.
   test('a spectator holding a tool is invisible', async ({ page }) => {
     await hold(page, 'diamond_axe')
     await useGamemode(page, 'spectator')
@@ -317,8 +224,6 @@ test.describe('the held item', () => {
       await hold(page, 'diamond_axe')
       await shot(page, 'held-tool-first-person')
 
-      // Mid-swing. The rim quads are only visible while the item turns, which
-      // is the frame worth keeping.
       await page.mouse.down({ button: 'left' })
       await page.waitForTimeout(120)
       await shot(page, 'held-tool-swinging')

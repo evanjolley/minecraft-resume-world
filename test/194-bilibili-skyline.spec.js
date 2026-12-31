@@ -1,21 +1,8 @@
 import { test, expect } from './fixtures.js'
 import { waitTicks, teleport } from './helpers/world.js'
 
-/*
- * bilibili: the Bund view across the Huangpu (docs/pois/bilibili-additions.md).
- *
- *   - Pearl, Jin Mao, SWFC and the Shanghai Tower stand across the river in
- *     the real left-to-right order seen from the promenade looking east
- *     (north to south), each due-ish east of it.
- *   - Each is a real 3D volume (solid at mid height across both x and z),
- *     and each has light in it for the night.
- *   - The Great Wall stands to the north-west of the arrival, well off the
- *     skyline's sightline.
- *   - The plot builds within its time budget, and a cold load on the chart
- *     top (where a resumed session can put a visitor) meshes the towers.
- *
- * Compass: +x is WEST, -z is NORTH (src/debugScreen.js).
- */
+// bilibili Bund view (docs/pois/bilibili-additions.md): four towers in real order across the river, solid and lit; the Great Wall north-west of the arrival.
+// Compass: +x is WEST, -z is NORTH (src/debugScreen.js).
 async function patch(page) {
   return page.evaluate(async () => {
     const { POI_BY_ID } = await window.__src('poi.js')
@@ -31,7 +18,6 @@ async function patch(page) {
   })
 }
 
-/** Block key at plot-local x, y, z in the generated patch. */
 const keyAt = (page, x, y, z) => page.evaluate(async ([x, y, z]) => {
   const { POI_BY_ID, poiGeometry, POI_GROUND_Y } = await window.__src('poi.js')
   const g = poiGeometry(POI_BY_ID.bilibili)
@@ -46,10 +32,9 @@ test.describe('bilibili: the skyline and the wall', () => {
     test.setTimeout(120_000)
     const p = await patch(page)
     const { towers: T, prom, river } = p
-    // order, north to south = left to right looking east
+    // north to south = left to right looking east
     const order = ['pearl', 'jinmao', 'swfc', 'shanghai']
     for (let i = 1; i < order.length; i++) expect(T[order[i]].z, `${order[i]} south of ${order[i - 1]}`).toBeGreaterThan(T[order[i - 1]].z)
-    // bearing from the Bund spot: across the river to the east (low x), within 50 degrees of due east
     const b = p.places['the-bund']
     for (const id of order) {
       const t = T[id]
@@ -57,7 +42,6 @@ test.describe('bilibili: the skyline and the wall', () => {
       const ang = Math.atan2(t.z - b.z, b.x - t.x) * 180 / Math.PI
       expect(Math.abs(ang), `${id} bearing off due east`).toBeLessThan(50)
     }
-    // real 3D: at a third of its height each tower is solid at least 5 cells across in x AND z
     for (const id of order) {
       const t = T[id]
       const y = id === 'pearl' ? 14 : Math.round(t.h / 3)
@@ -68,12 +52,10 @@ test.describe('bilibili: the skyline and the wall', () => {
       }
       expect(nx, `${id} depth in x`).toBeGreaterThanOrEqual(5)
       expect(nz, `${id} depth in z`).toBeGreaterThanOrEqual(5)
-      // its top course (the Shanghai Tower's open crown is a ring, so look across it)
       let top = 0
       for (let d = -8; d <= 8; d++) if ((await keyAt(page, t.x + d, t.h - 1, t.z)) !== 'air' || (await keyAt(page, t.x, t.h - 1, t.z + d)) !== 'air') top++
       expect(top, `${id} reaches its height ${t.h}`).toBeGreaterThan(0)
     }
-    // lit at night: lights inside each tower's footprint
     const lit = await page.evaluate(async ([T]) => {
       const { POI_BY_ID, poiGeometry, POI_GROUND_Y } = await window.__src('poi.js')
       const g = poiGeometry(POI_BY_ID.bilibili)
@@ -90,7 +72,6 @@ test.describe('bilibili: the skyline and the wall', () => {
       return out
     }, [T])
     for (const id of order) expect(lit[id], `${id} has night lights`).toBeGreaterThan(0)
-    // the Great Wall: stone brick crenellations on the NW of the arrival, far off the skyline bearing
     const wallZ = 34
     const found = await page.evaluate(async ([z]) => {
       const sky = await window.__src('builds/poi/bilibili-skyline.js')
@@ -111,15 +92,7 @@ test.describe('bilibili: the skyline and the wall', () => {
     expect(p.ms, 'the plot builds within budget').toBeLessThan(1500)
   })
 
-  /*
-   * POP-IN. noa adds a chunk when (di^2 + dj^2 + dk^2) <= 16 in chunk units
-   * (main.js chunkAddDistance [4, 3], a clipped sphere), so tall parts far
-   * off load later than the ground. From the arrival and the promenade every
-   * tower must be meshed. From the chart top (where a resumed session can
-   * put a visitor) the towers are 4 chunks off: their upper chunks are past
-   * the sphere and load on the walk east. That is logged, not asserted; see
-   * docs/pois/bilibili.md "Load radius".
-   */
+  // noa adds a chunk when di^2 + dj^2 + dk^2 <= 16 (main.js chunkAddDistance [4, 3]); from the chart top the tower tops load on the walk east. See docs/pois/bilibili.md "Load radius".
   test('the skyline is meshed from the arrival and the promenade on a cold load', async ({ page }) => {
     test.setTimeout(150_000)
     const res = await page.evaluate(() => window.game.travel.teleportToPoi('bilibili'))
@@ -153,20 +126,13 @@ test.describe('bilibili: the skyline and the wall', () => {
       await waitTicks(page, 10)
       await expect.poll(missing, { timeout: 30_000, message: `tower chunks meshed from the ${at}` }).toEqual([])
     }
-    // fresh page, straight to the chart top: what a resumed session sees first
     await page.evaluate(() => window.game.travel.teleportToPoi('bilibili'))
     await teleport(page, ...pts.chartTop)
     await waitTicks(page, 60)
     console.log(`[bilibili] from the chart top, not yet meshed: ${JSON.stringify(await missing())}`)
   })
 
-  /*
-   * SAVED POSITIONS: the plot grew symmetrically about the old 90 x 80 set,
-   * so an old block keeps its world coordinate. Under the old geometry
-   * (poiGeometry centres the plot on the slot) local (lx, lz) was world
-   * (lx - 45 + cx, lz - 40). The chart top's lamp and the studio painting's
-   * lanterns must still be there.
-   */
+  // Old geometry: local (lx, lz) was world (lx - 45 + cx, lz - 40). Old saved blocks must still be there.
   test('the old set keeps its world coordinates', async ({ page }) => {
     await patch(page)
     const got = await page.evaluate(async () => {
@@ -175,7 +141,7 @@ test.describe('bilibili: the skyline and the wall', () => {
       const w = window.__biliPatch
       const cx = Math.floor(g.sizeX / 2) - g.originX
       const at = (lx, ly, lz) => {
-        const wx = lx - 45 + cx, wz = lz - 40                       // the OLD world coordinate
+        const wx = lx - 45 + cx, wz = lz - 40
         const col = w.cols[(wz + g.originZ) * w.width + wx + g.originX]
         return w.palette[col[POI_GROUND_Y + ly - w.yMin]]
       }
@@ -184,13 +150,7 @@ test.describe('bilibili: the skyline and the wall', () => {
     expect(got).toEqual({ chartTop: 'sea_lantern', studioLamp: 'sea_lantern', plaque: 'pink_concrete' })
   })
 
-  /*
-   * THE WALL IS WALKABLE: a breadth-first walk over standing spots, half a
-   * block at a time, from each watchtower to the next. A spot is (x, z, h)
-   * with h in half blocks: a full block under an even h, a slab under an
-   * odd one, and two clear courses over the head. Up at most half a block a
-   * step (what the player takes without a jump, spec 190), down up to three.
-   */
+  // h in half blocks; up at most half a block a step (spec 190), down up to three.
   test('the Great Wall walks from tower to tower without a jump', async ({ page }) => {
     test.setTimeout(120_000)
     await patch(page)
@@ -228,7 +188,7 @@ test.describe('bilibili: the skyline and the wall', () => {
               if (!stands(nx, nz, nh)) continue
               const k = [nx, nz, nh].join()
               if (!seen.has(k)) { seen.add(k); q.push([nx, nz, nh]) }
-              break                                                    // the highest spot you would land on
+              break
             }
           }
         }

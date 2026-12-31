@@ -31,7 +31,7 @@ test.describe('inventory model', () => {
   test('add() reports what would not fit once all 36 slots are full', async ({ page }) => {
     const left = await page.evaluate(() => {
       const inv = window.game.inventory
-      inv.add(2, 36 * 64)      // fills every slot to the brim
+      inv.add(2, 36 * 64)
       return inv.add(2, 10)
     })
     expect(left).toBe(10)
@@ -99,14 +99,12 @@ test.describe('inventory screen', () => {
   })
 
   test('a real right-click on a slot cell splits the stack', async ({ page }) => {
-    // The model is covered above; this covers the WIRING -- that cell N in the
-    // DOM maps to slot N, which is where a 9/27 off-by-one would show up.
+    // Cell N in the DOM maps to slot N.
     await add(page, ID.dirt, 8)
     await page.keyboard.press('KeyE')
     await expect(page.locator('#inventory')).toBeVisible()
 
-    // Slots 0-8 are the hotbar row, appended after the 27 grid cells, so the
-    // hotbar's first cell is the 28th `.slot` in document order.
+    // Hotbar cells are appended after the 27 grid cells.
     await page.locator('#inv-panel .slot').nth(27).click({ button: 'right' })
 
     expect(await carried(page)).toEqual([ID.dirt, 4])
@@ -114,8 +112,7 @@ test.describe('inventory screen', () => {
   })
 
   test('the inventory screen renders its slots, counts and character', async ({ page }) => {
-    // Visual. Icon geometry is CSS-transformed cubes -- nothing meaningful to
-    // assert numerically without restating blockIcon.js.
+    // Visual: icons are CSS-transformed cubes.
     await add(page, ID.planks, 64)
     await add(page, ID.cobblestone, 17)
     await add(page, ID.dirt, 3)
@@ -126,20 +123,7 @@ test.describe('inventory screen', () => {
   })
 })
 
-/* ------------------------------------------------------------------ *
- * Shift-click (quick move)
- *
- * These assert Minecraft's ACTUAL rules, read out of
- * AbstractContainerMenu.moveItemStackTo / doClick and the two quickMoveStack
- * overrides, not the wiki's summary of them -- the wiki is wrong about the
- * crafting table, about which direction the result slot fills, and about what
- * happens to a result that only partly fits. Each of those has a test below.
- *
- * Every one of them clicks for real: Shift held on the keyboard and a real
- * mouse click on a real cell. A synthetic mousedown would pass even if the
- * listener were wired to the wrong cell, or not wired at all, which is
- * exactly the class of bug this suite has been bitten by before.
- * ------------------------------------------------------------------ */
+// Shift-click asserts vanilla AbstractContainerMenu.moveItemStackTo / doClick and the quickMoveStack overrides, not the wiki (wrong on several cases). Real Shift plus real clicks, since a synthetic mousedown passes when unwired.
 
 const nulls = (n) => new Array(n).fill(null)
 
@@ -161,14 +145,7 @@ const openInventory = async (page) => {
   await expect(page.locator('#inventory')).toBeVisible()
 }
 
-/*
- * The DOM cell for one of the player's 36.
- *
- * `.gui-slot-main` cells are appended grid-first (slots 9-35) and then the
- * hotbar (slots 0-8) -- which is the same order Minecraft's menu adds them
- * in, so this arithmetic and the container mapping inventory.js documents are
- * one fact written twice. That is the point: if either drifts, these fail.
- */
+// Grid cells (9-35) then hotbar (0-8), the vanilla menu order.
 const mainCell = (page, panel, slot) =>
   page.locator(`${panel} .gui-slot-main`).nth(slot < 9 ? 27 + slot : slot - 9)
 
@@ -187,12 +164,7 @@ const shiftClick = async (page, cell, button = 'left') => {
 }
 
 test.describe('shift-click', () => {
-  /*
-   * resetWorld empties inv.slots but not the armor, offhand or crafting
-   * containers -- it predates all three. A helmet left on the player would
-   * follow the suite into 08-death and quietly soften the fall damage there,
-   * which reads as a physics bug three files away.
-   */
+  // resetWorld does not clear armor, offhand or crafting; a leftover helmet would soften 08-death fall damage.
   test.afterEach(async ({ page }) => {
     await page.evaluate(() => {
       const inv = window.game.inventory
@@ -204,10 +176,7 @@ test.describe('shift-click', () => {
   })
 
   test('the hotbar goes to the top of the grid and the grid comes back to the hotbar', async ({ page }) => {
-    // InventoryMenu sends a hotbar slot to containers 9-36 and a grid slot to
-    // 36-45, both forwards. Container 9 IS inventory slot 9 -- the top-left
-    // cell -- while container 36 is inventory slot 0. Getting that pair right
-    // is the whole slot-mapping problem in one test.
+    // Hotbar goes to containers 9-36, grid to 36-45. Container 9 is slot 9; container 36 is slot 0.
     await setSlots(page, [[0, ID.dirt, 12]])
     await openInventory(page)
 
@@ -223,11 +192,7 @@ test.describe('shift-click', () => {
   })
 
   test('a partial stack is topped up before any empty slot is used', async ({ page }) => {
-    // moveItemStackTo's two passes. Slot 9 is empty and comes FIRST in the
-    // range; slot 20 holds a compatible stack and comes later. Vanilla fills
-    // slot 20 to 64 and only then puts the remainder in slot 9. A one-pass
-    // implementation would put all 40 in slot 9 and look fine until you
-    // noticed your dirt had stopped stacking.
+    // Two passes: fill compatible stacks first, then empty slots.
     await setSlots(page, [[0, ID.dirt, 40], [20, ID.dirt, 30]])
     await openInventory(page)
 
@@ -257,9 +222,7 @@ test.describe('shift-click', () => {
   })
 
   test('shift-clicking never touches the stack on the pointer', async ({ page }) => {
-    // doClick branches on the click TYPE before it looks at anything else, so
-    // the QUICK_MOVE path never reads or writes the carried stack. Left-click
-    // in the same place would have swapped the two.
+    // QUICK_MOVE never touches the carried stack.
     await page.evaluate((cobble) => {
       const inv = window.game.inventory
       inv.slots.fill(null)
@@ -301,10 +264,7 @@ test.describe('shift-click', () => {
   })
 
   test('boots go to the boots slot, which is the far end of the armor column', async ({ page }) => {
-    // Vanilla picks the slot with `8 - equipmentslot.getIndex()`, and the
-    // EquipmentSlot indices run FEET 0 .. HEAD 3 -- so it counts backwards.
-    // Translating that to this file's helmet-first ARMOR_SLOTS is precisely
-    // where boots end up on your head.
+    // Vanilla slot is 8 - EquipmentSlot index (FEET 0 .. HEAD 3), counted backwards.
     const boots = await itemId(page, 'diamond_boots')
     await setSlots(page, [[0, boots, 1]])
     await openInventory(page)

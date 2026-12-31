@@ -1,13 +1,4 @@
-/*
- * NIGHT LIGHT: at midnight the hub and every POI's spawn view and main
- * interiors are lit by blocks, not left to the sky. For each view in
- * helpers/nightViews.js it reads block light (window.blockLight) over the
- * air round the camera, and for spawn views it also counts lit pixels.
- * Shots for a person to look at: test/99-night-shots.spec.js.
- *
- * Thresholds sit under what the 2026-12-30 night pass measured, so a lamp
- * removed or a room left black fails here first.
- */
+// Night light: at midnight the hub and POI views are lit by blocks (helpers/nightViews.js). Thresholds sit under the 2026-12-30 night pass measurements. Shots: 99-night-shots.
 import { test, expect } from './fixtures.js'
 import { waitTicks, waitFrames, look, leaveWorld, worldSettled } from './helpers/world.js'
 import { NIGHT_VIEWS, toPoiWorld } from './helpers/nightViews.js'
@@ -42,7 +33,6 @@ async function place(page, [x, y, z], heading, pitch) {
   await worldSettled(page, 60_000)
 }
 
-/** Share of air voxels near the feet with block light >= 4. */
 const litAir = (page, [x, y, z]) => page.evaluate(([x, y, z]) => {
   const noa = window.noa, bl = window.blockLight
   const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z)

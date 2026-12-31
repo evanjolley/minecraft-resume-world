@@ -2,12 +2,7 @@ import { test, expect } from './fixtures.js'
 import { chatCommand, waitTicks, leaveWorld } from './helpers/world.js'
 import { POIS } from '../src/poi.js'
 
-/*
- * A command typed without its arguments (src/chat.js `args`). Vanilla's
- * Brigadier answers with the red two-line parse failure; this world adds the
- * usage line from the same argument list autocomplete reads, and for a closed
- * set like /tp's places, every option as a line you can click.
- */
+// A command typed without arguments (src/chat.js `args`): Brigadier's two-line parse failure plus a usage line, with clickable options for closed sets.
 
 const REFUSED = 'Unknown or incomplete command, see below for error'
 const kinds = (lines, k) => lines.filter(l => l.kind === k).map(l => l.text)

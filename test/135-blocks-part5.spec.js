@@ -3,13 +3,7 @@ import {
   waitTicks, teleport, useGamemode, doubleTapFly, getBlock, ID, look, HEADING,
 } from './helpers/world.js'
 
-/*
- * BLOCKS PART 5 (docs/fidelity/CHECKLIST.md, Blocks): farmland and the hoe,
- * the crop and sugar cane survival rules, the full door hinge rule, pressed
- * buttons and plates, fence gates in walls and fences joining gates, rail
- * shapes, glazed terracotta facing and the cube-family face audit.
- * Ids duplicated on purpose so a renumber fails here loudly.
- */
+// Blocks part 5 (docs/fidelity/CHECKLIST.md): farmland, crop and cane survival, door hinges, buttons and plates, gates, rails, glazed terracotta, cube face audit. Ids duplicated so a renumber fails.
 const FARMLAND = 4894
 const WHEAT = 4865
 const SUGAR_CANE = 4893
@@ -63,7 +57,6 @@ const hoe = (page, x, y, z, held = 'wooden_hoe') => page.evaluate(async ([a, b, 
   return useHoe(window.noa, window.noa.getBlock(a, b, c), [a, b, c], h, [0, 1, 0])
 }, [x, y, z, held])
 const boxes = (page, id) => page.evaluate((i) => window.game.shapes.shapeBoxesFor(i) ?? null, id)
-/** The drawn model's boxes (x0..z1 only), for shapes that do not collide. */
 const model = (page, id) => page.evaluate(async (i) => {
   const { BLOCK_BY_ID } = await window.__src('blocks.js')
   const { SHAPE_BOXES } = await window.__src('blockMeshes.js')
@@ -79,7 +72,6 @@ test('a hoe tills grass and dirt into farmland; crops need farmland; cane needs 
   expect(await keyAt(page, CX, PY, CZ)).toBe('farmland')
   // farmland.json: 15 px tall, and the player stands on it at that height.
   expect(await boxes(page, FARMLAND)).toEqual([[0, 0, 0, 1, 15 / 16, 1]])
-  // Not with a block on top.
   await put(page, ID.dirt, CX + 1, PY, CZ)
   await put(page, ID.stone, CX + 1, y, CZ)
   expect(await hoe(page, CX + 1, PY, CZ)).toBe(false)
@@ -116,7 +108,6 @@ test('door hinge follows DoorBlock.getHinge: solid sides, neighbouring doors, th
   await put(page, ID.stone, CX + 1, y + 1, CZ)
   await put(page, OAK_DOOR, CX, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('oak_door_south_right_lower')
-  // Solid on the left (east, -x) keeps it left.
   await put(page, ID.stone, CX - 4, y, CZ)
   await put(page, OAK_DOOR, CX - 3, y, CZ)
   expect(await keyAt(page, CX - 3, y, CZ)).toBe('oak_door_south_left_lower')
@@ -152,7 +143,6 @@ test('buttons spring back after 30 (wood) / 20 (stone) ticks; plates press under
   expect(stone).toBeGreaterThan(700)
   expect(wood).toBeGreaterThan(stone + 300)
 
-  // Pressure plate: stand on it and it goes down; step off and it comes back.
   await put(page, OAK_PLATE, CX + 3, y, CZ)
   await teleport(page, CX + 3.5, y, CZ + 0.5)
   await page.waitForFunction(([x, yy, z]) => window.noa.getBlock(x, yy, z) !== 3982,
@@ -172,7 +162,6 @@ test('fences join a gate square to them; a gate between walls drops 3 px (in_wal
   // West of the gate (reaching it eastward, square to its south facing): joins.
   await put(page, OAK_FENCE, CX + 1, y, CZ)
   expect(await keyAt(page, CX + 1, y, CZ)).toBe('oak_fence_4')
-  // South of it (along its facing): does not.
   await put(page, OAK_FENCE, CX, y, CZ + 1)
   expect(await keyAt(page, CX, y, CZ + 1)).toBe('oak_fence')
 
@@ -202,14 +191,7 @@ test('door items are item sprites, and the cube face audit fixes hold', async ({
   })
   expect(info.door).toEqual({ flat: true, texture: 'oak_door', from: 'item' })
   const [cut, chis, quartz, log, furnace] = info.faces
-  /*
-   * Same TEXTURE on both ends, compared by base name. Since the oriented-cube
-   * work (src/cubeFacing.js, test/136) the up face of a cube_column carries a
-   * turned copy, `sandstone_top__obd`, to undo noa's up-face frame -- the
-   * oak_log line below asserts exactly that -- and the down face does not.
-   * The audit fix this guards is "the ends are the top texture, not the
-   * side", which the base names still say.
-   */
+  // Compared by base name: the up face of a cube_column is a turned __obd copy (src/cubeFacing.js, test/136).
   const base = (name) => name.replace(/__[a-z]+$/, '')
   expect(base(cut[2])).toBe(base(cut[3]))
   expect(base(chis[2])).toBe(base(chis[3]))

@@ -3,17 +3,7 @@ import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
 import { createEvanMind } from '../src/evanMind/index.js'
 import { HUB } from '../src/poi.js'
 
-/*
- * THE MIND YIELDS TO THE TOOLS. take_to_place (src/tour.js) walks AI Evan
- * leg by leg and pauses between legs; before the hold, his mind took the
- * legs back in those pauses, read the trip as "player_teleported" and walked
- * him off. Pure checks of the hold on a fake body, then the real tour with
- * the mind running.
- */
-
-/* ------------------------------------------------------------------ *
- * Pure: a fake body on a flat floor
- * ------------------------------------------------------------------ */
+// AI Evan's mind yields to tour tools: take_to_place (src/tour.js) holds the mind between legs so it does not walk him off.
 
 function rig() {
   let now = 0
@@ -48,7 +38,6 @@ test('hold: the mind stops driving, thinking and adopting until released', () =>
   const release = mind.hold('take_to_place')
   expect(mind.held).toBe(true)
   expect(mind.goal.status).toBe('yielded')
-  /* Things that would normally make him react: a far trip, a crowd. */
   visitor[0] = 400
   for (let i = 0; i < 200; i++) expect(tick()).toBeNull()
   visitor[0] = 0.6
@@ -57,9 +46,8 @@ test('hold: the mind stops driving, thinking and adopting until released', () =>
   expect(mind.setGoal({ goal: 'wander_near' })).toBe(false)
 
   release()
-  release() // idempotent
+  release()
   expect(mind.held).toBe(false)
-  /* The first tick back picks a fresh goal, and the trip is not news. */
   tick()
   expect(mind.state.decisions.length).toBe(decisions + 1)
   expect(mind.goal.status).toBe('running')
@@ -80,16 +68,11 @@ test('hold: holds stack, and during() releases on a throw', async () => {
     throw new Error('stuck')
   })).rejects.toThrow('stuck')
   expect(mind.held).toBe(false)
-  /* A linger keeps the hold a little longer. */
   await mind.during('take_to_place', async () => 1, { linger: 150 })
   expect(mind.held).toBe(true)
   await new Promise((r) => setTimeout(r, 250))
   expect(mind.held).toBe(false)
 })
-
-/* ------------------------------------------------------------------ *
- * In the engine: the offline brain's tour, with his mind running
- * ------------------------------------------------------------------ */
 
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
@@ -119,8 +102,6 @@ test('with the mind on, a tour holds it for the whole trip and walk, then hands 
     await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
     await page.waitForTimeout(1000)
 
-    /* The mind on, wandering: left alone it walks him around. Record every
-     * tick whether the mind was held and whether it changed goal. */
     await page.evaluate(() => {
       const { game, noa } = window
       game.evanMind.usePlanner('local')
@@ -135,16 +116,13 @@ test('with the mind on, a tour holds it for the whole trip and walk, then hands 
           if (m.state.decisions.length !== n) window.__lock.decisionsWhileHeld++
         }
         n = m.state.decisions.length
-        /* Follow two blocks behind him, the way the tour spec does. */
         const [x, y, z] = game.EVAN_POS
         const [px, , pz] = noa.ents.getPosition(noa.playerEntity)
         if (Math.hypot(px - x, pz - z) <= 40) noa.ents.setPosition(noa.playerEntity, [x + 1.5, y + 0.2, z + 1.5])
       }, 100)
     })
 
-    /* Count, not presence: the chat log outlives a test in the same worker,
-     * so after 112's tour an old "Here we are" is already on screen and the
-     * wait used to pass before this tour had left the hub. */
+    /* Count arrivals: the chat log outlives a test in the same worker. */
     const arrivals = () => [...document.querySelectorAll('#chat-lines .chat-line')]
       .filter((el) => /Here we are/.test(el.textContent)).length
     const before = await page.evaluate(arrivals)
@@ -163,11 +141,9 @@ test('with the mind on, a tour holds it for the whole trip and walk, then hands 
     expect(r.trip).toMatchObject({ arrived: true, place: 'omaha', walked: true })
     expect(r.lock.heldSeen).toBe(true)
     expect(r.lock.decisionsWhileHeld).toBe(0)
-    /* Still at the stop: the hold lingers while he talks about it. */
     expect(r.held).toBe(true)
     expect(Math.hypot(r.evan[0] - r.feature.x, r.evan[2] - r.feature.z)).toBeLessThan(2.5)
 
-    /* And then the mind has him again, with a fresh goal. */
     await page.waitForFunction(() => !window.game.evanMind.held, null, { timeout: 15_000 })
     await page.waitForFunction(() => window.game.evanMind.goal?.status === 'running', null, { timeout: 5000 })
   } finally {

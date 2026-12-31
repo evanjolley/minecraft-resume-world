@@ -14,9 +14,7 @@ import { handleGoal, goalRequest, checkSchema, GOAL_MODEL, MAX_SUMMARY_BYTES } f
  * to a POI, out of a trap, and onto a new goal when something happens.
  */
 
-/* ------------------------------------------------------------------ *
- * Pure: navigation
- * ------------------------------------------------------------------ */
+// Pure: navigation
 
 function grid(solids = [], { fluids = [], holes = [] } = {}) {
   const S = new Set(solids)
@@ -68,9 +66,7 @@ test('nav: extraCost steers him around the visitor rather than through them', ()
   for (const n of p) expect(n.x === 5 && Math.abs(n.z) <= 1).toBe(false)
 })
 
-/* ------------------------------------------------------------------ *
- * Pure: the goal layer
- * ------------------------------------------------------------------ */
+// Pure: the goal layer
 
 const POIS = [{ id: 'spawn', label: 'spawn' }, { id: 'ch1', label: 'Millard North' }, { id: 'ch2', label: 'Patronus' }]
 const summary = (over = {}) => ({
@@ -159,9 +155,7 @@ test('remote planner sends the chat visitor and ticket, falls back on a 401, and
   expect(sent).toHaveLength(2)
 })
 
-/* ------------------------------------------------------------------ *
- * The Worker handler, upstream mocked
- * ------------------------------------------------------------------ */
+// The Worker handler, upstream mocked
 
 const post = (body) => new Request('https://x/api/evan/goal', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) })
 const says = (text) => async () => ({ content: [{ type: 'text', text }], usage: { input_tokens: 900, output_tokens: 20 }, model: 'm' })
@@ -192,9 +186,7 @@ test('/api/evan/goal: invented POI, extra keys, prose, oversize body and upstrea
   expect(checkSchema({ goal: 'emote', emote: 'dab' })).toBe(false)
 })
 
-/* ------------------------------------------------------------------ *
- * In the engine: an arena in mid-air
- * ------------------------------------------------------------------ */
+// In the engine: an arena in mid-air
 
 const AY = 200 // feet height on the arena
 const AX0 = 0
@@ -202,7 +194,6 @@ const AX1 = 26
 const AZ0 = -8
 const AZ1 = 8
 
-/** Build a stone floor at AY-1 with clear air, player standing on it at (px, pz). */
 async function arena(page, { px = 1.5, pz = -6.5, holes = [], solids = [], water = [] } = {}) {
   await page.evaluate(([x, y, z]) => {
     const noa = window.noa
@@ -260,7 +251,6 @@ async function clearArena(page) {
   }, null, { timeout: 10_000, polling: 250 })
 }
 
-/** Drop Evan onto the arena at (x, z) and wait for him to land. */
 async function placeEvan(page, x, z) {
   await page.evaluate(([a, y, b]) => window.game.aiEvan.relocate([a, y, b]), [x, AY, z])
   await page.waitForFunction((y) => {
@@ -269,13 +259,10 @@ async function placeEvan(page, x, z) {
   }, AY, { timeout: 10_000 })
 }
 
-/** Drive the motor directly and sample his path. */
 async function motorGo(page, x, z, opts = {}) {
   return page.evaluate(async ([tx, tz, o]) => {
     const g = window.game
-    /* The page's one hello would stop him for a beat (he stands still to
-     * talk, npc.js TALK_BEAT_MS) the first time he nears the visitor; these
-     * tests are about the motor, not the greeting. */
+    // Skip the greeting stop (npc.js TALK_BEAT_MS).
     g.aiEvan._setGreeted(true)
     g.aiEvan.setDrive((secs) => g.evanMind.motor.tick(secs))
     const samples = []
@@ -361,7 +348,6 @@ test.describe('in the engine', () => {
     await placeEvan(page, 3.5, 0.5)
     const run = motorGo(page, 22.5, 0.5)
     await page.waitForFunction(() => window.game.aiEvan.position[0] > 8, null, { timeout: 15_000 })
-    /* A wall straight across, with a gap at the far edge only. */
     await page.evaluate(([y, z0, z1, stone]) => {
       const x = Math.floor(window.game.aiEvan.position[0]) + 2
       for (let z = z0; z < z1; z++) for (let dy = 0; dy < 3; dy++) window.noa.setBlock(stone, x, y + dy, z)
@@ -373,7 +359,6 @@ test.describe('in the engine', () => {
     expect(Math.max(...samples.map((s) => s[2]))).toBeGreaterThan(AZ1 - 1.5)
   })
 
-  /* A wall across the arena at x = 12 with doorways at the given z rows. */
   const wallWithDoors = (doors) => {
     const solids = []
     for (let z = AZ0; z <= AZ1; z++) {

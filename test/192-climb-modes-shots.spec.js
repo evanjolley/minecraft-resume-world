@@ -1,11 +1,8 @@
 import { test, expect } from './fixtures.js'
 import { waitTicks, waitForChunksIdle } from './helpers/world.js'
 
-/*
- * Pictures of the climb's mode signs and a checkpoint anchor, for a person
- * to look at (docs/pois/the-climb.md). Run with a real GPU:
- *   SHOTS=1 NO_GL_FLAGS=1 npx playwright test -c test/playwright.config.js test/192-climb-modes-shots.spec.js --project chromium
- */
+// Climb mode sign and checkpoint pictures (docs/pois/the-climb.md). Real GPU:
+// SHOTS=1 NO_GL_FLAGS=1 npx playwright test -c test/playwright.config.js test/192-climb-modes-shots.spec.js --project chromium
 const OUT = 'docs/pois/shots'
 
 test('the climb: mode signs and a checkpoint anchor', async ({ page }) => {
@@ -21,14 +18,12 @@ test('the climb: mode signs and a checkpoint anchor', async ({ page }) => {
     noa.camera.pitch = pitch
   }, [p, heading, pitch])
 
-  /* The walk in, looking at the two signs in front of the start pad. */
   const e = L.signs.easy
   await put([e[0] + 1.5, e[1], e[2] - 4.5], 0, 0.25)
   await waitForChunksIdle(page)
   await waitTicks(page, 30)
   await page.screenshot({ path: `${OUT}/climb-mode-signs.png` })
 
-  /* Landing 2, easy mode, just after setting the checkpoint. */
   await page.evaluate(() => {
     const c = window.game.climb
     const L = c.layout()

@@ -1,12 +1,7 @@
 import { test, expect } from './fixtures.js'
 import { shotRegion } from './helpers/shots.js'
 
-/*
- * Counts, not pixels. Health and food are stored in HALF units (20 = 10
- * icons), which is the exact place this kind of HUD goes wrong -- rendering
- * value/2 rounded gives 10 icons too, right up until someone takes a
- * half-heart of damage and it vanishes.
- */
+// Health and food are stored in half units (20 = 10 icons).
 const count = (page, sel) => page.locator(sel).count()
 
 test.describe('HUD', () => {
@@ -23,8 +18,7 @@ test.describe('HUD', () => {
   })
 
   test('the inventory screen has all 36 slots, hotbar included', async ({ page }) => {
-    // 36 = 27 grid + the 9 hotbar slots, which are the SAME nine slots as the
-    // hotbar above. Building them as two arrays is the bug this pins.
+    // 27 grid + the 9 hotbar slots, which are the same slots as the hotbar.
     expect(await count(page, '#inv-panel .slot')).toBe(36)
   })
 
@@ -33,7 +27,6 @@ test.describe('HUD', () => {
     const opacities = await page.locator('#hearts .icon-slot .fill')
       .evaluateAll(els => els.map(e => ({ img: e.style.backgroundImage, op: e.style.opacity })))
 
-    // 19 health: nine full hearts then one half, none hidden.
     expect(opacities.slice(0, 9).every(o => o.img.includes('heart_full.png'))).toBe(true)
     expect(opacities[9].img).toContain('heart_half.png')
     expect(opacities[9].op).toBe('1')
@@ -46,26 +39,7 @@ test.describe('HUD', () => {
     expect(shown).toEqual([...Array(7).fill(true), ...Array(3).fill(false)])
   })
 
-  /* ---------------- the held item's name ---------------- */
-
-  /*
-   * WHERE MINECRAFT ACTUALLY DRAWS IT. Gui.renderSelectedItemName puts the name
-   * at y = screenHeight - 59, and renderHotbar blits the hotbar at
-   * screenHeight - 22 -- so the name's 9px font line occupies 50..59 GUI pixels
-   * up from the bottom of the screen, which is the bottom of #hud. The hearts
-   * and hunger sit at 30..39.
-   *
-   * These are NUMBERS and not a screenshot on purpose: "it looks clear of the
-   * hearts" is the check that let it land on them in the first place. The name
-   * used to be a flow item in the HUD's column, so it dropped onto the heart
-   * row whenever the armor row above it collapsed, and a margin nudged until
-   * they stopped touching would pass a screenshot and fail again at a different
-   * SCALE.
-   *
-   * Which is why the scale is READ BACK off the hotbar sprite -- 22 GUI px tall
-   * by definition -- instead of being hardcoded at 2. This file then pins
-   * Minecraft's offsets rather than hud.js's SCALE.
-   */
+  // Gui.renderSelectedItemName draws at screenHeight - 59 and the hotbar at screenHeight - 22, so the name sits 50..59 GUI px up; hearts at 30..39. Scale is read back off the 22 px hotbar sprite.
   const HOTBAR_GUI_H = 22
   const NAME_BOTTOM = 50, NAME_TOP = 59
   const ARMOR_TOP = 49
@@ -84,16 +58,11 @@ test.describe('HUD', () => {
     }
   })
 
-  /*
-   * Flash the name. Driven through the inventory rather than by pressing a
-   * hotbar key, so a change to interact.js's bindings cannot make this file
-   * fail for a reason that has nothing to do with the HUD.
-   */
   const showHeldName = async (page) => {
     await page.evaluate(() => {
       const inv = window.game.inventory
-      inv.add(5, 64)          // planks, slot 0
-      inv.add(4, 12)          // cobblestone, slot 1
+      inv.add(5, 64)
+      inv.add(4, 12)
       inv.selected = 1
       inv.emitChange()
     })
@@ -105,34 +74,20 @@ test.describe('HUD', () => {
     const r = await boxes(page)
     const gui = r.hotbar.height / HOTBAR_GUI_H
 
-    // Minecraft's own offsets. Both ends, because only pinning the bottom edge
-    // would let the line box grow upwards unnoticed.
     expect((r.hotbar.bottom - r.held.bottom) / gui, 'the name is not on vanilla\'s row')
       .toBeCloseTo(NAME_BOTTOM, 3)
     expect((r.hotbar.bottom - r.held.top) / gui).toBeCloseTo(NAME_TOP, 3)
 
-    // ...and what those offsets are for.
     expect(intersects(r.held, r.hearts), 'the name overlaps the hearts').toBe(false)
     expect(intersects(r.held, r.hunger), 'the name overlaps the hunger row').toBe(false)
 
-    // Touching exactly is still wrong, and would pass the two checks above.
-    // Vanilla leaves eleven GUI pixels here; anything under one is a collision
-    // that has not happened yet.
+    // Vanilla leaves 11 GUI px here.
     expect((r.hearts.top - r.held.bottom) / gui, 'no clear GUI pixel above the hearts')
       .toBeGreaterThanOrEqual(1)
   })
 
   test('the name holds its row when the armor bar appears', async ({ page }) => {
-    /*
-     * Vanilla anchors the name to the bottom of the SCREEN, not to whatever is
-     * under it, so putting armor on does not push it up -- the armor row slots
-     * into the gap that was always there, at 40..49.
-     *
-     * The row is forced visible rather than earned by equipping real armor:
-     * the question is layout, and armorPoints() is 04's business only insofar
-     * as it toggles this class. hud.js re-toggles it on the next inventory
-     * change, which resetWorld provides.
-     */
+    // The name is anchored to the screen bottom, so armor (40..49) does not push it up.
     await showHeldName(page)
     const before = await boxes(page)
     await page.evaluate(() => document.getElementById('armor-row').classList.remove('hidden'))
@@ -145,9 +100,6 @@ test.describe('HUD', () => {
   })
 
   test('the HUD strip looks like Minecraft', async ({ page }) => {
-    // Visual. Sprite alignment (the hotbar selection sits at -1,-1 GUI px, the
-    // icons overlap by a pixel) is a pixel judgement; asserting the CSS `left`
-    // values back would just restate hud.js rather than check it.
     await page.evaluate(() => {
       window.game.inventory.add(5, 64)
       window.game.inventory.add(4, 12)
@@ -157,8 +109,6 @@ test.describe('HUD', () => {
   })
 
   test('the held item name looks right above the bar', async ({ page }) => {
-    // Evidence for the one thing the arithmetic above cannot answer: whether
-    // the text reads as part of the same HUD once it is off the hearts.
     await page.evaluate(() => window.game.survival.damage(3))
     await showHeldName(page)
     await shotRegion(page, 'hud-held-name', 'hud')

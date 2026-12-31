@@ -4,20 +4,7 @@ import { renderPlaceNote, renderWorldNote } from '../worker/agent/worldContext.j
 import { openerNote, OPENER_ANGLES } from '../worker/agent/opener.js'
 import { TOUR_RULES } from '../worker/agent/tools.js'
 
-/*
- * AI EVAN STANDS STILL TO TALK, AND KNOWS WHERE HE IS.
- *
- * Evan, from play: "Evan can't be turning his head or walking around while
- * he's typing. That's not how Minecraft works." A player typing has the chat
- * screen open: no walking and no mouse look. So with a reply in flight, his
- * lines being typed and said, and a short beat after (npc.js TALK_BEAT_MS),
- * he turns once toward the visitor and then neither moves nor turns. After
- * that his mind gets him back.
- *
- * And: a visitor back in a saved game in San Francisco was told "you're
- * standing in the hub". Every turn now carries where they are
- * (aiEvan.js evanBackend `world`, worker/agent/worldContext.js).
- */
+// AI Evan stands still to talk, like a player with chat open: one turn toward the visitor, then no movement until the beat after his lines (npc.js TALK_BEAT_MS). Every turn also carries where the visitor is (worker/agent/worldContext.js).
 
 const DELAY_MS = 2500
 const REPLY = 'Hey, good to see you. Give me a second to think about where to go next.'
@@ -79,20 +66,15 @@ test('with a slow reply in flight and while its lines are said, he neither walks
       })
     }
     window.noa.on('tick', f)
-    /* Let the mind get him going first, so there is motion to stop. */
     const until = performance.now() + 6000
     while (performance.now() < until && Math.hypot(...e.velocity.filter((_, i) => i !== 1)) < 0.5) await new Promise((res) => setTimeout(res, 50))
     heardAt = performance.now() - t0
     e.hear('hey')
     while (e.session.busy || e.busyTalking) await new Promise((res) => setTimeout(res, 50))
     const quietAt = performance.now() - t0
-    /* After the beat the mind has him back: a goal is taken and he moves. */
     const accepted = g.evanMind.setGoal({ goal: 'wander_near' })
     const p0 = [...e.position]
-    /* Waited on in game ticks, not wall time: under a loaded suite the ticks
-     * come slower and 8 s of wall clock was sometimes too few of them for
-     * him to get going. The furthest he got counts, and the wall clock is
-     * only a ceiling for a mind that never lets him go. */
+    // Waited in game ticks; wall clock is only a ceiling.
     let moved = 0, ticks = 0
     const count = () => {
       ticks++
@@ -109,7 +91,6 @@ test('with a slow reply in flight and while its lines are said, he neither walks
 
   expect(posts.length).toBeGreaterThan(0)
   expect(r.said.join(' ')).toMatch(/good to see you/)
-  /* Busy the whole time from the moment he heard, until the beat after the last line. */
   const during = r.samples.filter((s) => s.t >= r.heardAt + 50 && s.t < r.quietAt - 50)
   expect(during.length, 'no ticks while talking').toBeGreaterThan(30)
   expect(during.every((s) => s.busy && s.frozen), 'not busyTalking the whole time').toBe(true)
@@ -128,7 +109,6 @@ test('with a slow reply in flight and while its lines are said, he neither walks
   /* ...and that heading is toward the visitor. */
   const vis = await page.evaluate(() => [...window.noa.ents.getPosition(window.noa.playerEntity)])
   expect(delta(Math.atan2(vis[0] - a.pos[0], vis[2] - a.pos[2]), a.head)).toBeLessThan(0.35)
-  /* Then he is himself again. */
   expect(r.accepted).toBe(true)
   expect(r.moved).toBeGreaterThan(0.5)
 })

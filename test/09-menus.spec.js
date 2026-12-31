@@ -2,17 +2,7 @@ import { test, expect } from './fixtures.js'
 import { look, HEADING, position, waitTicks, measureClockRate } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * The rule this file exists for: a menu detaches YOUR input and nothing else.
- * Minecraft only pauses in singleplayer; on a server the sky keeps moving
- * while your menu is open, and this world is built as the server case.
- *
- * The pause menu is opened through game.menu.open() rather than Escape --
- * NOT for convenience. The browser handles Escape itself to exit pointer
- * lock and never delivers the keydown, so main.js hangs the menu off the
- * resulting lostPointerLock. Headless never has pointer lock to lose, so
- * that event cannot fire and there is no real key path to drive.
- */
+// A menu detaches your input only; the world keeps running (Minecraft server behaviour). Opened via game.menu.open() because the browser eats Escape to exit pointer lock and headless has no lock to lose.
 
 const drift = async (page, keyMs = 800) => {
   const [x0, , z0] = await position(page)
@@ -61,9 +51,7 @@ test.describe('menus', () => {
     })
 
   test('holding W into a menu does not leave you running', async ({ page }) => {
-    // The real regression: noa's receivesInputs re-copies input state every
-    // tick, so a menu that only zeroes the movement fields gets overwritten
-    // on the next tick and you keep sprinting into the void behind it.
+    // noa receivesInputs re-copies input every tick, so zeroing movement fields is not enough.
     await page.keyboard.down('KeyW')
     await page.waitForTimeout(300)
     await page.evaluate(() => window.game.menu.open())
@@ -77,20 +65,7 @@ test.describe('menus', () => {
     expect(Math.hypot(x1 - x0, z1 - z0), 'coasted into the menu').toBeLessThan(0.01)
   })
 
-  /*
-   * INPUT THAT IS NOT MOVEMENT.
-   *
-   * The lock detaches noa's receivesInputs, which covers walking and nothing
-   * else. Our own tick handlers poll noa.inputs.state straight off the
-   * keyboard -- sneak for the camera drop and the edge guard, sprint for the
-   * FOV -- so both of those kept running behind an open screen. You stood
-   * still with the camera dropped, or stood still at sprint FOV, which is the
-   * bug Evan hit from both ends.
-   *
-   * These read the camera rather than the position deliberately. Position is
-   * already covered above and would pass either way: the symptom here is
-   * precisely that the player does NOT move while something else reacts.
-   */
+  // Our tick handlers read noa.inputs.state directly (sneak camera drop, sprint FOV), so they must also stop behind a screen. Asserts the camera, since position passes either way.
   const eyeHeight = (page) => page.evaluate(() =>
     window.noa.ents.getState(window.noa.camera.cameraTarget, 'followsEntity').offset[1])
   const fov = (page) => page.evaluate(() => window.noa.rendering.camera.fov)
@@ -107,12 +82,7 @@ test.describe('menus', () => {
   })
 
   test('double-tapping sprint behind a menu does not widen the FOV', async ({ page }) => {
-    /*
-     * Sprint is set by the double-tap DOWN event, which fires whatever is
-     * open, and then held by the tick as long as forward is down -- and
-     * during the second tap it is. So the FOV lerped out to sprint width
-     * while the player stood still.
-     */
+    // Sprint is set on the double-tap down event, whatever is open.
     const base = await fov(page)
     await page.evaluate(() => window.game.menu.open())
     await page.keyboard.press('KeyW')
@@ -126,12 +96,7 @@ test.describe('menus', () => {
 
   test('a key held across the close does not act until it is pressed again',
     async ({ page }) => {
-      /*
-       * Minecraft calls KeyMapping.releaseAll() when a screen opens: close the
-       * menu still holding W and you stand there until you let go and press
-       * again. Without it the gate hands back a key that was never released
-       * and you resume mid-sprint, which is smoother and is not the game.
-       */
+      // Minecraft calls KeyMapping.releaseAll() when a screen opens.
       await page.keyboard.down('KeyW')
       await page.waitForTimeout(200)
       await page.evaluate(() => window.game.menu.open())
@@ -152,8 +117,6 @@ test.describe('menus', () => {
     })
 
   test('the menu screens render', async ({ page }) => {
-    // Visual: Minecraft's button sprite, the paired rows and the controls
-    // sheet are layout judgements, not values.
     await page.evaluate(() => window.game.menu.open())
     await waitTicks(page, 2)
     await shot(page, 'menu-pause')

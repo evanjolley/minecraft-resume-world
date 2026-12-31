@@ -1,9 +1,5 @@
-/*
- * Pre-token Worker overhead, in-process: time from a POST /api/evan arriving
- * to the model call starting, with every Durable Object hop held on the wire
- * for HOP ms (test/helpers/do-harness.js). No browser, no real model.
- *   node test/helpers/pretoken-bench.mjs [hopMs=20] [runs=20]
- */
+// Pre-token Worker overhead with every Durable Object hop delayed HOP ms (test/helpers/do-harness.js).
+// node test/helpers/pretoken-bench.mjs [hopMs=20] [runs=20]
 import { routeGuard } from '../../worker/guard/router.js'
 import { GuardCounter, SpendLedger, AbuseLog } from '../../worker/guard/objects.js'
 import { resetLocalCounters } from '../../worker/guard/limits.js'

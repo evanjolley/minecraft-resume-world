@@ -2,20 +2,7 @@ import { test, expect } from '@playwright/test'
 import { BOOT_URL, bootWorld, reloadWorld, waitForWorld, chatCommand, waitTicks } from './helpers/world.js'
 import { HUB } from '../src/poi.js'
 
-/*
- * A WORLD THAT STAYS CHANGED, and the names a visitor may give themselves.
- *
- * NOT the shared booted world from fixtures.js. Persistence is opt-in under
- * automation (see the header of src/persistence.js: the shared world is reset
- * between ~900 tests and must not remember them), so each test here gets a
- * FRESH browser context, opts in before the page loads, and reloads for real.
- * A fresh context is also the only honest model of "a visitor comes back":
- * IndexedDB and localStorage are all that cross the reload.
- *
- * NO COORDINATE'S CONTENTS ARE ASSUMED. The landscape is being rebuilt by
- * other work, so every test asks the generator (`game.voxelAt`) what is at a
- * coordinate and picks a block that differs from it.
- */
+// Persistence and visitor names. Persistence is opt-in under automation (src/persistence.js), so each test uses a fresh context, opts in and really reloads. No coordinate's contents are assumed; ask game.voxelAt.
 
 const optIn = (page) => page.addInitScript(() => localStorage.setItem('world:persist', '1'))
 
@@ -282,16 +269,7 @@ test.describe('forget me', () => {
   })
 })
 
-/* ================================================================== *
- * GUEST AND SIGN-IN, THE BROWSER HALF.
- *
- * The Worker is replaced by a small fake answering /api/* through
- * page.route, and navigator.credentials by a stub, so these run under
- * `vite dev` in any engine. What they prove is the CLIENT's behaviour:
- * no prompt on arrival, what moves on sign-up, the choice when two worlds
- * meet, and that sign-out never drops unsynced work. The real ceremony
- * against the real Worker is test/63 (and the verifier itself, test/60).
- * ================================================================== */
+// Guest and sign-in, browser half: a fake Worker via page.route and a stubbed navigator.credentials. The real ceremony is test/63 and test/60.
 
 function fakeServer() {
   const s = { n: 0, worlds: new Map(), names: new Map(), accounts: new Set(), loginAs: null,

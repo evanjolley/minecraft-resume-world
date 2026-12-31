@@ -6,23 +6,11 @@ import { handleEvan } from '../worker/agent/route.js'
 import { MemoryStore, nodeSql } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
 
-/*
- * AI EVAN'S REPLY STREAMS INTO CHAT.
- *
- * The browser asks /api/evan with `stream: true`, and each chat line goes
- * out WHOLE (vanilla chat never shows a line letter by letter) at the later
- * of when its text arrived and when a person could have typed it
- * (src/npc.js PACE, docs/ai-evan/06-pacing.md). Measured here against the mock model served over REAL HTTP (a node
- * server the page's request is rerouted to), because Playwright's
- * route.fulfill hands the page a whole body at once and would measure
- * nothing. The mock is slowed to a model's pace: a first-token delay, then a
- * few characters at a time.
- */
+// AI Evan's reply streams; each chat line appears whole at the later of when its text arrived and when it could have been typed (src/npc.js PACE, docs/ai-evan/06-pacing.md). Served over real HTTP because route.fulfill delivers a whole body at once.
 
 const FIRST_TOKEN_MS = 400
 const PIECE_MS = 60
 
-/** mockUpstream at a model's pace: same replies, text released over time. */
 const slowMock = async (args) => {
   const r = await mockUpstream({ ...args, onText: undefined })
   if (typeof args?.onText === 'function') {
@@ -40,7 +28,6 @@ const slowMock = async (args) => {
 
 async function startServer(deps, bodies = []) {
   const server = http.createServer(async (req, res) => {
-    /* Cross-origin from the vite page, so answer the preflight and allow it. */
     res.setHeader('access-control-allow-origin', '*')
     res.setHeader('access-control-allow-headers', '*')
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
@@ -64,7 +51,6 @@ async function startServer(deps, bodies = []) {
   return { server, url: `http://127.0.0.1:${server.address().port}/api/evan` }
 }
 
-/** Evan's chat lines, as text, with their ages. Read in the page. */
 const watchChat = (page) => page.evaluate(() => {
   window.__evanLines = []
   const t0 = performance.now()
@@ -89,15 +75,7 @@ test('a streamed reply over real HTTP comes out as whole lines, at a typist\'s p
   const memory = new MemoryStore(nodeSql(new DatabaseSync(':memory:')))
   const bodies = []
   const { server, url } = await startServer({ memory, upstream: slowMock, chunks: [] }, bodies)
-  /*
-   * THE PAGE'S OWN fetch IS POINTED AT THE MOCK, not a Playwright route.
-   * This used to be `page.route` + `route.continue({ url })`, which Chromium
-   * honours and WebKit does not: a continue that changes the HOST fails there,
-   * the client reads it as a dropped connection, and the turn ended in 65 ms
-   * on "I lost my connection there". Swapping fetch before useBrain('evan')
-   * builds its backend (which captures globalThis.fetch) keeps what mattered
-   * about the old route -- real HTTP, read as it streams -- in both engines.
-   */
+  /* The page's fetch is swapped to point at the mock: WebKit fails a route.continue that changes host. */
   try {
     await page.evaluate((mock) => {
       window.__realFetch = window.fetch
@@ -126,13 +104,12 @@ test('a streamed reply over real HTTP comes out as whole lines, at a typist\'s p
     const first = lines[0]
     const text = first.texts[0].replace(/^.*<Evan>\s*/, '')
     const shown = first.firstAt - timing.start
-    /* The floor: read your line, then type his at 7 chars/s less 15% jitter,
-     * capped at 5 s a line. */
+    /* Read your line, then type his at 7 chars/s less 15% jitter, capped at 5 s a line. */
     const floor = Math.min(400 + 25 * said.length, 1500) + Math.min(5000, Math.max(350, text.length / 7 * 1000 * 0.85))
     console.log(`AI Evan paced: reply text all in at ${Math.round(timing.arrived - timing.start)} ms, first line shown at ${Math.round(shown)} ms (floor ${Math.round(floor)} ms, ${text.length} chars)`)
     expect(shown).toBeGreaterThanOrEqual(floor - 30)
     expect(shown).toBeLessThan(Math.max(floor / 0.85 * 1.15, timing.arrived - timing.start) + 800)
-    /* Vanilla chat: a sent line appears whole, never letter by letter. */
+    /* Vanilla chat: a line appears whole. */
     for (const l of lines) expect(l.texts.length).toBe(1)
   } finally {
     await page.evaluate(() => {
@@ -155,9 +132,6 @@ test('pacing: a long line waits for a human typing time, a slow model is not hel
       e._setPacing(true)
       const out = {}
 
-      /* FAST MODEL, LONG REPLY: all the text lands at once, 0 ms after Enter.
-       * Two sentence-sized lines; the first must wait its typing time, the
-       * second its own after that. */
       let base = evanLines().length
       e._markHeard('what did you study in college?')
       const t0 = performance.now()
@@ -172,9 +146,6 @@ test('pacing: a long line waits for a human typing time, a slow model is not hel
       out.secondAt = performance.now() - t0
       out.long = evanLines().slice(base)
 
-      /* SLOW MODEL, SHORT REPLY: the text only arrives 2.5 s after Enter,
-       * long past when a person would have typed "Sure thing.", so it shows
-       * the moment it arrives. */
       base = evanLines().length
       e._markHeard('can you show me around?')
       await sleep(2500)
@@ -187,10 +158,8 @@ test('pacing: a long line waits for a human typing time, a slow model is not hel
     expect(r.long.map((t) => t.replace(/^.*<Evan>\s*/, ''))).toEqual([
       'I studied computer science and spent most of my free time building small games for friends.', 'Mostly in JavaScript.',
     ])
-    /* Read 31 chars (1175 ms) + a 92-char line at 7 chars/s capped at 5 s. */
     expect(r.firstAt).toBeGreaterThanOrEqual(1175 + 5000 - 30)
     expect(r.firstAt).toBeLessThan(1175 + 5000 + 600)
-    /* Second line: the 300 ms gap plus 21 chars at 7/s, +-15%. */
     expect(r.secondAt - r.firstAt).toBeGreaterThanOrEqual(300 + 21 / 7 * 1000 * 0.85 - 30)
     expect(r.secondAt - r.firstAt).toBeLessThan(300 + 21 / 7 * 1000 * 1.15 + 600)
     expect(r.composingAfterFirst).toBe(true)
@@ -240,9 +209,6 @@ test('a said line never cuts into a streamed one: one mouth, one queue, in order
     const e = window.game.aiEvan
     const evanLines = () => [...document.querySelectorAll('.chat-line')].map((x) => x.textContent).filter((t) => /<Evan>/.test(t))
     const before = evanLines().length
-    /* A stream starts, a say() lands mid-stream (an announce, a greeting),
-     * the stream finishes, and the NEXT stream starts while the first may
-     * still be typing. Each must come out whole and in the order begun. */
     e._speak({ type: 'delta', text: 'Alpha streamed line,' })
     e._speak({ type: 'say', text: 'Bravo said line.' })
     e._speak({ type: 'delta', text: ' still alpha.' })
@@ -250,7 +216,6 @@ test('a said line never cuts into a streamed one: one mouth, one queue, in order
     e._speak({ type: 'delta', text: 'Charlie streamed.' })
     e._speak({ type: 'stream_end', text: 'Charlie streamed.' })
     e._speak({ type: 'say', text: 'Delta said.' })
-    /* A retracted stream gives the mouth back. */
     e._speak({ type: 'delta', text: 'Echo, taken back.' })
     e._speak({ type: 'retract' })
     e._speak({ type: 'say', text: 'Foxtrot said.' })
@@ -277,7 +242,6 @@ test('his POIs are the hub\'s places with features inside each build, and a trip
       const e = g.aiEvan.position
       return g.dimensions.active === 'poi:bilibili' && Math.hypot(p[0] - e[0], p[2] - e[2]) < 24
     }, null, { timeout: 15_000 })
-    /* Inside the build he can now name: the module's places, or its bounds. */
     const here = await page.evaluate(() => window.game.evanPois.poiAt(window.noa.ents.getPosition(window.noa.playerEntity))?.id)
     expect(here).toBe('bilibili')
   } finally {

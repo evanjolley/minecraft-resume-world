@@ -2,22 +2,15 @@ import { test, expect } from './fixtures.js'
 import { createSwing, SWING_TICKS } from '../src/swing.js'
 import { useGamemode, aim } from './helpers/world.js'
 
-/*
- * The arm swing lasts 6 game ticks, 300 ms: LivingEntity.getCurrentSwingDuration
- * with no Haste or Mining Fatigue. Pinned twice: the timer itself in node, and
- * the live swing in the page timed against the clock, so a frame-rate or
- * tick-rate assumption creeping into the wiring would show.
- */
+// Arm swing lasts 6 game ticks (300 ms), LivingEntity.getCurrentSwingDuration without Haste or Mining Fatigue; checked in node and live in the page.
 test('the swing timer runs exactly 6 game ticks', () => {
   expect(SWING_TICKS).toBe(6)
   const s = createSwing()
   s.trigger()
-  // 5.9 ticks in: still swinging. 6 ticks: done.
   s.update(5.9 / 20)
   expect(s.active).toBe(true)
   s.update(0.1 / 20)
   expect(s.active).toBe(false)
-  // Half way through, the arc is at its peak.
   s.trigger(); s.update(3 / 20)
   expect(s.arc).toBeCloseTo(1, 6)
 })

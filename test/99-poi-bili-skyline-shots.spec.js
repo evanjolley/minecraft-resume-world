@@ -73,9 +73,7 @@ test('bilibili skyline and wall', async ({ page }) => {
   for (const [tag, t] of [['noon', 6000], ['sunset', 12300], ['midnight', 18000]]) {
     await page.evaluate((t) => window.game.sky.setTime(t), t)
     await waitTicks(page, 10)
-    // from the forecourt's east end, across the promenade and the river
     await frame(page, `bilibili-skyline-${tag}`, [104, 12, 68], E + 0.1, -0.12)
-    // and on the promenade itself, close under the towers
     await frame(page, `bilibili-promenade-${tag}`, [48, 4.6, 68], E, -0.3)
   }
   await page.evaluate(() => window.game.sky.setTime(6000))

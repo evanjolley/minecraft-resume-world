@@ -4,45 +4,23 @@ import {
   teleport, settleOnGround, SURFACE_Y, PAD_X0, PAD_Y, PAD_Z, DROP_X, DROP_Z,
 } from './helpers/world.js'
 
-/*
- * Minecraft Java Edition's real numbers, not the README's measured ones.
- * The README records what this engine currently produces; the point of a test
- * is to say what it SHOULD produce, so any drift shows up as a diff with a
- * number attached rather than as a quietly-updated table.
- */
+// Minecraft Java's real numbers, so drift shows as a diff.
 const MC = {
   JUMP_APEX: 1.2522, WALK: 4.317, SPRINT: 5.612, SNEAK: 1.295,
-  // Sprint-jumping is not a constant anywhere in Minecraft; it is what the
-  // 0.2/tick jump impulse averages out to over a hop.
+  // Not a constant in MC: the 0.2/tick jump impulse averaged over a hop.
   SPRINT_JUMP: 7.127,
 }
 
-/*
- * 1.5% either way for the jump: noa integrates continuously against
- * Minecraft's fixed 20 Hz tick, so exact equality is not reachable, and 1.5%
- * still catches a wrong constant or a doubled gravityMultiplier.
- */
+// noa integrates continuously against MC's fixed 20 Hz, so 1.5%.
 const TOL = 0.015
 
-/*
- * The ground speeds are held much tighter, because they can be. measureSpeed
- * counts ticks and repeats to four decimals, and physics.js's landSpeed
- * cancels the drag that used to leave all three gears 0.664% slow. 0.3% is
- * under half of that error, so losing the correction fails here.
- */
+// Ground speeds are tight: measureSpeed counts ticks, and 0.3% catches losing landSpeed's drag correction (0.664%).
 const SPEED_TOL = 0.003
 const near = (actual, want, tol = TOL) => Math.abs(actual - want) <= want * tol
 
 test.describe('movement physics', () => {
   test.beforeEach(async ({ page }) => {
-    /*
-     * Four blocks east of spawn, and looking east.
-     *
-     * Spawn itself is now under a dark forest canopy -- leaves at y=139 over a
-     * floor at y=135 -- and a 1.25-block jump puts a 1.8-tall player's head
-     * straight into them, which clips the apex. DROP_X is the nearest column
-     * with clear sky and identical ground height.
-     */
+    // Clear sky over DROP_X so the apex is not clipped.
     await teleport(page, DROP_X, SURFACE_Y, DROP_Z)
     await settleOnGround(page)
     await look(page, { heading: HEADING.eastMinusX })
@@ -56,8 +34,7 @@ test.describe('movement physics', () => {
     })
 
   test('holding jump does not go higher than tapping it', async ({ page }) => {
-    // The regression guard. noa's default jumpForce/jumpTime keep pushing
-    // while the key is held, which is a Mario jump, not a Minecraft one.
+    // noa's default jump keeps pushing while held (a Mario jump).
     const tapped = await measureJumpApex(page)
     const held = await measureJumpApex(page, { holdMs: 400 })
     expect(held, `held ${held.toFixed(4)} vs tapped ${tapped.toFixed(4)}`)
@@ -67,8 +44,6 @@ test.describe('movement physics', () => {
   test('airJumps is 0, so hammering space mid-air never gains height', async ({ page }) => {
     expect(await page.evaluate(() => window.game.move.airJumps)).toBe(0)
 
-    // And through real input, not just the setting: one clean arc, then the
-    // same arc with four extra Space presses while airborne.
     const single = await measureJumpApex(page)
 
     await armApexSampler(page)
@@ -80,14 +55,7 @@ test.describe('movement physics', () => {
       .toBeLessThanOrEqual(single + 0.05)
   })
 
-  /*
-   * EVERY GROUND-SPEED TEST NOW BUILDS ITS OWN FLOOR, and the constants below
-   * are untouched. The world became a 128x128 cut of real Minecraft terrain,
-   * which has no flat run anywhere in it -- it steps, slopes and has trees in
-   * it. Measuring 5.612 b/s on a staircase measures the staircase. So
-   * `flatGround.build()` lays a stone pad and stands the player on it, which
-   * is the same flat grass the old island handed these tests for free.
-   */
+  // Each ground-speed test lays its own flat pad.
   test('walking settles at Minecraft walk speed', async ({ page, flatGround }) => {
     await flatGround.build()
     const v = await measureSpeed(page, ['KeyW'])
@@ -100,26 +68,9 @@ test.describe('movement physics', () => {
     expect(near(v, MC.SPRINT, SPEED_TOL), `sprint ${v.toFixed(3)} b/s vs ${MC.SPRINT}`).toBe(true)
   })
 
-  /*
-   * Sprint-jumping, which in Minecraft is FASTER than sprinting on flat ground
-   * -- roughly 7.13 b/s against 5.61 -- and is the whole reason players do it.
-   * Each jump adds a forward impulse and the one tick of ground contact
-   * between hops costs less than continuous running does.
-   *
-   * SPACE IS HELD, not tapped, because that is how anyone actually bunny-hops
-   * and because holding it is what used to break: the boost hung off the key's
-   * rising edge, so hop two onwards got nothing and a sprint-jump run settled
-   * back to 5.58 b/s -- a hair SLOWER than just sprinting, which is what the
-   * "there is friction on the ground" report was.
-   *
-   * Wider tolerance than the speeds above on purpose. Those are constants the
-   * engine is told; this is an emergent average over a launch-and-decay cycle
-   * that noa integrates continuously against Minecraft's fixed 20 Hz, and the
-   * phase of the sample window inside that cycle moves it around.
-   */
+  // Sprint-jumping (~7.13 b/s) beats sprinting (5.61). Space is held, as players bunny-hop. Wider tolerance: an emergent average over the hop cycle.
   test('sprint-jumping is faster than sprinting, the way it is in Minecraft',
     async ({ page, flatGround }) => {
-      // 3.4 s at 7.3 b/s is 25 blocks of clear run, twice, from the same end.
       await flatGround.build({ length: 34 })
       const sprint = await measureSpeed(page, ['ControlLeft', 'KeyW'], { sampleMs: 2000 })
 
@@ -135,9 +86,7 @@ test.describe('movement physics', () => {
 
   test('sneaking settles at Minecraft sneak speed', async ({ page, flatGround }) => {
     await flatGround.build()
-    // Sneak is slow enough that the 900 ms warmup is most of a block; the
-    // sample window is stretched so the displacement is comfortably above
-    // per-tick noise.
+    // Longer sample: sneak covers little ground.
     const v = await measureSpeed(page, ['ShiftLeft', 'KeyW'], { sampleMs: 1200 })
     expect(near(v, MC.SNEAK, SPEED_TOL), `sneak ${v.toFixed(3)} b/s vs ${MC.SNEAK}`).toBe(true)
   })

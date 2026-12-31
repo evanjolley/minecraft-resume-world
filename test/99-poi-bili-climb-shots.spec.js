@@ -1,10 +1,4 @@
-/*
- * THE BILIBILI AND CLIMB POIS, PHOTOGRAPHED in their own spaces.
- *
- * Travels with /tp like a visitor, checks the build is stamped (a block
- * only that build places), then flies a camera round it. Frames go to
- * docs/pois/shots/ (or OUT_DIR) for somebody to LOOK at.
- */
+// Photographs the bilibili and climb POIs after /tp; frames go to docs/pois/shots/ (or OUT_DIR).
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect } from './fixtures.js'
@@ -25,7 +19,6 @@ async function tp(page, id) {
   await waitTicks(page, 20)
 }
 
-/** Plot-local -> world. */
 function W(id, lx, ly, lz) {
   const g = poiGeometry(POI_BY_ID[id])
   return [g.plot.x0 + lx - g.originX, POI_GROUND_Y + ly, g.plot.z0 + lz - g.originZ]

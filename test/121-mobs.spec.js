@@ -4,11 +4,7 @@ import {
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
-/*
- * Passive mobs (src/mobs.js): cows, pigs, sheep and chickens. Natural
- * spawning is off under automation, so every mob here is summoned, and
- * resetWorld clears them between tests.
- */
+// Passive mobs (src/mobs.js). Natural spawning is off under automation, so every mob is summoned; resetWorld clears them.
 
 const summon = (page, kind, dx, dz, opts = {}) => page.evaluate(([k, x, z, o]) => {
   const p = window.noa.ents.getPosition(window.noa.playerEntity)

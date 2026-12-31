@@ -4,14 +4,7 @@ import { bootWorld, waitTicks, useGamemode, markChat, chatLinesSince } from './h
 import { fakeStamper } from './helpers/fakeStamper.js'
 import * as climb from '../src/builds/poi/the-climb.js'
 
-/*
- * THE CLIMB'S EASY AND HARD MODES (src/climbRun.js).
- *
- * Landing n is checkpoint n: the respawn anchor square stage n ends on.
- * Checkpoint 0 is the start pad. Falls are real: the player walks
- * backwards off the landing's rim into the corridor, and the reset has to
- * catch them in the air, in the same world, with no trip and no fade.
- */
+// The climb's easy and hard modes (src/climbRun.js). Landing n is checkpoint n; falls are real and the reset must catch them mid-air with no trip or fade.
 
 const DIM = 'poi:the-climb'
 
@@ -93,12 +86,7 @@ async function setCheckpoint(page, n) {
   await rightClick(page, L.checkpoints[n].anchor, null)
 }
 
-/*
- * Walk backwards off landing n (back is down the course, and every landing
- * sits on its island's rim over a corridor) until the reset puts us
- * somewhere. Watches every tick for a fade, a trip, a world change and
- * health lost on the way.
- */
+// Walk backwards off landing n until the reset moves us; watch for fades, trips, world changes and damage.
 async function fallFrom(page, n) {
   const L = await layout(page)
   const c = L.checkpoints[n]

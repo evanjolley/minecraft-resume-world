@@ -1,27 +1,5 @@
-/*
- * THE SCREEN IS NEVER LEFT BLACK, ON THE BUILD THAT SHIPS.
- *
- * Evan, on the live site: a click on the Bilibili hub sign left the screen
- * black with the game still running (sheep audible), and a landing from a
- * flight did the same. Every spec passed, because every other spec boots the
- * dev server with test flags, skips the title screen, travels by calling the
- * API, and never looks at the picture.
- *
- * So this one: `npm run build:deploy`, served like Cloudflare does
- * (helpers/deployServer.js), the URL a visitor types (no flags), Play
- * clicked on the title screen, every POI reached by right-clicking its hub
- * sign and again by typing /tp, and a creative flight ended with a double
- * tap and a landing. After each arrival the page screenshot (what the
- * visitor sees, fade overlay included) must show a picture within a few
- * seconds, and nothing may have come back only because the tab lost focus,
- * was hidden or resized: those events are recorded and must not occur.
- *
- * Then the fail-safes in src/renderWatchdog.js and src/travel.js: a NaN
- * camera and an orphaned fade are repaired and reported to the console ring
- * that /bug sends.
- *
- * DEPLOY_BUILT=1 reuses dist/ instead of rebuilding it (~12 s).
- */
+// The shipped build (npm run build:deploy, helpers/deployServer.js) must never leave the screen black after a sign trip, /tp or a landing, and must not depend on focus, hide or resize events. Also checks the fail-safes in src/renderWatchdog.js and src/travel.js.
+// DEPLOY_BUILT=1 reuses dist/.
 import { test, expect, chromium, webkit } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -35,10 +13,8 @@ import { POIS } from '../src/poi.js'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'dist')
 const PORT = (Number(process.env.WORLD_PORT) || 5173) + 6
-/* How long after arrival the picture may take to come back. */
 const SHOWN_WITHIN_MS = 4000
 
-/* Mean luminance and the share of near-black pixels of what is on screen. */
 async function picture(page) {
   const { data, info } = await sharp(await page.screenshot()).greyscale().raw()
     .toBuffer({ resolveWithObject: true })
@@ -48,8 +24,6 @@ async function picture(page) {
   return { mean: sum / n, dark: dark / n }
 }
 
-/* Polls until the screen shows a world; fails with the last reading and the
- * game's own render state if it does not within SHOWN_WITHIN_MS. */
 async function expectShown(page, label) {
   const t0 = Date.now()
   let p
@@ -62,7 +36,6 @@ async function expectShown(page, label) {
   expect(p.mean > 30 && p.dark < 0.5,
     `${label}: screen still black ${SHOWN_WITHIN_MS} ms after arrival ` +
     `(mean ${p.mean.toFixed(1)}, ${(p.dark * 100).toFixed(0)}% dark) ${JSON.stringify(state)}`).toBe(true)
-  /* The fade's 180 ms transition out may still be running; it must finish. */
   await page.waitForFunction(() => {
     const el = document.getElementById('travel-fade')
     return !el || getComputedStyle(el).opacity === '0'
@@ -84,8 +57,6 @@ async function command(page, line) {
 const arrivedAt = (page, id) => page.waitForFunction(
   (id) => window.game.travel.currentPlace() === id && !window.game.travel.busy, id, { timeout: 15_000, polling: 100 })
 
-/* Stand in front of a hub sign and put the crosshair on it, then right-click
- * it with the real mouse, the way a visitor does. */
 async function clickSign(page, id) {
   const aimed = await page.evaluate(async (id) => {
     const { noa, game } = window
@@ -113,10 +84,7 @@ async function clickSign(page, id) {
     return false
   }, id)
   if (!aimed) {
-    /* The crosshair search does not find every wall sign headless (noa's
-     * target ray misses the thin sign box from some spots). Fall back to the
-     * seam the right-click calls, interact.js -> useTravelSign, so the trip
-     * and the picture are still checked. TODO: real aim for every sign. */
+    /* noa's ray misses some thin wall signs headless; fall back to interact.js -> useTravelSign. TODO: real aim for every sign. */
     const used = await page.evaluate((id) => {
       const s = window.game.travel.signs().find(s => s.id === id)
       return window.game.travel.useTravelSign(s.at)
@@ -151,7 +119,6 @@ test.describe('the production build never leaves the screen black', () => {
       document.addEventListener('visibilitychange', () => log.push(`visibility:${document.visibilityState}`))
       for (const ev of ['blur', 'focus', 'resize']) window.addEventListener(ev, () => log.push(ev))
     })
-    // The URL a visitor types: the title screen first, then Play.
     await page.goto(`https://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' })
     await page.locator('#title [data-title="play"]').click({ timeout: 120_000 })
     await page.waitForFunction(() => {
@@ -168,7 +135,6 @@ test.describe('the production build never leaves the screen black', () => {
 
   test('every POI by right-clicking its hub sign, straight after boot', async () => {
     test.setTimeout(240_000)
-    // Bilibili first and last: the reported trip, on a cold start and a warm one.
     for (const id of ['bilibili', ...POIS.map(p => p.id).filter(i => i !== 'bilibili'), 'bilibili']) {
       if (await page.evaluate(() => window.game.travel.currentPlace()) !== 'hub') {
         await command(page, '/hub')

@@ -33,7 +33,6 @@ test.describe('hub and spoke', () => {
     const p = await pos(page)
     expect(Math.abs(p[0] - SPAWN[0])).toBeLessThan(2)
     expect(Math.abs(p[2] - SPAWN[2])).toBeLessThan(2)
-    /* Every POI has a travel sign in the hub, with its name on it. */
     const signs = await page.evaluate(() => window.game.travel.signs())
     expect(signs.map(s => s.id).sort()).toEqual(POIS.map(p => p.id).sort())
     for (const s of signs) {
@@ -70,7 +69,6 @@ test.describe('hub and spoke', () => {
     expect(out.length).toBe(POIS.length)
     for (const r of out) {
       expect(r.pic, r.id).toBe(`hub_${r.id.replace(/-/g, '_')}`)
-      // the picture faces the plaza the way its sign does
       expect(r.sign, r.id).toBe(`oak_wall_sign_${r.facing}`)
       // the frame: 7 + 7 across, 3 + 3 up the sides
       expect(r.frame, r.id).toBe(20)
@@ -126,7 +124,6 @@ test.describe('hub and spoke', () => {
     await page.keyboard.press('Tab')
     expect(await page.inputValue('#chat-input')).toBe('/tp patronus-sf')
     await page.keyboard.press('Escape')
-    /* Command names complete too. */
     await page.keyboard.press('Slash')
     await page.keyboard.type('h')
     list = await page.evaluate(() => window.game.chat.suggestions)
@@ -151,7 +148,6 @@ test.describe('hub and spoke', () => {
       const ms = Date.now() - t0
       expect(ms, `${poi.id} took ${ms}ms`).toBeLessThan(4000)
       expect(await page.evaluate(() => window.game.dimensions.active)).toBe(dimensionOf(poi.id))
-      /* No block key the build or terrain asked for is unknown. */
       expect(await page.evaluate(() => window.game.terrain.missing)).toEqual([])
     })
   }

@@ -1,9 +1,4 @@
-/*
- * The world registry (src/dimensions.js): the hub plus one world per POI.
- * The Nether, mountains and archive worlds this file used to cover were cut
- * (docs/CUT-FEATURES.md); what is left is switching between the hub and a
- * POI world, and /world staying operator-only.
- */
+// World registry (src/dimensions.js): the hub plus one world per POI.
 import { test, expect } from './fixtures.js'
 import { chatCommand, grantOp, visibleCommands, waitFrames, waitTicks } from './helpers/world.js'
 
@@ -73,7 +68,6 @@ test('/world switches, and it is still operator-only', async ({ page }) => {
   await page.waitForFunction((w) => window.game.dimensions.active === w,
     POI_WORLD, { timeout: 30_000, polling: 100 })
 
-  // The alias reaches the same switch.
   await chatCommand(page, '/dimension overworld')
   await page.waitForFunction(() => window.game.dimensions.active === 'overworld',
     null, { timeout: 30_000, polling: 100 })

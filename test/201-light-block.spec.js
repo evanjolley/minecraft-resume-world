@@ -1,8 +1,4 @@
-/*
- * The invisible `light` block (blocks.js LIGHT_ID): vanilla's light source
- * with no body. It emits 15, draws nothing, stops nothing and cannot be
- * targeted. Builds use it to light tall rooms without a fixture in the way.
- */
+// Invisible light block (blocks.js LIGHT_ID): emits 15, draws nothing, stops nothing.
 import { test, expect } from './fixtures.js'
 import { waitTicks, SURFACE_Y, ID } from './helpers/world.js'
 import { BLOCK_TYPES } from '../src/blocks.js'
@@ -18,7 +14,6 @@ test('the light block is defined invisible and passable, and emits 15', () => {
 
 test('in the world it lights its cell, has no body and no faces, and cannot be picked', async ({ page, terrain }) => {
   await terrain.keep([CX - R - 1, FLOOR, CZ - R - 1], [CX + R + 1, FLOOR + 4, CZ + R + 1])
-  // a sealed stone room, the light block in the middle of the air
   await page.evaluate(([cx, cz, floor, r, stone, air, light]) => {
     for (let dx = -r - 1; dx <= r + 1; dx++) for (let dz = -r - 1; dz <= r + 1; dz++) for (let y = floor; y <= floor + 4; y++) {
       const shell = Math.abs(dx) === r + 1 || Math.abs(dz) === r + 1 || y === floor || y === floor + 4

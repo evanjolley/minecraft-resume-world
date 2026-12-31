@@ -1,23 +1,7 @@
 import { test, expect } from './fixtures.js'
 
-/*
- * The neighbours and skyline around patronus-sf and nologo-ny are CLOSED
- * VOLUMES (src/builds/city.js): no facade one block thick with open air
- * behind it, no shell without a roof, and every one lit at night.
- *
- * Built in the page (the build modules import sign text, which needs
- * Babylon), straight into a fresh world from poiPatch, then read back.
- *
- * Three checks per registered building:
- *  1. Every cell of its shape is a block (the shape is solid, so no window
- *     looks through to the sky and no wall stands alone).
- *  2. No SHEET inside its bounding box: a block with outside air on both
- *     sides along one axis and blocks on both sides along the other, i.e. a
- *     one-thick wall with open air behind it. "Outside" is air reachable from
- *     the edge of the plot or from the sky, by flood fill, so a sealed
- *     pocket (the Galleria vault) counts as inside.
- *  3. At least one lit window.
- */
+// City buildings around patronus-sf and nologo-ny are closed volumes (src/builds/city.js). Built in the page since build modules need Babylon.
+// Per building: every shape cell is a block; no one-thick sheet with outside air (flood-filled from plot edges and sky) on both sides; at least one lit window.
 const CASES = [
   { id: 'patronus-sf', city: 'builds/poi/sf-city.js', min: 12 },
   { id: 'nologo-ny', city: 'builds/poi/ny-city.js', min: 12 },
@@ -44,7 +28,6 @@ for (const c of CASES) {
         const i = POI_GROUND_Y + y - world.yMin
         return i < 0 || i >= col.length ? AIR : col[i]
       }
-      // Outside air: flood from the plot's edges and the top layer.
       const out = new Uint8Array(W * D * HY)
       const k = (x, y, z) => ((y - Y0) * D + z) * W + x
       const q = []
@@ -73,7 +56,7 @@ for (const c of CASES) {
             for (let x = x0; x <= x1; x++) {
               if (b.inside && b.inside(x, y, z) && !solid(x, y, z)) { holes++; first ??= [x, y, z, 'hole'] }
               if (!solid(x, y, z)) continue
-              if (b.inside && !b.inside(x, y, z)) continue      // only the building's own cells
+              if (b.inside && !b.inside(x, y, z)) continue
               const vert = solid(x, y - 1, z) && solid(x, y + 1, z)
               const sheetX = isOut(x - 1, y, z) && isOut(x + 1, y, z) && solid(x, y, z - 1) && solid(x, y, z + 1)
               const sheetZ = isOut(x, y, z - 1) && isOut(x, y, z + 1) && solid(x - 1, y, z) && solid(x + 1, y, z)
