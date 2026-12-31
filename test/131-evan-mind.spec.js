@@ -273,6 +273,10 @@ async function placeEvan(page, x, z) {
 async function motorGo(page, x, z, opts = {}) {
   return page.evaluate(async ([tx, tz, o]) => {
     const g = window.game
+    /* The page's one hello would stop him for a beat (he stands still to
+     * talk, npc.js TALK_BEAT_MS) the first time he nears the visitor; these
+     * tests are about the motor, not the greeting. */
+    g.aiEvan._setGreeted(true)
     g.aiEvan.setDrive((secs) => g.evanMind.motor.tick(secs))
     const samples = []
     const timer = setInterval(() => samples.push([...g.aiEvan.position]), 50)

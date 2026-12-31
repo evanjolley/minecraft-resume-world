@@ -239,8 +239,20 @@ export function createEvanMind({
     return d
   }
 
+  /* The hold this mind takes on itself while he talks (npc.busyTalking). */
+  let talkRelease = null
+
   function tick(secs) {
     if (!state.running) return null
+    /*
+     * HE TALKS STANDING STILL. While a reply is in flight or his lines are
+     * being typed and said (npc.js TALK_BEAT_MS), the mind is held like a
+     * tool holds it: no goals, no wandering, no sidestep, no look targets.
+     * The same hold, so his goal is yielded and re-thought when he is done.
+     */
+    const talking = !!npc.busyTalking
+    if (talking && !talkRelease) { talkRelease = hold('talking'); npc.lookAt(null) }
+    else if (!talking && talkRelease) { const r = talkRelease; talkRelease = null; r() }
     if (held()) return null
     const d = observe(secs)
 
@@ -287,6 +299,7 @@ export function createEvanMind({
     },
     stop() {
       state.running = false
+      if (talkRelease) { const r = talkRelease; talkRelease = null; r() }
       motor.stop()
       npc.setDrive(null)
       npc.lookAt(null)

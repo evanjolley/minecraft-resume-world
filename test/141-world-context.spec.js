@@ -24,6 +24,7 @@ test.describe('world context validator', () => {
       position: { x: 10.4, y: 64.5, z: -7.6 }, yaw: 450, gameMode: 'survival', health: 18.2, food: 20,
       timeOfDay: 'night', weather: 'rain', held: 'minecraft:oak_planks', lookingAt: 'stone',
       nearby: ['grass_block', 'grass_block', 'zombie'], playerName: 'Sam_42', signs: ['Welcome to Omaha'],
+      area: 'sign_nologo-ny', resumed: true,
     })
     expect(dropped).toEqual([])
     expect(world).toEqual({
@@ -31,6 +32,7 @@ test.describe('world context validator', () => {
       position: { x: 10, y: 65, z: -8 }, yaw: 90, gameMode: 'survival', health: 18, food: 20,
       timeOfDay: 'night', weather: 'rain', held: 'oak_planks', lookingAt: 'stone',
       nearby: ['grass_block', 'zombie'], playerName: 'Sam_42', signs: ['Welcome to Omaha'],
+      area: 'sign_nologo-ny', resumed: true,
     })
     expect(Object.keys(world).sort()).toEqual([...WORLD_FIELDS].sort())
   })

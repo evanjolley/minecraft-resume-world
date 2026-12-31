@@ -1054,7 +1054,11 @@ const quickPerf = () => {
 
 /* /bug and /privacy (src/bugReport.js). `where` is read when /bug runs. The
  * visitor id getter is hoisted from the AI Evan section below. */
-const placeNow = () => poiOfDimension(noa.worldName)?.id ?? (noa.worldName === 'overworld' ? 'hub' : null)
+/* Set once persistence has restored (or not); see worldNow. */
+let resumedHere = false
+/* travel.currentPlace reads the dimension registry, which says 'overworld'
+ * for the hub even where noa's own world name differs (the specs' world). */
+const placeNow = () => travel.currentPlace?.() ?? poiOfDimension(noa.worldName)?.id ?? (noa.worldName === 'overworld' ? 'hub' : null)
 const bugReport = installBugReport(chat, {
   visitorId: () => visitorId(),
   where: () => ({
@@ -1172,7 +1176,41 @@ const visitorId = () => account.state.visitor ?? localVisitorId()
  * check lands afterwards. Specs rely on that (112, 113 route /api/evan and
  * then useBrain('evan')).
  */
-const BRAINS = { stub: () => stubBackend, evan: () => evanBackend({ visitorId, place: placeNow }) }
+/*
+ * WHERE WE ARE, sent with every turn (aiEvan.js evanBackend `world`). The
+ * place id, the named spot they are near if any (a build's meta.places or a
+ * hub sign, from his own POI directory), and whether this page picked up a
+ * saved game and has not travelled since, i.e. they are where they left off
+ * last visit and did not start at the hub. Read at send time, after boot,
+ * so the later-declared evanPois and resumedHere are set.
+ */
+const AREA_NEAR = 20
+const worldNow = () => {
+  const place = placeNow()
+  if (!place) return null
+  const out = { place, resumed: resumedHere }
+  const p = noa.ents.getPosition(noa.playerEntity)
+  let best = null
+  let bestD = AREA_NEAR
+  for (const f of evanPois.get(place)?.features ?? []) {
+    const d = Math.hypot(f.x - p[0], f.z - p[2])
+    if (d < bestD) { bestD = d; best = f }
+  }
+  if (best) out.area = best.id
+  return out
+}
+/** The place part of get_player_state: id, name, nearby spot, resumed. */
+const placeFacts = () => {
+  const w = worldNow()
+  if (!w) return {}
+  const row = evanPois.get(w.place)
+  return {
+    place: w.place, placeName: w.place === 'hub' ? 'the hub' : row?.label ?? w.place,
+    near: w.area ? row?.features?.find((f) => f.id === w.area)?.label ?? w.area : null,
+    resumedHere: w.resumed,
+  }
+}
+const BRAINS = { stub: () => stubBackend, evan: () => evanBackend({ visitorId, place: placeNow, world: worldNow }) }
 const brainName = (name) => (BRAINS[name] ? name : 'stub')
 const askedBrain = new URLSearchParams(location.search).get('brain')
 const BOOT_BRAIN = BRAINS[askedBrain] ? askedBrain : apiEnabled() ? 'evan' : 'stub'
@@ -1300,6 +1338,8 @@ const aiEvan = installNPC(noa, {
           // report a distance to a place he left.
           distanceToEvan: Math.hypot(x - aiEvan.position[0], z - aiEvan.position[2]),
           yourName: roster.displayNameOf(LOCAL_ID),
+          /* Which place, so "where are we" has an answer and not a readout. */
+          ...placeFacts(),
         }
       },
     }),
@@ -1403,6 +1443,9 @@ const { restored } = persist.attach({
 })
 // A fresh visitor lands in the hub looking at the sign ring, not at the grass.
 if (!restored) noa.camera.heading = HUB.facing * Math.PI / 180
+/* Back where they left off (worldNow above), until their first trip. */
+resumedHere = restored
+travel.onTravel(() => { resumedHere = false })
 
 /*
  * Name, sign-in and /nick. The profile entry sits in the pause menu, above
