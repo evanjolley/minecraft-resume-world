@@ -228,6 +228,17 @@ const noa = new Engine({
   lightVector: LIGHT_VECTOR,
   blockTestDistance: 5, // Minecraft's survival reach is about 4.5 blocks
 })
+/*
+ * CHUNKS ABOVE FIRST. noa loads chunks nearest first, so the ground under a
+ * floating roof (the hub's globe and rings) arrived before the roof, was
+ * seeded with full daylight, and then had its light walked out and flooded
+ * back in when the roof came: 64k sky flood pops at the hub, half of them
+ * that rework. Counting a chunk one row above as nearer than one row below
+ * (j here is the player's row minus the chunk's) lets most roofs arrive
+ * first. The light is the same fixpoint either way (99-perf-budget checks
+ * it byte for byte); only the work to reach it changes: 31k sky pops.
+ */
+noa.world.chunkSortingDistFn = (i, j, k) => i * i + k * k + j * j + 2 * j
 
 /*
  * noa's Engine is an EventEmitter, and Node's default warning threshold of ten

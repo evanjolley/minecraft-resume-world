@@ -221,7 +221,10 @@ export const EMISSION = {
   ochre_froglight: 15,
   verdant_froglight: 15,
   pearlescent_froglight: 15,
-  beacon: 15, // Blocks.BEACON lightLevel 15; its beam is src/beam.js and emits nothing
+  /* Blocks.BEACON is lightLevel 15, but the hub's six stand behind their
+   * gates where no one sees what they light, and their light was 7k of the
+   * hub's flood pops (99-perf-budget). The beam (src/beam.js) is the look. */
+  beacon: 0,
 }
 
 /** Vanilla's cap. One nibble, and the reason decay is 1/15 per block. */

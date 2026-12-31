@@ -211,8 +211,9 @@ export function hubPatch() {
   const inPlaza = (x, z) => rC(x, z) <= R_PLAZA + 0.5 || (Math.abs(x) <= 31 && z >= BACK_Z && z <= C[1])
 
   /* Paths: spokes out of the plaza into the grass, gravel with a ragged
-   * edge, and a lantern on a fence post either side every eight blocks so
-   * the spokes read at night as well as the plaza. */
+   * edge, and a lantern on a fence post either side every twelve blocks so
+   * the spokes read at night as well as the plaza (every eight was 8k more
+   * flood pops at boot for pools of light that overlapped: 99-perf-budget). */
   const spoke = ([ox, oz], [dx, dz], len) => {
     for (let t = 0; t < len; t++) {
       for (let w = -2; w <= 2; w++) {
@@ -224,7 +225,7 @@ export function hubPatch() {
         s.clear([x, 0, z], [x, 1, z])
       }
     }
-    for (let t = 6; t < len; t += 8) {
+    for (let t = 6; t < len; t += 12) {
       for (const w of [-3, 3]) {
         const x = ox + dx * t + dz * w, z = oz + dz * t + dx * w
         if (inPlaza(x, z)) continue
@@ -353,8 +354,10 @@ export function hubPatch() {
   ring([1, 0, 0], [0, Math.sin(t), Math.cos(t)])
   ring([Math.SQRT1_2, 0, Math.SQRT1_2], [0, 1, 0])
 
-  /* Lamp posts round the front of the rim, clear of the spokes. */
-  for (const deg of [-70, -45, -20, 20, 45, 70]) {
+  /* Lamp posts round the front of the rim, clear of the spokes: two, either
+   * side behind spawn. Six cost the hub 5k flood pops at boot (99-perf-budget)
+   * for a part of the plaza the plaque lanterns and the gates already light. */
+  for (const deg of [-45, 45]) {
     const a = deg * Math.PI / 180
     const x = Math.round(Math.sin(a) * (R_PLAZA - 2)), z = Math.round(C[1] + Math.cos(a) * (R_PLAZA - 2))
     s.set(x, 0, z, 'chiseled_stone_bricks')
@@ -432,9 +435,11 @@ function gate(s, poi, { x: sx, z: sz, facing }) {
   /* The cornice: coloured glass, lit from behind. */
   for (let c = -2; c <= 2; c++) {
     g(c, 9, 0, `${mark.glass}_stained_glass`)
-    /* Behind it, wool of the same colour so it reads by day, and two sea
-     * lanterns so it glows by night. y 9 is above the window's frame. */
-    g(c, 9, 1, Math.abs(c) === 1 ? 'sea_lantern' : `${mark.glass}_wool`)
+    /* Behind it, wool of the same colour so it reads by day, and one sea
+     * lantern in the middle so it glows by night (two cost the hub 7k flood
+     * pops for no light the glass shows: 99-perf-budget). y 9 is above the
+     * window's frame. */
+    g(c, 9, 1, c === 0 ? 'sea_lantern' : `${mark.glass}_wool`)
   }
   /* The portal window, y 5..7 over the sign: a 5x3 picture of the place
    * (scripts/hub-previews.mjs renders it from the arrival view) hung flat on
@@ -525,8 +530,7 @@ const MINIATURES = {
         }
       }
     }
-    g(-1, 14, 1, 'sea_lantern')   // the screen glows
-    g(1, 14, 1, 'sea_lantern')
+    g(0, 14, 1, 'sea_lantern')   // the screen glows
     g(-1, 17, 1, 'oak_fence'); g(-2, 18, 1, 'oak_fence')
     g(1, 17, 1, 'oak_fence'); g(2, 18, 1, 'oak_fence')
   },

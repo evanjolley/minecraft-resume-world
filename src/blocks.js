@@ -3118,7 +3118,7 @@ export const placementVariant = (base, facing, normal = null, heading = 0, pitch
 /*
  * The beacon, a plain full cube. No beacon texture ships in public/textures,
  * so it wears the diamond block's, the nearest look to vanilla's glass box
- * round a cyan core. It emits 15 (blockLight.js EMISSION), and src/beam.js
+ * round a cyan core. It emits nothing here (blockLight.js EMISSION says why), and src/beam.js
  * draws its beam. Taken here, after part 6, because ids must stay contiguous.
  */
 export const BEACON_ID = part3Take(1)
