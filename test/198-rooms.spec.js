@@ -21,6 +21,12 @@ test.describe('rooms', () => {
     expect(gym?.issues).toContain('unreachable')
   })
 
+  test('furniture never drops a room: the Science Center slab floor is still found', async () => {
+    const r = await audit('harvard')
+    const floor = r.rooms.find(m => m.layer === 5 && m.bounds.min.x === 119 && m.bounds.min.z === 7)
+    expect(floor?.area).toBeGreaterThan(1000)
+  })
+
   for (const id of IDS) {
     // TODO(room pass): drop fixme once the fix pass lands; every POI fails today.
     test.fixme(`${id}: every room reachable, furnished and lit`, async () => {
