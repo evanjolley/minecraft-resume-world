@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, look, useGamemode, doubleTapFly, setBlock, getBlock,
+  waitTicks, waitFrames, teleport, look, useGamemode, doubleTapFly, setBlock, getBlock,
   ID, HEADING, isFlying,
 } from './helpers/world.js'
 import { shot, shotRegion } from './helpers/shots.js'
@@ -185,7 +185,9 @@ test('the flame is different from one frame to the next', async ({ page, terrain
   const frames = []
   for (let i = 0; i < 10; i++) {
     frames.push(await warmPixels(page, clip))
+    // Ticks and a new frame: a loaded WebKit can tick without drawing, and two shots of one frame read the same.
     await waitTicks(page, 2)
+    await waitFrames(page, 2)
   }
 
   expect(frames.length).toBe(10)
@@ -207,6 +209,9 @@ test('the flame is different from one frame to the next', async ({ page, terrain
 const RULER_D = 2.0                    // camera to the torch's own plane
 const D_POST = 22.5 - 20.5625          // camera to the post's front face
 const PPB_AT = (px1_5, d) => px1_5 * 1.5 / d
+
+// White-hot: flame.png's pale base (255,245,198) and its near-white neighbours, never the orange or red body.
+const isHot = (p) => p[2] >= 120
 
 async function pixels(page, buf) {
   return page.evaluate((url) => new Promise((resolve) => {
@@ -257,16 +262,17 @@ function analyse(im, kind) {
     const r = centreRun(y, post)
     if (r.w > 4 && r.w < 90) postPx = Math.max(postPx, r.w)
   }
-  let tB = 0, tN = 0, bB = 0, bN = 0
+  let tB = 0, tN = 0, bB = 0, bN = 0, tHot = 0, bHot = 0
   if (top >= 0 && bot - top >= 12) {
     const third = (bot - top) / 3
     for (let y = top; y <= bot; y++) for (let x = 560; x < 720; x++) {
       const p = P(x, y)
       if (!flame(p)) continue
-      if (y < top + third) { tB += p[2]; tN++ } else if (y > bot - third) { bB += p[2]; bN++ }
+      const h = isHot(p) ? 1 : 0
+      if (y < top + third) { tB += p[2]; tN++; tHot += h } else if (y > bot - third) { bB += p[2]; bN++; bHot += h }
     }
   }
-  return { flamePx: widest, postPx, top, bot, topBlue: tN ? tB / tN : -1, botBlue: bN ? bB / bN : -1, topN: tN, botN: bN }
+  return { flamePx: widest, postPx, top, bot, topBlue: tN ? tB / tN : -1, botBlue: bN ? bB / bN : -1, topN: tN, botN: bN, topHot: tHot, botHot: bHot }
 }
 
 test('the flame is vanilla\'s size and burns the right way up', async ({ page, terrain }) => {
@@ -335,12 +341,16 @@ test('the flame is vanilla\'s size and burns the right way up', async ({ page, t
   expect(flamePx / ppbFlame).toBeGreaterThan(0.06)
   expect(flamePx / ppbFlame).toBeLessThan(0.21)
 
-  // flame.png is red at top, white-hot at bottom, so bottom blue must beat top blue.
+  // flame.png is red at top, white-hot at bottom. Counted, not averaged: the mean blue of a third swings 10 to 95
+  // with how big and how overlapped the live flames are, and sat on a +10 bar. Where the white pixels are does not.
   const topBlue = mean(s => Math.max(0, s.topBlue))
   const botBlue = mean(s => Math.max(0, s.botBlue))
-  console.log(`  white-hot end: mean blue top third ${topBlue.toFixed(1)}, bottom third ${botBlue.toFixed(1)}`)
+  const topHot = seen.reduce((a, s) => a + s.topHot, 0)
+  const botHot = seen.reduce((a, s) => a + s.botHot, 0)
+  console.log(`  white-hot end: mean blue top third ${topBlue.toFixed(1)}, bottom third ${botBlue.toFixed(1)}; white-hot pixels top ${topHot}, bottom ${botHot}`)
   expect(mean(s => s.topN) + mean(s => s.botN), 'no flame pixels to orient').toBeGreaterThan(50)
-  expect(botBlue, 'the flame is burning upside down').toBeGreaterThan(topBlue + 10)
+  expect(botHot, 'no white-hot end at the bottom of the flame').toBeGreaterThan(20)
+  expect(botHot, 'the flame is burning upside down').toBeGreaterThan(topHot * 4)
 
   // Vanilla spawns at y+0.7 with a 0.2..0.4 quad, overlapping the post top at 0.625.
   const overlap = mean(s => s.bot) - 330
