@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, settleOnGround, look, measureFps, HEADING, SURFACE_Y, ID,
+  waitTicks, waitFrames, teleport, settleOnGround, look, measureFps, HEADING, SURFACE_Y, ID,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -19,6 +19,8 @@ const D0 = [0.2, 1.0, -0.7]
 const D1 = [-0.2, 1.0, 0.7]
 const FLOOR = 0.4
 const POWER = 0.6
+
+const median = (xs) => xs.toSorted((a, b) => a - b)[xs.length >> 1]
 
 const unit = (v) => {
   const n = Math.hypot(v[0], v[1], v[2])
@@ -217,16 +219,23 @@ test.describe('an entity is shaded by two fixed lights, not one', () => {
         if (/^entity-rig-/.test(l.name)) l.setEnabled(v)
       }
     }, on)
+    // Interleaved off/on pairs compared by median. One 1.5 s window per state was noise at software
+    // GL rates: at 7 to 15 fps a window with nothing changed swings 30% (GC, chunk work), and the
+    // first window after a toggle also carries the material rebuild. Each window waits a few frames
+    // past the toggle, and the median of four drops the odd slow one either way.
     try {
-      await setRig(false)
-      const offA = await measureFps(page, 1500)
-      await setRig(true)
-      const on = await measureFps(page, 1500)
-      await setRig(false)
-      const offB = await measureFps(page, 1500)
-      const off = Math.max(offA, offB)
-      console.log(`[budget] fps without the rig ${offA.toFixed(1)} / ${offB.toFixed(1)}, with it ${on.toFixed(1)}`)
-      expect(on / off, `fps ${off.toFixed(1)} -> ${on.toFixed(1)} with the rig`).toBeGreaterThan(0.85)
+      const off = [], on = []
+      for (let i = 0; i < 4; i++) {
+        await setRig(false)
+        await waitFrames(page, 5)
+        off.push(await measureFps(page, 1000))
+        await setRig(true)
+        await waitFrames(page, 5)
+        on.push(await measureFps(page, 1000))
+      }
+      const f = (xs) => xs.map((x) => x.toFixed(1)).join(' ')
+      console.log(`[budget] fps without the rig ${f(off)}, with it ${f(on)}`)
+      expect(median(on) / median(off), `median fps ${f(off)} -> ${f(on)} with the rig`).toBeGreaterThan(0.85)
     } finally {
       await setRig(true)
     }

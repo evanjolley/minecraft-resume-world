@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  HEADING, ID, PAD_X0, PAD_Y, PAD_Z, look, settleOnGround, usePad, waitTicks, tapKey,
+  HEADING, ID, PAD_X0, PAD_Y, PAD_Z, look, usePad, waitTicks, tapKey,
 } from './helpers/world.js'
 
 // Water jump. Vanilla LivingEntity.aiStep (1.21.8) chooses: jumpFromGround iff onGround and fluidHeight <= 0.4, else jumpInLiquid (+0.04 b/tick^2).
@@ -44,6 +44,9 @@ async function usePond(page) {
     window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0,
   null, { timeout: 5_000 }).catch(() => {})
 
+  // Taking the tray and pad away drops the player 64 blocks to a fall death; the next test's reset
+  // respawns them. Specs used to call settleOnGround after this, which only passed when it read the
+  // body's rest flag before the next physics tick and timed out on a slow runner once the fall began.
   return async () => {
     await page.evaluate(([x0, z0, floorY]) => {
       const noa = window.noa
@@ -97,7 +100,6 @@ test.describe('jumping in water', () => {
         expect(rise, `rose only ${rise.toFixed(3)} blocks`).toBeGreaterThan(0.8)
       } finally {
         await restore()
-        await settleOnGround(page)
       }
     })
 
@@ -108,8 +110,16 @@ test.describe('jumping in water', () => {
       await look(page, { heading: HEADING.westPlusX })
       await page.keyboard.down('Space')
       await page.keyboard.down('KeyW')
-      // Long enough to get out, short enough not to walk off the far end (2500 ms fell off).
-      await page.waitForTimeout(1400)
+      // Held until the player is up on the rim, then let go at once so they do
+      // not walk off the far end (a fixed 2500 ms fell off). A fixed 1400 ms was wall time, which a
+      // slow runner turns into fewer game ticks. Never getting out still fails, on the poll's timeout.
+      // Standing on the rim, not the top of a swim bob: on the ground, at rim height, feet dry.
+      await expect.poll(() => page.evaluate((rim) => {
+        const n = window.noa
+        const body = n.ents.getPhysics(n.playerEntity).body
+        return body.atRestY() < 0 && n.ents.getPositionData(n.playerEntity).position[1] >= rim &&
+          window.game.fluids.feet === null
+      }, PAD_Y + 0.9), { intervals: [50] }).toBe(true)
       await page.keyboard.up('KeyW')
       await page.keyboard.up('Space')
       await waitTicks(page, 20)
@@ -122,7 +132,6 @@ test.describe('jumping in water', () => {
       await page.keyboard.up('KeyW').catch(() => {})
       await page.keyboard.up('Space').catch(() => {})
       await restore()
-      await settleOnGround(page)
     }
   })
 
@@ -161,7 +170,6 @@ test.describe('jumping in water', () => {
       } finally {
         await page.keyboard.up('Space').catch(() => {})
         await restore()
-        await settleOnGround(page)
       }
     })
 
@@ -201,7 +209,6 @@ test.describe('jumping in water', () => {
         'Evan has no movement component, so the gate would miss him').toBe(true)
       } finally {
         await restore()
-        await settleOnGround(page)
       }
     })
 })

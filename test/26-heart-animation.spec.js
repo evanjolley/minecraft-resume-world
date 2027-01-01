@@ -132,9 +132,13 @@ test.describe('heart damage animation', () => {
     await page.evaluate(() => window.game.survival.heal(20))
     await page.waitForTimeout(1300)
     await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 })
-    await page.waitForTimeout(400)
+    // Counted in delivered frames, not wall time: a software GL runner paints a few frames a second,
+    // so the old 400 ms and 1800 ms windows could hold four frames between them.
+    await expect.poll(() => shots.length).toBeGreaterThanOrEqual(2)
+    const atHit = shots.length
     await page.evaluate(() => window.game.survival.damage(16))
     await page.waitForTimeout(1800)
+    await expect.poll(() => shots.length - atHit).toBeGreaterThanOrEqual(6)
     await cdp.send('Page.stopScreencast')
     await cdp.detach()
 

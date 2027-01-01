@@ -294,16 +294,19 @@ jobs:
       # forced build costs about a second and removes the class of failure
       # where the site deploys with missing-texture checkerboard everywhere.
       #
-      # `:ce` rather than plain `textures`, which now means "rebuild whatever
-      # is installed". A clean runner has nothing installed and would fall back
-      # to CE anyway; naming it is how this step stays a forced build rather
-      # than a no-op that happens to be right.
+      # `:refi` because REFI over CE is the set build:deploy ships, so the
+      # suite tests the textures visitors get. It used to be `:ce`, which never
+      # ships and has no water or lava art (ice and magma stand in, and the ice
+      # is one frame looped), so 39's water animation and 69's lava light could
+      # not pass on a runner and no spec covered the deployed art. Named rather
+      # than plain `textures`, which means "rebuild whatever is installed", so
+      # this stays a forced build.
       #
       # Note it is NOT `--no-cape`, which is what build:deploy uses. That is
       # also why build:deploy lives in its own job rather than earlier in this
       # one: test/22-evan-skin.spec.js reads the cape, and a build:deploy run
       # before the suite would quietly pull it out from under that spec.
-      - run: npm run textures:ce
+      - run: npm run textures:refi
 
       # The WHOLE suite for this engine, one shard of it. Playwright splits by
       # file here (fullyParallel is false), so a shard runs whole spec files

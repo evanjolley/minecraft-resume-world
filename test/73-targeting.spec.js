@@ -217,6 +217,11 @@ test.describe('the selection outline traces the block', () => {
 
   async function photograph(page, [x, y, z], name) {
     await hover(page, x + 0.5, y + 0.5, z - 4.5)
+    // The page fixture's reset sent the player home after beforeAll built the rig, so its chunk can
+    // still be reloading when we fly back. On a slow runner the first two looks landed before the
+    // block was there (CI: cube and slab untargeted, stair and torch fine). Wait for the voxel.
+    await page.waitForFunction(([a, b, c]) => window.noa.getBlock(a, b, c) !== 0, [x, y, z])
+    await waitTicks(page, 3)
     await waitFrames(page, 3)
     await shotRegion(page, name, 'centre')
     return page.evaluate(() => {

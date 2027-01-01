@@ -266,12 +266,16 @@ async function motorGo(page, x, z, opts = {}) {
     g.aiEvan._setGreeted(true)
     g.aiEvan.setDrive((secs) => g.evanMind.motor.tick(secs))
     const samples = []
-    const timer = setInterval(() => samples.push([...g.aiEvan.position]), 50)
+    // Sampled per game tick and stamped with game time (ms since go). A 50 ms setInterval on a slow
+    // runner fires late and drifts from the tick loop, so its index is not a time.
+    let gameMs = 0
+    const onTick = (dt) => { gameMs += dt; samples.push([...g.aiEvan.position, gameMs]) }
+    window.noa.on('tick', onTick)
     const r = await Promise.race([
       g.evanMind.motor.go([tx, tz], o),
       new Promise((res) => setTimeout(() => res({ arrived: false, reason: 'test timeout' }), 25_000)),
     ])
-    clearInterval(timer)
+    window.noa.off('tick', onTick)
     const progress = g.evanMind.motor.progress
     g.evanMind.motor.stop()
     g.aiEvan.setDrive(null)
@@ -373,37 +377,49 @@ test.describe('in the engine', () => {
     const g = window.game
     const n = window.noa
     window.__gaps = []
-    window.__gapTimer = setInterval(() => {
+    window.__gapTick = () => {
       const p = n.ents.getPosition(n.playerEntity)
       const e = g.aiEvan.position
       window.__gaps.push(Math.hypot(p[0] - e[0], p[2] - e[2]))
-    }, 50)
+    }
+    n.on('tick', window.__gapTick)
   })
-  const gaps = (page) => page.evaluate(() => { clearInterval(window.__gapTimer); return window.__gaps })
+  const gaps = (page) => page.evaluate(() => { window.noa.off('tick', window.__gapTick); return window.__gaps })
 
   test('a visitor standing in the only doorway: he waits a pace short, then goes once they move', async ({ page }) => {
     await arena(page, { px: 12.5, pz: 0.5, solids: wallWithDoors([0]) })
     await placeEvan(page, 4.5, 0.5)
     await watchGap(page)
-    /* The visitor steps out of the doorway after 3 s. Record where he was. */
+    /* The visitor steps out of the doorway after 3 s of game time (not wall time, which a slow
+     * runner stretches). Record where he was, when, and how many gap samples came before. */
     await page.evaluate(([y]) => {
-      setTimeout(() => {
-        window.__atMove = [...window.game.aiEvan.position]
-        window.noa.ents.setPosition(window.noa.playerEntity, [8.5, y + 0.1, -5.5])
-      }, 3000)
+      const n = window.noa
+      let gameMs = 0
+      const onTick = (dt) => {
+        gameMs += dt
+        if (gameMs < 3000) return
+        n.off('tick', onTick)
+        window.__atMove = [...window.game.aiEvan.position, gameMs, window.__gaps.length]
+        n.ents.setPosition(n.playerEntity, [8.5, y + 0.1, -5.5])
+      }
+      n.on('tick', onTick)
     }, [AY])
     const { r, end, samples } = await motorGo(page, 20.5, 0.5)
     const g = await gaps(page)
     const atMove = await page.evaluate(() => window.__atMove)
+    const gapsAtMove = atMove[4]
     expect(r.arrived, JSON.stringify(r)).toBe(true)
     expect(Math.hypot(end[0] - 20.5, end[2] - 0.5)).toBeLessThan(1.6)
     /* Never through them: always at least most of a pace away while they
      * stood there, and still on his side of the wall when they moved. */
-    expect(Math.min(...g.slice(0, 50))).toBeGreaterThan(0.8)
+    expect(gapsAtMove).toBeGreaterThan(60)
+    expect(Math.min(...g.slice(0, gapsAtMove))).toBeGreaterThan(0.8)
     expect(atMove[0]).toBeLessThan(11.6)
     /* Waiting is standing still, not jittering: over the last second before
-     * the visitor moved he barely moved. */
-    const before = samples.filter((_, i) => i * 50 > 2000 && i * 50 < 2900)
+     * the visitor moved he barely moved. Picked by game time, not sample index. */
+    const tMove = atMove[3]
+    const before = samples.filter((s) => s[3] > tMove - 1000 && s[3] < tMove - 100)
+    expect(before.length).toBeGreaterThan(10)
     const spread = Math.max(...before.map((s) => Math.hypot(s[0] - before[0][0], s[2] - before[0][2])))
     expect(spread).toBeLessThan(0.35)
   })

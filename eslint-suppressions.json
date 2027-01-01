@@ -5596,9 +5596,6 @@
     "unicorn/no-global-object-property-assignment": {
       "count": 5
     },
-    "unicorn/no-return-array-push": {
-      "count": 1
-    },
     "unicorn/no-unnecessary-parameters": {
       "count": 2
     },
@@ -7848,13 +7845,13 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 4
+      "count": 3
     },
     "playwright/prefer-to-have-length": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/prefer-specific-assertions": {
       "count": 1
@@ -8053,9 +8050,6 @@
     }
   },
   "test/36-face-shading.spec.js": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 2
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -8107,6 +8101,9 @@
     }
   },
   "test/39-animated-textures.spec.js": {
+    "playwright/no-skipped-test": {
+      "count": 1
+    },
     "unicorn/new-for-builtins": {
       "count": 2
     },
@@ -8474,6 +8471,9 @@
     "playwright/no-conditional-in-test": {
       "count": 2
     },
+    "playwright/no-skipped-test": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
       "count": 3
     },
@@ -8526,12 +8526,6 @@
       "count": 4
     },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "playwright/no-wait-for-timeout": {
-      "count": 1
-    },
-    "sonarjs/no-fixed-wait-in-tests": {
       "count": 1
     },
     "unicorn/no-global-object-property-assignment": {

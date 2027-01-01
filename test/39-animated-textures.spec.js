@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { test, expect } from './fixtures.js'
@@ -111,6 +112,11 @@ test('lava ping-pongs through its explicit frame list', async ({ page }) => {
 })
 
 test('water animates, and freezing it is the control that proves the measurement', async ({ page, terrain }) => {
+  // CE has no water art: build-textures.mjs stands one ice tile in for water_still and loops it
+  // across all 32 frame layers, so there is no animation on screen to measure. REFI (deploy, CI)
+  // and vanilla both animate.
+  const textures = readFileSync(new URL('../public/textures/.source', import.meta.url), 'utf8').trim()
+  test.skip(textures === 'ce', 'the CE texture set has no water art, only a one-frame ice stand-in')
   await fluidRoom(page, terrain, 'water')
   await look(page, { heading: 0, pitch: 0 })
   await waitFrames(page, 20)

@@ -56,13 +56,20 @@ async function aimAtTarget(page, terrain, id) {
   expect(await targetedBlock(page)).toMatchObject({ position: TARGET })
 }
 
-async function breakSeconds(page, holdMs = 300) {
+// Holds the button until the game has published one mid-break sample, then lets go. A fixed
+// wall-clock hold raced the tick loop: on a slow runner the press and the release could both land
+// between two ticks, so the game never saw the button held and there was nothing to measure.
+// One sample is enough, since total = elapsed / frac exactly.
+async function breakSeconds(page) {
   await page.evaluate(() => {
     window.__prog = []
     window.__progOff = window.game.interaction.onBreakProgress(
       (e) => { if (e.position) window.__prog.push([e.frac, e.dt]) })
   })
-  await holdMouse(page, holdMs)
+  await page.mouse.down()
+  await page.waitForFunction(() => window.__prog.some(([frac]) => frac > 0 && frac < 1))
+  await page.mouse.up()
+  await waitTicks(page, 2)
   return page.evaluate(() => {
     window.__progOff()
     // frac clamps to 1 on the breaking frame, so walk cumulative dt to the last sample before the pop.
@@ -94,7 +101,7 @@ test.describe('tool mining speed', () => {
 
       await hold(page, 'iron_pickaxe')
       await waitTicks(page, 2)
-      const iron = await breakSeconds(page, 200)
+      const iron = await breakSeconds(page)
 
       expect(iron).toBeCloseTo(STONE.iron_pickaxe, 2)
       expect(hand / iron).toBeCloseTo(STONE.hand / STONE.iron_pickaxe, 1)
@@ -104,10 +111,11 @@ test.describe('tool mining speed', () => {
     async ({ page, terrain }) => {
       await aimAtTarget(page, terrain, ID.stone)
       for (const [key, want] of Object.entries(STONE)) {
+        // The fast tiers can finish the break before the release lands; put the stone back.
+        await setBlock(page, ID.stone, ...TARGET)
         await hold(page, key === 'hand' ? null : key)
         await waitTicks(page, 2)
-        // Shorter than gold's 0.2 s break.
-        expect(await breakSeconds(page, 150), `${key} on stone`).toBeCloseTo(want, 2)
+        expect(await breakSeconds(page), `${key} on stone`).toBeCloseTo(want, 2)
       }
     })
 
@@ -124,13 +132,13 @@ test.describe('tool mining speed', () => {
     await aimAtTarget(page, terrain, ID.planks)
     await hold(page, 'iron_axe')
     await waitTicks(page, 2)
-    expect(await breakSeconds(page, 200)).toBeCloseTo(0.5, 2)
+    expect(await breakSeconds(page)).toBeCloseTo(0.5, 2)
 
     await aimAtTarget(page, terrain, ID.dirt)
     await hold(page, 'iron_shovel')
     await waitTicks(page, 2)
     // 2.5 ticks rounds up to 3: 0.15 s.
-    expect(await breakSeconds(page, 100)).toBeCloseTo(0.15, 2)
+    expect(await breakSeconds(page)).toBeCloseTo(0.15, 2)
   })
 })
 
@@ -164,7 +172,7 @@ test.describe('tools and what a block drops', () => {
     await hold(page, 'wooden_pickaxe')
     await aimAtTarget(page, terrain, DIAMOND_ORE)
 
-    expect(await breakSeconds(page, 300)).toBeCloseTo(7.5, 2)
+    expect(await breakSeconds(page)).toBeCloseTo(7.5, 2)
 
     await holdMouse(page, 8000)
     expect(await getBlock(page, ...TARGET)).toBe(ID.air)
