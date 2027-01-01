@@ -17,6 +17,9 @@ const DEFAULT_LIMITS = {
   goalIpRange: [{ w: 60, n: 90 }, { w: 86400, n: 15000 }],
   bugVisitor: [{ w: 600, n: 5 }, { w: 86400, n: 20 }],
   bugIpRange: [{ w: 3600, n: 30 }, { w: 86400, n: 100 }],
+  // Visit counts (worker/guard/visit.js): a load is one post plus one per new event (entered, Evan, each POI).
+  visitVisitor: [{ w: 600, n: 60 }, { w: 86400, n: 400 }],
+  visitIpRange: [{ w: 3600, n: 600 }, { w: 86400, n: 5000 }],
 }
 
 const HARD_CAPS = {

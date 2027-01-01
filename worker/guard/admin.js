@@ -2,8 +2,9 @@ import { rpc } from './objects.js'
 import { guardConfig } from './config.js'
 import { json, safeEqual } from './http.js'
 import { queryMessages, queryConversations, queryBugs, writeStats } from '../store/messages.js'
+import { queryVisits } from '../store/visits.js'
 
-// Admin routes: abuse, spend, kill, messages, conversations, bugs. Bearer ADMIN_TOKEN; unset or under 32 chars
+// Admin routes: abuse, spend, kill, messages, conversations, bugs, visits. Bearer ADMIN_TOKEN; unset or under 32 chars
 // makes every admin path a 404.
 export async function handleAdmin(request, env) {
   const token = env.ADMIN_TOKEN
@@ -32,6 +33,9 @@ export async function handleAdmin(request, env) {
     let body = {}
     try { body = await request.json() } catch { /* empty means on */ }
     return json(await rpc(env.SPEND_LEDGER, 'global', 'kill', { on: body.on !== false }))
+  }
+  if (url.pathname === '/api/admin/visits' && request.method === 'GET') {
+    return env.DB ? json(await queryVisits(env, { since: url.searchParams.get('since') ?? undefined })) : json({ error: 'DB not bound' }, 503)
   }
   const reads = { '/api/admin/messages': queryMessages, '/api/admin/conversations': queryConversations, '/api/admin/bugs': queryBugs }
   if (reads[url.pathname] && request.method === 'GET') {
