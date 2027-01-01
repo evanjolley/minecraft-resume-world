@@ -4781,7 +4781,7 @@
   },
   "src/travel.js": {
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-floating-promises": {
       "count": 2
@@ -4817,7 +4817,7 @@
       "count": 3
     },
     "unicorn/no-top-level-assignment-in-function": {
-      "count": 18
+      "count": 17
     },
     "unicorn/prefer-await": {
       "count": 5

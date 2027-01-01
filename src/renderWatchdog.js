@@ -110,13 +110,20 @@ export function installRenderWatchdog(noa, { travel = null, tickProfile = null }
       for (const e of list.getEntries()) { bucket.longTasks++; bucket.longMs += e.duration; raw.longTasks++; raw.longMs += e.duration }
     }).observe({ entryTypes: ['longtask'] })
   } catch { /* Safari has no longtask entries */ }
-  setInterval(() => {
+  // Timers silent this long while frames run is reported once (live Chrome, 2027-01-01 Omaha report).
+  const TIMERS_SILENT_MS = 3000
+  let lastHistoryAt = performance.now()
+  let timersSilentSince = 0
+  function pushHistory() {
+    lastHistoryAt = performance.now()
     history.push({ t: Math.round(performance.now()), raf: bucket.raf, onRender: bucket.onRender, scene: bucket.scene,
       timer: bucket.timerRenders, ticks: bucket.ticks, tickMs: Math.round(bucket.tickMs), long: bucket.longTasks,
       longMs: Math.round(bucket.longMs) })
     if (history.length > HISTORY_S) history.shift()
     bucket = { raf: 0, onRender: 0, scene: 0, timerRenders: 0, ticks: 0, tickMs: 0, longTasks: 0, longMs: 0 }
-  }, 1000)
+  }
+  setInterval(() => { timerBeat = performance.now(); pushHistory() }, 1000)
+  let timerBeat = performance.now()
 
   // 1 px drawing buffer toggle plus resize, like noa's doCanvasBugfix. Clears the buffer, so call just before a render.
   function kickCanvas() {
@@ -255,13 +262,42 @@ export function installRenderWatchdog(noa, { travel = null, tickProfile = null }
     }
   }
 
+  // The canvas must fill the viewport after any resize (DevTools open and close, window drags). Checked on
+  // resize events and once a second; a canvas taken out of layout (display none, zero size) is left alone.
+  let misfit = false
+  function fitCanvas(force = false) {
+    const canvas = engine.getRenderingCanvas?.()
+    if (!canvas?.isConnected) return
+    const box = canvas.getBoundingClientRect()
+    if (box.width === 0 || box.height === 0) return
+    const off = Math.abs(box.width - innerWidth) > 2 || Math.abs(box.height - innerHeight) > 2
+    if (off && !misfit) {
+      report(`canvas ${Math.round(box.width)}x${Math.round(box.height)} in a ${innerWidth}x${innerHeight} viewport; refit`, 'resize')
+      Object.assign(canvas.style, { width: '100%', height: '100%' })
+    }
+    misfit = off
+    if (off || force) engine.resize()
+  }
+  let fitQueued = false
+  const queueFit = () => { fitQueued = true }
+  addEventListener('resize', queueFit)
+  document.addEventListener('visibilitychange', queueFit)
+  document.addEventListener('resume', queueFit)
+  addEventListener('pageshow', queueFit)
+  noa.on('beforeRender', () => {
+    if (!fitQueued) return
+    fitQueued = false
+    try { fitCanvas(true) } catch (error) { console.warn('[watchdog] fit failed', error) }
+  })
+
   let lastSlowCheck = 0
-  setInterval(() => {
+  function slowCheck() {
     const now = performance.now()
     dedupeFrames()
     try { checkStall(now) } catch (e) { console.warn('[watchdog] stall check failed', e) }
     if (now - lastSlowCheck < 1000) return
     lastSlowCheck = now
+    try { fitCanvas() } catch (error) { console.warn('[watchdog] fit failed', error) }
     const el = document.getElementById('travel-fade')
     // A fade whose transition out never finished (Chrome) is still black.
     const shown = !!el && el.style.visibility !== 'hidden'
@@ -276,7 +312,25 @@ export function installRenderWatchdog(noa, { travel = null, tickProfile = null }
       el.style.visibility = 'hidden'
       fadeOpaqueSince = 0
     }
-  }, CHECK_MS)
+  }
+  let slowBeat = performance.now()
+  setInterval(() => { slowBeat = performance.now(); slowCheck() }, CHECK_MS)
+  // A hidden tab's timers are throttled; the clock for "silent" starts again when it shows.
+  document.addEventListener('visibilitychange', () => { slowBeat = timerBeat = performance.now() })
+  // Frames stand in for the timers when they stop: history, fade and fit checks keep running.
+  scene.onAfterRenderObservable.add(() => {
+    if (timerRendering || document.hidden) return
+    const now = performance.now()
+    const silent = Math.min(now - slowBeat, now - timerBeat)
+    if (silent > TIMERS_SILENT_MS) {
+      if (!timersSilentSince) {
+        timersSilentSince = now
+        report(`timers silent for ${Math.round(silent)} ms while frames run; checks moved to frames`, 'timers')
+      }
+    } else timersSilentSince = 0
+    if (now - slowBeat > CHECK_MS * 3 && now - lastSlowCheck >= 1000) slowCheck()
+    if (now - lastHistoryAt > 1500) pushHistory()
+  })
 
   function state() {
     const pd = noa.ents.getPositionData(noa.playerEntity)
@@ -305,6 +359,8 @@ export function installRenderWatchdog(noa, { travel = null, tickProfile = null }
         perSecond: history.slice(),
       },
       slowTicks: tickProfile?.slowest() ?? null,
+      timersSilentMs: timersSilentSince ? Math.round(performance.now() - timersSilentSince) : 0,
+      viewport: [innerWidth, innerHeight],
       stall: stall ? { ms: Math.round(performance.now() - stall.since), timerRenders: stall.timerRenders,
         rafRestarted: stall.rafRestarted, layerReset: stall.layerReset } : null,
     }

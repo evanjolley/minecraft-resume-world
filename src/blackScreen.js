@@ -15,6 +15,7 @@ const NAMES = {
   contextLost: 'WebGL context lost',
   renderDrift: 'render position far from feet (camera drawn elsewhere, e.g. world origin)',
   travelFade: 'navy = travel fade stuck opaque',
+  travelStuck: 'navy = trip under way for too long (travel never finished)',
   noFrames: 'no frame drawn (last frame frozen)',
   clearColor: 'clearColor only (no mesh drawn)',
   black: 'black frame (meshes drawn, all black)',
@@ -24,6 +25,8 @@ const HOLD_MS = 2000
 const SPOTS = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]]
 const TOL = 10
 const DRIFT_MAX = 8
+// A trip may hold the fade while a POI world is built, so during one the fade counts only past this.
+export const TRAVEL_STUCK_MS = 8000
 
 // renderFeet is local to noa's rebased origin (worldOriginOffset), so near [0, 0, 0] is normal; it is compared
 // with feet after adding the offset back.
@@ -52,9 +55,12 @@ function onScreen(canvas) {
 }
 
 // Causes that need no pixels: an opaque fade, no canvas on screen, a lost context, or no frames at all.
-function layerCause(canvas, st, off) {
+function layerCause(canvas, st, off, fadeSince) {
   const fade = document.querySelector('#travel-fade')
-  if (fade && fade.style.visibility !== 'hidden' && Number(getComputedStyle(fade).opacity) > 0.95) return 'travelFade'
+  if (fade && fade.style.visibility !== 'hidden' && Number(getComputedStyle(fade).opacity) > 0.95) {
+    if (!st.travelling) return 'travelFade'
+    if (fadeSince()) return 'travelStuck'
+  }
   if (!onScreen(canvas)) return 'body'
   if (st.contextLost) return 'contextLost'
   if (drift(st, off) > DRIFT_MAX) return 'renderDrift'
@@ -73,6 +79,11 @@ function pixelCause(sample, clearColor) {
 // tickProfile.js: the slowest tick parts in the last 10 s, first so the 1000 character report keeps them.
 const slowTicks = (st) => st.slowTicks?.slice(0, 3) ?? null
 
+function tripInfo(st) {
+  const t = window.game?.travel
+  return { travelling: st.travelling, tripMs: t?.tripMs?.() ?? null, tripStep: t?.tripStep?.() ?? null }
+}
+
 function summary(cause, st, { sample, scene, off }) {
   const f = st.fade
   return {
@@ -80,6 +91,7 @@ function summary(cause, st, { sample, scene, off }) {
     drift: +drift(st, off).toFixed(2),
     camera: st.camera?.pos, zoom: st.camera?.zoom, paused: st.paused, framePart: st.framePart,
     msSinceRender: st.msSinceRender, fade: f ? `${f.opacity}/${f.computed}/${f.visibility}` : null,
+    ...tripInfo(st),
     contextLost: st.contextLost, chunkBacklog: window.game?.chunkBudget?.backlog?.() ?? null,
     pixel: sample?.pts[0] ?? null, meshes: sample?.meshes ?? null,
     clearColor: scene.clearColor.asArray().map((v) => +v.toFixed(3)),
@@ -116,19 +128,36 @@ export function installBlackScreen(noa, { watchdog, bug, enabled = !navigator.we
   const canvas0 = engine.getRenderingCanvas()
   if (canvas0) canvas0.style.background = LAYER_COLORS.canvas
 
+  // Checked from the timer and from frames: live Chrome once stopped firing timers while frames ran on.
+  let lastCheck = 0
   scene.onAfterRenderObservable.add(() => {
+    if (api.enabled && performance.now() - lastCheck > CHECK_MS * 2) safeCheck()
     if (!wantSample || !api.enabled) return
     wantSample = false
     try { sample = readSpots(scene, engine._gl) } catch { sample = null }
   })
   const hide = () => { if (panel) panel.style.display = 'none' }
 
+  // Fade opaque while a trip runs: since when, so travelStuck needs TRAVEL_STUCK_MS of it.
+  let tripFadeSince = 0
+  const tripFadeLong = () => {
+    const now = performance.now()
+    if (!tripFadeSince) tripFadeSince = now
+    return now - tripFadeSince > TRAVEL_STUCK_MS - HOLD_MS
+  }
+
+  const noteTripFade = (asked) => { if (!asked) tripFadeSince = 0 }
+
   function check() {
+    lastCheck = performance.now()
     wantSample = true
-    if (!api.enabled || document.hidden || noa._paused) { api.cause = null; hide(); return }
+    if (!api.enabled || document.hidden || noa._paused) { api.cause = null; tripFadeSince = 0; hide(); return }
     const st = watchdog.state()
     const off = [...noa.worldOriginOffset]
-    const cause = layerCause(engine.getRenderingCanvas(), st, off) ?? pixelCause(sample, scene.clearColor)
+    const asked = { fade: false }
+    const cause = layerCause(engine.getRenderingCanvas(), st, off, () => { asked.fade = true; return tripFadeLong() })
+      ?? pixelCause(sample, scene.clearColor)
+    noteTripFade(asked.fade)
     const now = performance.now()
     if (cause !== api.cause) { api.cause = cause; api.since = now }
     if (!cause) { hide(); return }
@@ -144,8 +173,9 @@ export function installBlackScreen(noa, { watchdog, bug, enabled = !navigator.we
     console.warn(`[black] ${info.layer}`)
     void bug?.send(`[auto-black] ${cause}: ${JSON.stringify(info)}`.slice(0, 1000))
   }
-  setInterval(() => {
-    try { check() } catch (error) { console.warn('[black] check failed', error) }
-  }, CHECK_MS)
+  function safeCheck() {
+    try { check() } catch (error) { lastCheck = performance.now(); console.warn('[black] check failed', error) }
+  }
+  setInterval(safeCheck, CHECK_MS)
   return api
 }
