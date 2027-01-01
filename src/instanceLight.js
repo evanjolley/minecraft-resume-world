@@ -68,8 +68,10 @@ class InstanceLightPlugin extends MaterialPluginBase {
           #else
             float noaIFace = 1.0;
           #endif
-          float noaILight = max(vNoaInstLight.y * uDaylight, vNoaInstLight.x);
-          color.rgb = noaInstBase * max(noaILight, ${floor.toFixed(3)}) * noaIFace;
+          float noaIB = vNoaInstLight.x;
+          vec3 noaILight = max(vec3(vNoaInstLight.y * uDaylight),
+            noaIB * vec3(1.0, (noaIB * 0.6 + 0.4) * 0.6 + 0.4, noaIB * noaIB * 0.6 + 0.4));
+          color.rgb = noaInstBase * max(noaILight, vec3(${floor.toFixed(3)})) * noaIFace;
         #endif
       `,
     }
