@@ -55,7 +55,37 @@ async function stand(page, z, { pitch = 0, y = EYE_FEET, heading = HEADING.north
   await waitFrames(page, 4)
 }
 
-const BOARD = { x: 340, y: 60, w: 600, h: 540 }
+/*
+ * The crop the ink census reads: the sign text mesh projected to the screen, padded. It used to be a fixed
+ * 600x540 box, which also took in the distant hub behind the sign; with the CE texture set a few texels out
+ * there are darker than INK, and the "text" grew to 188 scanlines. Only the text quad can hold sign ink.
+ */
+async function board(page, pad = 6) {
+  const r = await page.evaluate(([x, y, z]) => {
+    const scene = window.noa.rendering.getScene()
+    const mesh = scene.getMeshByName(`sign-text-${x},${y},${z}`)
+    mesh.computeWorldMatrix(true)
+    const m = scene.getTransformMatrix().m
+    const rect = scene.getEngine().getRenderingCanvas().getBoundingClientRect()
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const v of mesh.getBoundingInfo().boundingBox.vectorsWorld) {
+      const w = v.x * m[3] + v.y * m[7] + v.z * m[11] + m[15]
+      const nx = (v.x * m[0] + v.y * m[4] + v.z * m[8] + m[12]) / w
+      const ny = (v.x * m[1] + v.y * m[5] + v.z * m[9] + m[13]) / w
+      const sx = rect.left + (nx + 1) / 2 * rect.width
+      const sy = rect.top + (1 - ny) / 2 * rect.height
+      x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy)
+    }
+    return { x0, y0, x1, y1 }
+  }, [CX, SIGN_Y, CZ])
+  const { width, height } = page.viewportSize()
+  const x = Math.max(0, Math.floor(r.x0) - pad), y = Math.max(0, Math.floor(r.y0) - pad)
+  return {
+    x, y,
+    w: Math.min(width, Math.ceil(r.x1) + pad) - x,
+    h: Math.min(height, Math.ceil(r.y1) + pad) - y,
+  }
+}
 
 async function textZ(page) {
   return page.evaluate(([x, y, z]) => {
@@ -71,9 +101,10 @@ async function levelWith(page, z) {
   let y = EYE_FEET
   for (let i = 0; i < 4; i++) {
     await stand(page, z, { y })
-    const m = await measureText(page, BOARD)
+    const b = await board(page)
+    const m = await measureText(page, b)
     if (!m.ink) return y
-    const off = BOARD.y + m.box.y + m.box.h / 2 - 360
+    const off = b.y + m.box.y + m.box.h / 2 - 360
     if (Math.abs(off) < 1) return y
     const fov = await page.evaluate(
       () => window.noa.rendering.getScene().activeCamera.fov)
@@ -206,7 +237,7 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
     await levelWith(page, await vantage(page, CZ + 2.2))
 
     await shot(page, 'sign-crisp-close')
-    const m = await measureText(page, BOARD)
+    const m = await measureText(page, await board(page))
     console.log(`  close: ${JSON.stringify({ ...m, profile: undefined })}`)
 
     expect(m.ink, 'no sign text in the crop at all').toBeGreaterThan(400)
@@ -238,7 +269,7 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
     await levelWith(page, await vantage(page, CZ + 10))
 
     await shot(page, 'sign-crisp-far')
-    const m = await measureText(page, BOARD)
+    const m = await measureText(page, await board(page))
     const band = gaps(m.profile ?? [])
     console.log(`  ten blocks: ink ${m.ink}, box ${JSON.stringify(m.box)}, `
       + `empty bands ${JSON.stringify(band)}, profile ${JSON.stringify(m.profile)}`)
@@ -279,8 +310,9 @@ test.describe('sign text is a clean scaling of a pixel font', () => {
     await levelWith(page, await vantage(page, CZ + 2.2))
     await shot(page, 'sign-stems-close')
 
+    const b = await board(page)
     const buf = await page.screenshot({
-      clip: { x: BOARD.x, y: BOARD.y, width: BOARD.w, height: BOARD.h },
+      clip: { x: b.x, y: b.y, width: b.w, height: b.h },
       style: '#crosshair { visibility: hidden !important; }',
     })
     const rows = await page.evaluate(([url, ink]) => new Promise((resolve) => {

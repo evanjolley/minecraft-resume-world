@@ -21,6 +21,9 @@ test('hidden tab: no ticks while hidden, backlog dropped on return, no long task
     try { s.obs.observe({ entryTypes: ['longtask'] }) } catch { /* WebKit has no longtask entries */ }
   })
   await emulateHidden(page, true)
+  // Count from the moment the tab is hidden. A tick that ran between installing the counter and hiding the tab
+  // (one did on a loaded CI runner) is a visible tick, not a hidden one.
+  await page.evaluate(() => { window.__hiddenTick.ticks = 0 })
   // Wall time, not game time: no ticks run while hidden.
   await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 2000) }))
   // A 60 s gap as the shell sees it, as after Chrome froze the tab.

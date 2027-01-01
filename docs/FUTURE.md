@@ -1291,7 +1291,7 @@ so that nobody re-derives it and nobody mistakes a decision for an oversight.
   sign-shaped**, and the free sound set is 31 files of footsteps. The
   workarounds so far, each honest and each a compromise:
 
-  - **torch flame** — cropped from CE's own torch art
+  - **torch flame** — drawn in scripts/build-textures.mjs (drawFlameParticle); the old crop of CE's torch head burned grey
   - **signs** — vanilla's silhouette stamped onto CE's plank pixels
   - **potions** — five files copied unmodified from upstream PixelPerfectionCE
   - **bamboo** — cane borrowed from a birch log; **the leaves come out as fat

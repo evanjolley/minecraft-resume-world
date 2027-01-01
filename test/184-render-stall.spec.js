@@ -107,7 +107,12 @@ test('automatic reports: one per kind per page, three at most, off unless enable
   expect(r.calls[0]).toBe(used < 3)
   expect(r.calls[1]).toBe(false)
   expect(r.calls.filter(Boolean).length).toBe(Math.max(0, 3 - used))
-  await page.waitForTimeout(800)
+  // Each send waits while renderWatchdog.stalled() (up to HOLD_MAX_MS, retried every second), and a slow CI
+  // frame can read as stalled, so 800 ms of wall time was not enough there. Wait for every spec entry to leave
+  // queued and sending instead, then count what reached the route.
+  await expect.poll(() => page.evaluate(() => window.game.autoReport.queued
+    .filter((q) => q.kind.startsWith('spec-') && (q.status === 'queued' || q.status === 'sending')).length),
+  { timeout: 15_000 }).toBe(0)
   expect(posts.length).toBe(r.calls.filter(Boolean).length)
   for (const p of posts) expect(p.text).toMatch(/^\[auto\] watchdog spec-[abc]: /)
 })

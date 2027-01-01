@@ -140,9 +140,15 @@ test('"what can you do?" at Omaha: the reply is shown, the trip to Harvard ends 
     await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
     await page.waitForTimeout(1200)
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
+    const tripFrom = await page.evaluate(() => performance.now())
     await chatSay(page, 'what can you do?')
     await page.waitForFunction(() => window.game.dimensions.active === 'poi:harvard' && !window.game.travel.busy, null, { timeout: 60_000 })
-    await page.waitForFunction(fadeLifted, null, { timeout: 600, polling: 50 })
+    // The trip itself must lift the fade, not the watchdog's orphan check. That used to be a 600 ms wall clock
+    // bound, which a loaded CI runner missed while Harvard's chunks built; the repair log says directly who lifted it.
+    await page.waitForFunction(fadeLifted, null, { timeout: 5000, polling: 50 })
+    const lifts = await page.evaluate((from) => window.game.renderState().repairs
+      .filter((r) => r.t >= from && /travel fade opaque/.test(r.what)).map((r) => r.what), tripFrom)
+    expect(lifts, 'the watchdog had to lift the fade the trip left behind').toEqual([])
     await page.waitForFunction(() => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing, null, { timeout: 60_000 })
 
     const lines = await evanLines(page)

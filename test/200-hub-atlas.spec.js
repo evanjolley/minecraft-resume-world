@@ -1,6 +1,6 @@
 // Atlas hub (docs/hub-redesign.md concept A): spawn view, gate signs, beams, globe and night lighting.
 import { test, expect } from './fixtures.js'
-import { SURFACE_Y, bootWorld, waitTicks, waitFrames, leaveWorld, teleport, aim, targetedBlock, settleOnGround } from './helpers/world.js'
+import { SURFACE_Y, bootWorld, waitTicks, waitFrames, leaveWorld, teleport, aim, targetedBlock, settleOnGround, worldSettled, position } from './helpers/world.js'
 import { POIS, HUB } from '../src/poi.js'
 
 const place = (page) => page.evaluate(() => window.game.travel.currentPlace())
@@ -64,8 +64,15 @@ test.describe('Atlas hub', () => {
       const facing = s.key.replace('oak_wall_sign_', '')
       const [ox, oz] = OUT[facing]
       const feet = [s.at[0] + 0.5 + ox * 2, SURFACE_Y, s.at[2] + 0.5 + oz * 2]
+      // Back from a trip the hub's chunks are still loading; settling on a threshold that is not there yet
+      // drops the player below it (CI saw the bilibili ray leave from four blocks under the rim). So wait for
+      // the world to finish its chunk jobs, stand again, and check the feet are on the rim before aiming.
+      await teleport(page, ...feet)
+      await worldSettled(page)
       await teleport(page, ...feet)
       await settleOnGround(page)
+      const stood = await position(page)
+      expect(stood[1], `${s.id}: standing on the threshold`).toBeCloseTo(SURFACE_Y, 1)
       const heading = Math.atan2(-ox, -oz)
       await aim(page, { heading, pitch: 0.12 })
       const t = await targetedBlock(page)

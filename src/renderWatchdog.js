@@ -122,8 +122,12 @@ export function installRenderWatchdog(noa, { travel = null, tickProfile = null }
     if (history.length > HISTORY_S) history.shift()
     bucket = { raf: 0, onRender: 0, scene: 0, timerRenders: 0, ticks: 0, tickMs: 0, longTasks: 0, longMs: 0 }
   }
-  setInterval(() => { timerBeat = performance.now(); pushHistory() }, 1000)
+  setInterval(() => { timerBeat = performance.now(); framesSinceBeatFrom = 0; pushHistory() }, 1000)
   let timerBeat = performance.now()
+  // When the first frame after the latest timer beat ran. Timers are only "silent while frames run" if frames
+  // kept coming through the silence; one long task blocks timers and frames alike, and the first thing to run
+  // after it can be a frame, which used to read as 3 s of silent timers (CI WebKit, a trip to a new place).
+  let framesSinceBeatFrom = 0
 
   // 1 px drawing buffer toggle plus resize, like noa's doCanvasBugfix. Clears the buffer, so call just before a render.
   function kickCanvas() {
@@ -314,15 +318,16 @@ export function installRenderWatchdog(noa, { travel = null, tickProfile = null }
     }
   }
   let slowBeat = performance.now()
-  setInterval(() => { slowBeat = performance.now(); slowCheck() }, CHECK_MS)
+  setInterval(() => { slowBeat = performance.now(); framesSinceBeatFrom = 0; slowCheck() }, CHECK_MS)
   // A hidden tab's timers are throttled; the clock for "silent" starts again when it shows.
-  document.addEventListener('visibilitychange', () => { slowBeat = timerBeat = performance.now() })
+  document.addEventListener('visibilitychange', () => { slowBeat = timerBeat = performance.now(); framesSinceBeatFrom = 0 })
   // Frames stand in for the timers when they stop: history, fade and fit checks keep running.
   scene.onAfterRenderObservable.add(() => {
     if (timerRendering || document.hidden) return
     const now = performance.now()
     const silent = Math.min(now - slowBeat, now - timerBeat)
-    if (silent > TIMERS_SILENT_MS) {
+    if (!framesSinceBeatFrom) framesSinceBeatFrom = now
+    if (silent > TIMERS_SILENT_MS && now - framesSinceBeatFrom > TIMERS_SILENT_MS / 2) {
       if (!timersSilentSince) {
         timersSilentSince = now
         report(`timers silent for ${Math.round(silent)} ms while frames run; checks moved to frames`, 'timers')
