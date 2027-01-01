@@ -37,7 +37,7 @@ runs:
     - shell: bash
       run: npm ci ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}
 
-    - if: github.ref == 'refs/heads/main' && steps.npm-cache.outputs.cache-hit != 'true'
+    - if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-fast') && steps.npm-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
         path: ~/.npm
@@ -67,7 +67,7 @@ runs:
       shell: bash
       run: npx playwright install-deps ${{ inputs.browsers }}
 
-    - if: inputs.browsers != '' && github.ref == 'refs/heads/main' && steps.pw-cache.outputs.cache-hit != 'true'
+    - if: inputs.browsers != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-fast') && steps.pw-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
         path: ~/.cache/ms-playwright
