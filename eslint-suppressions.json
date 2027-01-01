@@ -5425,7 +5425,7 @@
   },
   "test/113-ai-evan-conduct.spec.js": {
     "@typescript-eslint/no-empty-function": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -5674,7 +5674,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 8
+      "count": 4
     },
     "max-lines-per-function": {
       "count": 3
@@ -5687,9 +5687,6 @@
     },
     "playwright/prefer-to-have-length": {
       "count": 9
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
     },
     "sonarjs/no-hardcoded-ip": {
       "count": 1
@@ -5715,9 +5712,6 @@
     "unicorn/no-array-reverse": {
       "count": 1
     },
-    "unicorn/no-array-sort": {
-      "count": 1
-    },
     "unicorn/no-await-expression-member": {
       "count": 27
     },
@@ -5725,9 +5719,6 @@
       "count": 1
     },
     "unicorn/no-nested-ternary": {
-      "count": 1
-    },
-    "unicorn/prefer-iterator-to-array": {
       "count": 1
     },
     "unicorn/prefer-options-parameter": {
@@ -5740,9 +5731,6 @@
       "count": 1
     },
     "unicorn/prefer-simple-condition-first": {
-      "count": 1
-    },
-    "unicorn/require-array-sort-compare": {
       "count": 1
     }
   },
@@ -5853,22 +5841,19 @@
       "count": 1
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 5
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 7
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 1
     },
     "playwright/prefer-to-have-length": {
       "count": 3
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
     },
     "sonarjs/prefer-specific-assertions": {
       "count": 3
@@ -5879,11 +5864,8 @@
     "unicorn/consistent-function-scoping": {
       "count": 2
     },
-    "unicorn/explicit-length-check": {
-      "count": 1
-    },
     "unicorn/no-array-sort": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-await-expression-member": {
       "count": 10
@@ -5891,14 +5873,11 @@
     "unicorn/no-unnecessary-parameters": {
       "count": 2
     },
-    "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     },
     "unicorn/require-array-sort-compare": {
-      "count": 2
+      "count": 1
     }
   },
   "test/133-ai-evan-stream.spec.js": {
@@ -5999,34 +5978,16 @@
       "count": 1
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 5
+      "count": 1
     },
     "@typescript-eslint/prefer-includes": {
       "count": 1
     },
-    "@typescript-eslint/require-await": {
-      "count": 4
-    },
     "sonarjs/argument-type": {
       "count": 4
     },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
-    },
-    "unicorn/explicit-length-check": {
-      "count": 1
-    },
-    "unicorn/no-array-sort": {
-      "count": 1
-    },
     "unicorn/no-unreadable-for-of-expression": {
       "count": 2
-    },
-    "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
-    "unicorn/require-array-sort-compare": {
-      "count": 1
     }
   },
   "test/134-blocks-part4.spec.js": {
@@ -6893,7 +6854,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 7
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 2
@@ -6905,7 +6866,7 @@
       "count": 5
     },
     "sonarjs/no-alphabetical-sort": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-nested-conditional": {
       "count": 1
@@ -6920,7 +6881,7 @@
       "count": 5
     },
     "unicorn/no-array-sort": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-await-expression-member": {
       "count": 21
@@ -6934,9 +6895,6 @@
     "unicorn/no-return-array-push": {
       "count": 1
     },
-    "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
     "unicorn/prefer-options-parameter": {
       "count": 1
     },
@@ -6947,7 +6905,7 @@
       "count": 1
     },
     "unicorn/require-array-sort-compare": {
-      "count": 2
+      "count": 1
     }
   },
   "test/166-bug-command.spec.js": {
@@ -8615,9 +8573,6 @@
     "unicorn/no-unnecessary-parameters": {
       "count": 5
     },
-    "unicorn/no-useless-undefined": {
-      "count": 1
-    },
     "unicorn/prefer-await": {
       "count": 1
     },
@@ -9892,9 +9847,6 @@
       "count": 2
     },
     "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
-    "unicorn/prefer-simple-condition-first": {
       "count": 1
     },
     "unicorn/require-array-sort-compare": {

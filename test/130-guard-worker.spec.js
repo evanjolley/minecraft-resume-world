@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test'
 import { DatabaseSync } from 'node:sqlite'
 
 import { routeGuard } from '../worker/guard/router.js'
-import { GuardCounter, SpendLedger, AbuseLog } from '../worker/guard/objects.js'
 import { counterHit, ledgerReserve, ledgerSettle, ledgerStatus } from '../worker/guard/cores.js'
 import { ipRange } from '../worker/guard/ip.js'
 import { createOutputFilter, canaryLine } from '../worker/guard/filter.js'
@@ -13,6 +12,7 @@ import { resetLocalCounters } from '../worker/guard/limits.js'
 import { sha256Hex } from '../worker/guard/http.js'
 import { MemoryStore, nodeSql, LIMITS } from '../worker/agent/memory.js'
 import { sign } from '../worker/account/token.js'
+import { mapStorage, guardBindings } from './helpers/do-harness.js'
 
 /*
  * THE GUARD, PROVEN LIMIT BY LIMIT. No browser, like test/60: these are
@@ -34,35 +34,6 @@ const OTHER = 'bBBBBBBBBBBBBBBBBBBBBBBB'
 
 /* ---- Durable Object namespaces over a Map ---- */
 
-function mapStorage() {
-  const m = new Map()
-  return {
-    m,
-    get: async (k) => structuredClone(m.get(k)),
-    put: async (k, v) => { m.set(k, structuredClone(v)) },
-    delete: async (k) => m.delete(k),
-    list: async ({ prefix = '', reverse = false, limit = Infinity } = {}) => {
-      let keys = [...m.keys()].filter((k) => k.startsWith(prefix)).sort()
-      if (reverse) keys.reverse()
-      keys = keys.slice(0, limit)
-      return new Map(keys.map((k) => [k, structuredClone(m.get(k))]))
-    },
-  }
-}
-
-function fakeNamespace(Cls) {
-  const objects = new Map()
-  return {
-    objects,
-    idFromName: (n) => n,
-    get(id) {
-      if (!objects.has(id)) objects.set(id, new Cls({ storage: mapStorage() }, {}))
-      const o = objects.get(id)
-      return { fetch: (url, init) => o.fetch(new Request(url, init)) }
-    },
-  }
-}
-
 /* ---- a fake model that counts its calls ---- */
 
 function fakeModel(textFor = () => 'Happy to talk about the work.') {
@@ -82,9 +53,7 @@ function fakeModel(textFor = () => 'Happy to talk about the work.') {
 function makeEnv(extra = {}) {
   return {
     SESSION_SECRET: SECRET,
-    GUARD_COUNTER: fakeNamespace(GuardCounter),
-    SPEND_LEDGER: fakeNamespace(SpendLedger),
-    ABUSE_LOG: fakeNamespace(AbuseLog),
+    ...guardBindings(),
     ...extra,
   }
 }

@@ -4,7 +4,6 @@ import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
 
 import { handleEvan, STATIC_SYSTEM } from '../worker/agent/route.js'
 import { MemoryStore, nodeSql, LIMITS } from '../worker/agent/memory.js'
-import { VisitorMemory } from '../worker/agent/visitorMemory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
 import { toolsFor } from '../worker/agent/tools.js'
 import { CONDUCT_TOOL, CONDUCT_RULES, WARNING_LINE } from '../worker/agent/conduct.js'
@@ -12,6 +11,7 @@ import { issueSession, newVisitorId } from '../worker/account/session.js'
 import { createGate } from '../worker/allowlist.js'
 import { evanPresence, evanStatus } from '../src/aiEvan.js'
 import { HUB } from '../src/poi.js'
+import { visitorBindings } from './helpers/do-harness.js'
 
 // One warning, then Evan leaves (worker/agent/conduct.js). The model flags via flag_visitor; the server owns none -> warned -> left. A fake model drives the server half; the last test is the browser half.
 
@@ -66,39 +66,6 @@ function visitor({ memory = store(), model = fakeModel(), env = {}, token = null
 }
 
 const said = (r) => r.body.content.filter((b) => b.type === 'text').map((b) => b.text).join(' ')
-
-function sqlAdapter() {
-  const db = new DatabaseSync(':memory:')
-  return {
-    exec(query, ...bindings) {
-      const stmt = db.prepare(query)
-      if (/^\s*select/i.test(query)) {
-        const rows = stmt.all(...bindings)
-        return { toArray: () => rows }
-      }
-      if (/;\s*\S/.test(query.trim().replace(/;\s*$/, ''))) { db.exec(query); return { toArray: () => [] } }
-      stmt.run(...bindings)
-      return { toArray: () => [] }
-    },
-  }
-}
-
-function memoryNamespace() {
-  const objects = new Map()
-  return {
-    objects,
-    idFromName: (name) => name,
-    get(id) {
-      if (!objects.has(id)) {
-        objects.set(id, new VisitorMemory({
-          storage: { sql: sqlAdapter(), setAlarm: async () => {}, deleteAlarm: async () => {}, deleteAll: async () => {} },
-        }, {}))
-      }
-      const obj = objects.get(id)
-      return { fetch: (url, init) => obj.fetch(new Request(url, init)) }
-    },
-  }
-}
 
 // The state machine
 
@@ -228,7 +195,7 @@ test('a guest is refused for the rest of the session, and poking keeps the sessi
 })
 
 test('a signed-in visitor stays blocked across a new session, a new device token and the memory expiry', async () => {
-  const env = { SESSION_SECRET: SECRET, VISITOR_MEMORY: memoryNamespace() }
+  const env = { SESSION_SECRET: SECRET, VISITOR_MEMORY: visitorBindings().VISITOR_MEMORY }
   const id = newVisitorId()
   const model = fakeModel()
   const first = visitor({ env, model, token: await issueSession(env, id, true), vid: 'ignored_by_signed_session_xx' })
@@ -272,7 +239,7 @@ test('a guest he left who then signs in is blocked for good, and a guest is not'
 })
 
 test('the client cannot claim to be a guest: signed in is read off the session, never the body', async () => {
-  const env = { SESSION_SECRET: SECRET, VISITOR_MEMORY: memoryNamespace() }
+  const env = { SESSION_SECRET: SECRET, VISITOR_MEMORY: visitorBindings().VISITOR_MEMORY }
   const id = newVisitorId()
   const v = visitor({ env, token: await issueSession(env, id, true) })
   await v.post({ message: 'OFFENSE', account: false })

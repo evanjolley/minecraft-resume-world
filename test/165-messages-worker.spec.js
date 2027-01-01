@@ -3,11 +3,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 
 import { routeGuard } from '../worker/guard/router.js'
-import { GuardCounter, SpendLedger, AbuseLog } from '../worker/guard/objects.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
 import { MemoryStore, nodeSql, LIMITS } from '../worker/agent/memory.js'
 import { recordExchange, prune, visitorHash, writeStats, parseSince, RETENTION_DAYS } from '../worker/store/messages.js'
 import worker from '../worker/main.js'
+import { guardBindings } from './helpers/do-harness.js'
 
 /*
  * THE MESSAGES DATABASE (worker/store/messages.js) AND /api/bug. No browser:
@@ -40,34 +40,9 @@ function fakeD1({ broken = false } = {}) {
   }
 }
 
-function mapStorage() {
-  const m = new Map()
-  return {
-    get: async (k) => structuredClone(m.get(k)),
-    put: async (k, v) => { m.set(k, structuredClone(v)) },
-    delete: async (k) => m.delete(k),
-    list: async ({ prefix = '', reverse = false, limit = Infinity } = {}) => {
-      let keys = [...m.keys()].filter((k) => k.startsWith(prefix)).sort()
-      if (reverse) keys.reverse()
-      return new Map(keys.slice(0, limit).map((k) => [k, structuredClone(m.get(k))]))
-    },
-  }
-}
-function fakeNamespace(Cls) {
-  const objects = new Map()
-  return {
-    idFromName: (n) => n,
-    get(id) {
-      if (!objects.has(id)) objects.set(id, new Cls({ storage: mapStorage() }, {}))
-      const o = objects.get(id)
-      return { fetch: (url, init) => o.fetch(new Request(url, init)) }
-    },
-  }
-}
-
 const makeEnv = (extra = {}) => ({
   SESSION_SECRET: SECRET, ADMIN_TOKEN: ADMIN, DB: fakeD1(),
-  GUARD_COUNTER: fakeNamespace(GuardCounter), SPEND_LEDGER: fakeNamespace(SpendLedger), ABUSE_LOG: fakeNamespace(AbuseLog),
+  ...guardBindings(),
   ...extra,
 })
 

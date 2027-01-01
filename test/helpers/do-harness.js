@@ -1,7 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseSync } from 'node:sqlite'
 
-// Fake Durable Objects modelling the input gate, for test/140-concurrency.spec.js.
+import { GuardCounter, SpendLedger, AbuseLog } from '../../worker/guard/objects.js'
+import { Visitor } from '../../worker/world/visitor.js'
+import { VisitorMemory } from '../../worker/agent/visitorMemory.js'
+
+// Worker fakes for the specs that run Worker code in Node.
+// sqlAdapter, mapStorage, sqlState and fakeNamespace are the plain fakes: no gate, one instance per id.
+// namespace() below models Durable Objects with the input gate, for test/140-concurrency.spec.js.
 // One event at a time per object; awaiting its own storage keeps the gate shut, awaiting anything else (any stub call) opens it. Different objects run concurrently. AsyncLocalStorage tracks the current object.
 // faults.arm(pred): the next matching storage write throws once; the instance is dropped and rebuilt, storage stays, transactions roll back.
 
@@ -46,6 +52,75 @@ function faultSwitch() {
   }
 }
 
+const cursor = (rows) => ({ toArray: () => rows, one: () => rows[0] })
+const byCodeUnit = (a, b) => (a < b ? -1 : Number(a > b))
+const noop = () => undefined
+const resolved = () => Promise.resolve()
+
+/** storage.sql over node:sqlite. A non-select without bindings goes through db.exec, so multi-statement DDL works. */
+export function sqlAdapter({ db = new DatabaseSync(':memory:'), beforeWrite } = {}) {
+  return {
+    exec(query, ...bindings) {
+      const isSelect = /^\s*select/i.test(query)
+      if (isSelect) return cursor(db.prepare(query).all(...bindings))
+      beforeWrite?.(query, bindings)
+      if (bindings.length) db.prepare(query).run(...bindings)
+      else db.exec(query)
+      return cursor([])
+    },
+  }
+}
+
+/** KV-style Durable Object storage over a Map, values cloned in and out. `m` is exposed for inspection. */
+export function mapStorage() {
+  const m = new Map()
+  return {
+    m,
+    get: (k) => Promise.resolve(structuredClone(m.get(k))),
+    put: (k, v) => { m.set(k, structuredClone(v)); return Promise.resolve() },
+    delete: (k) => Promise.resolve(m.delete(k)),
+    list: ({ prefix = '', reverse = false, limit = Infinity } = {}) => {
+      let keys = m.keys().filter((k) => k.startsWith(prefix)).toArray().toSorted(byCodeUnit)
+      if (reverse) keys.reverse()
+      keys = keys.slice(0, limit)
+      return Promise.resolve(new Map(keys.map((k) => [k, structuredClone(m.get(k))])))
+    },
+  }
+}
+
+/** DO state for the SQL-backed classes (Visitor, VisitorMemory); alarms are no-ops. */
+export const sqlState = () => ({
+  storage: { sql: sqlAdapter(), setAlarm: resolved, deleteAlarm: resolved, deleteAll: resolved },
+  waitUntil: noop,
+})
+
+/** A DO namespace with no input gate: make() builds the instance for a new id. */
+export function fakeNamespace(make) {
+  const objects = new Map()
+  return {
+    objects,
+    idFromName: (n) => n,
+    get(id) {
+      if (!objects.has(id)) objects.set(id, make())
+      const o = objects.get(id)
+      return { fetch: (url, init) => o.fetch(new Request(url, init)) }
+    },
+  }
+}
+
+/** The guard's three KV objects, as plain fake namespaces. */
+export const guardBindings = () => ({
+  GUARD_COUNTER: fakeNamespace(() => new GuardCounter({ storage: mapStorage() }, {})),
+  SPEND_LEDGER: fakeNamespace(() => new SpendLedger({ storage: mapStorage() }, {})),
+  ABUSE_LOG: fakeNamespace(() => new AbuseLog({ storage: mapStorage() }, {})),
+})
+
+/** The per-visitor SQL objects, as plain fake namespaces. */
+export const visitorBindings = () => ({
+  VISITOR: fakeNamespace(() => new Visitor(sqlState(), {})),
+  VISITOR_MEMORY: fakeNamespace(() => new VisitorMemory(sqlState(), {})),
+})
+
 export function kvStorage(faults) {
   let m = new Map()
   const clone = (v) => (v === undefined ? undefined : structuredClone(v))
@@ -75,17 +150,12 @@ export function kvStorage(faults) {
 function sqlStorage(faults) {
   const db = new DatabaseSync(':memory:')
   let depth = 0
-  const sql = {
-    exec(query, ...bindings) {
-      const isSelect = /^\s*select/i.test(query)
-      if (!isSelect && !/^\s*create/i.test(query)) faults.check({ kind: 'sql', query, bindings })
-      if (!bindings.length && !isSelect) { db.exec(query); return { toArray: () => [], one: () => undefined } }
-      const stmt = db.prepare(query)
-      if (isSelect) { const rows = stmt.all(...bindings); return { toArray: () => rows, one: () => rows[0] } }
-      stmt.run(...bindings)
-      return { toArray: () => [], one: () => undefined }
+  const sql = sqlAdapter({
+    db,
+    beforeWrite: (query, bindings) => {
+      if (!/^\s*create/i.test(query)) faults.check({ kind: 'sql', query, bindings })
     },
-  }
+  })
   return {
     sql,
     db,

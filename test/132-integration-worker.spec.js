@@ -3,15 +3,14 @@ import { DatabaseSync } from 'node:sqlite'
 
 import { routeGuard } from '../worker/guard/router.js'
 import { routeAccount } from '../worker/account/routes.js'
-import { GuardCounter, SpendLedger, AbuseLog } from '../worker/guard/objects.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
-import { Visitor } from '../worker/world/visitor.js'
-import { VisitorMemory, meteredSummariser } from '../worker/agent/visitorMemory.js'
+import { meteredSummariser } from '../worker/agent/visitorMemory.js'
 import { MemoryStore, nodeSql, LIMITS } from '../worker/agent/memory.js'
 import { consolidatePending } from '../worker/agent/consolidate.js'
 import { handleEvan } from '../worker/agent/route.js'
 import { getVisitor, issueSession } from '../worker/account/session.js'
 import { sign } from '../worker/account/token.js'
+import { visitorBindings, guardBindings } from './helpers/do-harness.js'
 
 /*
  * THE THREE BRANCHES AS ONE SYSTEM. No browser: the guard, the brain and the
@@ -31,57 +30,11 @@ const GUEST_BROWSER_ID = 'bQQQQQQQQQQQQQQQQQQQQQQQ'
 
 /* ---- storage fakes ---- */
 
-function sqlAdapter() {
-  const db = new DatabaseSync(':memory:')
-  return {
-    exec(query, ...bindings) {
-      if (!bindings.length && !/^\s*select/i.test(query)) { db.exec(query); return { toArray: () => [] } }
-      const stmt = db.prepare(query)
-      if (/^\s*select/i.test(query)) { const rows = stmt.all(...bindings); return { toArray: () => rows } }
-      stmt.run(...bindings)
-      return { toArray: () => [] }
-    },
-  }
-}
-
-function mapStorage() {
-  const m = new Map()
-  return {
-    get: async (k) => structuredClone(m.get(k)),
-    put: async (k, v) => { m.set(k, structuredClone(v)) },
-    delete: async (k) => m.delete(k),
-    list: async ({ prefix = '', reverse = false, limit = Infinity } = {}) => {
-      let keys = [...m.keys()].filter((k) => k.startsWith(prefix)).sort()
-      if (reverse) keys.reverse()
-      keys = keys.slice(0, limit)
-      return new Map(keys.map((k) => [k, structuredClone(m.get(k))]))
-    },
-  }
-}
-
-function namespace(make) {
-  const objects = new Map()
-  return {
-    objects,
-    idFromName: (n) => n,
-    get(id) {
-      if (!objects.has(id)) objects.set(id, make())
-      const o = objects.get(id)
-      return { fetch: (url, init) => o.fetch(new Request(url, init)) }
-    },
-  }
-}
-
-const sqlState = () => ({ storage: { sql: sqlAdapter(), setAlarm: async () => {}, deleteAlarm: async () => {}, deleteAll: async () => {} }, waitUntil: () => {} })
-
 function makeEnv(extra = {}) {
   return {
     SESSION_SECRET: SECRET,
-    VISITOR: namespace(() => new Visitor(sqlState(), {})),
-    VISITOR_MEMORY: namespace(() => new VisitorMemory(sqlState(), {})),
-    GUARD_COUNTER: namespace(() => new GuardCounter({ storage: mapStorage() }, {})),
-    SPEND_LEDGER: namespace(() => new SpendLedger({ storage: mapStorage() }, {})),
-    ABUSE_LOG: namespace(() => new AbuseLog({ storage: mapStorage() }, {})),
+    ...visitorBindings(),
+    ...guardBindings(),
     ...extra,
   }
 }
