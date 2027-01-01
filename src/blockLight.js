@@ -5,7 +5,7 @@ import { addWork } from './chunkBudget.js'
 import { installInstanceLight } from './instanceLight.js'
 
 // Block and sky light, after vanilla. See docs/lighting.md.
-// A voxel renders at max(sky * daylight, block); sky light at 15 falls straight down with no decay.
+// A voxel renders at max(sky * daylight, block), per channel, with vanilla LightTexture's warm block colour; sky light at 15 falls straight down with no decay.
 // noa is not forked: the store is a Map here and meshChunk is wrapped, then light is written into the finished buffers.
 // Vertex alpha is the block lane and noaSkyLight the sky lane, both stored inverted (1 - level/15) so an unreached mesh renders as before.
 // The two channels cannot be packed into one attribute because the GPU interpolates the packed value.
@@ -98,7 +98,9 @@ class BlockLightPlugin extends MaterialPluginBase {
     }
     if (shaderType !== 'fragment') return null
     return {
-      '!alpha\\*=vColor\\.a;': '',
+      // Not '': Babylon skips a falsy injection, so an empty string left the line in and terrain wrote alpha 1 - block/15.
+      // The canvas then went see-through near lamps and its orange diagnostic background (blackScreen.js) read as a glow, by day too.
+      '!alpha\\*=vColor\\.a;': '/* vertex alpha is the block light lane, not opacity */',
       // GLSL allows the declaration at file scope but not the assignment, hence two hooks.
       'CUSTOM_FRAGMENT_DEFINITIONS': `
         vec3 noaBaseCol;
@@ -142,7 +144,14 @@ class BlockLightPlugin extends MaterialPluginBase {
          * off takes vNormalW -- the table's only input -- with it.
          */
         color.rgb = noaBaseCol * uDaylight;
-        color.rgb = max(color.rgb * (1.0 - vNoaSkyDark), noaBaseCol * (1.0 - vColor.a));
+        /*
+         * Vanilla LightTexture's block colour, warm at mid levels and white at
+         * 15. Taken per channel against the sky term, so full sky at noon is
+         * already the top of every channel and a lamp outdoors changes nothing.
+         */
+        float noaB = 1.0 - vColor.a;
+        vec3 noaBlock = noaB * vec3(1.0, (noaB * 0.6 + 0.4) * 0.6 + 0.4, noaB * noaB * 0.6 + 0.4);
+        color.rgb = max(color.rgb * (1.0 - vNoaSkyDark), noaBaseCol * noaBlock);
         color.rgb = max(color.rgb, noaBaseCol * ${LIGHT_FLOOR.toFixed(3)});
         /*
          * Face shade multiplies the LIGHT, last, so it scales the sky term,
