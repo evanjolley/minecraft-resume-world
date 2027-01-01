@@ -143,6 +143,43 @@ test.describe('flight', () => {
       expect(await isFlying(page)).toBe(true)
     })
 
+  test('a long frame between the two taps still counts as a double tap', async ({ page }) => {
+    // The taps are timed by when the keys went down. A frame that blocks the page queues the
+    // second keydown behind it, so timing the handler would miss a quick double tap.
+    await teleport(page, DROP_X, SURFACE_Y, DROP_Z)
+    await settleOnGround(page)
+    await useGamemode(page, 'creative')
+    // Both keydowns as the page saw them: when each went down, and when its handler ran.
+    const seen = page.evaluate(() => new Promise((resolve) => {
+      const downs = []
+      addEventListener('keydown', (e) => {
+        if (e.code !== 'Space' || e.repeat) return
+        downs.push({ at: e.timeStamp, ran: performance.now() })
+        if (downs.length === 2) resolve(downs)
+      }, true)
+    }))
+
+    // The first release blocks the main thread for 700 ms, the way a long frame does. The second
+    // press is sent right behind it, so it goes down at once and waits for the page to be free.
+    await page.evaluate(() => {
+      addEventListener('keyup', (e) => {
+        if (e.code !== 'Space') return
+        const t0 = performance.now()
+        while (performance.now() - t0 < 700) { /* a long frame */ }
+      }, { capture: true, once: true })
+    })
+    await page.keyboard.down('Space')
+    await Promise.all([page.keyboard.up('Space'), page.keyboard.down('Space')])
+    await page.keyboard.up('Space')
+    await waitTicks(page, 2)
+
+    const downs = await seen
+    const [a, b] = downs
+    expect(b.ran - a.ran, 'the second keydown was not held behind the long frame').toBeGreaterThan(350)
+    expect(b.at - a.at, 'the presses themselves were not a quick double tap').toBeLessThan(350)
+    expect(await isFlying(page), 'a long frame between the taps swallowed the double tap').toBe(true)
+  })
+
   test('flight runs at Minecraft\'s speed, and sprinting doubles it',
     async ({ page }) => {
       await teleport(page, DROP_X, SURFACE_Y, DROP_Z)

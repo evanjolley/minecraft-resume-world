@@ -176,6 +176,11 @@ const FLYING_FOV_MULT = 1.1
 const FOV_EASE_PER_SEC = 13.9
 const DOUBLE_TAP_MS = 350
 
+// When the key went down, not when the handler ran: a long frame queues the second keydown, and
+// timing the handler would read a quick double tap as two slow taps. Touch presses are synthetic
+// KeyboardEvents built in the touchstart handler, so theirs is the touch time too.
+const pressTime = (ev) => (typeof ev?.timeStamp === 'number' && ev.timeStamp > 0 ? ev.timeStamp : performance.now())
+
 // Takeover for non-default surfaces (ice, slime, soul sand) and flight; ordinary 0.6 ground is untouched.
 
 // v' = (v + a) * retain, divided by noa's airDrag because this runs after noa's step (else 0.33% slow).
@@ -417,9 +422,9 @@ function createFlight(noa, move, drive) {
     noa.physics.testSolid = on ? () => false : solidTest
   }
 
-  noa.inputs.down.on('jump', () => {
+  noa.inputs.down.on('jump', (ev) => {
     if (!mayFly || alwaysFlying) return
-    const now = performance.now()
+    const now = pressTime(ev)
     if (now - lastJumpPress < DOUBLE_TAP_MS) {
       setFlying(!flying)
       lastJumpPress = -Infinity
@@ -849,8 +854,8 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   const follow = noa.ents.getState(noa.camera.cameraTarget, 'followsEntity')
   const ctx = { noa, move, survival, fluids, drive, flight, blockMoves, camera, fov, follow, st }
 
-  noa.inputs.down.on('forward', () => {
-    const now = performance.now()
+  noa.inputs.down.on('forward', (ev) => {
+    const now = pressTime(ev)
     if (now - st.lastForwardPress < DOUBLE_TAP_MS) st.sprinting = true
     st.lastForwardPress = now
   })
