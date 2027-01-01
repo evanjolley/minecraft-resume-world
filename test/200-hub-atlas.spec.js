@@ -145,6 +145,28 @@ test.describe('Atlas hub', () => {
     expect(out.gold, 'ring blocks').toBeGreaterThan(100)
   })
 
+  test('the plaza centre is a low fountain with a clear walk round it', async ({ page }) => {
+    const out = await page.evaluate(async () => {
+      const { BLOCK_BY_ID } = await window.__src('blocks.js')
+      const { FOUNTAIN: F } = await window.__src('builds/hub.js')
+      const key = (x, y, z) => BLOCK_BY_ID.get(window.noa.getBlock(x, 136 + y, z))?.key ?? 'air'
+      const cells = Array.from({ length: 21 * 21 }, (_, i) => [F.x + (i % 21) - 10, F.z + Math.floor(i / 21) - 10])
+        .map(([x, z]) => ({ x, z, r: Math.hypot(x - F.x, z - F.z) }))
+      const ring = cells.filter(c => c.r > F.r + 0.5 && c.r < F.r + 3.5)
+      const basin = cells.filter(c => c.r <= F.r)
+      const blocked = ring.filter(c => key(c.x, 0, c.z) !== 'air' || key(c.x, 1, c.z) !== 'air').map(c => [c.x, c.z])
+      const pool = basin.filter(c => key(c.x, 0, c.z) === 'water').length
+      // Only the pedestal and jet stand above y 2, so the back gates' windows stay in view from spawn.
+      const tall = basin.filter(c => c.r > 1.5 && key(c.x, 2, c.z) !== 'air').length
+      return { F, blocked, pool, tall, jet: key(F.x, F.jetTop, F.z), above: key(F.x, F.jetTop + 1, F.z) }
+    })
+    expect(out.pool, 'water in the outer basin').toBeGreaterThan(40)
+    expect(out.jet, 'the jet').toBe('water')
+    expect(out.above).toBe('air')
+    expect(out.tall, 'nothing but the centre above y 2').toBe(0)
+    expect(out.blocked, 'the ring round the rim is walkable').toEqual([])
+  })
+
   test('at midnight the signs, windows and cornices carry block light', async ({ page }) => {
     await page.evaluate(() => window.game.sky.setTime(18000))
     await waitFrames(page, 10)

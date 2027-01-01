@@ -219,6 +219,16 @@ made up. Colour comes from glass, terracotta and wool, never the gate's own conc
 Dropped 2026-12-31: Evan asked for no hidden room, so the globe is solid inside. The water
 column still meets its south pole.
 
+### Plaza fountain
+
+Added 2026-12-31 at Evan's ask for something in the middle of spawn. `FOUNTAIN` in
+`src/builds/hub.js`: a quartz basin r 6.5 round C with a one block rim (chiseled quartz on the
+axes, moss and flowers on the diagonals), a two deep outer pool with lily pads and four low jets,
+a middle bowl, and a pedestal with a lit cup and a 1 wide water jet to y 9. Nothing but the
+pedestal and jet stands above y 1, so from spawn the back gates' windows clear it, and the jet
+lines up with the globe's water column behind it. Five sea lanterns, four of them under the pool.
+200-hub-atlas checks the water, the height and the clear ring round the rim.
+
 ### Mobile
 
 - **Landscape phone.** The same frame as desktop, smaller. The globe, the back gates and the
