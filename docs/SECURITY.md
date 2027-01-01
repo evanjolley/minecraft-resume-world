@@ -140,9 +140,10 @@ What the site saves, in the words visitors see: `/privacy` in chat, or Privacy i
 - **AI Evan chats are saved and Evan can read them.** Every exchange on world chat and `/api/v1` is a row in the `messages` table of the D1 database `world-messages` (`worker/store/messages.js`). Nothing in the game, the API or these docs should say a chat is private from Evan. Chats are private from other visitors.
 - **No IP address and no raw visitor id.** The visitor column is HMAC-SHA256 of the visitor id keyed by `SESSION_SECRET`, so one visitor's rows can be followed but not traced back to their browser. The guard's limits still use IP ranges in memory; those never reach the database.
 - **Bug reports** (`/bug <text>`) store the text, position, dimension, place, game mode, device (user agent, viewport, touch, pixel ratio, GPU renderer), build, a perf snapshot, the last 20 console errors and warnings and the last 10 chat lines, in `bug_reports` in the same database. The page also files one itself, text starting `[auto] watchdog`, when src/renderWatchdog.js repairs a stalled or broken picture: at most one per kind and three per page load (src/bugReport.js installAutoReport), same fields, with the render state (camera, fade, frame counters) under `perf.render`.
+- **Visit counts.** One row per page load in `visits`, same database (`worker/store/visits.js`, docs/ANALYTICS.md): the visitor hash, the UTC day, new device or not, desktop or phone, and whether the visitor got past the title, talked to AI Evan and which POIs they reached. No IP, no user agent, no cookie of its own. Kept 90 days, pruned by the same cron. Cloudflare Web Analytics also counts page views once its beacon token is set, without cookies.
 - **365 days.** A daily cron (`17 4 * * *`, `scheduled` in `worker/main.js`) deletes older rows from both tables.
 - **Nothing is sold or shared.**
-- "Forget me" wipes AI Evan's memory and the local save. It does not delete rows from the message log; those age out at 365 days.
+- "Forget me" wipes AI Evan's memory, the visitor's visit-count rows and the local save. It does not delete rows from the message log; those age out at 365 days.
 
 Each row: time, visitor hash, who (`guest`, `api-key:<id>`, `api-anon`; rows from before logins were cut may say `account`), conversation (`w_<visitor>_<visit>` for world chat, the `conversation_id` for the API), channel, the visitor's message, the reply as delivered (after the voice filter and the output filter, so a blocked turn stores the gate line), model, routing reasons, injection tags, the filter layer that blocked, the cap that answered, status, cost and tokens, and the place the visitor was at.
 
@@ -158,12 +159,15 @@ npm run messages -- --visitor <hash>
 npm run messages -- --conversations            # one line per conversation
 npm run messages -- --bugs                     # bug reports
 npm run messages -- --bugs --json              # raw rows
+npm run visits -- --since 30d                  # visitors per day (docs/ANALYTICS.md)
 npx wrangler@4 d1 execute world-messages --remote --command "SELECT at, message, reply FROM messages ORDER BY at DESC LIMIT 20"
 ```
 
-The CLI reads the admin token from the macOS Keychain (`security find-generic-password -s world-admin-token -w`). The routes behind it are `GET /api/admin/messages?visitor=&conversation=&q=&since=&limit=`, `GET /api/admin/conversations` and `GET /api/admin/bugs`, all behind `ADMIN_TOKEN` like the rest of `/api/admin/*`. `since` takes milliseconds or a span (`30m`, `6h`, `2d`, `1w`).
+The CLI reads the admin token from the macOS Keychain (`security find-generic-password -s world-admin-token -w`). The routes behind it are `GET /api/admin/messages?visitor=&conversation=&q=&since=&limit=`, `GET /api/admin/conversations`, `GET /api/admin/bugs` and `GET /api/admin/visits?since=`, all behind `ADMIN_TOKEN` like the rest of `/api/admin/*`. `since` takes milliseconds or a span (`30m`, `6h`, `2d`, `1w`).
 
 `POST /api/bug` (`worker/guard/bug.js`) has the 16 KB body cap, a 1,000 character text cap, and its own limits: 5 per visitor per 10 minutes and 20 a day (`bugVisitor`), 30 per IP range an hour and 100 a day (`bugIpRange`). It needs no chat ticket, because a report matters most when something is broken, and nothing on it can reach a model.
+
+`POST /api/visit` (`worker/guard/visit.js`) is the same shape: a 2 KB body cap, 60 per visitor per 10 minutes and 400 a day (`visitVisitor`), 600 per IP range an hour and 5,000 a day (`visitIpRange`), no ticket.
 
 Schema changes go in `worker/migrations/` and are applied with `npx wrangler@4 d1 migrations apply world-messages --remote` before the deploy that needs them.
 

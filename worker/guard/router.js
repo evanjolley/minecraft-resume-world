@@ -4,6 +4,7 @@ import { handleApi } from './api.js'
 import { handleAdmin } from './admin.js'
 import { guardClientConfig, handleTicket } from './ticketRoute.js'
 import { handleBug } from './bug.js'
+import { handleVisit } from './visit.js'
 import { logEvent } from './abuse.js'
 import { say, json } from './http.js'
 
@@ -18,6 +19,7 @@ export async function routeGuard(request, env, ctx, deps = {}) {
     if (pathname === '/api/guard/config') return guardClientConfig(request, env)
     if (pathname === '/api/guard/ticket') return await handleTicket(request, env, ctx, deps)
     if (pathname === '/api/bug') return await handleBug(request, env, ctx)
+    if (pathname === '/api/visit') return await handleVisit(request, env, ctx)
     if (pathname.startsWith('/api/admin/')) return await handleAdmin(request, env)
     // Old stateless route; closed because it would be an unmetered path to the model.
     if (pathname === '/api/agent') return json({ error: 'gone; use /api/evan' }, 410)

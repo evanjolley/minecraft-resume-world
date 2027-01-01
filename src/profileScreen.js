@@ -25,7 +25,7 @@ export function installProfile({ roster, localId, session, persist, chat, menuBu
     </div>
     <div id="profile-confirm" class="hidden" role="alertdialog" aria-labelledby="profile-confirm-title">
       <h1 id="profile-confirm-title">Forget everything?</h1>
-      <p class="profile-status">Your world, name and what AI Evan remembers
+      <p class="profile-status">Your world, name, visit counts and what AI Evan remembers
         are deleted. This cannot be undone.</p>
       <div class="button-row profile-bottom">
         <button id="profile-forget-yes" class="mc-button">Forget Everything</button>

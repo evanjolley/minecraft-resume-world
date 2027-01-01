@@ -33,6 +33,7 @@
     "redteam:live": "node scripts/eval/redteam/run.mjs --live",
     "mint-api-key": "node scripts/mint-api-key.mjs",
     "messages": "node scripts/messages.mjs",
+    "visits": "node scripts/visits.mjs",
     "knip": "knip --no-progress",
     "splashes": "node scripts/build-splashes.mjs",
     "lint": "eslint .",

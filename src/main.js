@@ -86,6 +86,7 @@ import { hubPoiProvider } from './evanMind/hubPois.js'
 import { createMotor } from './evanMind/motor.js'
 import { heldTicketHeaders, warmTicket, warmTicketConfig } from './evanTicket.js'
 import { createSession, apiEnabled } from './session.js'
+import { createVisits, isNewDevice } from './visits.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
 import { installMobileUi } from './mobileUi.js'
@@ -99,9 +100,11 @@ const terrainT0 = performance.now()
  * browser's IndexedDB (persistence.js), so nobody waits on the network here;
  * the guest session (session.js) is fetched in the background.
  */
+// Read before the session writes its token: no saved identity means a new device (visits.js).
+const newDevice = isNewDevice()
 const session = createSession()
 const [, loadedSave] = await Promise.all([prepareDimension('overworld'), loadSave()])
-session.start()
+const sessionReady = session.start()
 console.log(`terrain: ${JSON.stringify(terrainInfo())} in `
   + `${Math.round(performance.now() - terrainT0)}ms`)
 
@@ -382,7 +385,7 @@ const chat = installChat(noa, {
   speaker: () => roster.get(LOCAL_ID),
   send: (text) => {
     chat.addMessage({ text, from: roster.get(LOCAL_ID) })
-    aiEvan.hear(text)
+    if (aiEvan.hear(text)) void visits.talked()
     evanMind.heard(text)
   },
   requestPointerLock: () => requestLockPersistently(noa),
@@ -472,6 +475,10 @@ const facingName = (heading) =>
 const blockAt = (x, y, z) => getVoxelID(x, y, z, ids)
 
 const visitorId = () => session.state.visitor ?? localVisitorId()
+// One visit-count row per load, sent once the session has its id; a mock under automation (visits.js).
+const visits = createVisits({ visitorId, newDevice, enabled: apiEnabled() || navigator.webdriver })
+void visits.start(sessionReady)
+travel.onTravel(({ to }) => { void visits.poi(to) })
 // The memory brain is the default; a failed boot status check swaps in the stub silently. useBrain overrides it.
 const AREA_NEAR = 20
 const worldNow = () => {
@@ -746,7 +753,10 @@ if (import.meta.env.DEV) {
 
 window.game.mobileUi = installMobileUi(window.game)
 
-window.game.title = installTitleScreen(noa, { inputLock, menu, held, persist })
+window.game.title = installTitleScreen(noa, { inputLock, menu, held, persist, onPlay: () => { void visits.entered() } })
+// ?play skips the title, which is entering too.
+if (!window.game.title.isOpen) void visits.entered()
+window.game.visits = visits
 
 if (TOUCH_UI) {
   import('./touch/index.js').then((m) => m.installTouch(noa, {

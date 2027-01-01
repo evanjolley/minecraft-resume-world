@@ -122,7 +122,7 @@ const mk = (tag, props = {}, parent = null) => {
  * @param {object} deps  inputLock, menu, held (the first-person viewmodel),
  *                       persist, onPlay (main.js's "enter the world" chores)
  */
-export function installTitleScreen(noa, { inputLock, menu, held = null, persist = null }) {
+export function installTitleScreen(noa, { inputLock, menu, held = null, persist = null, onPlay = null }) {
   mk('style', { id: 'title-css', textContent: CSS }, document.head)
 
   const root = mk('div', { id: 'title', tabIndex: -1, className: 'hidden' }, document.body)
@@ -284,6 +284,7 @@ export function installTitleScreen(noa, { inputLock, menu, held = null, persist 
 
   function play() {
     hide()
+    try { onPlay?.() } catch { /* counting must never block play */ }
     document.getElementById('game')?.focus()
     if (TOUCH_UI) {
       /* Android Chrome: fullscreen, then lock landscape. iOS Safari can do
