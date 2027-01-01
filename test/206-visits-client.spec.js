@@ -91,7 +91,7 @@ test('a real travel to a POI is counted through travel.onTravel', async ({ brows
   await boot(page)
   await page.evaluate(() => window.game.title.play())
   const res = await page.evaluate(() => window.game.travel.teleportToPoi('omaha'))
-  expect(res.ok).toBe(true)
+  expect(res.ok, `the trip failed: ${res.error}`).toBe(true)
   await expect.poll(async () => {
     const last = await lastSent(page)
     return last?.pois
