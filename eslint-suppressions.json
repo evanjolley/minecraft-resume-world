@@ -909,47 +909,6 @@
       "count": 1
     }
   },
-  "src/account.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
-    },
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    },
-    "unicorn/catch-error-name": {
-      "count": 2
-    },
-    "unicorn/consistent-conditional-object-spread": {
-      "count": 1
-    },
-    "unicorn/no-negated-condition": {
-      "count": 2
-    },
-    "unicorn/no-unnecessary-global-this": {
-      "count": 3
-    },
-    "unicorn/no-unreadable-for-of-expression": {
-      "count": 1
-    },
-    "unicorn/prefer-await": {
-      "count": 2
-    },
-    "unicorn/prefer-code-point": {
-      "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 4
-    }
-  },
   "src/agent.js": {
     "@typescript-eslint/no-empty-function": {
       "count": 1
@@ -3989,13 +3948,13 @@
   },
   "src/persistence.js": {
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/no-floating-promises": {
       "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 9
+      "count": 7
     },
     "@typescript-eslint/no-unnecessary-type-conversion": {
       "count": 1
@@ -4010,7 +3969,7 @@
       "count": 3
     },
     "complexity": {
-      "count": 9
+      "count": 6
     },
     "max-depth": {
       "count": 2
@@ -4022,7 +3981,7 @@
       "count": 1
     },
     "sonarjs/cognitive-complexity": {
-      "count": 7
+      "count": 6
     },
     "sonarjs/different-types-comparison": {
       "count": 2
@@ -4030,11 +3989,8 @@
     "sonarjs/no-identical-functions": {
       "count": 2
     },
-    "unicorn/catch-error-name": {
-      "count": 1
-    },
     "unicorn/consistent-conditional-object-spread": {
-      "count": 2
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 6
@@ -4058,7 +4014,7 @@
       "count": 1
     },
     "unicorn/no-unreadable-for-of-expression": {
-      "count": 10
+      "count": 7
     },
     "unicorn/no-useless-coercion": {
       "count": 1
@@ -4070,7 +4026,7 @@
       "count": 3
     },
     "unicorn/prefer-await": {
-      "count": 3
+      "count": 1
     },
     "unicorn/prefer-code-point": {
       "count": 1
@@ -4078,11 +4034,8 @@
     "unicorn/prefer-continue": {
       "count": 1
     },
-    "unicorn/prefer-iterator-helpers": {
-      "count": 1
-    },
     "unicorn/prefer-iterator-to-array": {
-      "count": 2
+      "count": 1
     },
     "unicorn/prefer-number-is-safe-integer": {
       "count": 1
@@ -4164,45 +4117,24 @@
       "count": 2
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 2
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 3
+      "count": 1
     },
     "@typescript-eslint/no-misused-promises": {
-      "count": 4
-    },
-    "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "unicorn/consistent-function-scoping": {
-      "count": 1
-    },
-    "unicorn/no-declarations-before-early-exit": {
       "count": 1
     },
     "unicorn/no-negated-condition": {
       "count": 1
     },
     "unicorn/prefer-await": {
-      "count": 5
-    },
-    "unicorn/prefer-combined-guards": {
       "count": 1
     },
     "unicorn/prefer-dom-node-append": {
       "count": 3
     },
-    "unicorn/prefer-early-return": {
-      "count": 1
-    },
     "unicorn/prefer-query-selector": {
-      "count": 2
-    },
-    "unicorn/prefer-simple-condition-first": {
       "count": 2
     }
   },
@@ -4321,6 +4253,14 @@
       "count": 1
     },
     "unicorn/prefer-query-selector": {
+      "count": 2
+    }
+  },
+  "src/session.js": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 5
+    },
+    "unicorn/no-unnecessary-global-this": {
       "count": 2
     }
   },
@@ -5395,7 +5335,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/unbound-method": {
       "count": 3
@@ -5422,7 +5362,7 @@
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 13
+      "count": 12
     },
     "unicorn/no-top-level-assignment-in-function": {
       "count": 3
@@ -5808,7 +5748,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 3
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -5823,21 +5763,15 @@
       "count": 1
     },
     "unicorn/consistent-function-scoping": {
-      "count": 2
-    },
-    "unicorn/no-array-sort": {
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 10
-    },
-    "unicorn/no-unnecessary-parameters": {
       "count": 2
     },
-    "unicorn/prefer-string-replace-all": {
+    "unicorn/no-unnecessary-parameters": {
       "count": 1
     },
-    "unicorn/require-array-sort-compare": {
+    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
@@ -6210,7 +6144,7 @@
   },
   "test/140-concurrency.spec.js": {
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 3
+      "count": 1
     },
     "@typescript-eslint/no-empty-function": {
       "count": 5
@@ -6228,33 +6162,27 @@
       "count": 1
     },
     "playwright/no-conditional-in-test": {
-      "count": 3
+      "count": 2
     },
     "playwright/prefer-to-have-length": {
-      "count": 17
+      "count": 15
     },
     "sonarjs/prefer-specific-assertions": {
-      "count": 17
+      "count": 15
     },
     "unicorn/consistent-conditional-object-spread": {
       "count": 1
     },
     "unicorn/consistent-function-scoping": {
-      "count": 3
-    },
-    "unicorn/max-nested-calls": {
       "count": 1
     },
     "unicorn/no-array-sort": {
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 27
+      "count": 14
     },
     "unicorn/no-return-array-push": {
-      "count": 1
-    },
-    "unicorn/no-unnecessary-parameters": {
       "count": 1
     },
     "unicorn/prefer-iterator-to-array": {
@@ -8446,46 +8374,43 @@
       "count": 2
     }
   },
-  "test/60-accounts-worker.spec.js": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
+  "test/60-session-worker.spec.js": {
+    "@typescript-eslint/no-empty-function": {
+      "count": 1
     },
     "@typescript-eslint/require-await": {
       "count": 2
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     },
     "playwright/no-conditional-in-test": {
       "count": 1
     },
     "unicorn/consistent-function-scoping": {
-      "count": 5
-    },
-    "unicorn/max-nested-calls": {
-      "count": 1
+      "count": 3
     },
     "unicorn/no-await-expression-member": {
-      "count": 15
+      "count": 10
     },
     "unicorn/no-unnecessary-parameters": {
-      "count": 5
-    },
-    "unicorn/prefer-await": {
       "count": 1
     },
     "unicorn/prefer-split-limit": {
+      "count": 1
+    },
+    "unicorn/prefer-ternary": {
       "count": 1
     }
   },
   "test/61-persistence.spec.js": {
     "@typescript-eslint/no-confusing-void-expression": {
-      "count": 4
-    },
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
+      "count": 5
     },
     "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "@typescript-eslint/prefer-optional-chain": {
@@ -8495,74 +8420,36 @@
       "count": 2
     },
     "@typescript-eslint/require-await": {
-      "count": 3
-    },
-    "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
-    },
-    "playwright/no-conditional-expect": {
-      "count": 7
-    },
-    "playwright/no-conditional-in-test": {
-      "count": 1
-    },
-    "playwright/no-wait-for-timeout": {
       "count": 1
     },
     "playwright/prefer-locator": {
-      "count": 14
+      "count": 12
     },
     "playwright/prefer-web-first-assertions": {
       "count": 2
     },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
-      "count": 3
+      "count": 2
     },
     "unicorn/no-array-callback-reference": {
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 7
+      "count": 1
     },
-    "unicorn/no-global-object-property-assignment": {
+    "unicorn/no-return-array-push": {
       "count": 1
     },
     "unicorn/no-unnecessary-parameters": {
-      "count": 3
+      "count": 4
     },
     "unicorn/prefer-add-event-listener": {
       "count": 2
     },
     "unicorn/switch-case-braces": {
-      "count": 9
-    }
-  },
-  "test/63-login-e2e.spec.js": {
-    "@typescript-eslint/no-confusing-void-expression": {
-      "count": 2
-    },
-    "playwright/no-skipped-test": {
-      "count": 2
-    },
-    "playwright/prefer-locator": {
-      "count": 2
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    },
-    "unicorn/no-await-expression-member": {
-      "count": 1
-    },
-    "unicorn/prefer-split-limit": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
       "count": 4
     }
   },
@@ -9982,127 +9869,6 @@
       "count": 1
     }
   },
-  "worker/account/adopt.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "worker/account/b64.js": {
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    },
-    "unicorn/no-nested-ternary": {
-      "count": 1
-    },
-    "unicorn/prefer-code-point": {
-      "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 4
-    }
-  },
-  "worker/account/passkey.js": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 2
-    },
-    "unicorn/catch-error-name": {
-      "count": 2
-    },
-    "unicorn/no-await-expression-member": {
-      "count": 1
-    }
-  },
-  "worker/account/routes.js": {
-    "unicorn/catch-error-name": {
-      "count": 1
-    },
-    "unicorn/no-lonely-if": {
-      "count": 1
-    }
-  },
-  "worker/account/rp.js": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    },
-    "unicorn/prefer-combined-guards": {
-      "count": 1
-    },
-    "unicorn/prefer-ternary": {
-      "count": 1
-    }
-  },
-  "worker/account/session.js": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-string-starts-ends-with": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "unicorn/consistent-conditional-object-spread": {
-      "count": 1
-    },
-    "unicorn/no-await-expression-member": {
-      "count": 2
-    },
-    "unicorn/prefer-number-is-safe-integer": {
-      "count": 1
-    },
-    "unicorn/prefer-options-parameter": {
-      "count": 1
-    },
-    "unicorn/prefer-response-static-json": {
-      "count": 1
-    },
-    "unicorn/prefer-simple-condition-first": {
-      "count": 1
-    },
-    "unicorn/prefer-string-starts-ends-with": {
-      "count": 1
-    },
-    "unicorn/prefer-ternary": {
-      "count": 2
-    }
-  },
-  "worker/account/token.js": {
-    "unicorn/prefer-combined-guards": {
-      "count": 1
-    }
-  },
-  "worker/account/webauthn.js": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
-    "sonarjs/no-unenclosed-multiline-block": {
-      "count": 1
-    },
-    "unicorn/no-declarations-before-early-exit": {
-      "count": 1
-    },
-    "unicorn/prefer-type-error": {
-      "count": 3
-    },
-    "unicorn/switch-case-braces": {
-      "count": 3
-    }
-  },
   "worker/agent/consolidate.js": {
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
@@ -10240,13 +10006,13 @@
   },
   "worker/agent/memory.js": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 7
+      "count": 5
     },
     "@typescript-eslint/prefer-optional-chain": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
-      "count": 6
+      "count": 5
     },
     "max-depth": {
       "count": 1
@@ -10255,7 +10021,7 @@
       "count": 1
     },
     "sonarjs/cognitive-complexity": {
-      "count": 5
+      "count": 4
     },
     "sonarjs/concise-regex": {
       "count": 1
@@ -10276,10 +10042,7 @@
       "count": 1
     },
     "unicorn/explicit-length-check": {
-      "count": 8
-    },
-    "unicorn/no-duplicate-loops": {
-      "count": 1
+      "count": 6
     },
     "unicorn/no-immediate-mutation": {
       "count": 1
@@ -10288,7 +10051,7 @@
       "count": 1
     },
     "unicorn/no-unreadable-for-of-expression": {
-      "count": 5
+      "count": 2
     },
     "unicorn/prefer-single-call": {
       "count": 3
@@ -10590,9 +10353,6 @@
     "unicorn/prefer-await": {
       "count": 1
     },
-    "unicorn/prefer-includes-over-repeated-comparisons": {
-      "count": 1
-    },
     "unicorn/prefer-switch": {
       "count": 1
     }
@@ -10770,10 +10530,10 @@
       "count": 1
     },
     "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-nested-conditional": {
-      "count": 3
+      "count": 2
     },
     "unicorn/catch-error-name": {
       "count": 1
@@ -10785,7 +10545,7 @@
       "count": 1
     },
     "unicorn/no-nested-ternary": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-return-array-push": {
       "count": 1
@@ -11190,6 +10950,53 @@
       "count": 1
     }
   },
+  "worker/session/b64.js": {
+    "sonarjs/no-nested-conditional": {
+      "count": 1
+    },
+    "sonarjs/super-linear-regex": {
+      "count": 1
+    },
+    "unicorn/no-nested-ternary": {
+      "count": 1
+    },
+    "unicorn/prefer-code-point": {
+      "count": 2
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 4
+    }
+  },
+  "worker/session/routes.js": {
+    "unicorn/catch-error-name": {
+      "count": 1
+    }
+  },
+  "worker/session/session.js": {
+    "@typescript-eslint/prefer-string-starts-ends-with": {
+      "count": 1
+    },
+    "unicorn/prefer-options-parameter": {
+      "count": 1
+    },
+    "unicorn/prefer-response-static-json": {
+      "count": 1
+    },
+    "unicorn/prefer-simple-condition-first": {
+      "count": 1
+    },
+    "unicorn/prefer-string-starts-ends-with": {
+      "count": 1
+    },
+    "unicorn/prefer-ternary": {
+      "count": 2
+    }
+  },
+  "worker/session/token.js": {
+    "unicorn/prefer-combined-guards": {
+      "count": 1
+    }
+  },
   "worker/store/messages.js": {
     "@typescript-eslint/use-unknown-in-catch-callback-variable": {
       "count": 1
@@ -11229,86 +11036,6 @@
     },
     "unicorn/prefer-string-replace-all": {
       "count": 2
-    }
-  },
-  "worker/world/save.js": {
-    "complexity": {
-      "count": 2
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 2
-    },
-    "unicorn/consistent-function-scoping": {
-      "count": 4
-    },
-    "unicorn/no-array-callback-reference": {
-      "count": 3
-    },
-    "unicorn/no-negated-array-predicate": {
-      "count": 1
-    },
-    "unicorn/no-unreadable-for-of-expression": {
-      "count": 4
-    },
-    "unicorn/prefer-continue": {
-      "count": 1
-    },
-    "unicorn/prefer-number-is-safe-integer": {
-      "count": 3
-    }
-  },
-  "worker/world/store.js": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
-    "unicorn/consistent-conditional-object-spread": {
-      "count": 1
-    },
-    "unicorn/explicit-length-check": {
-      "count": 1
-    },
-    "unicorn/no-computed-property-existence-check": {
-      "count": 1
-    },
-    "unicorn/no-duplicate-loops": {
-      "count": 1
-    },
-    "unicorn/no-useless-iterator-to-array": {
-      "count": 1
-    },
-    "unicorn/prefer-code-point": {
-      "count": 1
-    },
-    "unicorn/prefer-combined-guards": {
-      "count": 1
-    },
-    "unicorn/prefer-iterator-to-array-at-end": {
-      "count": 1
-    }
-  },
-  "worker/world/sync.js": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
-    "unicorn/prefer-number-is-safe-integer": {
-      "count": 1
-    }
-  },
-  "worker/world/visitor.js": {
-    "unicorn/prefer-response-static-json": {
-      "count": 1
-    },
-    "unicorn/prefer-set-has": {
-      "count": 1
     }
   }
 }

@@ -54,8 +54,8 @@ binding = "ASSETS"
 
 # Every /api/ path must reach the Worker rather than the asset server, which
 # would answer it with a 404 before any code runs: AI Evan (/api/agent,
-# /api/evan) and the accounts and saved-world routes
-# (worker/account/routes.js). Everything else still skips the Worker
+# /api/evan) and the guest session routes (worker/session/routes.js).
+# Everything else still skips the Worker
 # entirely, which is why serving the site costs nothing.
 # /v/* is the Evan-only vanilla asset set (worker/dev/vanilla.js): without the
 # Worker in front, the asset server would hand it to anyone.
@@ -95,7 +95,7 @@ simple = { limit = 15, period = 60 }
 # for the class and docs/decisions.md for why a DO and not D1 or KV.
 #
 # new_sqlite_classes, NOT new_classes: the storage backend is fixed at class
-# creation (the same warning the Visitor block below carries). The tag is the
+# creation (the Visitor block below is the same case). The tag is the
 # first migration this Worker has; if another branch adds a Durable Object
 # too, the two migrations must be ordered (v1, v2), not both called v1.
 [[durable_objects.bindings]]
@@ -112,32 +112,23 @@ new_sqlite_classes = ["VisitorMemory"]
 # ANTHROPIC_API_KEY always overrides it.
 
 # --------------------------------------------------------------------------
-# Accounts and saved worlds: one Durable Object per signed-in visitor.
-#
-# worker/world/visitor.js, logic in worker/world/store.js. Holds that
-# visitor's passkeys, nickname and saved world, keyed by the same visitor id
-# as VISITOR_MEMORY above. Guests never create one; their world lives in
-# IndexedDB. docs/decisions.md has the cost math against D1 and R2.
-# Multiplayer is cancelled (docs/SPRINT-1.md), so there is no room object.
+# The guest session: a signed visitor id, so AI Evan's memory follows this
+# browser (worker/session/). Stateless, nothing stored per guest.
 #
 # Secrets, set with `npx wrangler@4 secret put <NAME>`:
 #   SESSION_SECRET   32+ random characters. Signs every session token. With it
-#                    unset the site still works: everyone is a local guest and
-#                    the sign-in button is hidden.
-# Optional vars (docs/ACCOUNTS.md, worker/account/rp.js):
-#   PASSKEY_RP_ID    default evanjolley.com, so passkeys survive the move from
-#                    world.evanjolley.com to the apex. Other hosts (localhost,
-#                    workers.dev) fall back to their own hostname.
-#   PASSKEY_ORIGINS  comma list, default
-#                    https://world.evanjolley.com,https://evanjolley.com
-#   LOGIN            "off" hides sign-in
-[[durable_objects.bindings]]
-name = "VISITOR"
-class_name = "Visitor"
-
-# new_sqlite_classes, NOT new_classes. The storage backend is fixed at class
-# creation and cannot be changed afterwards. v2 because VisitorMemory is v1:
-# migrations apply in order and each tag is used once.
+#                    unset the site still works: AI Evan keys memory by an id
+#                    the browser mints.
+#
+# The Visitor class below is retired: it held accounts (passkeys, nickname,
+# saved world) until logins were cut on 2026-12-31 (docs/CUT-FEATURES.md). Its
+# binding is gone and worker/world/visitor.js is an empty stub, kept because
+# Cloudflare refuses a deploy that drops a class with stored data. To delete
+# that data for good, remove the stub export from worker/main.js and add
+#   [[migrations]]
+#   tag = "drop-visitor"
+#   deleted_classes = ["Visitor"]
+# That cannot be undone.
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Visitor"]
@@ -220,7 +211,7 @@ crons = ["17 4 * * *"]
 # Workers custom domain works: `wrangler deploy` creates the proxied DNS
 # record for world.evanjolley.com itself and touches no other record (not the
 # apex, www or email). Moving to the apex later is this one pattern, plus
-# PASSKEY_ORIGINS and TURNSTILE_HOSTNAMES above, which already list both.
+# TURNSTILE_HOSTNAMES above, which already lists both.
 [[routes]]
 pattern = "world.evanjolley.com"
 custom_domain = true

@@ -1,4 +1,4 @@
-import { requestVisitorId } from '../account/session.js'
+import { requestVisitorId } from '../session/session.js'
 import { guardConfig } from './config.js'
 import { clientIp, ipRange } from './ip.js'
 import { enforce } from './limits.js'
@@ -61,7 +61,7 @@ export async function handleBug(request, env, ctx) {
   if (!text) return json({ error: 'empty report' }, 400)
   if (text.length > BUG_CAPS.text) return json({ error: `over ${BUG_CAPS.text} characters` }, 413)
 
-  const { id: visitorId, session } = await requestVisitorId(request, env, b.visitorId)
+  const { id: visitorId } = await requestVisitorId(request, env, b.visitorId)
   if (!visitorId) return json({ error: 'bad visitorId' }, 400)
   const range = ipRange(clientIp(request))
   const verdict = await enforce(env, ctx, [
@@ -79,7 +79,7 @@ export async function handleBug(request, env, ctx) {
   let id
   try {
     id = await insertBug(env, {
-      visitorId, who: session?.account === true ? 'account' : 'guest',
+      visitorId, who: 'guest',
       text, position: pos ? JSON.stringify(pos) : null,
       dimension: str(b.dimension, 60), poi: str(b.poi, 40), gamemode: str(b.gamemode, 20),
       device: JSON.stringify(device), build: str(b.build, 80),

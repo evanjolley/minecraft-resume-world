@@ -1,5 +1,9 @@
 # Status
 
+## 2026-12-31, accounts-cut (branch, not merged or deployed)
+
+Logins removed: passkeys, account sessions and sign out, the account profile, the server copy of the world and its sync, guest to account memory adoption, the sign-in buttons. Kept: the signed guest session for AI Evan's memory, Forget Me (`POST /api/forget`), IndexedDB saves, Turnstile, tickets, limits and the admin routes. An old account token reads as no session, so that browser quietly becomes a new guest. The retired `Visitor` Durable Object still holds the old accounts' data until Evan adds a `deleted_classes` migration. Details and restore steps in `docs/CUT-FEATURES.md` section 7 (tag `accounts-before-cut`).
+
 ## 2026-12-31, cut-features (branch, not merged or deployed)
 
 Six features deleted to make the world lighter; `docs/CUT-FEATURES.md` lists each, what stayed, and how to restore it (tag `features-before-cut`). Gone: the `claude-opus-5-1` archive world, the Nether and mountains and portals, potions and effects, survival crafting and smelting, fluid flow (water and lava are static), and mob combat (animals are scenery). The hub globe is solid inside, so no hidden room; spec 198 now covers the hub. Survival and adventure both stay (reasons in CUT-FEATURES.md).
@@ -104,9 +108,9 @@ The four files take about 4 min in Chromium and 2.5 min in WebKit. Full Chromium
 
 - Turnstile is not set, so chat tickets are off. The other limits apply. Needs an invisible widget for both hostnames, then `TURNSTILE_SECRET` as a secret and `TURNSTILE_SITE_KEY` in `wrangler.toml`
 - `API_KEYS` is not set. Anonymous `/api/v1` is on with its own limits
-- Real-phone check: notches, the on-screen keyboard and passkeys can't be verified in emulation
+- Real-phone check: notches and the on-screen keyboard can't be verified in emulation
 - Not done on purpose: the jump input is one tick late (needs its own recalibration), adaptive draw distance (needs a real weak device), noa's greedy mesher is the remaining slow call (splitting it changes the mesh)
-- Moving to the apex later is the route pattern in `wrangler.toml`; `PASSKEY_ORIGINS` and `TURNSTILE_HOSTNAMES` already list both
+- Moving to the apex later is the route pattern in `wrangler.toml`; `TURNSTILE_HOSTNAMES` and the session routes' origin check already list both
 
 ### Evan's items
 

@@ -1,8 +1,8 @@
 /*
  * WORLD_API_PROXY=http://localhost:8787 points /api at a running
  * `wrangler dev`, so the game served by vite can talk to the real Worker
- * (sessions, passkeys, saved worlds). Pair it with VITE_WORLD_API=1, which
- * tells src/account.js the API exists. Off by default: plain `npm run dev`
+ * (the guest session and AI Evan). Pair it with VITE_WORLD_API=1, which
+ * tells src/session.js the API exists. Off by default: plain `npm run dev`
  * and the test suite stay fully offline, exactly as before.
  */
 const apiProxy = process.env.WORLD_API_PROXY

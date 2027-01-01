@@ -1,26 +1,24 @@
 import { test, expect } from '@playwright/test'
 
 import { routeGuard } from '../worker/guard/router.js'
-import { routeAccount } from '../worker/account/routes.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
 import { meteredSummariser } from '../worker/agent/visitorMemory.js'
 import { LIMITS } from '../worker/agent/memory.js'
 import { consolidatePending } from '../worker/agent/consolidate.js'
 import { handleEvan } from '../worker/agent/route.js'
-import { getVisitor, issueSession } from '../worker/account/session.js'
-import { sign } from '../worker/account/token.js'
+import { getVisitor } from '../worker/session/session.js'
+import { sign } from '../worker/session/token.js'
 import { visitorBindings, guardBindings, unlimitedMemory } from './helpers/do-harness.js'
 
 /*
  * THE THREE BRANCHES AS ONE SYSTEM. No browser: the guard, the brain and the
- * accounts layer, wired the way worker/main.js wires them, over real Durable
+ * guest session, wired the way worker/main.js wires them, over real Durable
  * Object classes on node:sqlite or a Map.
  *
  *   1. One road to a model: world chat and /api/v1/ask stream through
  *      runTurnCore, filter.stream() and the meter; the summariser is metered;
  *      handleEvan alone cannot reach a real model.
- *   2. Session revocation: sign out and Forget me end every older token.
- *   3. This World moves AI Evan's memory with the world.
+ *   2. An account token from before logins were cut reaches nothing.
  */
 
 const ORIGIN = 'https://world.example'
@@ -68,7 +66,6 @@ async function read(res) {
 }
 
 const guard = async (env, path, opts, deps) => read(await routeGuard(req(path, opts), env, ctx, deps))
-const account = async (env, path, opts) => read(await routeAccount(req(path, opts), env))
 
 function sseEvents(text) {
   return text.split('\n\n').filter(Boolean).map((block) => {
@@ -166,97 +163,20 @@ test.describe('one metered road to the model', () => {
   })
 })
 
-test.describe('session revocation', () => {
+test.describe('account tokens from before the cut', () => {
   const ACCOUNT = 'v_AAAAAAAAAAAAAAAAAAAAAA'
+  const legacy = () => sign({ v: ACCOUNT, a: 1, g: 0 }, SECRET, { purpose: 'session', ttlMs: 60_000 })
 
-  test('sign out ends every older account token; a new one works', async () => {
-    const env = makeEnv()
-    const t1 = await issueSession(env, ACCOUNT, true)
-    const t2 = await issueSession(env, ACCOUNT, true)
-    expect((await account(env, '/api/profile', { method: 'GET', token: t1 })).status).toBe(200)
-    const out = await account(env, '/api/session/logout', { token: t1 })
-    expect(out.body.account).toBe(false)
-    expect(await getVisitor(req('/x', { token: t1 }), env)).toBeNull()
-    expect(await getVisitor(req('/x', { token: t2 }), env)).toBeNull()
-    const t3 = await issueSession(env, ACCOUNT, true)
-    expect((await getVisitor(req('/x', { token: t3 }), env))?.id).toBe(ACCOUNT)
+  test('are no session at all', async () => {
+    const token = await legacy()
+    expect(await getVisitor(req('/x', { token }), makeEnv())).toBeNull()
   })
 
-  test('Forget me revokes too, and the generation survives the wipe', async () => {
+  test('cannot be swapped for their bare v_ id in the chat body', async () => {
     const env = makeEnv()
-    const t1 = await issueSession(env, ACCOUNT, true)
-    expect((await account(env, '/api/account/forget', { token: t1 })).status).toBe(200)
-    expect(await getVisitor(req('/x', { token: t1 }), env)).toBeNull()
-    /* A token from before any generation existed (no `g`) counts as 0 and is dead too. */
-    const legacy = await sign({ v: ACCOUNT, a: 1 }, SECRET, { purpose: 'session', ttlMs: 60_000 })
-    expect(await getVisitor(req('/x', { token: legacy }), env)).toBeNull()
-  })
-
-  test('guest tokens are not checked against any object', async () => {
-    const env = makeEnv()
-    const guest = await issueSession(env, 'v_GGGGGGGGGGGGGGGGGGGGGG', false)
-    expect((await getVisitor(req('/x', { token: guest }), env))?.account).toBe(false)
-    expect(env.VISITOR.objects.size).toBe(0)
-  })
-
-  test('a revoked token cannot be swapped for its bare v_ id in the chat body', async () => {
-    const env = makeEnv()
-    const t1 = await issueSession(env, ACCOUNT, true)
-    await account(env, '/api/session/logout', { token: t1 })
-    const r = await guard(env, '/api/evan', { body: { visitorId: ACCOUNT, message: 'hi' }, token: t1 },
+    const r = await guard(env, '/api/evan', { body: { visitorId: ACCOUNT, message: 'hi' }, token: await legacy() },
       { inner: streamingModel().inner, memory: unlimitedMemory() })
     expect(r.status).toBe(400)
-  })
-})
-
-test.describe('This World moves AI Evan memory', () => {
-  const ACCOUNT = 'v_AAAAAAAAAAAAAAAAAAAAAA'
-  const GUEST = 'v_GGGGGGGGGGGGGGGGGGGGGG'
-
-  const mem = (env, id) => env.VISITOR_MEMORY.get(id)
-  const memCall = async (env, id, method, args = {}) =>
-    (await mem(env, id).fetch(`https://memory/${method}`, { method: 'POST', body: JSON.stringify(args) })).json()
-
-  test('guest facts and visits merge into the account; the guest copy is deleted; standing is the stricter', async () => {
-    const env = makeEnv()
-    const now = Date.now()
-    await memCall(env, ACCOUNT, 'remember', { kind: 'about', text: 'Works in fintech' })
-    await memCall(env, GUEST, 'remember', { kind: 'about', text: 'Plays the cello' })
-    await memCall(env, GUEST, 'remember', { kind: 'about', text: 'works in fintech' })
-    env.VISITOR_MEMORY.objects.get(GUEST).store.setStanding({ now, state: 'warned' })
-
-    const accountToken = await issueSession(env, ACCOUNT, true)
-    const guestToken = await issueSession(env, GUEST, false)
-    const r = await account(env, '/api/account/memory/adopt', { token: accountToken, body: { guestToken } })
-    expect(r.status).toBe(200)
-    expect(r.body.moved).toBe(true)
-
-    const acc = env.VISITOR_MEMORY.objects.get(ACCOUNT).store
-    expect(acc.facts().map((f) => f.text).sort()).toEqual(['Plays the cello', 'Works in fintech'])
-    expect(acc.standingRow().state).toBe('warned')
-    expect(env.VISITOR_MEMORY.objects.get(GUEST).store.facts()).toEqual([])
-  })
-
-  test('needs the account session and a real guest token', async () => {
-    const env = makeEnv()
-    const accountToken = await issueSession(env, ACCOUNT, true)
-    const guestToken = await issueSession(env, GUEST, false)
-    expect((await account(env, '/api/account/memory/adopt', { token: guestToken, body: { guestToken } })).status).toBe(401)
-    expect((await account(env, '/api/account/memory/adopt', { token: accountToken, body: { guestToken: accountToken } })).status).toBe(400)
-    const otherAccount = await issueSession(env, 'v_OOOOOOOOOOOOOOOOOOOOOO', true)
-    expect((await account(env, '/api/account/memory/adopt', { token: accountToken, body: { guestToken: otherAccount } })).status).toBe(400)
-  })
-
-  test('importing cannot launder a warning or reset the daily token budget', async () => {
-    const store = unlimitedMemory()
-    const guest = unlimitedMemory()
-    const now = Date.now()
-    store.setStanding({ now, state: 'left', account: true })
-    guest.bookUsage(now, { input_tokens: 5000, output_tokens: 100 })
-    store.bookUsage(now, { input_tokens: 1000, output_tokens: 100 })
-    store.importAll(guest.exportAll(), now)
-    expect(store.standingRow().state).toBe('left')
-    expect(store.usageToday(now)).toBe(6200)
   })
 })
 

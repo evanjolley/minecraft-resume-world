@@ -169,9 +169,8 @@ test.describe('nicknames', () => {
     await expect(page.locator('#profile-open')).toHaveText('Profile: Guest')
     await page.click('#profile-open')
     await expect(page.locator('#profile')).toBeVisible()
-    // Offline (no Worker under vite), so no sign-in buttons are offered.
-    await expect(page.locator('#profile-auth button')).toHaveCount(0)
-    await expect(page.locator('#profile-status')).toHaveText('Guest')
+    // Logins were cut: a name, Forget Me and Done, nothing else.
+    await expect(page.locator('#profile button')).toHaveText(['Save', 'Forget Me', 'Done', 'Forget Everything', 'Cancel'])
 
     await page.fill('#profile-name', 'EvanJolley')
     await page.click('#profile-save')
@@ -269,83 +268,43 @@ test.describe('forget me', () => {
   })
 })
 
-// Guest and sign-in, browser half: a fake Worker via page.route and a stubbed navigator.credentials. The real ceremony is test/63 and test/60.
+// The guest session, browser half: a fake Worker via page.route. The Worker half is test/60. Logins were cut on
+// 2026-12-31 (docs/CUT-FEATURES.md), so the fake knows only /api/session and /api/forget, the way the real one does.
 
 function fakeServer() {
-  const s = { n: 0, worlds: new Map(), names: new Map(), accounts: new Set(), loginAs: null,
-    failWorldPut: false, calls: [] }
-  const session = (visitor, account, extra = {}) => ({ visitor, account, login: true,
-    token: `t.${visitor}.${account ? 1 : 0}`, nickname: s.names.get(visitor) ?? null, ...extra })
-  const who = (req) => {
-    const m = /^Bearer t\.(v_[^.]+)\.([01])$/.exec(req.headers().authorization ?? '')
-    return m ? { id: m[1], account: m[2] === '1' } : null
-  }
-  const guest = () => session(`v_guest${String(++s.n).padStart(17, '0')}`, false)
+  const s = { n: 0, calls: [] }
+  const guest = (id) => ({ visitor: id, token: `t.${id}` })
   s.handle = async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
-    const body = req.postData() ? JSON.parse(req.postData()) : null
-    const me = who(req)
-    s.calls.push([req.method(), path])
+    const m = /^Bearer t\.(v_[^.]+)$/.exec(req.headers().authorization ?? '')
+    s.calls.push([req.method(), path, req.headers().authorization ?? null])
     const reply = (json, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(json) })
+    const fresh = () => guest(`v_guest${String(++s.n).padStart(17, '0')}`)
     switch (path) {
-      case '/api/session': return reply(me ? session(me.id, me.account) : guest())
-      case '/api/session/logout': return reply(guest())
-      case '/api/account/forget': return reply(guest())
-      case '/api/profile':
-        if (me?.account && body?.nickname) s.names.set(me.id, body.nickname)
-        return reply({ ok: true, nickname: body?.nickname })
-      case '/api/auth/passkey/register/options':
-        return reply({ challengeToken: 'c', publicKey: { challenge: 'AAAA', rp: { id: 'localhost', name: 'w' },
-          user: { id: 'dg', name: 'x', displayName: 'x' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] } })
-      case '/api/auth/passkey/register/verify':
-        s.accounts.add(me.id)
-        if (body?.nickname && body.nickname !== 'Guest') s.names.set(me.id, body.nickname)
-        return reply(session(me.id, true))
-      case '/api/auth/passkey/login/options':
-        return reply({ challengeToken: 'c', publicKey: { challenge: 'AAAA', rpId: 'localhost', allowCredentials: [] } })
-      case '/api/auth/passkey/login/verify':
-        return reply(session(s.loginAs, true))
-      case '/api/world': {
-        if (!me?.account) return reply({ error: 'sign in' }, 403)
-        const w = s.worlds.get(me.id) ?? { rev: 0, save: null }
-        if (req.method() === 'GET') return reply(w)
-        if (s.failWorldPut) return reply({ error: 'down' }, 503)
-        if (body.baseRev !== w.rev) return reply({ ok: false, conflict: true, ...w }, 409)
-        s.worlds.set(me.id, { rev: w.rev + 1, save: body.save })
-        return reply({ ok: true, rev: w.rev + 1 })
-      }
-      default: return route.fallback()
+      // Anything that is not one of our guest tokens, an old account token included, gets a new guest.
+      case '/api/session': return reply(m ? guest(m[1]) : fresh())
+      case '/api/forget': return m ? reply({ ...fresh(), forgot: { memory: true } }) : reply({ error: 'no session' }, 401)
+      case '/api/evan': return reply({ error: 'off' }, 503)
+      default: return route.fulfill({ status: 404, body: 'Not found' })
     }
   }
   return s
 }
 
-async function device(browser, server) {
+async function device(browser, server, init = null) {
   const context = await browser.newContext()
   await context.addInitScript(() => {
     localStorage.setItem('world:persist', '1')
     localStorage.setItem('world:api', '1')
-    const buf = (str) => new TextEncoder().encode(str).buffer
-    const cred = (response) => ({ id: 'Y3JlZA', rawId: buf('cred'), type: 'public-key', response })
-    if (typeof window.PublicKeyCredential !== 'function') window.PublicKeyCredential = function () {}
-    /* On the prototype, not the instance: WebKit drops an expando set on
-     * navigator.credentials this early, and the real create() then waits on
-     * an authenticator headless WebKit does not have. */
-    const proto = Object.getPrototypeOf(navigator.credentials)
-    proto.create = async () => cred({ clientDataJSON: buf('{}'), attestationObject: buf('a') })
-    proto.get = async () => cred({ clientDataJSON: buf('{}'), authenticatorData: buf('a'),
-      signature: buf('s'), userHandle: buf('h') })
   })
+  if (init) await context.addInitScript(init)
   await context.route('**/api/**', server.handle)
   const page = await context.newPage()
   await bootWorld(page)
-  await page.waitForFunction(() => window.game.account.state.online, null, { timeout: 10_000 })
+  await page.waitForFunction(() => window.game.session.state.online, null, { timeout: 10_000 })
   return { context, page }
 }
-
-const acct = (page) => page.evaluate(() => ({ ...window.game.account.state,
-  name: window.game.roster.displayNameOf(window.game.LOCAL_ID) }))
 
 async function edit(page, x = 3, y = 137, z = 3) {
   const key = await otherThan(page, x, y, z)
@@ -356,138 +315,50 @@ async function edit(page, x = 3, y = 137, z = 3) {
   return key
 }
 
-async function openProfile(page) {
-  await page.evaluate(() => window.game.menu.open())
-  await page.click('#profile-open')
-}
-
-test.describe('guest and sign-in', () => {
-  test.setTimeout(240_000)
+test.describe('guest session', () => {
+  test.setTimeout(120_000)
 
   test('a guest plays at once: no prompt, a session in the background, the world kept locally', async ({ browser }) => {
     const server = fakeServer()
     const a = await device(browser, server)
     expect(await a.page.locator('#profile').isHidden()).toBe(true)
     expect(await a.page.locator('#pause').isHidden()).toBe(true)
-    expect(await acct(a.page)).toMatchObject({ account: false, online: true, name: 'Guest' })
-    // A guest never touches the saved-world route.
+    expect(await a.page.evaluate(() => window.game.session.state.visitor)).toMatch(/^v_guest/)
     const key = await edit(a.page)
-    expect(server.calls.filter(([, p]) => p === '/api/world')).toEqual([])
     await reloadWorld(a.page)
     expect(await blockKeyAt(a.page, 3, 137, 3)).toBe(key)
+    // Only the session route is ever called: no saved-world sync, no profile, no passkeys.
+    const paths = server.calls.map(([, p]) => p)
+    expect(paths).toContain('/api/session')
+    expect(paths.filter((p) => /^\/api\/(world|profile|auth|account)/.test(p))).toEqual([])
+    // The profile screen has a name and Forget Me, and no sign-in.
+    await a.page.evaluate(() => window.game.menu.open())
+    await a.page.click('#profile-open')
+    await expect(a.page.locator('#profile-forget')).toBeVisible()
+    await expect(a.page.locator('#profile button', { hasText: /sign|passkey/i })).toHaveCount(0)
     await a.context.close()
   })
 
-  test('signing up keeps the id, the name and the world, and pushes the world to the account', async ({ browser }) => {
+  test('a browser still holding an account from before the cut boots cleanly as a new guest, world kept', async ({ browser }) => {
     const server = fakeServer()
-    const a = await device(browser, server)
-    const guest = await acct(a.page)
-    await chatCommand(a.page, '/nick Casey')
+    const a = await device(browser, server, () => {
+      if (sessionStorage.getItem('planted')) return
+      sessionStorage.setItem('planted', '1')
+      localStorage.setItem('world:v1:session', 'v1.old-account-token.mac')
+      localStorage.setItem('world:v1:account', JSON.stringify({ visitor: 'v_OLDACCOUNTxxxxxxxxxxxx', account: true }))
+    })
+    const errors = []
+    a.page.on('pageerror', (e) => errors.push(e.message))
+    const st = await a.page.evaluate(() => ({ ...window.game.session.state,
+      legacy: localStorage.getItem('world:v1:account'), token: localStorage.getItem('world:v1:session') }))
+    expect(st.visitor).toMatch(/^v_guest/)
+    expect(st.legacy).toBeNull()
+    expect(st.token).toBe(`t.${st.visitor}`)
+    expect(server.calls.find(([, p]) => p === '/api/session')?.[2]).toBe('Bearer v1.old-account-token.mac')
     const key = await edit(a.page)
-    await openProfile(a.page)
-    await expect(a.page.locator('#profile-status')).toHaveText('Guest')
-    await a.page.getByRole('button', { name: 'Create Passkey' }).click()
-    await expect(a.page.locator('#profile-status')).toHaveText('Signed in')
-    expect(await acct(a.page)).toMatchObject({ account: true, visitor: guest.visitor, name: 'Casey' })
-    const saved = server.worlds.get(guest.visitor)?.save
-    expect(saved.worlds.overworld.edits.some((e) => e[0] === 3 && e[1] === 137 && e[2] === 3 && e[3] === key)).toBe(true)
-    await a.context.close()
-  })
-
-  test('a second device with nothing to lose just loads the account world', async ({ browser }) => {
-    const server = fakeServer()
-    const a = await device(browser, server)
-    await chatCommand(a.page, '/nick Casey')
-    const key = await edit(a.page)
-    await openProfile(a.page)
-    await a.page.getByRole('button', { name: 'Create Passkey' }).click()
-    await expect(a.page.locator('#profile-status')).toHaveText('Signed in')
-    server.loginAs = (await acct(a.page)).visitor
-    // One booted world at a time: two under software GL time out.
-    await a.context.close()
-
-    const b = await device(browser, server)
-    await openProfile(b.page)
-    await Promise.all([
-      b.page.waitForEvent('load', { timeout: 30_000 }),
-      b.page.getByRole('button', { name: 'Sign In' }).click(),
-    ])
-    await waitForWorld(b.page)
-    await b.page.waitForFunction(() => window.game.account.state.online, null, { timeout: 10_000 })
-    expect(await acct(b.page)).toMatchObject({ account: true, visitor: server.loginAs, name: 'Casey' })
-    expect(await blockKeyAt(b.page, 3, 137, 3)).toBe(key)
-    await b.context.close()
-  })
-
-  test('two worlds meet: the visitor chooses, and either choice is honoured', async ({ browser }) => {
-    const server = fakeServer()
-    const a = await device(browser, server)
-    const accountKey = await edit(a.page, 3, 137, 3)
-    await openProfile(a.page)
-    await a.page.getByRole('button', { name: 'Create Passkey' }).click()
-    await expect(a.page.locator('#profile-status')).toHaveText('Signed in')
-    server.loginAs = (await acct(a.page)).visitor
-    await a.context.close()
-
-    // Device B has its own guest progress somewhere else.
-    for (const [choice, x] of [['#profile-choice-local', 5], ['#profile-choice-account', 7]]) {
-      const b = await device(browser, server)
-      const localKey = await edit(b.page, x, 137, x)
-      await openProfile(b.page)
-      await b.page.getByRole('button', { name: 'Sign In' }).click()
-      await expect(b.page.locator('#profile-choice')).toBeVisible()
-      // Nothing has been written to the account while the choice is open.
-      const revBefore = server.worlds.get(server.loginAs).rev
-      await b.page.waitForTimeout(500)
-      expect(server.worlds.get(server.loginAs).rev).toBe(revBefore)
-
-      await Promise.all([b.page.waitForEvent('load', { timeout: 30_000 }), b.page.click(choice)])
-      await waitForWorld(b.page)
-      expect((await acct(b.page)).account).toBe(true)
-      if (choice === '#profile-choice-local') {
-        expect(await blockKeyAt(b.page, 5, 137, 5)).toBe(localKey)
-        expect(server.worlds.get(server.loginAs).rev).toBe(revBefore + 1)
-        const edits = server.worlds.get(server.loginAs).save.worlds.overworld.edits
-        expect(edits.some((e) => e[0] === 5 && e[2] === 5)).toBe(true)
-        expect(edits.some((e) => e[0] === 3 && e[2] === 3)).toBe(false)
-      } else {
-        // The account's world (round one's choice) is loaded; this guest's
-        // edit at 7,7 is gone, and the account was not written to.
-        expect(await blockKeyAt(b.page, 7, 137, 7)).not.toBe(localKey)
-        expect(await b.page.evaluate(() => window.game.persist.editCount())).toBeGreaterThan(0)
-        expect(server.worlds.get(server.loginAs).rev).toBe(revBefore)
-      }
-      await b.context.close()
-    }
-    expect(accountKey).toBeTruthy()
-  })
-
-  test('sign out refuses to wipe the world when the account cannot be reached', async ({ browser }) => {
-    const server = fakeServer()
-    const a = await device(browser, server)
-    await openProfile(a.page)
-    await a.page.getByRole('button', { name: 'Create Passkey' }).click()
-    await expect(a.page.locator('#profile-status')).toHaveText('Signed in')
-    await a.page.click('#profile-done')
-    const key = await edit(a.page)
-    server.failWorldPut = true
-    await openProfile(a.page)
-    await a.page.getByRole('button', { name: 'Sign Out' }).click()
-    await expect(a.page.locator('#profile-error')).toContainText('Could not save')
-    expect((await acct(a.page)).account).toBe(true)
+    await reloadWorld(a.page)
     expect(await blockKeyAt(a.page, 3, 137, 3)).toBe(key)
-
-    server.failWorldPut = false
-    const id = (await acct(a.page)).visitor
-    await Promise.all([
-      a.page.waitForEvent('load', { timeout: 30_000 }),
-      a.page.getByRole('button', { name: 'Sign Out' }).click(),
-    ])
-    await waitForWorld(a.page)
-    await a.page.waitForFunction(() => window.game.account.state.online, null, { timeout: 10_000 })
-    expect(await acct(a.page)).toMatchObject({ account: false, name: 'Guest' })
-    expect((await acct(a.page)).visitor).not.toBe(id)
-    expect(server.worlds.get(id).save.worlds.overworld.edits.length).toBeGreaterThan(0)
+    expect(errors).toEqual([])
     await a.context.close()
   })
 })

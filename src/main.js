@@ -82,7 +82,7 @@ import { createPoiDirectory, registerPoiProvider } from './evanMind/poi.js'
 import { hubPoiProvider } from './evanMind/hubPois.js'
 import { createMotor } from './evanMind/motor.js'
 import { heldTicketHeaders, warmTicket, warmTicketConfig } from './evanTicket.js'
-import { createAccount, apiEnabled } from './account.js'
+import { createSession, apiEnabled } from './session.js'
 import { loadSave, installPersistence, savedStart } from './persistence.js'
 import { installProfile } from './profileScreen.js'
 import { installMobileUi } from './mobileUi.js'
@@ -92,14 +92,13 @@ import { installTitleScreen } from './titleScreen.js'
 // getVoxelID is synchronous, so the hub is built before the Engine exists (behind this await).
 const terrainT0 = performance.now()
 /*
- * Who you are and what you left behind, fetched alongside the terrain.
- * account.js and persistence.js have the full story: a guest never waits on
- * the network here (the save is IndexedDB), and a signed-in visitor waits at
- * most a couple of seconds for the server's copy of their world.
+ * What you left behind, read alongside the terrain. The save is this
+ * browser's IndexedDB (persistence.js), so nobody waits on the network here;
+ * the guest session (session.js) is fetched in the background.
  */
-const account = createAccount()
-const [, loadedSave] = await Promise.all([prepareDimension('overworld'), loadSave(account)])
-account.start()
+const session = createSession()
+const [, loadedSave] = await Promise.all([prepareDimension('overworld'), loadSave()])
+session.start()
 console.log(`terrain: ${JSON.stringify(terrainInfo())} in `
   + `${Math.round(performance.now() - terrainT0)}ms`)
 
@@ -165,7 +164,7 @@ installBlockLight(noa, { ids })
 
 // Before the first chunk request so the overlay is ready.
 const persist = installPersistence(noa, {
-  ids, getVoxelID, currentDimension, loaded: loadedSave, account,
+  ids, getVoxelID, currentDimension, loaded: loadedSave,
 })
 
 // Forgetting setChunkData leaves the chunk missing with no error.
@@ -462,7 +461,7 @@ const facingName = (heading) =>
 
 const blockAt = (x, y, z) => getVoxelID(x, y, z, ids)
 
-const visitorId = () => account.state.visitor ?? localVisitorId()
+const visitorId = () => session.state.visitor ?? localVisitorId()
 // The memory brain is the default; a failed boot status check swaps in the stub silently. useBrain overrides it.
 const AREA_NEAR = 20
 const worldNow = () => {
@@ -617,7 +616,7 @@ resumedHere = restored
 travel.onTravel(() => { resumedHere = false })
 
 const profile = installProfile({
-  roster, localId: LOCAL_ID, account, persist, chat,
+  roster, localId: LOCAL_ID, session, persist, chat,
   menuButtons: document.getElementById('pause-buttons'),
 })
 
@@ -697,7 +696,7 @@ window.game = {
   shapes: { shapeBoxesFor, targetShapeBoxesFor },
   buckets,
   debug,
-  account, persist, profile,
+  session, persist, profile,
   authority, gamemode, commands, interaction, flight: movement.flight,
   inventoryScreen,
   creative: {

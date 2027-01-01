@@ -2,7 +2,7 @@ import { enforce } from '../guard/limits.js'
 import { guardConfig } from '../guard/config.js'
 import { clientIp, ipRange } from '../guard/ip.js'
 import { safeEqual } from '../guard/http.js'
-import { bytesToB64url, utf8 } from '../account/b64.js'
+import { bytesToB64url, utf8 } from '../session/b64.js'
 
 // Vanilla assets for Evan's own browsers only (Mojang's are not redistributable). Routes: GET/POST /api/dev/unlock,
 // GET /api/dev/lock, GET /v/*. `npm run dev-unlock` signs a one-time 15-minute link with ADMIN_TOKEN; the cookie is

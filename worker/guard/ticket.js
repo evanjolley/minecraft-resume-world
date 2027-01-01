@@ -1,5 +1,5 @@
-import { sign, verify, secretConfigured } from '../account/token.js'
-import { randomB64url } from '../account/b64.js'
+import { sign, verify, secretConfigured } from '../session/token.js'
+import { randomB64url } from '../session/b64.js'
 
 // Chat tickets: 30-minute proof of a Turnstile pass, separate from the year-long session (purpose 'evan-ticket').
 // Bound to the visitor id so a solved challenge cannot be shared. Not bound to IP range: phones change networks.

@@ -44,5 +44,5 @@ export const WARNING_LINE = 'Hey, let\'s keep it friendly. I\'m happy to keep ta
 export const LEFT_NOTE = '(Evan left the game after a warning.)'
 
 // Guest standing lasts one visit (LIMITS.visitGapMs of silence, extended by each attempt): a guest id is a device cookie,
-// not a person, and model misfires must heal. A signed-in visitor's leave is permanent (see memory.js).
+// not a person, and model misfires must heal.
 export const STANDING = { none: 'none', warned: 'warned', left: 'left' }

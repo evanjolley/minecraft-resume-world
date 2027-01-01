@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseSync } from 'node:sqlite'
 
 import { GuardCounter, SpendLedger, AbuseLog } from '../../worker/guard/objects.js'
-import { Visitor } from '../../worker/world/visitor.js'
 import { VisitorMemory } from '../../worker/agent/visitorMemory.js'
 import { MemoryStore, nodeSql, LIMITS } from '../../worker/agent/memory.js'
 
@@ -89,7 +88,7 @@ export function mapStorage() {
   }
 }
 
-/** DO state for the SQL-backed classes (Visitor, VisitorMemory); alarms are no-ops. */
+/** DO state for the SQL-backed classes (VisitorMemory); alarms are no-ops. */
 export const sqlState = () => ({
   storage: { sql: sqlAdapter(), setAlarm: resolved, deleteAlarm: resolved, deleteAll: resolved },
   waitUntil: noop,
@@ -122,9 +121,8 @@ export const guardBindings = () => ({
   ABUSE_LOG: fakeNamespace(() => new AbuseLog({ storage: mapStorage() }, {})),
 })
 
-/** The per-visitor SQL objects, as plain fake namespaces. */
+/** The per-visitor SQL object, as a plain fake namespace. */
 export const visitorBindings = () => ({
-  VISITOR: fakeNamespace(() => new Visitor(sqlState(), {})),
   VISITOR_MEMORY: fakeNamespace(() => new VisitorMemory(sqlState(), {})),
 })
 

@@ -5,7 +5,7 @@ import { classifyInput } from './injection.js'
 import { logEvent } from './abuse.js'
 import { openTurn } from './brain.js'
 import { readCapped, safeEqual, sha256Hex } from './http.js'
-import { bytesToB64url, utf8 } from '../account/b64.js'
+import { bytesToB64url, utf8 } from '../session/b64.js'
 
 // Public agent API v1 (docs/AGENT-API.md): GET /api/v1 self-describes, POST /api/v1/ask answers in JSON or SSE.
 // Keys are `ek_<id>_<secret>` hashed in API_KEYS (scripts/mint-api-key.mjs); anonymous callers get a per-IP quota and a

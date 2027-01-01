@@ -78,6 +78,60 @@ The old overworld of eight chapter plots along a road, reachable as
   tempting, ambient sounds, eggs and natural spawning. `/summon` still works,
   and `/kill @e[type=...]` removes the matching animals.
 
+## 7. Logins (passkeys, accounts, saved worlds on the server)
+
+Cut on 2026-12-31 as its own change, after the six above. The commit before it
+is tagged `accounts-before-cut`. Evan's call: a resume site does not need
+logins, and every login path was attack surface and stored data to look after.
+
+- Removed: passkey sign up and sign in (`worker/account/passkey.js`,
+  `webauthn.js`, `rp.js`), sign out and session revocation, the account
+  profile (`/api/profile`), the server copy of the world (`/api/world`,
+  `worker/world/store.js`, `sync.js`, `save.js`) with the 30 second sync and
+  the "Which world?" choice, moving a guest's AI Evan memory into an account
+  (`/api/account/memory/adopt`, the memory export/import), the "signed in is
+  permanent" rule in AI Evan's standing, the `VISITOR` binding, the
+  `PASSKEY_RP_ID`, `PASSKEY_ORIGINS`, `PASSKEY_ORIGIN` and `LOGIN` vars, the
+  Create Passkey, Sign In and Sign Out buttons and the Guest/Signed in line on
+  the profile screen, `src/account.js`, spec 63 and the account parts of 60,
+  61, 132, 140, 113 and 152.
+- Routes removed: `POST /api/session/logout`, `GET`/`PUT /api/profile`,
+  `GET`/`PUT /api/world`, `POST /api/account/memory/adopt`, and
+  `POST /api/auth/passkey/{register,login}/{options,verify}`. They are no
+  longer routed by the Worker, so they fall through to the asset server's 404.
+- Kept: the signed guest identity (`worker/session/`, was `worker/account/`):
+  `POST /api/session` mints or refreshes a guest token under `SESSION_SECRET`,
+  so AI Evan remembers a visitor's name and conversation on that device.
+  `token.js` and `b64.js` are unchanged and still sign Turnstile tickets.
+  Forget Me is `POST /api/forget` (the old `/api/account/forget` path still
+  answers, for a page loaded before the deploy) and wipes AI Evan's memory of
+  the caller, then the browser wipes its IndexedDB save and keys. The world is
+  still saved in IndexedDB on the device. Nicknames are still checked by
+  `src/nickname.js` in the browser. Turnstile, tickets, rate limits, spend caps
+  and the admin routes are untouched. `src/session.js` replaces the client
+  half.
+- Old sessions: a token with `a: 1` (an account token) now reads as no session.
+  `/api/session` answers it with a fresh guest, `/api/forget` with a 401, which
+  sends the browser down the local wipe path. `src/session.js` deletes the old
+  `world:v1:account` key on boot. Specs 60, 61 and 132 cover this.
+- Stored data: the retired `Visitor` Durable Object class still holds the old
+  accounts' passkeys, nicknames and saved worlds. Nothing can reach it (no
+  binding, no routes). `worker/world/visitor.js` is an empty stub kept only
+  because Cloudflare refuses a deploy that drops a class with stored data. To
+  delete that data for good, remove the export and add a `deleted_classes`
+  migration (the comment in `wrangler.toml` has the lines). That cannot be
+  undone, so it is left for Evan. AI Evan memory rows for old account ids are
+  unreachable too and age out with the usual 30 day expiry. The D1 `who`
+  column keeps its `account` value in old rows; new rows are always `guest`
+  or an API principal, and no migration was needed.
+
+To restore: `git revert` the cut commit, or
+`git checkout accounts-before-cut -- worker/account worker/world src/account.js src/profileScreen.js src/persistence.js test/60-accounts-worker.spec.js test/63-login-e2e.spec.js`
+and rewire `worker/main.js`, `src/main.js`, the `VISITOR` binding in
+`wrangler.toml` and the guard imports. The old docs are `docs/ACCOUNTS.md` at
+that tag. The `Visitor` class keeps its `v2` migration, so restoring it brings
+back the old data as long as no `deleted_classes` migration has run.
+
 ## Also: the globe room
 
 The hub globe was a shell round an empty room reached by swimming up the

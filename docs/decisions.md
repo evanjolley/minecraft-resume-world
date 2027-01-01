@@ -83,6 +83,8 @@ tokens at low effort, so they are short. Sentence-level streaming with a
 per-sentence gate is the path if latency needs it.
 ## 2026-10-25. Login is a passkey, and it is optional
 
+**Superseded 2026-12-31:** logins were cut (`docs/CUT-FEATURES.md` section 7).
+
 **Decision.** Every visitor is a guest the moment the page loads, with a
 nickname they can change from the pause menu, with `/nick`, or by telling AI
 Evan. Signing in is an upgrade that keeps the same visitor id, done with a
@@ -160,6 +162,8 @@ account's name.
 
 
 ## 2026-10-25. Saved worlds are local first, synced through one Durable Object per account
+
+**Superseded 2026-12-31:** the server copy was cut with logins; saves are IndexedDB only.
 
 **Decision.** IndexedDB holds every visitor's save, written every few seconds,
 which works for guests and offline. A signed-in visitor also syncs to their own

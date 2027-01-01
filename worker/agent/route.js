@@ -8,7 +8,7 @@ import { TOUR_RULES } from './tools.js'
 import { CONDUCT_RULES, STANDING } from './conduct.js'
 import { memoryClient } from './visitorMemory.js'
 import { mockUpstream } from './mock.js'
-import { requestVisitorId, bodyVisitorId } from '../account/session.js'
+import { requestVisitorId, bodyVisitorId } from '../session/session.js'
 import { primeIndex } from './knowledge.js'
 import { sanitizeWorldContext } from './worldContext.js'
 
@@ -49,9 +49,8 @@ export async function prepareEvan(request, env = {}, deps = {}) {
 
   // The signed session wins (session.js requestVisitorId), so nobody reaches another visitor's memory by sending their id.
   const who = deps.session !== undefined
-    ? { session: deps.session, id: deps.session?.id ?? bodyVisitorId(env, body?.visitorId) }
+    ? { id: deps.session?.id ?? bodyVisitorId(env, body?.visitorId) }
     : await requestVisitorId(request, env, body?.visitorId)
-  const session = who.session
   const visitorId = who.id ?? ''
   if (!VISITOR_ID.test(visitorId)) return { response: json({ error: 'bad visitorId' }, 400) }
 
@@ -87,19 +86,16 @@ export async function prepareEvan(request, env = {}, deps = {}) {
     return { response: json({ forgotten: true }) }
   }
 
-  // Signed in comes from the signed session, never the body, so nobody can claim guest standing.
-  const account = session?.account === true
-
   // `brain: 'none'` makes src/main.js run the offline stub.
   if (body.status === true) {
-    const st = await memory.standing({ now: deps.now ?? Date.now(), account })
+    const st = await memory.standing({ now: deps.now ?? Date.now() })
     return { response: json({ evan: st.state === STANDING.left ? STANDING.left : 'present', brain: deps.wired ? 'ready' : 'none' }) }
   }
 
   return {
     stream: body.stream === true,
     turn: {
-      visitorId, memory, delta, account,
+      visitorId, memory, delta,
       clientTools: Array.isArray(body.tools) ? body.tools.map(String).slice(0, 12) : [],
       worldContext: sanitizeWorldContext(body.worldContext).world,
       poi: PLACE_IDS.includes(body.poi) ? body.poi : null,
@@ -126,7 +122,7 @@ export async function handleEvan(request, env = {}, deps = {}) {
   const t = prep.turn
   const turnArgs = {
     env, channel: 'world', delta: t.delta, memory: t.memory, clientTools: t.clientTools, now: t.now,
-    account: t.account, worldContext: t.worldContext, upstream,
+    worldContext: t.worldContext, upstream,
     system: deps.system ?? STATIC_SYSTEM, chunks: deps.chunks ?? CHUNKS, gate: deps.gate ?? gate,
   }
 

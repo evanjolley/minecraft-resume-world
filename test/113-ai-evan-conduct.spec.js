@@ -1,13 +1,12 @@
-import { DatabaseSync } from 'node:sqlite'
 import { test, expect } from './fixtures.js'
 import { teleport, settleOnGround, SURFACE_Y, chatSay, chatLineCount } from './helpers/world.js'
 
 import { handleEvan, STATIC_SYSTEM } from '../worker/agent/route.js'
-import { MemoryStore, nodeSql, LIMITS } from '../worker/agent/memory.js'
+import { LIMITS } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
 import { toolsFor } from '../worker/agent/tools.js'
 import { CONDUCT_TOOL, CONDUCT_RULES, WARNING_LINE } from '../worker/agent/conduct.js'
-import { issueSession, newVisitorId } from '../worker/account/session.js'
+import { issueSession, newVisitorId } from '../worker/session/session.js'
 import { createGate } from '../worker/allowlist.js'
 import { evanPresence, evanStatus } from '../src/aiEvan.js'
 import { HUB } from '../src/poi.js'
@@ -97,7 +96,7 @@ test('a second offense after the warning makes him leave, with no text', async (
   expect(r.status).toBe(200)
   expect(r.body.evan).toBe('left')
   expect(r.body.content).toEqual([])
-  expect(v.memory.standingRow()).toMatchObject({ state: 'left', account: 0 })
+  expect(v.memory.standingRow()).toMatchObject({ state: 'left' })
 })
 
 test('once he has left he stays gone, and the model is never called again', async () => {
@@ -192,58 +191,22 @@ test('a guest is refused for the rest of the session, and poking keeps the sessi
   expect(said(r)).toMatch(/Ask me anything/)
 })
 
-test('a signed-in visitor stays blocked across a new session, a new device token and the memory expiry', async () => {
+test('with a signed guest session the block follows the session, lapses after a visit gap, and expiry clears it', async () => {
   const env = { SESSION_SECRET: SECRET, VISITOR_MEMORY: visitorBindings().VISITOR_MEMORY }
   const id = newVisitorId()
   const model = fakeModel()
-  const first = visitor({ env, model, token: await issueSession(env, id, true), vid: 'ignored_by_signed_session_xx' })
-  await first.say('OFFENSE')
-  expect((await first.say('OFFENSE')).body.evan).toBe('left')
+  const v = visitor({ env, model, token: await issueSession(env, id), vid: 'ignored_by_signed_session_xx' })
+  await v.say('OFFENSE')
+  expect((await v.say('OFFENSE')).body.evan).toBe('left')
+  expect((await v.status()).body).toEqual({ evan: 'left', brain: 'ready' })
+  v.advance(LIMITS.visitGapMs * 4)
+  expect((await v.status()).body.evan).toBe('present')
 
-  /* A new session: a new token for the same account, a day later. */
-  const later = visitor({ env, model, token: await issueSession(env, id, true) })
-  later.advance(24 * 60 * 60 * 1000)
-  const calls = model.calls
-  const r = await later.say('hi, fresh start?')
-  expect(r.status).toBe(403)
-  expect(r.body.evan).toBe('left')
-  expect((await later.status()).body).toEqual({ evan: 'left', brain: 'ready' })
-  expect(model.calls).toBe(calls)
-
-  /* Forget me and the 30-day expiry both leave the block in place. */
-  await later.post({ forget: true })
-  const s = new MemoryStore(nodeSql(new DatabaseSync(':memory:')))
-  s.commit({ now: T0, incoming: [{ role: 'user', content: 'x' }], conduct: { state: 'left' }, account: true })
-  expect(s.expire(T0 + LIMITS.retentionMs + 1)).toBe(false)
-  expect(s.standing({ now: T0 + LIMITS.retentionMs + 2 }).state).toBe('left')
-  expect((await later.say('still there?')).body.evan).toBe('left')
-})
-
-test('a guest he left who then signs in is blocked for good, and a guest is not', async () => {
-  const s = memoryStore()
-  s.commit({ now: T0, incoming: [{ role: 'user', content: 'x' }], conduct: { state: 'left' }, account: false })
-  expect(s.standing({ now: T0 + 1000 }).state).toBe('left')
-  /* As a guest it would lapse... */
-  expect(s.standing({ now: T0 + LIMITS.visitGapMs + 1 }).state).toBe('none')
-  /* ...but signed in, it does not. */
-  s.commit({ now: T0, incoming: [{ role: 'user', content: 'x' }], conduct: { state: 'left' }, account: false })
-  expect(s.standing({ now: T0 + 1000, account: true })).toEqual({ state: 'left', permanent: true })
-  expect(s.standing({ now: T0 + 10 * LIMITS.visitGapMs }).state).toBe('left')
-  /* A guest's ordinary expiry clears the row with everything else. */
   const g = memoryStore()
-  g.commit({ now: T0, incoming: [{ role: 'user', content: 'x' }], conduct: { state: 'left' }, account: false })
+  g.commit({ now: T0, incoming: [{ role: 'user', content: 'x' }], conduct: { state: 'left' } })
+  expect(g.standing({ now: T0 + 1000 }).state).toBe('left')
   expect(g.expire(T0 + LIMITS.retentionMs + 1)).toBe(true)
   expect(g.standingRow()).toBeNull()
-})
-
-test('the client cannot claim to be a guest: signed in is read off the session, never the body', async () => {
-  const env = { SESSION_SECRET: SECRET, VISITOR_MEMORY: visitorBindings().VISITOR_MEMORY }
-  const id = newVisitorId()
-  const v = visitor({ env, token: await issueSession(env, id, true) })
-  await v.post({ message: 'OFFENSE', account: false })
-  await v.post({ message: 'OFFENSE', account: false })
-  v.advance(LIMITS.visitGapMs * 4)
-  expect((await v.post({ message: 'hi', account: false })).body.evan).toBe('left')
 })
 
 // The prompt and the tool

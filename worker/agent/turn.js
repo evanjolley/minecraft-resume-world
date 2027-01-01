@@ -38,9 +38,8 @@ const TURN_CAPS = {
  * @param {Array} a.chunks       Evan's knowledge
  * @param {object} a.gate        createGate(...) from worker/allowlist.js
  * @param {number} a.now
- * @param {boolean} [a.account]  signed in with a passkey on this request
  */
-export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = null, trace = null }) {
+export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, env = {}, onText = null, channel = 'world', worldContext = null, trace = null }) {
   const t = trace ?? {}
   const commit = async (a) => {
     const r = await memory.commit(a)
@@ -53,7 +52,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   upstream.prepare?.({ staticSystem, messages: [delta], tools }, HISTORY_ALLOWANCE_CHARS)
   let begun
   try {
-    begun = await memory.begin({ now, delta, account })
+    begun = await memory.begin({ now, delta })
   } catch (e) {
     await upstream.discard?.()
     throw e
@@ -173,12 +172,12 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         const kind = flag.input?.kind
         if (begun.standing === STANDING.warned) {
           appended.push({ role: 'assistant', content: [{ type: 'text', text: LEFT_NOTE }] })
-          await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.left, kind }, account })
+          await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.left, kind } })
           return { status: 200, reply: gone() }
         }
         const warning = { type: 'text', text: WARNING_LINE }
         appended.push({ role: 'assistant', content: [warning] })
-        await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.warned, kind }, account })
+        await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed, conduct: { state: STANDING.warned, kind } })
         return { status: 200, reply: { content: [...said, warning], stop_reason: 'end_turn', evan: STANDING.warned } }
       }
 
