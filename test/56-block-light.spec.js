@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID, measureFps, setBlock, stoneRoom } from './helpers/world.js'
+import { waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID, measureFps, setBlock, stoneRoom, waitForChunksIdle } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 // Block light: does glowstone light anything but itself (docs/REPORTED.md 5).
@@ -165,6 +165,10 @@ test('an edit next to many emitters stays under a frame', async ({ page, terrain
   await buildRoom(page)
   await standInside(page)
 
+  // Both fps windows start with no chunk waiting to mesh. The claim is about the steady state (the
+  // shader's one max()); the remesh after twelve edits is a one-off that, under software GL, ate
+  // a whole 1.5 s window and read as a lasting fps drop.
+  await waitForChunksIdle(page)
   const before = await measureFps(page, 1500)
 
   // Eight emitters: the worst case docs/lighting.md flagged.
@@ -185,6 +189,7 @@ test('an edit next to many emitters stays under a frame', async ({ page, terrain
     return { median: times[times.length >> 1], worst: times[times.length - 1] }
   }, [CX, CZ, FLOOR + 1, ID.stone, ID.air])
 
+  await waitForChunksIdle(page)
   const after = await measureFps(page, 1500)
   console.log(`block light: fps ${before.toFixed(1)} -> ${after.toFixed(1)}, `
     + `edit median ${edits.median.toFixed(2)}ms worst ${edits.worst.toFixed(2)}ms, `
