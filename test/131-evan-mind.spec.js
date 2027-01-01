@@ -456,6 +456,7 @@ test.describe('in the engine', () => {
       let calls = 0
       g.evanMind.motor.go = (...a) => { calls++; return go(...a) }
       const samples = []
+      const t0 = performance.now()
       /* The visitor keeps walking into him from the open end. */
       for (let i = 0; i < 40; i++) {
         const e = g.aiEvan.position
@@ -464,7 +465,7 @@ test.describe('in the engine', () => {
         samples.push([...g.aiEvan.position])
       }
       g.evanMind.motor.go = go
-      return { calls, samples }
+      return { calls, samples, ms: performance.now() - t0 }
     }, [AY])
     /* He stays in the pocket: not marched past the visitor and round the
      * walls, never in a wall. */
@@ -473,8 +474,11 @@ test.describe('in the engine', () => {
       expect(s[0]).toBeGreaterThan(8)
       expect(s[0]).toBeLessThan(10)
     }
-    /* Tries are throttled (one per 0.8 s), not one A* per frame. */
-    expect(out.calls).toBeLessThanOrEqual(10)
+    /* Tries are throttled (one per 0.8 s of the mind's clock, performance.now), not one A* per
+     * frame. The budget is 10 per 4 s as before, scaled to how long the 40 steps really took:
+     * a slow runner fires each 100 ms timer late, and a longer wait rightly allows more tries. */
+    expect(out.calls, `${out.calls} tries in ${Math.round(out.ms)} ms`)
+      .toBeLessThanOrEqual(Math.max(10, Math.floor(out.ms / 400)))
   })
 
   test('with the mind on: he never stands inside the visitor, and steps aside when crowded', async ({ page }) => {
