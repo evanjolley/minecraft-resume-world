@@ -5628,13 +5628,13 @@
       "count": 3
     },
     "playwright/no-wait-for-timeout": {
-      "count": 2
+      "count": 1
     },
     "playwright/prefer-web-first-assertions": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-floating-point-equality": {
       "count": 3

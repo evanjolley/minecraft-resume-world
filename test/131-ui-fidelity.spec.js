@@ -279,11 +279,11 @@ test.describe('HUD against Gui.java', () => {
   })
 
   test('the held item name holds 1.5 s then fades over 0.5 s, and only on an item change', async ({ page }) => {
-    const opacityAt = async (ms) => {
-      await page.waitForTimeout(ms)
-      return page.evaluate(() => +document.getElementById('held-name').style.opacity)
-    }
-    await page.evaluate(() => {
+    // Sampled in the page every frame against the page clock from the change itself. Reading from
+    // Node after fixed waits put CDP round trips into the timeline: on CI the "1 s" read landed past
+    // 1.5 s and saw the fade begin (0.9976).
+    const frames = await page.evaluate(() => new Promise((resolve) => {
+      const label = document.querySelector('#held-name')
       const inv = window.game.inventory
       inv.slots[0] = { id: 4, count: 5 }
       inv.slots[1] = { id: 4, count: 7 }
@@ -292,12 +292,29 @@ test.describe('HUD against Gui.java', () => {
       inv.emitChange()
       inv.selected = 2
       inv.emitChange()
-    })
-    expect(await opacityAt(1000)).toBe(1)
-    const fading = await opacityAt(800)
-    expect(fading).toBeGreaterThan(0)
-    expect(fading).toBeLessThan(1)
-    expect(await opacityAt(500)).toBe(0)
+      const t0 = performance.now()
+      const out = []
+      const step = () => {
+        const t = performance.now() - t0
+        out.push({ t, opacity: +label.style.opacity })
+        if (t < 2600) requestAnimationFrame(step)
+        else resolve(out)
+      }
+      requestAnimationFrame(step)
+    }))
+    const held = frames.filter(f => f.t < 1450)
+    const fading = frames.filter(f => f.t > 1550 && f.t < 1950)
+    const gone = frames.filter(f => f.t > 2050)
+    const all = frames.map(f => `${Math.round(f.t)}:${f.opacity.toFixed(2)}`).join(' ')
+    expect(held.length, all).toBeGreaterThan(0)
+    expect(fading.length, `no frame inside the fade window: ${all}`).toBeGreaterThan(0)
+    expect(gone.length, all).toBeGreaterThan(0)
+    for (const f of held) expect(f.opacity, `held at ${Math.round(f.t)} ms: ${all}`).toBe(1)
+    for (const f of fading) {
+      expect(f.opacity, `fading at ${Math.round(f.t)} ms: ${all}`).toBeGreaterThan(0)
+      expect(f.opacity, `fading at ${Math.round(f.t)} ms: ${all}`).toBeLessThan(1)
+    }
+    for (const f of gone) expect(f.opacity, `gone at ${Math.round(f.t)} ms: ${all}`).toBe(0)
     // Same item in another slot: vanilla does not re-show it.
     await page.evaluate(() => {
       const inv = window.game.inventory
@@ -306,7 +323,7 @@ test.describe('HUD against Gui.java', () => {
     await waitTicks(page, 2)
     await page.evaluate(() => { const inv = window.game.inventory; inv.selected = 1; inv.emitChange() })
     await page.waitForTimeout(2200)
-    expect(await opacityAt(0)).toBe(0)
+    expect(await page.evaluate(() => +document.getElementById('held-name').style.opacity)).toBe(0)
   })
 
   test('the crosshair is 15 GUI pixels and inverts what is behind it', async ({ page }) => {
