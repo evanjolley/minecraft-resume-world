@@ -4,6 +4,8 @@ import { spawnFor, isLoaded } from './island.js'
 import { prepare } from './dimensions.js'
 import { TRAVEL_SIGNS } from './builds/hub.js'
 import { boost, BOOST_MS } from './chunkBudget.js'
+import { LAYER_COLORS } from './blackScreen.js'
+import { crumb } from './freezeLog.js'
 
 let ctx = null
 let busy = false
@@ -27,7 +29,7 @@ function overlay() {
     el = document.createElement('div')
     el.id = 'travel-fade'
     Object.assign(el.style, {
-      position: 'fixed', inset: '0', background: '#000', opacity: '0', visibility: 'hidden',
+      position: 'fixed', inset: '0', background: LAYER_COLORS.travelFade, opacity: '0', visibility: 'hidden',
       pointerEvents: 'none', transition: `opacity ${FADE_MS}ms linear`, zIndex: '50',
     })
     document.body.appendChild(el)
@@ -39,6 +41,7 @@ function overlay() {
 let settleTimer = null
 export function setFade(el, on) {
   clearTimeout(settleTimer)
+  crumb(`fade ${on ? 'on' : 'off'}`)
   el.style.transition = `opacity ${FADE_MS}ms linear`
   el.style.visibility = 'visible'
   el.style.opacity = on ? '1' : '0'
@@ -141,6 +144,7 @@ async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
 
 async function travel(dimName, facingDeg, poiId, pitchDeg) {
   busy = true
+  crumb(`travel start ${dimName}`)
   const el = overlay()
   const guard = setTimeout(() => {
     console.warn(`[travel] fade held over ${FADE_GUARD_MS} ms on the way to ${dimName}; lifted`)
@@ -171,6 +175,7 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
     return { ok: true, poi: poiId ?? 'hub' }
   } finally {
     clearTimeout(guard)
+    crumb(`travel end ${dimName}`)
     if (el.style.opacity !== '0') setFade(el, false)
     busy = false
   }

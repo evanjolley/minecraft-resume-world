@@ -1,5 +1,24 @@
 # Status
 
+## 2026-12-31, black-screen diagnosis (branch, not merged or deployed)
+
+A black screen now says which layer is showing. `src/blackScreen.js` paints each full-screen layer its own color (the table below, also `LAYER_COLORS` in code). Twice a second it reads five canvas pixels right after a render and checks the overlays; a cause held 2 s while playing (not paused, tab visible) opens a white corner panel with the cause, feet vs renderFeet, camera, framePart, last render age, fade, chunk backlog and context state, plus a Copy button, and files one `/bug` tagged `[auto-black] <cause>` per cause per page. `window.game.blackScreen` holds the state; off under automation unless a spec turns it on.
+
+| What you see | Layer | Cause name |
+| --- | --- | --- |
+| green `#00c000` | page background (canvas gone, hidden or zero size) | body |
+| orange `#ff8000` | canvas CSS background (WebGL buffer transparent: never drawn, context lost) | canvas |
+| navy `#000080` | `#travel-fade` stuck opaque (flashes navy for about 300 ms on every healthy trip) | travelFade |
+| sky or fog color | `scene.clearColor`, no mesh drawn. Not recolored: it is the sky under water and behind the dome, so it is matched instead | clearColor |
+| the last frame, frozen | no render for over 2 s | noFrames |
+| anything | drawn position (renderFeet plus noa's `worldOriginOffset`) more than 8 blocks from feet | renderDrift |
+| black | meshes drawn but the frame is black | black |
+| any | WebGL context lost | contextLost |
+
+A frozen main thread runs none of this, so `src/freezeLog.js` keeps the last 30 breadcrumbs (travel start and end, fade on and off, world enter and switch, tour steps, chunk backlog jumps of 20) in sessionStorage with a heartbeat every 500 ms. pagehide marks the record clean; the next load in the same tab that finds an unclean record from a visible page files one `/bug` tagged `[auto-freeze]` with the breadcrumbs. Spec 200 covers every cause and the freeze record.
+
+Note on the first auto report (renderFeet [0.5, 0, 0.5] against feet [0.5, 137, 11.5], camera pos [0, 0, 0], zoom 0): that is normal. renderFeet is local to noa's rebased origin (`worldOriginOffset`, rebase distance 25), and the camera position is local to its target with zoom 0 in first person. The real signal in that report is the 7.3 s of long tasks.
+
 ## 2026-12-31, cut-features (branch, not merged or deployed)
 
 Six features deleted to make the world lighter; `docs/CUT-FEATURES.md` lists each, what stayed, and how to restore it (tag `features-before-cut`). Gone: the `claude-opus-5-1` archive world, the Nether and mountains and portals, potions and effects, survival crafting and smelting, fluid flow (water and lava are static), and mob combat (animals are scenery). The hub globe is solid inside, so no hidden room; spec 198 now covers the hub. Survival and adventure both stay (reasons in CUT-FEATURES.md).
