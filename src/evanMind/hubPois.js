@@ -43,17 +43,22 @@ function metaFeatures(poi, meta) {
  * @param {(name: string) => number[]} a.spawnFor   island.js spawnFor
  */
 export function hubPoiProvider({ travel, spawnFor }) {
-  const metaCache = new Map() // poi id -> features from meta, or null while loading/none
-  const loading = new Set()
+  const metaCache = new Map() // poi id -> features from meta, or null when it has none
+  const loading = new Map() // poi id -> the import in flight
+
+  function loadMeta(poi) {
+    if (metaCache.has(poi.id)) return Promise.resolve()
+    if (!loading.has(poi.id)) {
+      loading.set(poi.id, Promise.resolve(poi.load()).then((m) => { metaCache.set(poi.id, metaFeatures(poi, m?.meta)) },
+        () => { metaCache.set(poi.id, null) }))
+    }
+    return loading.get(poi.id)
+  }
 
   function featuresOf(poi) {
     if (metaCache.has(poi.id)) return metaCache.get(poi.id) ?? boundsFeatures(poi)
     // The module is already loading for the trip, so this import is free.
-    if (travel.currentPlace?.() === poi.id && !loading.has(poi.id)) {
-      loading.add(poi.id)
-      Promise.resolve(poi.load()).then((m) => { metaCache.set(poi.id, metaFeatures(poi, m?.meta)) },
-        () => { metaCache.set(poi.id, null) })
-    }
+    if (travel.currentPlace?.() === poi.id) loadMeta(poi)
     return boundsFeatures(poi)
   }
 
@@ -85,6 +90,11 @@ export function hubPoiProvider({ travel, spawnFor }) {
       return out
     },
     prewarm(id) { if (id !== 'hub') travel.prewarm?.(id) },
+    /** Resolves once the place's named features are in (or it has none), so list() no longer gives placeholders. */
+    ready(id) {
+      const poi = POIS.find((p) => p.id === id)
+      return poi ? loadMeta(poi) : Promise.resolve()
+    },
     async teleportPlayer(id) {
       const res = id === 'hub' ? await travel.teleportToHub() : await travel.teleportToPoi(id)
       if (!res?.ok) throw new Error(res?.error ?? `could not travel to ${id}`)

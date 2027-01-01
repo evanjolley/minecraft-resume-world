@@ -8,7 +8,9 @@ import { POIS } from '../src/poi.js'
 import { handleEvan } from '../worker/agent/route.js'
 import { MemoryStore, nodeSql } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
-import { HUB } from '../src/poi.js'
+import { HUB, POI_GROUND_Y, POI_MARGIN } from '../src/poi.js'
+import { createPoiDirectory, registerPoiProvider } from '../src/evanMind/poi.js'
+import { hubPoiProvider } from '../src/evanMind/hubPois.js'
 import { TOUR_RULES } from '../worker/agent/tools.js'
 
 // The tour: A* over voxels, the place table, and AI Evan leading a visitor to a place and feature, with the stub brain and then through the memory Worker route.
@@ -154,6 +156,44 @@ test('the guide waits for a visitor who falls behind, and gives up on one who le
   /* They travel with him, then stand still at the arrival point. */
   const r = await guide.leadTo('omaha', 'gym')
   expect(r).toMatchObject({ arrived: false, place: 'omaha', reason: 'the visitor stopped following', visitorWithYou: false })
+})
+
+test('a slow build import: the guide waits for the named places, not a fixed beat', async () => {
+  const omaha = POIS.find((p) => p.id === 'omaha')
+  const realLoad = omaha.load
+  /* Slower than the old fixed 600 ms settle, so a guide that only slept would read the plot-bound placeholders. */
+  omaha.load = async () => {
+    await new Promise((r) => setTimeout(r, 1500))
+    return realLoad()
+  }
+  try {
+    const state = { at: 'hub', visitor: [0.5, POI_GROUND_Y, 0.5] }
+    const spawn = [POI_MARGIN + 5.5, POI_GROUND_Y, POI_MARGIN + 5.5]
+    const travel = {
+      currentPlace: () => state.at,
+      signs: () => [],
+      teleportToPoi(id) { state.at = id; state.visitor = [...spawn]; return Promise.resolve({ ok: true }) },
+    }
+    const pois = createPoiDirectory({})
+    registerPoiProvider(hubPoiProvider({ travel, spawnFor: () => spawn }))
+    const npc = { position: [2.5, POI_GROUND_Y, 0.5], walkTo: ([x, z]) => {
+      npc.position = [x, POI_GROUND_Y, z]
+      state.visitor = [x + 1, POI_GROUND_Y, z]
+      return Promise.resolve()
+    } }
+    const guide = createPlaceGuide({
+      npc, pois,
+      solidAt: (x, y) => y < POI_GROUND_Y,
+      visitor: () => state.visitor,
+      joinVisitor: () => { npc.position = [state.visitor[0] + 2, POI_GROUND_Y, state.visitor[2]] },
+    })
+    const r = await guide.leadTo('omaha', 'millard_north')
+    expect(r).toMatchObject({ travelled: true, feature: 'millard_north' })
+    expect(r.features).not.toContain('middle')
+  } finally {
+    omaha.load = realLoad
+    registerPoiProvider(null)
+  }
 })
 
 // Evan stands at hub spawn + (2, -3) (main.js EVAN_XZ).

@@ -48,6 +48,8 @@ export function waypoints(path, maxGap = 8) {
 // Wider than npc.js's LEAVE_RADIUS, so he does not stop at every fence post.
 const WAIT_RADIUS = 9
 const GIVE_UP_MS = 45_000
+// Longest wait for a place's named features after a trip; past it he tours the plot-bound placeholders.
+const READY_MAX_MS = 5000
 
 /**
  * The tour guide. Travels with the visitor to a place, then plans a route
@@ -102,8 +104,17 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
       travelled = true
       check()
     }
-    // Let the world swap settle; noa drops old chunks on its tick. The build's named places load with its module.
-    if (travelled) { pois.get(placeId); await sleep(600); place = pois.get(placeId) ?? place }
+    // Let the world swap settle (noa drops old chunks on its tick) and wait for the build's named places,
+    // which arrive with its module; without them list() still gives plot-bound placeholders.
+    if (travelled) {
+      let stop
+      const aborted = new Promise((r) => { stop = r; signal?.addEventListener('abort', r, { once: true }) })
+      const named = (async () => { try { await pois.ready?.(placeId) } catch { /* he tours the placeholders */ } })()
+      const ready = Promise.race([named, sleep(READY_MAX_MS), aborted])
+      await Promise.race([Promise.all([sleep(600), ready]), aborted])
+      signal?.removeEventListener('abort', stop)
+      place = pois.get(placeId) ?? place
+    }
     check()
     if (gap() > WAIT_RADIUS) { joinVisitor(); await sleep(100) }
 

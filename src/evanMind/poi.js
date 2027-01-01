@@ -58,6 +58,7 @@ export function createPoiDirectory({ stops = () => null, spawn = null } = {}) {
     list, get, poiAt,
     get canTeleport() { return !!provider?.teleportPlayer },
     prewarm(id) { provider?.prewarm?.(id) },
+    ready(id) { return Promise.resolve(provider?.ready?.(id)) },
     async teleportPlayer(id) {
       if (!provider?.teleportPlayer) return false
       await provider.teleportPlayer(id)
