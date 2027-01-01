@@ -57,7 +57,8 @@ export function installInteraction(noa, inv, fx, authority) {
     if (noa.inputs.state.fire) swing.triggerIfIdle()
 
     const held = noa.inputs.state.fire
-    const target = noa.targetedBlock
+    // AI Evan under the crosshair takes the click, not the block behind him (src/evanPunch.js).
+    const target = fx.entityTargeted?.() ? null : noa.targetedBlock
     const caps = authority.caps()
 
     if (!held || !target || !caps.mayBreak) {

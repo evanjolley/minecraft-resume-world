@@ -248,11 +248,17 @@ export function installPerspective(noa, {
   const tBob = new Vector3()
   const AXIS_Z = new Vector3(0, 0, 1)
   let lastBob = null
+  // GameRenderer.bobHurt: a roll of -sin(k^4 pi) * 14 degrees as the 10 hurt ticks run out.
+  let hurtAt = -Infinity
+  const hurtRoll = () => {
+    const k = 1 - (performance.now() - hurtAt) / 500
+    return k > 0 ? -Math.sin(k ** 4 * Math.PI) * (14 * Math.PI / 180) : 0
+  }
   noa.rendering.getScene().onBeforeRenderObservable.add(() => {
     const b = bobViewAt(noa.positionInCurrentTick ?? 0)
     lastBob = b
     // T = translate(x, y) . rotZ(roll) . rotX(pitch), mirrored to Babylon.
-    Quaternion.RotationAxisToRef(AXIS_Z, b.roll, qRoll)
+    Quaternion.RotationAxisToRef(AXIS_Z, b.roll + hurtRoll(), qRoll)
     Quaternion.RotationAxisToRef(AXIS_X, -b.pitch, qPitch)
     qRoll.multiplyToRef(qPitch, qBob)
     // Camera = T^-1: rotation conj(q), position -conj(q) t, plus noa's zoom.
@@ -283,6 +289,8 @@ export function installPerspective(noa, {
       }
     },
     get bob() { return lastBob && { ...lastBob } },
+    hurtTilt() { hurtAt = performance.now() },
+    get hurtRoll() { return hurtRoll() },
     get stride() { return { ...stride } },
     hand: { block: handBlock, item: handItem, get mode() { return handMode } },
   }

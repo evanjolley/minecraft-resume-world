@@ -75,6 +75,7 @@ import { installDimensions, prepare as prepareDimension } from './dimensions.js'
 import { installVista } from './vista.ts'
 import { createRoster, GUEST_NAME } from './identity.js'
 import { installNPC } from './npc.js'
+import { installEvanPunch } from './evanPunch.js'
 import { installDebugScreen } from './debugScreen.js'
 import { createEvanTools, stubBackend, evanBackend, evanStatus, localVisitorId, LINES } from './aiEvan.js'
 import { createPlaceGuide } from './tour.js'
@@ -296,10 +297,11 @@ const authority = createAuthority({
   },
 })
 
+const entityAim = { targeted: () => false }
 const interaction = installInteraction(noa, inventory,
   // Editing a sign is building, so it checks mayBuild; opening a chest is not.
   {
-    crack, held, swing, inputLock,
+    crack, held, swing, inputLock, entityTargeted: () => entityAim.targeted(),
     useBlock: (id, pos) => useTravelSign(pos)
       || (climbRun?.use(pos) ?? false)
       || (authority.caps().mayBuild && usePart3Block(noa, id, pos))
@@ -563,6 +565,8 @@ const aiEvan = installNPC(noa, {
   },
 })
 
+const evanPunch = installEvanPunch(noa, { npc: aiEvan, survival, authority, inputLock, perspective, sounds, movement })
+entityAim.targeted = evanPunch.targeted
 chat.announceJoin(roster.displayNameOf(EVAN_ID))
 chat.announceJoin(roster.displayNameOf(LOCAL_ID))
 if (BOOT_BRAIN === 'evan') bootCheck = checkEvanAtBoot()
@@ -715,7 +719,7 @@ window.game = {
     uncategorised: uncategorisedItems, blocksWithoutEntry,
     searchItems,
   },
-  roster, aiEvan, LOCAL_ID, EVAN_ID,
+  roster, aiEvan, evanPunch, LOCAL_ID, EVAN_ID,
   guide, useBrain, evanLeaves,
   evanMind, evanPois, registerPoiProvider,
   get EVAN_POS() { return aiEvan.position },
