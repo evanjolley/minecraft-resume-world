@@ -36,6 +36,38 @@ function sample(page, ms, damage = 0) {
   }), [ms, damage, CONTAINER])
 }
 
+/**
+ * Per render frame, read right after the HUD paints it (a beforeRender listener added after hud.js's),
+ * with e = ms since the first frame after the hit, the frame on which the HUD starts its 20-tick counter.
+ */
+function sampleRendered(page, ms, damage) {
+  return page.evaluate(([ms, damage, CONTAINER]) => new Promise((resolve) => {
+    const slots = [...document.querySelectorAll('#hearts .icon-slot')]
+    const frames = []
+    let t0 = null
+    const onFrame = () => {
+      const now = performance.now()
+      t0 ??= now
+      frames.push({
+        e: now - t0,
+        flash: slots[0].querySelector(CONTAINER).style.backgroundImage.includes('_blink'),
+        pale: slots.filter(s => s.querySelector('.blink').style.opacity !== '0').length,
+      })
+      if (now - t0 < ms) return
+      window.noa.off('beforeRender', onFrame)
+      resolve(frames)
+    }
+    window.game.survival.damage(damage)
+    window.noa.on('beforeRender', onFrame)
+  }), [ms, damage, CONTAINER])
+}
+
+// The HUD's tick is wall clock / 50 ms from boot, so k ticks after the hit frame is floor(e / 50) or one
+// more. Windows where every such k agrees with heartFlashOn: lit at k 3..5, 9..11, 15..17; dark elsewhere.
+const LIT_CORES = [[150, 250], [450, 550], [750, 850]]
+const DARK_CORES = [[0, 100], [300, 400], [600, 700], [900, 1000], [1050, Infinity]]
+const inAny = (e, cores) => cores.some(([a, b]) => e >= a && e < b)
+
 test.describe('heart damage animation', () => {
   // Pulse shape is checked against the pure predicate; software GL at about 7 fps aliases a 150 ms square wave.
   test('the flash is three pulses over twenty ticks, then nothing', async () => {
@@ -51,14 +83,17 @@ test.describe('heart damage animation', () => {
   })
 
   test('the flash reaches the hearts and clears itself', async ({ page }) => {
-    const frames = await sample(page, 1700, 6)
-
-    const on = frames.filter(f => f.flash)
-    expect(on.length).toBeGreaterThan(0)
-    expect(on[0].t).toBeLessThan(600)
+    // Judged in game time, not by when the first lit frame came: at software GL frame rates a frame
+    // can skip the first pulses, and a flash is only wrong if a frame shows it off its tick.
+    const rendered = await sampleRendered(page, 1700, 6)
+    const inLit = rendered.filter(f => inAny(f.e, LIT_CORES))
+    expect(inLit.length, 'a frame inside a pulse, or the check proves nothing').toBeGreaterThan(0)
+    expect(inLit.filter(f => !f.flash).map(f => Math.round(f.e)), 'dark frames inside a pulse').toEqual([])
+    const inDark = rendered.filter(f => inAny(f.e, DARK_CORES))
+    expect(inDark.filter(f => f.flash).map(f => Math.round(f.e)), 'lit frames between pulses').toEqual([])
 
     // The counter runs out at 1000 ms.
-    const late = frames.filter(f => f.t > 1200)
+    const late = rendered.filter(f => f.e > 1200)
     expect(late.length).toBeGreaterThan(0)
     expect(late.some(f => f.flash)).toBe(false)
     expect(late.some(f => f.pale > 0)).toBe(false)
