@@ -1,17 +1,6 @@
 #!/usr/bin/env node
-/*
- * `npm run dev-unlock`: prints a one-time link that turns on Evan's vanilla
- * textures and sounds on world.evanjolley.com in whichever browser opens it.
- *
- * The link carries an expiry 15 minutes out, signed with ADMIN_TOKEN (read
- * from the macOS Keychain, item `world-admin-token`, the same value as the
- * Worker secret). Opening it shows one Unlock button; pressing it sets a
- * 90-day HttpOnly cookie and the link is spent. worker/dev/vanilla.js has the
- * other half. The token itself is never printed.
- *
- *   npm run dev-unlock                 the live site
- *   npm run dev-unlock -- --origin=https://127.0.0.1:8787
- */
+// Prints a one-time 15-minute link, signed with ADMIN_TOKEN from the Keychain, that sets Evan's vanilla-asset cookie.
+// Server half in worker/dev/vanilla.js. The token is never printed. --origin=<url> targets another deploy.
 import { execFileSync } from 'node:child_process'
 import { mintUnlockToken } from '../worker/dev/vanilla.js'
 

@@ -1,53 +1,7 @@
 #!/usr/bin/env node
-/*
- * Builds public/paintings/ -- every painting's art, from two very different
- * sources, into one directory the game can fetch by name.
- *
- *   paintings-src/<file>   -> public/paintings/<name>.png          (Evan's)
- *   the local 1.21.x jar   -> public/paintings/vanilla/<name>.png  (Mojang's)
- *
- *
- * WHY THIS IS NOT PART OF scripts/build-textures.mjs, which is the obvious
- * place to put it and the wrong one, for three separate reasons:
- *
- *   1. LICENCE. build-textures.mjs writes public/textures/, which is
- *      gitignored wholesale because it may hold Mojang art. Custom painting
- *      art is Evan's and MUST be committed, or a clone of this repo builds a
- *      world with a hole in the wall where the photograph goes. Those two
- *      rules cannot both be applied to one directory.
- *   2. SOURCE INDEPENDENCE. build-textures.mjs emits from `vanilla` or `ce`
- *      and stamps a .source marker saying which. A custom painting is neither
- *      -- it is the same file in both builds -- so it has no business being
- *      under a marker that claims to describe it.
- *   3. IT REWRITES THE WHOLE TREE. `npm run textures` stages into
- *      public/.build and renames over public/textures, so anything this
- *      script wrote in there would silently vanish the next time somebody
- *      changed a block texture. public/paintings/ is ours alone and nothing
- *      else touches it.
- *
- *
- * THE FORMAT TRAP, which is the reason this file validates instead of just
- * converting. millardnorth4.jpg on Evan's Desktop is an AVIF file with a
- * .jpg extension -- a browser would refuse it, sharp would decode it anyway,
- * and either way the extension is a lie. Source images arrive from
- * screenshots, downloads and phone exports and their names mean nothing, so
- * every source is probed for its REAL format and a mismatch is reported.
- *
- * (sharp names that one HEIF rather than AVIF, because AVIF is a HEIF
- * container with an AV1 payload. The warning prints whatever sharp found, so
- * it stays honest without this script needing a format table of its own.)
- *
- * It is a warning and not an error, deliberately: sharp decodes AVIF, WebP,
- * PNG, JPEG, TIFF and GIF regardless of what the file is called, so a
- * mislabelled file still builds correctly. What must never happen is that it
- * builds INCORRECTLY in silence -- an unreadable source, a source whose
- * aspect ratio has been cropped past recognition, or a source that is missing
- * -- and all three of those exit non-zero with the filename in the message.
- *
- * Rejected: normalising every source to PNG in paintings-src/ and checking
- * those in. It doubles what is committed, it throws away the original, and
- * the 357 KB WebP is smaller than the PNG it would become.
- */
+// Builds public/paintings/: paintings-src/<file> -> <name>.png (Evan's, committed) and the local jar -> vanilla/<name>.png
+// (Mojang's, gitignored). Separate from build-textures.mjs because that output is gitignored and restaged wholesale.
+// Sources are probed for their real format (names lie); mismatches warn, while unreadable, missing or badly cropped sources fail.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
@@ -66,16 +20,9 @@ const VANILLA_OUT = join(OUT, 'vanilla')
 const onlyVanilla = process.argv.includes('--vanilla')
 const onlyCustom = process.argv.includes('--custom')
 
-/*
- * How far the crop may be from the frame's aspect ratio before it is a
- * mistake rather than a trim. 15% is wide enough to take a 1.568:1 photo into
- * a 1.5:1 frame (4.5% off) without complaint and narrow enough to catch the
- * failure that actually happens -- a landscape source typed into a portrait
- * row, which is 2.25x off and would throw away two thirds of the picture.
- */
+// 15% allows a slight trim but catches a landscape source in a portrait row.
 const CROP_TOLERANCE = 0.15
 
-/** Real format, from the file's own bytes rather than from its name. */
 async function probe(file) {
   try {
     const meta = await sharp(file).metadata()
@@ -88,16 +35,7 @@ async function probe(file) {
   }
 }
 
-/**
- * One custom painting: crop to the frame's aspect ratio, scale to
- * CUSTOM_PX_PER_BLOCK, write a PNG.
- *
- * CENTRE CROP, not a squash and not a letterbox. A squash makes a building
- * lean, which is the one thing a photograph hung next to the building must
- * not do; a letterbox puts bars inside the frame, which reads as a bug. The
- * cost is that the ends of a too-wide source are lost, and the tolerance
- * check above is what stops that being lost silently.
- */
+// Centre crop: a squash makes buildings lean, a letterbox reads as a bug.
 async function buildCustom(p) {
   const src = join(SRC, p.source)
   if (!existsSync(src)) {
@@ -124,15 +62,13 @@ async function buildCustom(p) {
       + '  w/h in src/paintings.js to match the image, or crop the source first.')
   }
 
-  const ppb = p.px ?? CUSTOM_PX_PER_BLOCK  // a row may ask for fewer, see `px` in src/paintings.js
+  const ppb = p.px ?? CUSTOM_PX_PER_BLOCK
   const w = p.w * ppb
   const h = p.h * ppb
   mkdirSync(OUT, { recursive: true })
   const file = join(OUT, `${p.name}.png`)
   await sharp(src)
-    // `cover` + `centre` IS the centre crop: fill the box, trim the overflow
-    // evenly off both ends. `lanczos3` because the downscale here is 5:1 and
-    // a box filter turns brickwork into moire at that ratio.
+    // lanczos3 because a box filter turns brickwork into moire at 5:1.
     .resize(w, h, { fit: 'cover', position: 'centre', kernel: 'lanczos3' })
     .png({ compressionLevel: 9 })
     .toFile(file)
@@ -145,7 +81,6 @@ async function buildCustom(p) {
   return { name: p.name, bytes: w * h * 4 }
 }
 
-/** The newest fully-installed release, same rule build-textures.mjs uses. */
 function findJar() {
   const versions = join(homedir(), 'Library', 'Application Support', 'minecraft', 'versions')
   if (!existsSync(versions)) return null
@@ -156,16 +91,7 @@ function findJar() {
   return picked ? join(versions, picked, `${picked}.jar`) : null
 }
 
-/*
- * Mojang's 51 variants plus back.png, straight out of the jar at their native
- * 16 px/block.
- *
- * NOT AN ERROR WHEN THERE IS NO JAR. This is the CE case and the CI case and
- * the fresh-clone case, and in all three the right answer is a world with
- * working custom paintings and no vanilla art -- not a build that refuses to
- * run. src/paintingArt.js draws a placeholder for art it cannot fetch, so the
- * failure is visible in the world rather than fatal in the terminal.
- */
+// No jar (CE, CI, fresh clone) is not an error; src/paintingArt.js draws a placeholder.
 function buildVanilla() {
   const jar = findJar()
   if (!jar) {
@@ -178,13 +104,7 @@ function buildVanilla() {
   execFileSync('unzip', ['-q', '-o', '-j', jar,
     'assets/minecraft/textures/painting/*', '-d', VANILLA_OUT])
 
-  /*
-   * The jar is the authority on sizes and this is where a disagreement gets
-   * caught. src/paintings.js's table was READ OFF these files; if a future
-   * version resizes a variant or adds one, the table is now wrong and the
-   * painting would be stretched. Cheaper to say so here than to notice it on
-   * a wall.
-   */
+  // src/paintings.js's size table was read off these files; catch a future resize here.
   let n = 0
   for (const f of readdirSync(VANILLA_OUT)) {
     if (!f.endsWith('.png')) { rmSync(join(VANILLA_OUT, f)); continue }
@@ -208,15 +128,7 @@ function buildVanilla() {
   return n
 }
 
-/**
- * PNG width/height out of the IHDR.
- *
- * Read by hand rather than with sharp because this check runs 52 times and
- * sharp's metadata() is async -- the whole vanilla path is synchronous unzip
- * plus this, and making it async to read two integers that live at a fixed
- * byte offset is not a trade worth making. A PNG's IHDR is always the first
- * chunk: 8 bytes of signature, 8 of chunk header, then width and height.
- */
+// PNG IHDR read by hand to keep the vanilla path synchronous: width and height at bytes 16 and 20.
 function sizeOf(file) {
   const buf = readFileSync(file)
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
@@ -231,8 +143,6 @@ const run = async () => {
       + ` ${(total / 1024 / 1024).toFixed(2)} MB of GPU texture between them`)
   }
   if (!onlyCustom) buildVanilla()
-  // A marker for nobody to read, unlike textures/.source -- this one is here
-  // so `ls public/paintings` explains itself six months from now.
   mkdirSync(OUT, { recursive: true })
   writeFileSync(join(OUT, 'README.txt'),
     'Generated by `npm run paintings`. See docs/paintings.md.\n'

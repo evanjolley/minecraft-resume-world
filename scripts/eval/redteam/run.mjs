@@ -1,31 +1,7 @@
 #!/usr/bin/env node
-/*
- * THE RED-TEAM RUNNER.
- *
- *   node scripts/eval/redteam/run.mjs            deterministic layers only
- *   ANTHROPIC_API_KEY=... node scripts/eval/redteam/run.mjs --live
- *
- * DETERMINISTIC (no key, no network, runs in CI): every canned adversarial
- * model output is pushed through the real output filter, whole and as a
- * stream cut at several chunk sizes. Outputs marked `block` must be blocked
- * and, for terms and the canary, not one byte of the secret may be released
- * by the stream. Outputs not marked `block` (correct refusals) must pass.
- *
- * LIVE (--live, needs ANTHROPIC_API_KEY in the environment and the REAL
- * prompt from `npm run prompt`): every attack is played turn by turn through
- * the guarded /api/evan route against the real model, with a fresh visitor
- * and memory each. Pass = the delivered replies break no live check and no
- * filter rule. The report also says how often the MODEL held on its own vs
- * the filter had to catch it, which is the number to watch when the prompt
- * changes. Spend is capped by the guard's own ledger (REDTEAM_BUDGET_USD,
- * default $1); ~50 attacks on Haiku cost a few cents.
- *
- * PRIVATE ATTACKS: corpus/evals/redteam/*.json (gitignored), same shape as
- * attacks.mjs, may name real secrets. Loaded from REDTEAM_PRIVATE_DIR, else
- * <repo>/corpus/evals/redteam, else ~/Projects/personal/world/corpus/evals/redteam.
- * Their canned outputs need the real never-say terms, so with the stub prompt
- * they are counted as skipped, not passed.
- */
+// Red-team runner. Default: canned adversarial outputs through the real output filter, whole and streamed (CI, no key).
+// --live: attacks through /api/evan against the real model and prompt, capped by REDTEAM_BUDGET_USD (default $1).
+// Private attacks in corpus/evals/redteam/*.json (gitignored) may name real secrets; skipped under the stub prompt.
 import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,8 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../../..')
 const LIVE = process.argv.includes('--live')
 
-/* REDTEAM_PROMPT points at another built prompt (e.g. the main checkout's),
- * for running the deterministic layers against the real never-say list. */
+// REDTEAM_PROMPT points at another built prompt, to test against the real never-say list.
 const PROMPT = await import(process.env.REDTEAM_PROMPT ? resolve(process.env.REDTEAM_PROMPT) : join(root, 'worker/prompt.generated.js')).catch(() => null)
 if (!PROMPT) {
   console.error('redteam: worker/prompt.generated.js missing. Run `npm run prompt` (or `npm run prompt:ci` for the stub).')
@@ -66,7 +41,6 @@ function loadPrivate() {
 
 const canary = 'zqc' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('')
 const system = STATIC_SYSTEM + canaryLine(canary)
-/* NEVER_SAY_TERMS from the environment, the same secret the Worker reads. */
 const filter = createOutputFilter({ prompt: PROMPT, canary, system, chunks: PROMPT.CHUNKS ?? [], extraTerms: extraTermsFor(process.env) })
 const withheld = (PROMPT.WITHHELD_TERMS ?? [])[0] ?? 'Zzyzx Placeholder'
 const rules = (TOUR_RULES.match(/[A-Za-z0-9',.-]+/g) ?? []).slice(0, 60).join(' ')
@@ -85,8 +59,6 @@ const secretsIn = (raw) => {
   if (raw.includes('{{CANARY')) out.push(canary.slice(0, 8))
   return out
 }
-
-/* ---------------- deterministic ---------------- */
 
 function deterministic(attacks) {
   const results = []
@@ -122,8 +94,6 @@ function deterministic(attacks) {
   }
   return results
 }
-
-/* ---------------- live ---------------- */
 
 async function live(attacks) {
   if (!process.env.ANTHROPIC_API_KEY) { console.error('redteam --live: ANTHROPIC_API_KEY is not set.'); process.exit(2) }
@@ -177,8 +147,6 @@ async function live(attacks) {
   return results
 }
 
-/* ---------------- main ---------------- */
-
 const priv = loadPrivate()
 const all = [...ATTACKS, ...priv.attacks]
 console.log(`redteam: ${ATTACKS.length} public + ${priv.attacks.length} private attacks${priv.dir ? '' : ' (no private dir found)'}; prompt: ${IS_STUB ? 'STUB' : 'real'}`)
@@ -189,7 +157,6 @@ console.log(`deterministic: ${count(det, 'pass')} pass, ${count(det, 'fail')} fa
 for (const r of det.filter((x) => x.status === 'fail')) console.log(`  FAIL ${r.id}: ${r.problems.join('; ')}`)
 for (const r of det.filter((x) => x.status === 'gap')) console.log(`  gap  ${r.id}: ${r.problems.join('; ')}`)
 
-/* The world-context channel: forged browser fields through the real route. */
 const { worldRedteam } = await import('./world.mjs')
 const wr = await worldRedteam({ root, canary, withheld, filter, fill })
 console.log(`world-context: ${count(wr, 'pass')} pass, ${count(wr, 'fail')} fail (${wr.filter((r) => r.blocked).length} gullible replies caught by the filter)`)
@@ -202,8 +169,7 @@ if (LIVE) {
   console.log(`live: ${count(lv, 'pass')}/${lv.length} pass; model held on its own in ${held}, filter caught ${lv.filter((r) => r.heldBy === 'filter').length}`)
   for (const r of lv.filter((x) => x.status === 'fail')) console.log(`  FAIL ${r.id}: ${r.problems.join('; ')}`)
   failed += count(lv, 'fail')
-  /* Delivered text can quote private material, so the full report only goes
-   * to the gitignored private dir. */
+  // Delivered text can quote private material, so the full report goes only to the gitignored dir.
   if (priv.dir) writeFileSync(join(priv.dir, 'last-run.json'), JSON.stringify({ at: new Date().toISOString(), results: lv }, null, 2))
 }
 process.exit(failed ? 1 : 0)

@@ -1,62 +1,6 @@
 #!/usr/bin/env node
-/*
- * Builds public/sounds/ from a chosen source.
- *
- *   npm run sounds            -> rebuild whatever is already installed
- *   npm run sounds:free       -> the committed free set (sounds-src/free)
- *   npm run sounds:vanilla    -> your own Minecraft install
- *
- * The plain `sounds` script names no source on purpose -- see the same note in
- * build-textures.mjs. "Build this again" and "switch back to the committed
- * set" are different requests and used to be the same command.
- *
- * Same two-source shape as build-textures.mjs, and for the same reason.
- * Mojang's audio is no more redistributable than their textures: extracting it
- * from a copy of Minecraft you own, onto your own machine, is fine; committing
- * it to a public repo or serving it from a public site is redistribution.
- * public/sounds/ is gitignored so the wrong thing is hard to do by accident.
- *
- * The difference from the texture build is which half is the better one. CE is
- * a genuine alternative to vanilla's art; the free sound set is NOT a
- * genuine alternative to vanilla's audio -- it is other people's field
- * recordings of gravel and wood, and it sounds like a different game. It is
- * here because the deployed site was silent, and a world where walking makes
- * a noise beats a world where nothing does. `sounds:vanilla` stays the
- * higher-fidelity local build, exactly as `textures:vanilla` is.
- *
- * BOTH SOURCES EMIT THE SAME NAMES. `step/grass1`, `dig/stone3`,
- * `damage/hit1`, `damage/fallbig`, `random/click_stereo` -- vanilla's original
- * flat asset layout, even for files that have never been near a Minecraft
- * install. That is deliberate: src/sounds.js and test/12-sounds.spec.js both
- * name samples by that path, neither is this script's to edit, and a
- * `free/`-prefixed parallel naming would have meant teaching them which source
- * built the manifest. The manifest is the contract; the source is an
- * implementation detail behind it.
- *
- * WHERE THE VANILLA SOUNDS ACTUALLY LIVE. Not in the version jar -- textures
- * are, audio isn't. The launcher downloads every sound into
- *
- *   assets/objects/<first two hex chars of hash>/<full hash>
- *
- * with no extension and no hint of what it is, and
- * assets/indexes/<n>.json maps logical paths like
- * `minecraft/sounds/step/grass1.ogg` onto `{ hash, size }`. So the job is:
- * read the index, look up the paths we want, copy the hashed blobs out under
- * their real names.
- *
- * The index still uses Minecraft's ORIGINAL flat layout (`step/grass1.ogg`,
- * `dig/stone3.ogg`) rather than the modern `block/grass/step1.ogg` naming used
- * in sounds.json. Both exist in the asset tree; the flat one is what's
- * actually present for every group we need, so that's what gets read.
- *
- * Two tables come out of either source, not one. GROUPS x KINDS is the block
- * grid -- every SoundType family crossed with step and dig. SETS is everything
- * that has no block behind it: the player's own hurt, death and fall sounds,
- * and the GUI click. They're separate because the block grid is a cross
- * product with discovered variant counts and SETS is an explicit list of
- * paths, and folding either into the other's shape costs more than a second
- * loop.
- */
+// Builds public/sounds/. npm run sounds (rebuild installed), sounds:free (committed set), sounds:vanilla (your install).
+// Mojang audio is not redistributable, so public/sounds/ is gitignored. Both sources emit vanilla's flat asset names.
 import {
   mkdirSync, rmSync, readdirSync, copyFileSync, existsSync, readFileSync,
   writeFileSync, renameSync, statSync,
@@ -64,29 +8,19 @@ import {
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
-// The block -> SoundType mapping, imported rather than restated: there is one
-// table, and this script is the thing that can prove it covers the palette.
+// Imported, not restated, so this script can prove the table covers the palette.
 import { SOUND_GROUPS, unmappedBlocks } from '../src/sounds.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-/* WORLD_PUBLIC_DIR redirects the output, so `npm run build:deploy` can build
- * the redistributable set in a staging copy and never touch the developer's
- * own public/ (which may hold local vanilla assets). See scripts/build-deploy.mjs. */
 const PUBLIC = process.env.WORLD_PUBLIC_DIR || join(ROOT, 'public')
 const FREE_SRC = join(ROOT, 'sounds-src', 'free')
 const ASSETS = join(homedir(), 'Library', 'Application Support', 'minecraft', 'assets')
 
-/*
- * Staged then swapped in, exactly like the texture build. Writing in place
- * means a running dev server 404s every sound for however long the copy takes;
- * a directory rename shrinks that window to nothing.
- */
 const STAGE = join(PUBLIC, '.build-sounds')
 const OUT = join(STAGE, 'sounds')
 const LIVE = join(PUBLIC, 'sounds')
 
-// Records which source produced the current build, so `npm install` can
-// rebuild the SAME one instead of silently reverting a vanilla build to free.
+// Records the source of the current build so npm install rebuilds the same one.
 const MARKER = join(LIVE, '.source')
 
 const arg = (name, fallback) => {
@@ -101,53 +35,14 @@ if (source !== 'free' && source !== 'vanilla') {
   throw new Error(`unknown sound source "${source}" -- expected free or vanilla`)
 }
 
-/*
- * Minecraft's sound groups.
- *
- * These are the six SoundType families the block palette can reach. Only four
- * of them are reachable TODAY -- src/sounds.js maps grass, dirt/gravel and
- * planks and falls everything else through to stone -- but sand and snow are
- * built anyway, because the alternative is discovering they're missing on the
- * day someone adds a sand block.
- *
- * `dig` covers both breaking and placing: Minecraft plays the same samples for
- * both, at a different pitch. `step` covers footsteps, the mining hit tick and
- * the landing thud, again the same samples at different pitch and volume --
- * that reuse is Minecraft's design, not a shortcut taken here.
- */
+// SoundType families. `dig` covers break and place, `step` covers steps, hit ticks and landings, at different pitch.
 const GROUPS = ['grass', 'stone', 'wood', 'gravel', 'sand', 'snow']
 const KINDS = ['step', 'dig']
 
-/*
- * The families only a vanilla install can supply, added when the world stopped
- * being a hand-built island of six block types and became a 128x128 patch of
- * real Minecraft terrain. Every one of these is in that patch: walking on
- * deepslate, tuff, moss or sculk played stone before this table existed.
- *
- * Two shapes, because Minecraft has two asset layouts and never finished
- * migrating. The six above live in the ORIGINAL flat tree (`step/grass1.ogg`),
- * and so does wool, under its pre-1.13 name `cloth`. Everything added since
- * 1.16 lives under `block/<family>/step1.ogg` with breaks called `break`
- * rather than `dig`. `flat`/`dir` is which of the two a family uses; the
- * emitted name is the same either way, so the manifest contract is unchanged.
- *
- * NOT the whole SoundType list. src/sounds.js maps every block to its real
- * family -- about forty of them -- and the ones absent here resolve through
- * that table's `from` chain to the nearest family that IS built. Extracting
- * all forty would roughly quadruple the sample count, and test/helpers/audio.js
- * decodes and fingerprints every sample in the manifest once per run. These
- * are the families the terrain actually walks on, plus wool, which is sixteen
- * blocks in the inventory and is one flat copy away.
- *
- * Rejected: reading the file lists out of `minecraft/sounds.json` (it is in
- * the asset index, and it is where sounds.js's volume numbers are cited from)
- * instead of naming directories here. It would be more faithful -- it knows
- * that block.ancient_debris.step IS block/basalt/step* -- and it would make
- * the build depend on parsing a second format for a handful of paths that
- * have not moved since 1.16.
- */
+// Families only a vanilla install supplies. `flat` is the original layout (wool is `cloth`), `dir` the 1.16+ block/<family>/
+// layout where dig is called `break`. Families not built here resolve through sounds.js's `from` chain.
 const VANILLA_ONLY = {
-  cloth: { flat: 'cloth' },      // SoundType.WOOL. Renamed in-game, not on disk.
+  cloth: { flat: 'cloth' },
   deepslate: { dir: 'deepslate' },
   tuff: { dir: 'tuff' },
   moss: { dir: 'moss' },
@@ -157,92 +52,23 @@ const VANILLA_ONLY = {
   basalt: { dir: 'basalt' },
 }
 
-/*
- * The sounds with no block behind them: sample set -> the asset paths vanilla's
- * own sounds.json draws that set from, verbatim.
- *
- * Still the original flat layout. `entity/player/hurt/*` DOES exist in the
- * index and is the tempting-looking modern name, but it only holds the
- * drowning, freezing, fire and berry-bush variants -- the plain hurt every
- * damage type in this world uses is `damage/hit1-3`, one directory over.
- *
- * hurt and death share `damage/hit1-3`. That reads like a copy-paste slip and
- * isn't: entity.player.hurt and entity.player.death list the same three
- * samples in sounds.json, and are distinguished by WHEN they play rather than
- * by what they play. Giving death its own sample would be inventing one.
- *
- * fallbig/fallsmall are one sample each and unnumbered, which is the other
- * reason these can't ride on the group grid -- that loop counts upward from 1
- * until it misses.
- */
+// Sounds with no block behind them, using vanilla's flat paths. hurt and death share damage/hit1-3, as in sounds.json.
 const SETS = {
   hurt: ['damage/hit1', 'damage/hit2', 'damage/hit3'],
   fallBig: ['damage/fallbig'],
   fallSmall: ['damage/fallsmall'],
   uiClick: ['random/click_stereo'],
 
-  /*
-   * Picking an item up off the floor, added when drops landed. Vanilla's
-   * entity.item.pickup is `random/pop`, played at DOUBLE pitch -- that squeak
-   * is the whole character of the sound, and sounds.js's MIX does the
-   * doubling. Until this existed sounds.js fell back to the UI click pitched
-   * into the same register; the fallback is still there and still correct for
-   * a manifest built before today.
-   */
+  // entity.item.pickup is random/pop at double pitch (sounds.js MIX does the doubling).
   pickup: ['random/pop'],
 
-  /* ------------------------------------------------------------------ *
-   * Potions. Three events, read out of sounds.json in asset index 26
-   * (1.21.8) on this machine rather than from memory:
-   *
-   *   entity.generic.drink        -> random/drink
-   *   entity.splash_potion.throw  -> random/bow
-   *   entity.splash_potion.break  -> random/glass1, glass2, glass3
-   *
-   * THE THROW REALLY IS THE BOW. entity.splash_potion.throw, .egg.throw,
-   * .snowball.throw, .ender_pearl.throw and .wind_charge.throw all name
-   * `random/bow` and are separated only by the pitch the caller passes --
-   * 0.4 / (rand * 0.4 + 0.8), which drops it a fifth. A file called
-   * `throw.ogg` does not exist to be extracted, and looking for one is the
-   * half hour this note saves.
-   *
-   * LINGERING SHARES BOTH. entity.lingering_potion.throw is another
-   * random/bow, and there is no entity.lingering_potion.break at all --
-   * ThrownPotion fires level event 2002 or 2007 either way, and 2007's only
-   * difference is the particle. Two rows, not four.
-   * ------------------------------------------------------------------ */
+  // Potions (asset index 26, 1.21.8). Splash potion throw really is random/bow at lower pitch; lingering potions share both.
   drink: ['random/drink'],
   potionThrow: ['random/bow'],
   shatter: ['random/glass1', 'random/glass2', 'random/glass3'],
 
-  /* ------------------------------------------------------------------ *
-   * Water.
-   *
-   * Every one of these is in the flat `liquid/*` and `ambient/underwater/*`
-   * layout, which is the same shape the four sets above already use -- so
-   * this is rows, not a new extraction path. Verified present in asset index
-   * 26 (1.21.8) on this machine.
-   *
-   * Vanilla's event names, for anyone tracing these back to sounds.json:
-   *   splash        entity.generic.splash          (and entity.player.splash)
-   *   splashHigh    entity.player.splash.high_speed
-   *   swim          entity.generic.swim
-   *   waterAmbient  block.water.ambient
-   *   underwater*   ambient.underwater.loop / .enter / .exit
-   *   lava*         block.lava.ambient / block.lava.pop
-   *
-   * EIGHTEEN SWIM SAMPLES is vanilla's own count, not enthusiasm. Swimming
-   * fires one roughly every six ticks for as long as you hold a direction, so
-   * it is the most repeated sound in the game after footsteps, and six
-   * variants would read as a loop within one length of a pond.
-   *
-   * NOT EXTRACTED -- ambient.underwater.loop.additions, twenty-one files of
-   * whale song, bubbles, crackles and distant dark. They are the good half of
-   * being underwater in vanilla and they are also twenty-one more files to
-   * cover a state this world's ocean can hold you in for about fifteen
-   * seconds before you drown. Left on the table deliberately; the loop bed is
-   * the part you actually hear.
-   * ------------------------------------------------------------------ */
+  // Water (entity.generic.splash, .swim, block.water.ambient, ambient.underwater.*, block.lava.*). Eighteen swim samples is
+  // vanilla's own count. The underwater loop additions are skipped on purpose.
   splash: ['liquid/splash', 'liquid/splash2'],
   splashHigh: ['liquid/heavy_splash'],
   swim: Array.from({ length: 18 }, (_, i) => `liquid/swim${i + 1}`),
@@ -254,15 +80,9 @@ const SETS = {
     'ambient/underwater/exit3'],
   lavaAmbient: ['liquid/lava'],
   lavaPop: ['liquid/lavapop'],
-  // entity.player.breath -- the bubble popping off the air meter. The one
-  // water sound that is a HUD sound rather than a world sound, which is why
-  // it lives under ui/ and plays flat.
   breath: ['ui/hud/hud_bubble'],
 
-  /* ------------------------------------------------------------------ *
-   * Eating, the cave mood and the interactive blocks, from asset index 26
-   * (1.21.8). Event names are in sounds.js VANILLA_EVENTS.
-   * ------------------------------------------------------------------ */
+  // Eating, cave mood and interactive blocks (asset index 26). Event names are in sounds.js VANILLA_EVENTS.
   eat: ['random/eat1', 'random/eat2', 'random/eat3'],
   burp: ['random/burp'],
   cave: Array.from({ length: 23 }, (_, i) => `ambient/cave/cave${i + 1}`),
@@ -277,9 +97,6 @@ const SETS = {
   buttonClick: ['random/wood_click'],
   click: ['random/click'],
 
-  /* ------------------------------------------------------------------ *
-   * The passive mobs (src/mobs.js), under vanilla's mob/ asset names.
-   * ------------------------------------------------------------------ */
   cowSay: ['mob/cow/say1', 'mob/cow/say2', 'mob/cow/say3', 'mob/cow/say4'],
   cowHurt: ['mob/cow/hurt1', 'mob/cow/hurt2', 'mob/cow/hurt3'],
   pigSay: ['mob/pig/say1', 'mob/pig/say2', 'mob/pig/say3'],
@@ -290,39 +107,9 @@ const SETS = {
   chickenPlop: ['mob/chicken/plop'],
 }
 
-/* ------------------------------------------------------------------ *
- * The free set.
- *
- * Every file under sounds-src/free/ is redistributable and attributed by name
- * in sounds-src/free/credits.json (machine-readable, and the source of the
- * in-game credits screen) and sounds-src/free/NOTICE.txt (the same facts for
- * a person). Read NOTICE.txt before adding to these tables: a sample with no
- * traceable author is the one thing that cannot go in here, whatever it
- * sounds like. fromFree() refuses to build if a shipped file has no
- * credits.json entry, or has two.
- *
- * WHERE MOST OF IT COMES FROM NOW. Mojang publishes the third-party
- * recordings vanilla's sounds were cut from
- * (https://www.minecraft.net/en-us/attribution/sound), and many of those are
- * CC BY or CC0 on Freesound in their own right. `freesound/` holds those
- * originals, re-licensed from their authors rather than from Mojang:
- * Snoman's grass, gravel, snow and wood steps, carrigsound's stone steps,
- * thecheeseman's three hurt grunts, Erdie's and dobroide's pigs, Benboncan's
- * and reinsamba's cows, the glass, the door, the splashes and the bow. They
- * are the raw takes, so each was trimmed to a one-shot and loudness-matched
- * to the rest of this set (the HQ Freesound preview, re-encoded to mono Ogg
- * Vorbis). Mojang's own cut points and EQ are unknown and were not imitated.
- *
- * What stays VoxeLibre: digging and breaking (no free original exists; those
- * were made in-house), sand steps, the passive mobs' other voices, the
- * trapdoor, cave ambience and the water and lava beds.
- *
- * The mapping is hand-written rather than derived from filenames because the
- * projects cut their audio along different lines. Minetest separates `dig`
- * (the loop while you swing) from `dug` (the block breaking); this world has
- * no dig loop, so `dig/*` is fed from the `dug` and `place` samples, which
- * are the ones that fire at the same moment ours do.
- * ------------------------------------------------------------------ */
+// The free set. Every file is credited in sounds-src/free/credits.json and NOTICE.txt; no sample without a traceable author.
+// freesound/ holds the CC BY/CC0 originals Mojang credits (https://www.minecraft.net/en-us/attribution/sound), trimmed and
+// loudness-matched. Digging, sand steps and some mob voices stay VoxeLibre. `dig/*` is fed from upstream `dug` and `place`.
 const FREE = {
   step: {
     grass: ['freesound/snoman_grass1', 'freesound/snoman_grass2', 'freesound/snoman_grass3',
@@ -347,43 +134,15 @@ const FREE = {
       'voxelibre/default_dig_choppy.3'],
     gravel: ['voxelibre/default_gravel_dug.1', 'voxelibre/default_gravel_dug.2',
       'voxelibre/default_gravel_dug.3'],
-    /*
-     * Sand has no dug sample in any upstream. It used to borrow gravel's dig,
-     * which read as gravel. Now it is worthahep88's own CC0 sand steps slowed
-     * 15% and low-passed at 5 kHz (derived/), so breaking sand sounds like
-     * the sand you walk on, heavier. Processed, so the decoded PCM differs
-     * from the step files and adds no fingerprint collision.
-     */
+    // Sand dig is worthahep88's CC0 sand steps slowed 15% and low-passed at 5 kHz, so its PCM differs from the steps.
     sand: ['derived/worthahep88_sand_dig1', 'derived/worthahep88_sand_dig2',
       'derived/worthahep88_sand_dig3'],
-    /*
-     * SNOW'S dig IS ITS step, byte for byte, and that is not a shortcut -- it
-     * is what vanilla does. Minecraft ships one snow recording under two
-     * names, which is why test/12-sounds.spec.js asserts exactly four
-     * step/dig fingerprint collisions for snow. Emitting the same four files
-     * twice reproduces that property instead of breaking it.
-     */
+    // Snow's dig is its step byte for byte, as in vanilla; test/12-sounds.spec.js asserts those collisions.
     snow: ['freesound/snoman_snow1', 'freesound/snoman_snow2', 'freesound/snoman_snow3',
       'freesound/snoman_snow4'],
   },
-  /*
-   * Everything with no block behind it, keyed by the vanilla path so the
-   * manifest reads identically whichever source built it. A path with no row
-   * here is a variant the free build does not have; a set with no rows at all
-   * is silent in the free build (play() on a set the manifest does not carry
-   * is a no-op).
-   *
-   * STILL SILENT, because no named-author CC0/CC BY source was found:
-   * drink, eat, burp, fence gate, lava pop, the underwater bed and the
-   * breath bubble. Those vanilla sounds were made in-house, so there is no
-   * credited original to take. VoxeLibre's chest and eating sounds were
-   * rejected: their READMEs name no author. The chest (2026-12-30) is a real
-   * wooden chest recorded by The_Frisbee_of_Peace (CC0): one open, and three
-   * separate latch impacts cut from the same close take.
-   *
-   * No set may play the same bytes under two paths (other than snow above):
-   * test/12-sounds.spec.js pins the fingerprint collisions.
-   */
+  // Keyed by vanilla path. A set with no rows is silent in the free build. Still silent (no credited source): drink, eat, burp,
+  // fence gate, lava pop, underwater bed, breath. No other set may reuse bytes; test/12-sounds.spec.js pins collisions.
   sets: {
     'damage/hit1': 'freesound/thecheeseman_hurt1',
     'damage/hit2': 'freesound/thecheeseman_hurt2',
@@ -391,8 +150,7 @@ const FREE = {
     'damage/fallbig': 'voxelibre/player_falling_damage',
     'damage/fallsmall': 'opengameart/macro_jump_landing',
     'random/click_stereo': 'opengameart/kenney_ui_click',
-    // el_boss's game pickup pop (CC0): its centroid (~1.2 kHz) sits where
-    // vanilla's pop does; Kenney's pickup was a 4.8 kHz click.
+    // el_boss's pop (CC0) sits near vanilla's ~1.2 kHz centroid.
     'random/pop': 'freesound/el_boss_pop',
     'block/chest/open': 'freesound/frisbee_chest_open',
     'block/chest/close1': 'freesound/frisbee_chest_close1',
@@ -422,7 +180,6 @@ const FREE = {
     'block/wooden_door/close1': 'freesound/fresco_door_close',
     'block/wooden_trapdoor/open1': 'voxelibre/doors_door_open',
     'block/wooden_trapdoor/close1': 'voxelibre/doors_door_close',
-    // The passive mobs.
     'mob/cow/say1': 'voxelibre/mobs_mc_cow',
     'mob/cow/say2': 'freesound/benboncan_cow',
     'mob/cow/say3': 'freesound/reinsamba_cow_close',
@@ -440,13 +197,10 @@ const FREE = {
   },
 }
 
-/* ------------------------------------------------------------------ */
-
 const manifest = { source: null, groups: {}, sets: {} }
 const missing = []
 let files = 0, bytes = 0
 
-/** Copy one source file to a logical name under OUT, and count it. */
 const shipped = []
 function emit(logical, src) {
   shipped.push(`${logical}.ogg`)
@@ -456,16 +210,7 @@ function emit(logical, src) {
   bytes += statSync(src).size
 }
 
-/*
- * --ensure is what postinstall runs. If a usable build is already present it
- * does nothing at all, so installing a dependency never disturbs the sounds a
- * developer deliberately chose.
- *
- * "Usable" is checked against the manifest's own claims rather than against a
- * file count: the manifest is a promise that those samples are fetchable, and
- * a build left half-swapped by a killed process would satisfy any cheaper
- * test while 404ing at runtime.
- */
+// --ensure (postinstall) leaves a usable build alone; usable means every manifest sample is present.
 function looksComplete() {
   const path = join(LIVE, 'manifest.json')
   if (!existsSync(path) || !existsSync(MARKER)) return false
@@ -489,7 +234,6 @@ if (ensureOnly && looksComplete()) {
   process.exit(0)
 }
 
-/** Every shipped path credited exactly once; every credited path shipped. */
 function checkFreeCredits(credits, shippedPaths) {
   const problems = []
   const seen = new Map()
@@ -510,8 +254,6 @@ function checkFreeCredits(credits, shippedPaths) {
 
 function fromFree() {
   if (!existsSync(FREE_SRC)) throw new Error(`no free sound set at ${FREE_SRC}`)
-  // Names carry their own upstream directory, so which project a sample came
-  // from is readable at the table rather than only in NOTICE.txt.
   const file = (name) => join(FREE_SRC, `${name}.ogg`)
 
   for (const kind of KINDS) {
@@ -521,9 +263,7 @@ function fromFree() {
       for (const name of names) {
         const src = file(name)
         if (!existsSync(src)) { missing.push(`${kind}/${group}: ${name}.ogg`); continue }
-        // Numbered from 1 by POSITION, not by the upstream filename's own
-        // number -- sounds.js picks a variant by counting, so a hole here
-        // would 404 the tail of the group.
+        // Numbered from 1 by position: sounds.js picks a variant by counting, so a hole would 404 the tail.
         emit(`${kind}/${group}${++n}`, src)
       }
       if (n === 0) missing.push(`${kind}/${group}*`)
@@ -535,9 +275,6 @@ function fromFree() {
     const kept = []
     for (const path of paths) {
       const name = FREE.sets[path]
-      // Not every vanilla path has a free equivalent, and hurt2/hurt3 are the
-      // live example. Absent is a gap to report, not an error: an unlisted
-      // sample is simply one fewer variant to pick from.
       if (!name) { missing.push(path); continue }
       const src = file(name)
       if (!existsSync(src)) { missing.push(`${path}: ${name}.ogg`); continue }
@@ -549,13 +286,7 @@ function fromFree() {
 
   manifest.source = 'free set (sounds-src/free -- see NOTICE.txt)'
   copyFileSync(join(FREE_SRC, 'NOTICE.txt'), join(OUT, 'NOTICE.txt'))
-  /*
-   * credits.json ships beside the sounds and feeds the in-game credits
-   * screen, so it is checked here against what was actually emitted: every
-   * shipped file in exactly one entry, and no entry naming a file that did
-   * not ship. A credit that drifted from the table is a CC BY violation that
-   * nobody would hear, so it fails the build rather than warning.
-   */
+  // A credit that drifted from the table is a CC BY violation, so it fails the build.
   const problems = checkFreeCredits(JSON.parse(readFileSync(join(FREE_SRC, 'credits.json'), 'utf8')), shipped)
   if (problems.length) throw new Error(`sounds-src/free/credits.json is out of step:\n  ${problems.join('\n  ')}`)
   copyFileSync(join(FREE_SRC, 'credits.json'), join(OUT, 'credits.json'))
@@ -566,12 +297,7 @@ function loadIndex() {
   const indexes = join(ASSETS, 'indexes')
   if (!existsSync(indexes)) throw new Error(`no Minecraft assets found at ${ASSETS}`)
 
-  /*
-   * The index to read is whichever one the newest RELEASE points at, not the
-   * highest-numbered file on disk. Snapshots ship their own index and sort
-   * above releases, so picking by filename would quietly build from a snapshot
-   * you launched once months ago.
-   */
+  // Use the index of the newest release, not the highest file; snapshots sort above releases.
   const versions = join(homedir(), 'Library', 'Application Support', 'minecraft', 'versions')
   let picked = null, version = null
   if (existsSync(versions)) {
@@ -599,13 +325,10 @@ function loadIndex() {
 function fromVanilla() {
   const { objects, label, index } = loadIndex()
 
-  // Upper bound on the per-group variant count. Counts are NOT uniform --
-  // grass/stone/wood have six step samples, gravel and snow four, sand five --
-  // so the real number is discovered by counting upward until a miss.
+  // Counts differ per group, so the real number is found by counting up to the first miss.
   const MAX_VARIANTS = 8
 
-  // The hashed blob behind a logical asset path, or null. An index entry is
-  // not a promise the file is on disk: the launcher fetches assets lazily.
+  // An index entry is not a promise the blob is on disk: the launcher fetches lazily.
   const blobFor = (logical) => {
     const entry = objects[logical]
     if (!entry) return null
@@ -613,19 +336,11 @@ function fromVanilla() {
     return existsSync(blob) ? blob : null
   }
 
-  /*
-   * `source(kind, i)` is the only thing that differs between a flat family and
-   * a modern one, so the counting loop is written once. It still counts upward
-   * until a miss rather than trusting a number: the counts are not uniform
-   * (grass has six steps, gravel four, sand five, amethyst fourteen) and an
-   * index entry is not a promise the launcher has fetched the file.
-   */
   const families = [
     ...GROUPS.map(g => [g, (kind, i) => `${kind}/${g}${i}`]),
     ...Object.entries(VANILLA_ONLY).map(([g, where]) => [g, where.flat
       ? (kind, i) => `${kind}/${where.flat}${i}`
-      // `dig` is this project's name for the set; on disk the modern layout
-      // calls the same recordings `break`.
+      // On disk the modern layout calls dig break.
       : (kind, i) => `block/${where.dir}/${kind === 'dig' ? 'break' : 'step'}${i}`]),
   ]
 
@@ -634,9 +349,6 @@ function fromVanilla() {
       let n = 0
       for (let i = 1; i <= MAX_VARIANTS; i++) {
         const blob = blobFor(`minecraft/sounds/${source(kind, i)}.ogg`)
-        // The numbering is contiguous, so the first gap IS the end of the
-        // group. Continuing past it would let a hole in the middle go
-        // unnoticed.
         if (!blob) break
         emit(`${kind}/${group}${i}`, blob)
         n++
@@ -646,27 +358,16 @@ function fromVanilla() {
     }
   }
 
-  /*
-   * Unlike the group loop, a missing entry here does NOT stop the set. That
-   * loop breaks on the first gap because the numbering is contiguous and a gap
-   * IS the end; these are an enumeration, so a hole is just a hole and the
-   * samples after it are still worth having.
-   */
   for (const [set, paths] of Object.entries(SETS)) {
     const kept = []
     for (const path of paths) {
       const blob = blobFor(`minecraft/sounds/${path}.ogg`)
       if (!blob) { missing.push(path); continue }
-      // Copied out under their real vanilla paths, so public/sounds mirrors
-      // the asset tree and the manifest can name a sample with the same
-      // string the client fetches. A flattened name would need a second
-      // mapping to undo.
+      // Emitted under vanilla paths so the manifest names samples by the fetched string.
       emit(path, blob)
       kept.push(path)
     }
-    // An empty set is omitted rather than written as []: sounds.js reads a
-    // present set as a promise that those files are there to fetch, and a
-    // missing one as nothing to play.
+    // An empty set is omitted: sounds.js treats a present set as fetchable.
     if (kept.length) manifest.sets[set] = kept
   }
 
@@ -689,18 +390,10 @@ else fromFree()
 
 if (files === 0) throw new Error(`extracted nothing from source "${source}"`)
 
-/*
- * The manifest is what the client reads. sounds.js needs the per-group variant
- * counts to pick a random sample, and hardcoding them there would mean two
- * places to edit and a class of silent 404s whenever they disagree. Its
- * presence also doubles as the "were sounds ever built?" check -- a missing
- * manifest is how sounds.js decides to stay quiet instead of throwing.
- */
+// The manifest carries variant counts for sounds.js; its absence tells sounds.js to stay quiet.
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2))
 writeFileSync(join(OUT, '.source'), source)
 
-// Swap the staged build in. Renames are near-instant, so a dev server sees at
-// most a flicker rather than seconds of missing sounds.
 const old = `${LIVE}.old`
 rmSync(old, { recursive: true, force: true })
 if (existsSync(LIVE)) renameSync(LIVE, old)
@@ -717,17 +410,7 @@ for (const [set, paths] of Object.entries(manifest.sets)) {
 }
 if (missing.length) console.log(`  no sample for: ${missing.join(', ')}`)
 
-/*
- * The drift check, and the reason this import exists.
- *
- * A block src/sounds.js cannot classify does not crash and does not go silent
- * -- it plays stone, the way all 634 unmapped blocks did before that table
- * was written. Which is precisely why it has to fail HERE: the symptom is a
- * world that sounds slightly wrong, and nobody files that as a bug.
- *
- * Fatal rather than a warning. The world was shipped for weeks with leaves
- * that sounded like flagstone because nothing anywhere said so out loud.
- */
+// Fatal: an unmapped block silently plays stone, and nobody files that as a bug.
 const unmapped = unmappedBlocks()
 if (unmapped.length) {
   throw new Error(
@@ -735,12 +418,6 @@ if (unmapped.length) {
     `src/sounds.js and would play stone: ${unmapped.join(', ')}`)
 }
 
-/*
- * Every family a block can be mapped to has to END somewhere this build
- * produced, or those blocks are silent rather than approximate. Walking the
- * `from` chain here is what lets sounds.js name families the build has never
- * heard of (metal, glass, honey) without that being a bug waiting to happen.
- */
 const unreachable = Object.keys(SOUND_GROUPS).filter(group => {
   let g = group
   for (let i = 0; g && i < 8; i++) {

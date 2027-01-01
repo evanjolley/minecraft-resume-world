@@ -1,18 +1,6 @@
 #!/usr/bin/env node
-/*
- * The title screen's yellow splash texts about Evan, built from corpus/ into a
- * gitignored module, the same way build-prompt.mjs builds the Worker prompt.
- *
- * corpus/splashes.json holds { splashes: [{ text, source }] }, each citing the
- * corpus line its fact came from. This writes src/splashes.generated.js, which
- * src/splashes.js picks up with import.meta.glob, so a checkout without it
- * (CI, a fresh clone) still builds and shows only the generic world splashes.
- *
- *   node scripts/build-splashes.mjs              # needs corpus/splashes.json
- *   node scripts/build-splashes.mjs --allow-stub # no corpus: world splashes only
- *
- * CORPUS_DIR overrides where corpus/ is, for a worktree that has none.
- */
+// Title-screen splashes from corpus/splashes.json into gitignored src/splashes.generated.js; --allow-stub writes none.
+// src/splashes.js loads it with import.meta.glob so a checkout without it still builds. CORPUS_DIR overrides corpus/.
 import { readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'

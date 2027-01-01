@@ -1,13 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
-/*
- * Room audit: builds a POI (or the hub) in Node, finds its rooms, and checks
- * each one is walkable from spawn, furnished and lit.
- *
- *   node scripts/room-audit.mjs [all|hub|<poi id>...] [--root <repo>] [--out <dir>]
- *
- * Coordinates in the report are plot-local, the ones the build files use.
- */
+// Room audit: builds a POI or the hub in Node and checks each room is walkable from spawn, furnished and lit.
+//   node scripts/room-audit.mjs [all|hub|<poi id>...] [--root <repo>] [--out <dir>]
+// Report coordinates are plot-local.
 import { pathToFileURL } from 'node:url'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -29,7 +24,6 @@ const DECOR_KEY = new Set(['crafting_table', 'furnace', 'blast_furnace', 'smoker
   'carved_pumpkin', 'jack_o_lantern', 'melon', 'hay_block', 'redstone_lamp'])
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
-/** Every block key to the facts the audit needs about it. */
 async function cellTable(src) {
   const { BLOCK_TYPES } = await src('blocks.js')
   const { EMISSION } = await src('blockLight.js')
@@ -57,7 +51,6 @@ async function cellTable(src) {
   return table
 }
 
-/** The generated world for `id`, plus where plot-local 0,0,0 sits in it. */
 async function generate(src, id) {
   const { POIS, HUB, POI_GROUND_Y } = await src('poi.js')
   if (id === 'hub') {
@@ -96,7 +89,6 @@ export async function audit(id, { root = process.cwd() } = {}) {
   const ix = (x, y, z) => ((y - yMin) * D + z) * W + x
   const local = (x, y, z) => ({ x: x - g.off.x, y: y - g.off.y, z: z - g.off.z })
 
-  /* WALKING: a node is a feet cell; feet() is its height or NaN when nobody can stand there. */
   const clear = (x, z, lo, hi) => {
     for (let y = Math.floor(lo) - 1; y <= Math.floor(hi); y++) {
       const c = at(x, y, z)
@@ -151,7 +143,6 @@ export async function audit(id, { root = process.cwd() } = {}) {
   }
   const reachedAll = walk(true), reachedDry = walk(false)
 
-  /* LIGHT: block light only (midnight), flooded from emitters through non-opaque cells, -1 a step. */
   const light = new Uint8Array(N)
   /** @type {number[]} */
   const lq = []
@@ -170,10 +161,8 @@ export async function audit(id, { root = process.cwd() } = {}) {
     }
   }
 
-  /* ROOMS: floor-level cells with a ceiling overhead, grouped per layer; a group counts when walls ring most of it. */
   const { x0, z0, x1, z1 } = g.area
   const roofed = (x, y, z) => { for (let yy = y + 2; yy <= y + LIMITS.ceiling; yy++) if (at(x, yy, z).roof) return true; return false }
-  /* Furniture (decor, trapdoors too) is part of the room, never its wall: furnishing a room must not split or drop it. */
   const solid = (/** @type {Cell} */ c) => c.fill && !c.decor
   const shut = (x, y, z) => [y, y + 1].some(yy => !at(x, yy, z).decor && (at(x, yy, z).wall || at(x, yy, z).kind === 'door'))
   const doorway = (x, y, z) => (shut(x - 1, y, z) && shut(x + 1, y, z)) || (shut(x, y, z - 1) && shut(x, y, z + 1))
@@ -202,7 +191,7 @@ export async function audit(id, { root = process.cwd() } = {}) {
     for (const [cx, cz] of cells) {
       for (let yy = y; yy <= y + 5; yy++) { const k = at(cx, yy, cz); decor += k.decor ? 1 : 0; if (k.fill && !k.decor) break }
       const i = ix(cx, y, cz)
-      const open = !at(cx, y, cz).opaque   // a bookshelf is furniture, not a dark patch of floor
+      const open = !at(cx, y, cz).opaque
       floor += open ? 1 : 0; dark += open && light[i] < LIMITS.lit ? 1 : 0
       reach ||= reachedAll[i] === 1; dry ||= reachedDry[i] === 1
     }
@@ -220,7 +209,6 @@ export async function audit(id, { root = process.cwd() } = {}) {
         ...(darkPct > LIMITS.darkPct ? /** @type {const} */ (['dark']) : [])] })
   }
 
-  /** The reached floor nearest the room, as a place to cut a door or a stair. */
   function nearestReached(cells, y) {
     let best = null, bd = Infinity
     for (let r = 1; r <= 12 && !best; r++) for (const [cx, cz] of cells) for (let dy = -r; dy <= r; dy++) for (const [dx, dz] of DIRS) {
@@ -232,7 +220,6 @@ export async function audit(id, { root = process.cwd() } = {}) {
     return best
   }
 
-  /* SEALED: footprints solid from the ground to at least four blocks up, no air inside. */
   const solidCol = (x, z) => { let h = 0; while (h < 64 && at(x, g.off.y + h, z).fill) h++; return h }
   const heights = new Int16Array(W * D)
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) heights[z * W + x] = solidCol(x, z)

@@ -1,24 +1,6 @@
 #!/usr/bin/env node
-/*
- * `npm run messages`: read the messages database (worker/store/messages.js)
- * from the terminal, through the admin routes.
- *
- *   npm run messages                          newest 50 exchanges
- *   npm run messages -- --q harvard --since 2d
- *   npm run messages -- --conversation w_abc123_4
- *   npm run messages -- --visitor <hash>      one visitor's exchanges
- *   npm run messages -- --conversations       one line per conversation
- *   npm run messages -- --bugs [--since 7d]   bug reports
- *   add --json for raw rows, --limit N to change how many
- *
- * The admin token comes from the macOS Keychain, never from a file or an
- * argument, so it is never in shell history:
- *
- *   security add-generic-password -s world-admin-token -a "$USER" -w
- *
- * WORLD_URL points it at another deploy (default https://world.evanjolley.com).
- * Raw SQL instead: npx wrangler@4 d1 execute world-messages --remote --command "SELECT ..."
- */
+// npm run messages [-- --q <text> --since 2d --conversation <id> --visitor <hash> --conversations --bugs --json --limit N]
+// Admin token from the Keychain (security add-generic-password -s world-admin-token -a "$USER" -w), never a file or argument. WORLD_URL overrides the target.
 import { execFileSync } from 'node:child_process'
 
 const argv = process.argv.slice(2)

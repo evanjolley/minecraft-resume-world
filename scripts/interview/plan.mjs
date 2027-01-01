@@ -1,20 +1,4 @@
-/*
- * THE INTERVIEW PLAN: what AI Evan still does not know, as questions.
- *
- * Grounded in docs/ai-evan/03-corpus.md, which lists the gaps: the canonical
- * fact record (Group A), the stories behind each role (B), the questions a
- * visitor will actually ask (C), the things that make him a person rather
- * than a profile (D), voice (E) and boundaries (F). Re-cut here by the six
- * chapter plots in the world, so every story lands on the build it belongs
- * to and the tour can find it (chapter_notes in worker/agent/tools.js).
- *
- * THIS FILE IS PUBLIC AND HOLDS NO ANSWERS. Every proper noun below already
- * appears in the public repo (03-corpus.md, the plot table in
- * src/builds/plots.js). The answers go to corpus/, which is gitignored.
- *
- * The seeds are starting points, not a script. The interviewer model asks
- * follow-ups from what he actually says, which is where the stories are.
- */
+// Interview plan per docs/ai-evan/03-corpus.md, cut by the six chapter plots. PUBLIC: holds no answers; those go to gitignored corpus/.
 
 export const SECTIONS = [
   {
@@ -149,6 +133,4 @@ export const SECTIONS = [
 
 export const SECTION_IDS = SECTIONS.map((s) => s.id)
 
-/* Follow-ups per seed question. Two is enough to get from the summary to the
- * story; three starts to feel like a deposition. */
 export const MAX_FOLLOW_UPS = 2

@@ -1,34 +1,6 @@
-/*
- * THE INTERVIEW ENGINE: "download my brain", one question at a time.
- *
- * Pure logic with three injected seams, so a spec can run a whole interview
- * with no key, no terminal and no disk:
- *
- *   client   an Anthropic client (the SDK's, or a fake with messages.create)
- *   io       { ask(prompt) -> Promise<string>, say(text) }
- *   files    { read(path) -> string|null, write(path, text) }
- *
- * THE FLOW
- *   1. Interview. For each section of plan.mjs, ask the seed questions. After
- *      each answer the model decides on ONE follow-up (or none), up to
- *      MAX_FOLLOW_UPS per seed, aimed at the story, the number or the name
- *      the answer skipped. Saved after every answer, so Ctrl-C loses nothing
- *      and `npm run interview` picks up where it stopped.
- *   2. Distill. `--distill` turns each section's answers into short records
- *      (fact, story, opinion, voice, boundary), REWRITTEN, never quoted --
- *      Evan's standing rule in 03-corpus.md. Drafts land in
- *      corpus/interview/drafts/ as markdown he can read and edit.
- *   3. Approve. `--approve <section|all>` copies a reviewed draft into the
- *      places the knowledge store builds from: corpus/extra/interview-*.md
- *      (looked up at runtime) and corpus/knowledge/voice.md (resident).
- *      Boundaries are NOT auto-published: they go into profile.md's Never
- *      section by hand, because that section is what the output gate's
- *      withheld terms are derived from, and a rule about what to withhold is
- *      the one thing that must not be served back verbatim.
- *
- * Everything written is under corpus/, which is gitignored. Nothing here
- * runs in the Worker.
- */
+// Interview engine, "download my brain". Pure logic with injected client, io and files seams for specs.
+// Flow: interview with model follow-ups (saved after each answer), --distill into rewritten records, --approve into corpus/.
+// Boundaries are merged into profile.md by hand because the output gate derives withheld terms from it. Writes only to corpus/.
 import { SECTIONS, MAX_FOLLOW_UPS } from './plan.mjs'
 
 export const INTERVIEW_MODEL = 'claude-opus-5-5'
@@ -43,10 +15,6 @@ export const PATHS = {
   boundaries: 'corpus/interview/boundaries-to-merge.md',
 }
 
-/* ------------------------------------------------------------------ *
- * State
- * ------------------------------------------------------------------ */
-
 export function freshState(now = new Date()) {
   return {
     version: 1,
@@ -59,17 +27,12 @@ export function loadState(files) {
   const raw = files.read(PATHS.state)
   if (!raw) return null
   const s = JSON.parse(raw)
-  /* A plan that grew a section since the last run gets it appended, so an
-   * old session file never blocks a new question. */
+  // A section added to the plan since the last run is appended, so old sessions never block.
   for (const sec of SECTIONS) s.sections[sec.id] ??= { status: 'todo', turns: [] }
   return s
 }
 
 export const saveState = (files, state) => files.write(PATHS.state, JSON.stringify(state, null, 2))
-
-/* ------------------------------------------------------------------ *
- * Model calls
- * ------------------------------------------------------------------ */
 
 const FOLLOW_SCHEMA = {
   type: 'object',
@@ -98,7 +61,6 @@ function textOf(res) {
   return (res?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')
 }
 
-/** Decide on a follow-up. Returns a question string or null. */
 export async function followUp(client, { section, seed, turns, profile }) {
   const res = await client.messages.create({
     model: INTERVIEW_MODEL,
@@ -167,7 +129,6 @@ material, NOT copy. Rules:
 - Never add a fact he did not state. If he was unsure, say he was unsure.
 - No colons used as dramatic pauses and no em dashes in the text.`
 
-/** Distill one section's answers into records. */
 export async function distillSection(client, section, turns) {
   const res = await client.messages.create({
     model: INTERVIEW_MODEL,
@@ -183,10 +144,6 @@ export async function distillSection(client, section, turns) {
   const j = JSON.parse(textOf(res))
   return (j.records ?? []).filter((r) => r && r.label && r.text)
 }
-
-/* ------------------------------------------------------------------ *
- * The interview loop
- * ------------------------------------------------------------------ */
 
 export const HELP = `Answer in as many lines as you like; finish with an empty line.
 Commands on their own line:  /skip  next question   /next  next section
@@ -248,13 +205,8 @@ export async function interview({ client, io, files, only = null, now = () => ne
   return { stopped: false, state }
 }
 
-/* ------------------------------------------------------------------ *
- * Distill and approve
- * ------------------------------------------------------------------ */
-
 const today = (d) => d.toISOString().slice(0, 10)
 
-/** Render a section's records as a reviewable draft. */
 export function renderDraft(section, records, date) {
   const lines = [
     `# Draft: ${section.title}`,
@@ -272,7 +224,6 @@ export function renderDraft(section, records, date) {
   return lines.join('\n')
 }
 
-/** Parse a (possibly hand-edited) draft back into records. */
 export function parseDraft(md) {
   return md.split(/^##\s+/m).slice(1).map((part) => {
     const nl = part.indexOf('\n')
@@ -304,15 +255,8 @@ export async function distill({ client, io, files, only = null, now = () => new 
   return written
 }
 
-/**
- * Publish reviewed drafts into the knowledge store's inputs.
- *
- *   fact, story, opinion -> corpus/extra/interview-<id>.md, one ## per record,
- *                           with Kind: and Chapter: lines build-prompt reads
- *   voice                -> corpus/knowledge/voice.md (resident, so short)
- *   boundary             -> corpus/interview/boundaries-to-merge.md, by hand
- *   PRIVATE              -> nowhere
- */
+/** Publish drafts. fact/story/opinion go to corpus/extra/interview-<id>.md, voice to corpus/knowledge/voice.md,
+ * boundary to corpus/interview/boundaries-to-merge.md (merged by hand), PRIVATE nowhere. */
 export function approve({ io, files, only = null, now = () => new Date() }) {
   const date = today(now())
   const voice = []

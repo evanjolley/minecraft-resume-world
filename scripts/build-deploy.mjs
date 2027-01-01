@@ -1,30 +1,7 @@
 #!/usr/bin/env node
-/*
- * `npm run build:deploy`: the dist/ that ships, built WITHOUT touching public/.
- *
- * public/ is a developer's working state and may hold vanilla textures and
- * sounds extracted from a local Minecraft install. Those must never ship, and
- * the old build:deploy rebuilt public/textures and public/sounds in place
- * with the free sets, which silently replaced Evan's local assets every time
- * he deployed. Now:
- *
- *   1. copy public/ into a temp staging dir, minus what is rebuilt or banned
- *   2. build the free textures (refi over ce, no cape) and free sounds INTO the staging
- *      dir (WORLD_PUBLIC_DIR, read by both asset scripts)
- *   3. vite build with publicDir = the staging dir
- *   4. strip terrain and vanilla paintings, re-encode every PNG in dist/ at
- *      the smallest lossless setting (kept only when the decoded RGBA is
- *      byte-identical), add _headers, .assetsignore and robots.txt, then run
- *      check-deploy-assets.mjs on dist/
- *   5. move textures/ sounds/ ui/ skins/ under content-hashed directories and
- *      point the bundle at them (hashAssetDirs below)
- *   5b. add Evan's gated vanilla set under dist/v/ (addVanilla below)
- *   6. assert public/'s source markers, and every byte of its asset dirs,
- *      are identical to before
- *
- * Rejected: build in place and restore from a backup afterwards. A failed or
- * interrupted build would leave public/ swapped, which is the bug this fixes.
- */
+// `npm run build:deploy`: builds the shipped dist/ without touching public/, which may hold local vanilla assets.
+// Steps: stage public/, build free textures and sounds into the stage, vite build, strip and recompress, hash asset dirs,
+// add the gated vanilla set, then assert public/ is byte-identical to before.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, copyFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -37,21 +14,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PUBLIC = join(ROOT, 'public')
 const DIST = join(ROOT, 'dist')
 
-/*
- * Smaller PNGs, same pixels. build-textures.mjs writes sharp's default PNG
- * (zlib level 6, adaptive filtering), which is a sensible default for a dev
- * loop that rewrites thousands of files and leaves about 10% on the table for
- * a file that ships. Two candidates per file: level 9 with no filtering (wins
- * on the atlas pages, whose 16 px tiles defeat the per-row filter heuristics)
- * and an indexed palette (wins on few-colour sprites). A candidate is kept only
- * if it is smaller AND decodes to the identical RGBA buffer, so a palette that
- * would have to quantise is thrown away rather than shipped.
- *
- * Here and not in build-textures.mjs because it is a ship step: it costs a few
- * seconds per build, which the dev loop should not pay.
- * Rejected: KTX2/Basis. Every transcoder target is lossy for RGBA8, and the
- * transcoder itself is ~200 KB of wasm, more than all the atlas pages together.
- */
+// Lossless PNG recompression (level 9 unfiltered, or indexed palette), kept only if the decoded RGBA is identical.
 async function recompressPngs(dir) {
   const sharp = createRequire(import.meta.url)('sharp')
   const files = []
@@ -85,36 +48,8 @@ async function recompressPngs(dir) {
   console.log(`build:deploy: ${files.length} PNGs, ${(before / 1024).toFixed(0)} KB -> ${(after / 1024).toFixed(0)} KB, pixels unchanged`)
 }
 
-/*
- * CONTENT-HASHED ASSET DIRECTORIES, so a warm visit asks the network nothing.
- *
- * dist/textures/atlas0.png is a permanent URL whose bytes change whenever the
- * block palette does, so it could only be cached for a day and every visit
- * after that revalidated hundreds of files one round trip each. Here each
- * shipped asset directory moves to dist/h/<hash>/<dir>/, where <hash> covers
- * every path and byte under it, and every literal "/<dir>/" prefix in the
- * built JS, CSS and index.html is rewritten to "/h/<hash>/<dir>/". A changed
- * file changes its directory's hash, which changes the bundle that names it,
- * which Vite has already content-hashed. So /h/* can be `immutable`
- * (deploy/_headers) and only index.html revalidates.
- *
- * One hash per DIRECTORY, not per file. Per-file names would need every call
- * site that builds a URL from a texture name (twenty-odd, in files other
- * agents own) to look the name up in a manifest at runtime. The price is that
- * one changed texture re-downloads all of textures/ once, which is a deploy
- * that changes art, which is rare.
- *
- * The "<dir>/" segment is kept after the hash on purpose: anything matching
- * "/textures/atlas3.png" by suffix (150-boot-network's resource observer)
- * still matches. Dev mode never runs this, so vite dev serves plain names.
- * Rejected: `?v=<hash>` query strings. _headers matches paths only, so the
- * immutable rule would also cover any request the rewrite missed, and a
- * missed one would then be stale for a year. A missed path here 404s instead,
- * and the check below refuses to ship one.
- *
- * paintings/ is left out: paintings.js builds those URLs relative to the page
- * ("paintings/x.png"), which a prefix rewrite cannot find safely.
- */
+// Content-hashed asset dirs (dist/h/<hash>/<dir>/) so /h/* can be immutable (deploy/_headers) and only index.html revalidates.
+// One hash per directory so call sites need no runtime manifest. paintings/ is excluded: its URLs are page-relative.
 const HASHED_DIRS = ['textures', 'sounds', 'ui', 'skins']
 const files = (d, out = []) => {
   for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
@@ -123,7 +58,6 @@ const files = (d, out = []) => {
   }
   return out
 }
-/* Every relative path and byte under `from`, so any change renames the dir. */
 function dirHash(from, len = 12) {
   const h = createHash('sha256')
   for (const f of files(from)) h.update(f.slice(from.length)).update('\0').update(readFileSync(f))
@@ -142,9 +76,7 @@ function hashAssetDirs(dist) {
   }
   const dirs = Object.keys(map).join('|')
   if (!dirs) return map
-  // A prefix only where a URL can start (after a quote, a backtick or `url(`)
-  // and only as a whole segment: "/textures/x.png", and also a bare
-  // "/textures/mob_effect" that the code joins a name onto later.
+  // Only where a URL can start (quote, backtick, `url(`) and only as a whole segment.
   const ref = new RegExp(`(["'\`(])/(${dirs})(?=[/"'\`)])`, 'g')
   const text = [join(dist, 'index.html'), ...files(join(dist, 'assets')).filter(f => /\.(js|css|html)$/.test(f))]
   let n = 0
@@ -153,10 +85,7 @@ function hashAssetDirs(dist) {
     const out = src.replace(ref, (_, q, d) => { n++; return q + map[d] })
     if (out !== src) writeFileSync(f, out)
   }
-  /* Refuse to ship a reference the rewrite missed. A complete literal
-   * filename that does not exist is only reported: some are absent on purpose
-   * (the cape is built with --no-cape, and main.js handles its 404), and they
-   * were just as absent at their plain path. */
+  // A missed reference fails; a missing literal file is only reported (the cape is absent on purpose).
   const problems = [], missing = []
   for (const f of text) {
     const src = readFileSync(f, 'utf8')
@@ -175,29 +104,9 @@ function hashAssetDirs(dist) {
   return map
 }
 
-/*
- * EVAN'S VANILLA SET, which never reaches a public visitor.
- *
- * Mojang's textures and sounds may not be served publicly, and Evan wants to
- * see them on the real site while he builds it. So when this machine has a
- * Minecraft install, the same two asset scripts build the vanilla set into a
- * SECOND staging dir, and each directory lands at dist/v/<hash>/<dir>/.
- * wrangler.toml routes /v/* through the Worker first, and worker/dev/vanilla.js
- * serves it only to a browser holding the signed dev cookie (`npm run
- * dev-unlock`); everyone else gets a 404. The page swaps /h/ for /v/ at
- * fetch time through a service worker (deploy/vanilla-sw.js,
- * src/vanillaDev.js), which reads dist/v/vanilla-dirs.json, also gated.
- *
- * Built fresh, not copied out of public/: public/textures can lag the code
- * (an atlas layer index IS a block identity, so a stale atlas draws the wrong
- * blocks) and it carries old files the current build no longer makes.
- * Rejected: a second bundle with /v/ baked in. Vite's chunk preloads use
- * absolute /assets/ paths, so a copied bundle under /v/ would load half of
- * itself from the public one.
- *
- * No Minecraft install (CI, a cloud session) or `--no-vanilla` or
- * WORLD_VANILLA=0: skipped with one line, and the public build is unchanged.
- */
+// Evan's vanilla set under dist/v/<hash>/, served only with the signed dev cookie (worker/dev/vanilla.js, `npm run
+// dev-unlock`) and swapped in by deploy/vanilla-sw.js. Built fresh, since a stale atlas draws wrong blocks. Skipped with
+// no Minecraft install, --no-vanilla or WORLD_VANILLA=0.
 function addVanilla(dist) {
   if (process.argv.includes('--no-vanilla') || process.env.WORLD_VANILLA === '0') {
     console.log('build:deploy: vanilla set skipped (--no-vanilla)')
@@ -245,7 +154,6 @@ function checkAssetLimits(dist) {
   }
 }
 
-/* Proof that public/ is untouched: every path and byte of the asset dirs. */
 const publicHash = () => HASHED_DIRS.map((d) => (existsSync(join(PUBLIC, d)) ? `${d}:${dirHash(join(PUBLIC, d), 64)}` : `${d}:-`)).join(' ')
 const publicBefore = publicHash()
 
@@ -260,7 +168,6 @@ const run = (cmd, args, env = {}) =>
   execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...env } })
 
 try {
-  /* 1. Everything in public/ except what step 2 rebuilds and what never ships. */
   const SKIP = new Set(['textures', 'sounds', 'skins', 'terrain'])
   cpSync(PUBLIC, stage, {
     recursive: true,
@@ -271,24 +178,20 @@ try {
     },
   })
 
-  /* 2. Free assets into the staging dir. */
   const env = { WORLD_PUBLIC_DIR: stage }
   run('node', ['scripts/build-textures.mjs', '--source=refi', '--no-cape'], env)
   run('node', ['scripts/build-sounds.mjs', '--source=free'], env)
 
-  /* 3. The bundle. */
   rmSync(DIST, { recursive: true, force: true })
   run('npx', ['vite', 'build'], env)
 
-  /* 4. Strip, add deploy files, check. */
   rmSync(join(DIST, 'terrain'), { recursive: true, force: true })
   rmSync(join(DIST, 'paintings', 'vanilla'), { recursive: true, force: true })
   await recompressPngs(DIST)
   for (const f of ['_headers', '.assetsignore', 'robots.txt']) copyFileSync(join(ROOT, 'deploy', f), join(DIST, f))
   run('node', ['scripts/check-deploy-assets.mjs'])
-  /* 5. After the check, which reads dist/textures/.source at its plain path. */
+  // 5. After the check, which reads dist/textures/.source at its plain path.
   hashAssetDirs(DIST)
-  /* 5b. Evan's vanilla set and the service worker that swaps it in. */
   copyFileSync(join(ROOT, 'deploy', 'vanilla-sw.js'), join(DIST, 'vanilla-sw.js'))
   addVanilla(DIST)
   checkAssetLimits(DIST)
@@ -296,7 +199,6 @@ try {
   rmSync(stage, { recursive: true, force: true })
 }
 
-/* 6. public/ untouched. */
 const after = { textures: marker('textures'), sounds: marker('sounds') }
 for (const k of Object.keys(before)) {
   if (before[k] !== after[k]) {

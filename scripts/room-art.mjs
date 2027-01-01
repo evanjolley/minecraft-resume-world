@@ -1,13 +1,6 @@
 #!/usr/bin/env node
-/*
- * Our own wall art for the room passes: the Annenberg portraits (fictional
- * sitters, no likeness of anyone) and the school and dorm posters. Drawn
- * here from a palette and a few shapes, deterministic, and written to
- * paintings-src/ already scaled up (nearest) to the row's `px`, because
- * custom paintings are sampled trilinear and a 24 px portrait would blur.
- *
- *   node scripts/room-art.mjs && npm run paintings -- --custom
- */
+// Wall art for the room passes (fictional sitters, no likeness of anyone). Written pre-scaled (nearest) to the row's px,
+// since custom paintings sample trilinear. Run: node scripts/room-art.mjs && npm run paintings -- --custom
 import sharp from 'sharp'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,8 +60,6 @@ function gilt(c, t = 2) {
   for (let y = t; y < c.h - t; y++) { c.set(t, y, lo); c.set(c.w - 1 - t, y, lo) }
 }
 
-/* ---- Annenberg portraits, 24 x 48, one block wide and two high ---- */
-
 const SITTERS = [
   { skin: '#e0b48f', hair: '#d8d4cc', coat: '#141414', bg: '#2b2116', beard: true },
   { skin: '#c99272', hair: '#3a2a1e', coat: '#7a1420', bg: '#1f1a14', robe: true },
@@ -83,19 +74,19 @@ const SITTERS = [
 function portrait(p) {
   const c = canvas(24, 48, p.bg)
   const bg = hex(p.bg)
-  for (let y = 3; y < 45; y++) for (let x = 3; x < 21; x++) {          // warm glow behind the head, dark at the foot
+  for (let y = 3; y < 45; y++) for (let x = 3; x < 21; x++) {
     const d = Math.hypot((x - 11) / 9, (y - 18) / 14)
     c.set(x, y, mix(mix(bg, hex('#5a4128'), Math.max(0, 0.7 - d)), [8, 6, 4], Math.max(0, (y - 30) / 40)))
   }
   const coat = hex(p.coat), skin = hex(p.skin), hair = hex(p.hair), dark = mix(skin, [40, 20, 10], 0.35)
-  for (let y = 29; y < 45; y++) {                                       // shoulders, widening to the frame
+  for (let y = 29; y < 45; y++) {
     const half = Math.min(9, 4 + (y - 29) * 0.9)
     for (let x = Math.round(12 - half); x < 12 + half; x++) c.set(x, y, mix(coat, [255, 255, 255], x > 13 ? 0 : 0.08))
   }
   if (p.robe) for (const x of [8, 15]) c.line(x, 31, x - (x < 12 ? 2 : -2), 44, '#d9c48a')   // academic bands
-  c.rect(11, 27, 3, 3, dark)                                            // neck
+  c.rect(11, 27, 3, 3, dark)
   for (let y = 29; y < 36; y++) for (let x = 12 - (35 - y) / 3; x < 12 + (35 - y) / 3; x++) c.set(x, y, '#ece6d6')  // white stock
-  if (!p.robe) c.rect(11, 30, 2, 2, '#3a3a3a')                          // knot
+  if (!p.robe) c.rect(11, 30, 2, 2, '#3a3a3a')
   c.oval(11.5, 21, 4, 5.5, skin)
   for (let y = 16; y < 27; y++) c.set(15, y, dark)                      // shadow side
   c.set(10, 20, '#2a1a12'); c.set(13, 20, '#2a1a12')                    // eyes
@@ -108,8 +99,6 @@ function portrait(p) {
   gilt(c, 3)
   return c
 }
-
-/* ---- posters, 48 x 48, one block ---- */
 
 const POSTERS = {
   world(c) {
@@ -154,7 +143,7 @@ const POSTERS = {
   },
   chalk(c) {
     c.rect(0, 0, 48, 48, '#2e4a3a')
-    for (let i = 0; i < 60; i++) c.set((i * 37) % 44 + 2, (i * 23) % 44 + 2, '#3d5a48')         // old smudges
+    for (let i = 0; i < 60; i++) c.set((i * 37) % 44 + 2, (i * 23) % 44 + 2, '#3d5a48')
     const w = '#e8ece4'
     c.text('A2+B2', 5, 6, w); c.text('=C2', 25, 6, w)
     c.line(6, 40, 26, 40, w); c.line(26, 40, 26, 22, w); c.line(6, 40, 26, 22, w)              // right triangle

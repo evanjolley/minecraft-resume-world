@@ -1,17 +1,6 @@
 #!/usr/bin/env node
-/*
- * npm run interview                      interview, or resume where you stopped
- * npm run interview -- --only ch4,voice  just those sections (redo allowed)
- * npm run interview -- --distill         turn answers into drafts to review
- * npm run interview -- --approve all     publish reviewed drafts into corpus/
- * npm run interview -- --status          what is done and what is left
- *
- * Needs ANTHROPIC_API_KEY in the environment for the interview and distill
- * steps (approve and status are offline). Everything it writes is under
- * corpus/, which is gitignored: this repository is public.
- *
- * The logic is in scripts/interview/engine.mjs; this file is the terminal.
- */
+// npm run interview [-- --only <ids> | --distill | --approve all | --status]. Interview and distill need ANTHROPIC_API_KEY.
+// Writes only under gitignored corpus/, since this repo is public. Logic is in scripts/interview/engine.mjs.
 import { createInterface } from 'node:readline/promises'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -54,7 +43,6 @@ async function client() {
   return new Anthropic()
 }
 
-/* Multi-line answers: lines until an empty one, or a /command on its own. */
 function terminal() {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   return {

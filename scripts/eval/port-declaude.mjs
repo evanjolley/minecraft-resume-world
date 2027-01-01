@@ -1,11 +1,5 @@
 #!/usr/bin/env node
-/*
- * Regenerate worker/agent/declaudeRules.js from Evan's declauding skill.
- * Reads the RULES table out of declaude_lint.py (installed at
- * ~/.claude/skills/declauding) and keeps only the chat-relevant categories.
- *
- *   node scripts/eval/port-declaude.mjs [path/to/declaude_lint.py]
- */
+// Regenerates worker/agent/declaudeRules.js from declaude_lint.py in ~/.claude/skills/declauding.
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -14,9 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const LINTER = process.argv[2] || join(homedir(), '.claude', 'skills', 'declauding', 'scripts', 'declaude_lint.py')
-/* Every line-level category. The eval runs the real linter and wants zero
- * findings outside the two chat-exempt structural rules, so the runtime check
- * has to see everything the linter's RULES table sees. 'all' = no filter. */
+// All categories: the eval runs the real linter, so the runtime check must see every rule.
 const KEEP = ['all']
 const py = `
 import json, sys, importlib.util
