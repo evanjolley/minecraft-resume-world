@@ -36,7 +36,7 @@ After, measured on branch `ci-fast`.
 | lint job | did not exist | 69 s and 101 s (eslint alone 49 s and 75 s) |
 | push feedback, whole run | about 1 min, smoke only | about 1.5 min, because lint now runs and is the slowest job |
 | docs-only push | full smoke | smoke skipped, lint only |
-| full suite | one job, never passed in CI (last tried 2026-09-17, failed after 62 min) | see STATUS.md for the validating run |
+| full suite | one job, never passed in CI (last tried 2026-09-17, failed after 62 min) | 16 shards side by side. First run 53157782751: 15 shards took 2.3 to 17.7 min of tests, one chromium shard ran past 28 min. Wall time is the slowest shard |
 | runner cost | $0 | $0 |
 
 Honest reading: the browser cache saves about 10 s (cold `install --with-deps` 26 s, warm restore plus `install-deps` 15 s) because most of that step is apt packages, which a cache cannot hold. Push feedback got slower in wall time, not faster, because it now also lints. Smoke itself answers in the same minute as before.
@@ -51,7 +51,8 @@ Honest reading: the browser cache saves about 10 s (cold `install --with-deps` 2
 - **No paths-ignore blind spots** before or after. Docs-only skipping is per job from the real diff; anything the diff cannot prove runs everything.
 - **Duplicate triggers: none.** Push to main and tags are separate filters; dispatch is manual.
 - **Concurrency** was per commit for smoke. Now per event and ref with cancel-in-progress (reasoning in the workflow header). A superseded push is cancelled, and the newer run still tests every older change because it tests the whole tree.
-- **Shards are balanced by test count, not time.** Playwright splits by file when `fullyParallel` is false, so one shard of 104 tests took 1.6 min while others take far longer. Rebalance by moving to more shards if one shard grows past 15 min; never by widening its timeout.
+- **The first sharded run found about 25 real failures** (run 53157782751), none hidden before, because the suite had never run in CI. Examples: `12-sounds:55` expects vanilla's snow and cloth collisions, which the free sound set a runner builds does not have, so it can only pass on a machine with a Minecraft install; `131-evan-mind:384` (both engines); pixel and timing checks under software GL (36, 39, 69, 77, 86, 90, 99-perf-budget, 175, 176, 177 on webkit). Each needs fixing in the spec or the code, not a retry.
+- **Shards are balanced by test count, not time.** Playwright splits by file when `fullyParallel` is false, so one shard of 104 tests took 1.6 min while others take far longer. Rebalance with more shards if one grows past 15 min, never by widening its 45 min timeout.
 
 ## Caches
 

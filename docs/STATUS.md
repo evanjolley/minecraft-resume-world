@@ -1,5 +1,12 @@
 # Status
 
+## 2027-01-01, ci-fast (branch, not merged)
+
+CI reworked (`docs/CI.md` has the audit, timings and limits). lint (oxlint, tsc, knip, eslint) now runs on every push beside smoke; it had only ever run in the pre-commit hook. `npm run typecheck` is new and passes after JSDoc types in `scripts/room-audit.mjs` (45 errors nobody saw). smoke skips docs-only pushes from the real diff. The full suite on tags and dispatch is 8 shards per engine plus a `suite-report` job that merges blob reports and fails unless every shard reported and every listed test ran. npm and browser caches are saved only from main. `npm run test:affected` picks specs for local loops and gates nothing.
+
+- Push run, warm cache: smoke 61 s, lint 69 to 101 s (eslint is most of it). Docs-only push: smoke skipped in 10 s
+- First full suite ever to finish in CI (dispatch 53157782751) found about 25 failing tests that no run had reached before. List in `docs/CI.md`. Fixing them is the next step before a tag can go green
+
 ## 2027-01-01, weather-cut (branch, not merged or deployed)
 
 Weather removed: no rain, thunder, lightning or sky dimming, so the sky is always clear. `/weather`, `doWeatherCycle`, the Weather volume slider and AI Evan's `weather` context field are gone. Details and restore steps in `docs/CUT-FEATURES.md` section 8 (tag `weather-before-cut`).
