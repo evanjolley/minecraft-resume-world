@@ -135,6 +135,32 @@ export const isPlayerInWater = () => live.inWaterNow
 export const getSwimAmount = () => live.swimAmount
 export const currentEyeHeight = () => live.eyeNow
 
+/*
+ * A short tap always jumps. receivesInputs copies the live key state into movement.jumping once a tick,
+ * so a press and release that both land between two slow ticks (an 80 ms tap at 8 fps) was never seen.
+ * Vanilla's KeyMapping counts clicks and consumes them, so a press between ticks is not lost. This is the
+ * same: a keydown is remembered and consumed by the next tick. It runs as an entity-less component at
+ * order 21, after receivesInputs (20) and before the fluid jump gate (25) and movement (30), so it only
+ * adds a jump the key state dropped and the gate still has its say. Detaching receivesInputs
+ * (inputLock.js) turns it off too.
+ */
+function installJumpTapLatch(noa) {
+  let tapUnseen = false
+  noa.inputs.down.on('jump', () => { tapUnseen = true })
+  noa.ents.createComponent({
+    name: 'jumpTapLatch',
+    order: 21,
+    state: {},
+    system: () => {
+      if (!tapUnseen) return
+      tapUnseen = false
+      const player = noa.playerEntity
+      if (!noa.ents.hasComponent(player, noa.ents.names.receivesInputs)) return
+      noa.ents.getMovement(player).jumping = true
+    },
+  })
+}
+
 export function installPhysics(noa) {
   // Set on noa directly so the number sits beside its source.
   noa.physics.gravity = [0, -MC.GRAVITY, 0]
@@ -150,6 +176,8 @@ export function installPhysics(noa) {
 
   // Not sqrt(2gh): noa applies a gravity step with the impulse. Re-calibrate if gravity, tick rate or drag change.
   move.jumpImpulse = JUMP_IMPULSE
+
+  installJumpTapLatch(noa)
 
   move.moveForce = 40
   move.responsiveness = 15

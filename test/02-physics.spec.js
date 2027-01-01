@@ -91,3 +91,27 @@ test.describe('movement physics', () => {
     expect(near(v, MC.SNEAK, SPEED_TOL), `sneak ${v.toFixed(3)} b/s vs ${MC.SNEAK}`).toBe(true)
   })
 })
+
+test.describe('a short tap', () => {
+  test.beforeEach(async ({ page }) => {
+    await teleport(page, DROP_X, SURFACE_Y, DROP_Z)
+    await settleOnGround(page)
+    await look(page, { heading: HEADING.eastMinusX })
+  })
+
+  test('a tap that starts and ends between two ticks still jumps, as high as any other',
+    async ({ page }) => {
+      // On a slow machine an 80 ms tap can fall between two ticks, and a jump read only from the
+      // key state each tick never saw it (177's first jump on webkit). Down and up in one task is
+      // that case with no timing left in it.
+      const single = await measureJumpApex(page)
+      await armApexSampler(page)
+      await page.evaluate(() => {
+        dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))
+        dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))
+      })
+      const tapped = await readApex(page)
+      expect(near(tapped, single), `between-ticks tap reached ${tapped.toFixed(4)} vs ${single.toFixed(4)}`)
+        .toBe(true)
+    })
+})
