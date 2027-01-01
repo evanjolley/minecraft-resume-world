@@ -197,11 +197,37 @@ async function emitSpellStrip(tmp) {
     .png().toFile(join(OUT, 'particle', 'spell.png'))
 }
 
-// CE has no particle sheet, so the flame is cropped from CE's torch (x 4..11, y 0..7) and stays CC-BY-SA.
-async function deriveParticleFromTorch(torchPng, out) {
+// CE has no particle sheet. This flame used to be cropped from CE's torch head, which is a grey cap with a
+// two-texel ember, so every torch on the free sets (CI's CE and the deployed REFI) burned grey. Drawn here
+// instead, our own art: a teardrop four texels wide, red tip, orange body, pale white-hot base, the shape
+// 77-torch-flame measures (width, white-hot end at the bottom).
+const FLAME_ROWS = [
+  '........',
+  '....r...',
+  '...rr...',
+  '...or...',
+  '..royo..',
+  '..oywo..',
+  '..ywwy..',
+  '...yy...',
+]
+const FLAME_COLOURS = {
+  r: [236, 52, 18], o: [255, 132, 24], y: [255, 214, 70], w: [255, 248, 214],
+}
+
+async function drawFlameParticle(out) {
   mkdirSync(join(OUT, 'particle'), { recursive: true })
-  await sharp(torchPng).ensureAlpha()
-    .extract({ left: 4, top: 0, width: 8, height: 8 })
+  const size = 8
+  const px = Buffer.alloc(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const c = FLAME_COLOURS[FLAME_ROWS[y].charAt(x)]
+      if (!c) continue
+      const i = (y * size + x) * 4
+      px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255
+    }
+  }
+  await sharp(px, { raw: { width: size, height: size, channels: 4 } })
     .png().toFile(join(OUT, 'particle', `${out}.png`))
 }
 
@@ -981,7 +1007,7 @@ async function fromCE(refi = false) {
   await cutOutBlack(join(CE_SRC, 'moon.png'), join(OUT, 'moon.png'))
   await emitMobTextures()
 
-  await deriveParticleFromTorch(join(CE_SRC, 'block', 'torch.png'), 'flame')
+  await drawFlameParticle('flame')
   await deriveSpellStrip()
   console.log(`  effect icons: ${await emitCeEffectIcons()} of 39`)
 

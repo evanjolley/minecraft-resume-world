@@ -66,6 +66,37 @@ const faceMaterial = (page, id) => page.evaluate((b) => {
   return { file: d.texture.split('/').pop(), layer: d.atlasIndex, hasAlpha: d.texHasAlpha }
 }, id)
 
+/** Fraction of a served block texture's texels that the alpha cutout drops. */
+const clearTexelFraction = (page, file) => page.evaluate(async (f) => {
+  const img = new Image()
+  img.src = `/textures/${f}`
+  await img.decode()
+  const c = document.createElement('canvas')
+  c.width = img.width; c.height = img.height
+  const g = c.getContext('2d')
+  g.drawImage(img, 0, 0)
+  const d = g.getImageData(0, 0, c.width, c.height).data
+  let clear = 0
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 128) clear++
+  return clear / (d.length / 4)
+}, file)
+
+/** Sky-coloured share of a crop in the middle of the canopy, as seen from the pinned vantage. */
+async function skyInCanopy(page) {
+  const png = await page.screenshot()
+  const { data, info } = await sharp(png)
+    .extract({ left: 560, top: 300, width: 180, height: 140 })
+    .raw().toBuffer({ resolveWithObject: true })
+  let sky = 0, px = 0
+  for (let i = 0; i < data.length; i += info.channels) {
+    px++
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+    if (b > r + 25 && b > 140 && g > r) sky++
+  }
+  expect(px, 'the crop is empty -- the fraction below is 0/0').toBeGreaterThan(1000)
+  return sky / px
+}
+
 test.afterEach(async ({ page }) => { await unpin(page) })
 
 test.describe('leaves', () => {
@@ -108,20 +139,34 @@ test.describe('leaves', () => {
     await waitFrames(page, 20)
     await shot(page, 'cherry-outside')
 
-    // Sky inside the canopy crop: 2.1% now, 14.3% with back faces culled.
-    const png = await page.screenshot()
-    const { data, info } = await sharp(png)
-      .extract({ left: 560, top: 300, width: 180, height: 140 })
-      .raw().toBuffer({ resolveWithObject: true })
-    let sky = 0, px = 0
-    for (let i = 0; i < data.length; i += info.channels) {
-      px++
-      const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
-      if (b > r + 25 && b > 140 && g > r) sky++
-    }
-    expect(px, 'the crop is empty -- the fraction below is 0/0').toBeGreaterThan(1000)
-    expect(sky / px, 'you can see the sky through a nine-block-deep cherry canopy')
-      .toBeLessThan(0.06)
+    // The canopy is a hollow shell (noa skips faces between leaves), so the sky shows where a hole in the near
+    // face lines up with a hole in the far face: about f * f for a texture whose fraction f of texels is clear.
+    // With back faces culled only the near face is left and the sky fraction is about f. So the bound is f^1.5,
+    // between the two, taken from the texture this build serves: vanilla f 0.156 (2.1% measured, 14.3% culled,
+    // bound 6.2%), Pixel Perfection CE f 0.289 (7.8% measured, bound 15.5%). The culled control below proves
+    // the bound still separates the two with whichever set is installed.
+    const f = await clearTexelFraction(page, 'cherry_leaves.png')
+    const bound = f ** 1.5
+    const measured = await skyInCanopy(page)
+    console.log(`  cherry: clear texels ${f.toFixed(3)}, sky ${measured.toFixed(3)}, bound ${bound.toFixed(3)}`)
+    expect(measured, 'you can see the sky through a nine-block-deep cherry canopy').toBeLessThan(bound)
+
+    const leaf = await faceMaterial(page, ID.cherry)
+    const setCull = (on) => page.evaluate(([file, v]) => {
+      for (const mat of window.noa.rendering.getScene().materials) {
+        if (!mat.name.startsWith('terrain-textured-')) continue
+        const url = window.noa.registry.getMaterialData(Number(mat.name.slice('terrain-textured-'.length)))?.texture ?? ''
+        if (url === file || url.endsWith(`/${file}`)) mat.backFaceCulling = v
+      }
+    }, [leaf.file, on])
+    await setCull(true)
+    await waitFrames(page, 4)
+    const culled = await skyInCanopy(page)
+    await setCull(false)
+    await waitFrames(page, 4)
+    console.log(`  cherry with back faces culled: sky ${culled.toFixed(3)}`)
+    expect(culled, 'the control: culling the far faces must put the sky over the bound,'
+      + ' or the bound is not measuring anything').toBeGreaterThan(bound)
 
     await pin(page, X0 + 2.5, Y + 6.5, Z0 + 1.5)
     await look(page, { heading: HEADING.northMinusZ, pitch: -0.25 })

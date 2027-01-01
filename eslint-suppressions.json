@@ -8821,9 +8821,6 @@
     "max-depth": {
       "count": 1
     },
-    "playwright/no-conditional-in-test": {
-      "count": 3
-    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
