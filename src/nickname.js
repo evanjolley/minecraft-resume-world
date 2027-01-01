@@ -1,4 +1,4 @@
-// Nickname rules, shared by the client and the Worker (worker/account/profile.js), which is the authority.
+// Nickname rules, used by the profile screen and the roster (src/identity.js).
 // Checked in order: vanilla username shape (1-16 of [A-Za-z0-9_]), not impersonating Evan or staff,
 // no slurs after undoing leetspeak.
 

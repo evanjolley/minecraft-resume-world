@@ -3,7 +3,6 @@
 import { routeGuard } from '../../worker/guard/router.js'
 import { GuardCounter, SpendLedger, AbuseLog } from '../../worker/guard/objects.js'
 import { resetLocalCounters } from '../../worker/guard/limits.js'
-import { Visitor } from '../../worker/world/visitor.js'
 import { VisitorMemory } from '../../worker/agent/visitorMemory.js'
 import { namespace } from './do-harness.js'
 
@@ -13,12 +12,11 @@ const RUNS = Number(process.argv[3] ?? 20)
 function makeEnv() {
   const env = { SESSION_SECRET: 'test-secret-that-is-at-least-32-characters-long', AGENT_MOCK_MODEL: '1' }
   const envOf = () => env
-  env.VISITOR = namespace((st, e) => new Visitor(st, e), 'sql', envOf)
   env.VISITOR_MEMORY = namespace((st, e) => new VisitorMemory(st, e), 'sql', envOf)
   env.GUARD_COUNTER = namespace((st, e) => new GuardCounter(st, e), 'kv', envOf)
   env.SPEND_LEDGER = namespace((st, e) => new SpendLedger(st, e), 'kv', envOf)
   env.ABUSE_LOG = namespace((st, e) => new AbuseLog(st, e), 'kv', envOf)
-  for (const k of ['VISITOR', 'VISITOR_MEMORY', 'GUARD_COUNTER', 'SPEND_LEDGER', 'ABUSE_LOG']) env[k].latency = () => HOP
+  for (const k of ['VISITOR_MEMORY', 'GUARD_COUNTER', 'SPEND_LEDGER', 'ABUSE_LOG']) env[k].latency = () => HOP
   return env
 }
 

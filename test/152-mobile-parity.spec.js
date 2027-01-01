@@ -322,7 +322,7 @@ test.describe('desktop parity on a phone', () => {
     await page.touchscreen.tap(sb.x + sb.width * 0.5, sb.y + sb.height / 2)
   })
 
-  test('the account panel and the two-worlds choice fit and take taps', async () => {
+  test('the profile panel and the Forget Me confirm fit and take taps', async () => {
     await page.evaluate(() => window.game.menu.close())
     await tapEl('#m-top .m-pause')
     await tapEl('#profile-open')
@@ -337,7 +337,7 @@ test.describe('desktop parity on a phone', () => {
       return { out, vw: innerWidth, vh: innerHeight }
     })
     for (const choice of [false, true]) {
-      if (choice) await page.evaluate(() => document.getElementById('profile-choice')?.classList.remove('hidden'))
+      if (choice) await page.evaluate(() => document.getElementById('profile-confirm')?.classList.remove('hidden'))
       const { out, vw } = await check()
       expect(out.length).toBeGreaterThan(0)
       for (const b of out) {
@@ -346,7 +346,7 @@ test.describe('desktop parity on a phone', () => {
         expect.soft(b.right, `${b.t} right`).toBeLessThanOrEqual(vw)
       }
     }
-    await page.evaluate(() => document.getElementById('profile-choice')?.classList.add('hidden'))
+    await page.evaluate(() => document.getElementById('profile-confirm')?.classList.add('hidden'))
     await page.evaluate(() => window.game.profile.close?.())
   })
   const keyHere = (x, y, z) => page.evaluate(([a, b, c]) => window.game.blockKey(window.noa.getBlock(a, b, c)), [x, y, z])

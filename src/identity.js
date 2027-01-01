@@ -1,4 +1,4 @@
-// A roster of named characters, so no consumer assumes one player. Names are local; account.js syncs them.
+// A roster of named characters, so no consumer assumes one player. Names are local to this browser.
 
 import { checkNickname, MAX_NAME_LENGTH } from './nickname.js'
 

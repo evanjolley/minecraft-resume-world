@@ -1,4 +1,4 @@
-import { requestVisitorId } from '../account/session.js'
+import { requestVisitorId } from '../session/session.js'
 import { handleGoal, GOAL_MODEL, GOAL_SCHEMA } from '../agent/goals.js'
 import { chat } from '../agent/models.js'
 import { guardConfig } from './config.js'

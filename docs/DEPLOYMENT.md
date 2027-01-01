@@ -17,7 +17,7 @@ all this needed, GitHub Pages would do and the question would be boring.
 
 The deciding factor was **multiplayer**. That is cancelled (the world is single
 player), and what the Cloudflare choice carries now is the Worker and its
-Durable Objects for AI Evan, the guard and accounts. `src/authority.js` still
+Durable Objects for AI Evan and the guard. `src/authority.js` still
 exists so a server can take over the deciding without any command changing.
 
 ## What multiplayer would have needed
@@ -77,12 +77,11 @@ binding in `wrangler.toml`, not a re-platform.
 Everything below exists and has been exercised. Nothing has been deployed, no
 Cloudflare account has been touched, and no DNS record has been created.
 
-- `wrangler.toml` — the Worker, pointed at `dist/`, with the `VISITOR`
-  Durable Object (one per signed-in visitor, SQLite) that holds passkeys,
-  nicknames and saved worlds. Multiplayer is cancelled, so the room object the
-  section above argues for was never built. The site uses two per-visitor
-  objects instead, `VisitorMemory` for AI Evan and `Visitor` for accounts.
-  See "Accounts and saved worlds" under Going live.
+- `wrangler.toml` — the Worker, pointed at `dist/`. Multiplayer is
+  cancelled, so the room object the section above argues for was never built.
+  The site uses one per-visitor object instead, `VisitorMemory` for AI Evan.
+  The `Visitor` class that held accounts is retired (`docs/CUT-FEATURES.md`
+  section 7).
 - `deploy/_headers` and `deploy/.assetsignore` — cache policy and an upload
   blocklist, copied into `dist/` by the deploy build.
 - `.github/workflows/deploy.yml` — a fast build-and-smoke job on every push to
@@ -463,29 +462,22 @@ thing that serves evanjolley.com, so it is Evan's to make, not an agent's.
 The alternative, if that trade is unattractive: leave the zone where it is and
 live on the `workers.dev` URL. Everything works; the address is just uglier.
 
-### Accounts and saved worlds
+### The guest session
 
-Nothing to create by hand. The first deploy creates the `Visitor` Durable
-Object class from the `[[migrations]]` block in `wrangler.toml`. One secret
-turns sessions on:
+Nothing to create by hand. One secret turns signed guest sessions on, which
+key AI Evan's memory and sign Turnstile tickets:
 
     openssl rand -base64 48 | npx wrangler@4 secret put SESSION_SECRET
 
-Without it the site still works. Every visitor is a local guest whose world is
-saved in their browser, and the sign-in button is hidden.
-
-Passkeys are bound to the domain they were made on, so sign-in should wait
-for the domain decision above. Until then set `LOGIN = "off"` under `[vars]`
-in `wrangler.toml`. Once the domain is final, set `PASSKEY_RP_ID` (for example
-`world.evanjolley.com`) and `PASSKEY_ORIGIN` (`https://world.evanjolley.com`)
-the same way. `docs/decisions.md` has the reasoning and the cost math.
+Without it the site still works. AI Evan keys memory by an id the browser
+mints, and the world is saved in the browser either way. Logins were cut on
+2026-12-31 (`docs/CUT-FEATURES.md` section 7).
 
 To try it locally, with no account and no resources created:
 
     npm run prompt:ci && mkdir -p dist
     npx wrangler@4 dev --port 8787 \
-      --var SESSION_SECRET:local-dev-secret-at-least-32-characters \
-      --var PASSKEY_RP_ID:localhost --var PASSKEY_ORIGIN:http://localhost:5173
+      --var SESSION_SECRET:local-dev-secret-at-least-32-characters
     WORLD_API_PROXY=http://localhost:8787 VITE_WORLD_API=1 npm run dev
 
 ### Turning on automatic deploys

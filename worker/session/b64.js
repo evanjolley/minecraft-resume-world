@@ -1,4 +1,4 @@
-// base64url for WebAuthn and tokens; Workers have no url-safe helper.
+// base64url for tokens; Workers have no url-safe helper.
 
 export function bytesToB64url(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)

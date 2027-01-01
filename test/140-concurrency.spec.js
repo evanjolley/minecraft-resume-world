@@ -1,15 +1,13 @@
 import { test, expect } from '@playwright/test'
 
 import { routeGuard } from '../worker/guard/router.js'
-import { routeAccount } from '../worker/account/routes.js'
+import { routeSession } from '../worker/session/routes.js'
 import { GuardCounter, SpendLedger, AbuseLog, rpc } from '../worker/guard/objects.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
 import { nestedLedger, ledgerClient, meteredUpstream } from '../worker/guard/meter.js'
 import { guardConfig } from '../worker/guard/config.js'
-import { Visitor } from '../worker/world/visitor.js'
 import { VisitorMemory } from '../worker/agent/visitorMemory.js'
-import { issueSession, getVisitor } from '../worker/account/session.js'
-import { bytesToB64url, b64urlToBytes, utf8 } from '../worker/account/b64.js'
+import { issueSession } from '../worker/session/session.js'
 import { namespace, outside, kvStorage } from './helpers/do-harness.js'
 
 /*
@@ -26,7 +24,7 @@ import { namespace, outside, kvStorage } from './helpers/do-harness.js'
  *   2. Double fire: two identical requests in one Promise.all, per path.
  *   3. Replay: the same request again after the first finished.
  *   4. Crash and retry: a write path killed partway, then run again, must
- *      converge (no leaked budget, no orphaned passkey, no doubled memory,
+ *      converge (no leaked budget, no doubled memory,
  *      the turn can be retried).
  */
 
@@ -34,14 +32,12 @@ const ORIGIN = 'https://world.example'
 const SECRET = 'test-secret-that-is-at-least-32-characters-long'
 const ADMIN = 'admin-token-that-is-at-least-32-characters'
 const GUEST = 'bQQQQQQQQQQQQQQQQQQQQQQQ'
-const ACCOUNT = 'v_AAAAAAAAAAAAAAAAAAAAAA'
 const GUEST_V = 'v_GGGGGGGGGGGGGGGGGGGGGG'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function makeEnv(extra = {}) {
   const env = { SESSION_SECRET: SECRET, AGENT_MOCK_MODEL: '1', ADMIN_TOKEN: ADMIN, ...extra }
   const envOf = () => env
-  env.VISITOR = namespace((st, e) => new Visitor(st, e), 'sql', envOf)
   env.VISITOR_MEMORY = namespace((st, e) => new VisitorMemory(st, e), 'sql', envOf)
   env.GUARD_COUNTER = namespace((st, e) => new GuardCounter(st, e), 'kv', envOf)
   env.SPEND_LEDGER = namespace((st, e) => new SpendLedger(st, e), 'kv', envOf)
@@ -70,7 +66,7 @@ async function read(res) {
   return { status: res.status, text, body }
 }
 const guard = async (env, path, opts, deps, ctx = makeCtx()) => read(await routeGuard(req(path, opts), env, ctx, deps))
-const account = async (env, path, opts) => read(await routeAccount(req(path, opts), env))
+const session = async (env, path, opts) => read(await routeSession(req(path, opts), env))
 const both = (f) => Promise.all([f(), f()])
 const statuses = (rs) => rs.map((r) => r.status).sort()
 
@@ -93,93 +89,19 @@ const memDb = (env, id) => env.VISITOR_MEMORY.storage(id).db
 const memRows = (env, id, q, ...b) => memDb(env, id).prepare(q).all(...b)
 const memCall = async (env, id, method, args = {}) =>
   (await env.VISITOR_MEMORY.get(id).fetch(`https://memory/${method}`, { method: 'POST', body: JSON.stringify(args) })).json()
-const visitorDb = (env, id) => env.VISITOR.storage(id).db
 const counterTotal = (env, prefix) => [...env.GUARD_COUNTER.slots.keys()].filter((k) => k.startsWith(prefix))
   .map((k) => env.GUARD_COUNTER.storage(k).dump().w ?? {})
   .map((w) => Math.max(0, ...Object.values(w).map((x) => x.c)))
   .reduce((a, b) => a + b, 0)
 
-/** One committed visit in a visitor's memory, ended `agoMs` ago. */
-async function seedVisit(env, id, { agoMs = 2 * 60 * 60 * 1000, said = 'I work at a bank and recruit engineers' } = {}) {
-  const now = Date.now() - agoMs
-  await memCall(env, id, 'commit', { now, visitId: null, incoming: [{ role: 'user', content: said }],
+/** One committed visit in a visitor's memory, ended two hours ago. */
+async function seedVisit(env, id) {
+  const now = Date.now() - 2 * 60 * 60 * 1000
+  await memCall(env, id, 'commit', { now, visitId: null, incoming: [{ role: 'user', content: 'I work at a bank and recruit engineers' }],
     appended: [{ role: 'assistant', content: [{ type: 'text', text: 'Nice to meet you.' }] }] })
 }
 
 test.beforeEach(() => resetLocalCounters())
-
-/* ---- a software passkey (same construction as test/60) ---- */
-
-function cbor(value) {
-  const out = []
-  const head = (major, n) => {
-    if (n < 24) out.push((major << 5) | n)
-    else if (n < 256) out.push((major << 5) | 24, n)
-    else out.push((major << 5) | 25, n >> 8, n & 255)
-  }
-  const enc = (v) => {
-    if (typeof v === 'number') return v >= 0 ? head(0, v) : head(1, -1 - v)
-    if (typeof v === 'string') { const b = utf8(v); head(3, b.length); out.push(...b); return }
-    if (v instanceof Uint8Array) { head(2, v.length); out.push(...v); return }
-    if (v instanceof Map) { head(5, v.size); for (const [k, x] of v) { enc(k); enc(x) } return }
-    throw new Error('cbor: unsupported')
-  }
-  enc(value)
-  return new Uint8Array(out)
-}
-const sha256 = async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b))
-const concat = (...parts) => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
-  let i = 0
-  for (const p of parts) { out.set(p, i); i += p.length }
-  return out
-}
-function rawToDer(raw) {
-  const int = (b) => {
-    let v = b
-    while (v.length > 1 && v[0] === 0 && !(v[1] & 0x80)) v = v.subarray(1)
-    if (v[0] & 0x80) v = concat(new Uint8Array([0]), v)
-    return concat(new Uint8Array([0x02, v.length]), v)
-  }
-  const body = concat(int(raw.subarray(0, 32)), int(raw.subarray(32)))
-  return concat(new Uint8Array([0x30, body.length]), body)
-}
-async function authenticator(rpId = 'world.example') {
-  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
-  const jwk = await crypto.subtle.exportKey('jwk', keys.publicKey)
-  const credId = crypto.getRandomValues(new Uint8Array(16))
-  let userHandle = null
-  const clientData = (type, challenge) => utf8(JSON.stringify({ type, challenge, origin: ORIGIN }))
-  const fc = (flags) => concat(new Uint8Array([flags]), new Uint8Array([0, 0, 0, 0]))
-  return {
-    async create(publicKey) {
-      userHandle = b64urlToBytes(publicKey.user.id)
-      const cose = new Map([[1, 2], [3, -7], [-1, 1], [-2, b64urlToBytes(jwk.x)], [-3, b64urlToBytes(jwk.y)]])
-      const authData = concat(await sha256(utf8(rpId)), fc(0x45), new Uint8Array(16),
-        new Uint8Array([0, credId.length]), credId, cbor(cose))
-      const att = cbor(new Map([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]))
-      return { id: bytesToB64url(credId), rawId: bytesToB64url(credId), type: 'public-key',
-        response: { clientDataJSON: bytesToB64url(clientData('webauthn.create', publicKey.challenge)), attestationObject: bytesToB64url(att) } }
-    },
-    async get(publicKey) {
-      const cd = clientData('webauthn.get', publicKey.challenge)
-      const authData = concat(await sha256(utf8(rpId)), fc(0x05))
-      const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.privateKey, concat(authData, await sha256(cd))))
-      return { id: bytesToB64url(credId), rawId: bytesToB64url(credId), type: 'public-key',
-        response: { clientDataJSON: bytesToB64url(cd), authenticatorData: bytesToB64url(authData),
-          signature: bytesToB64url(rawToDer(sig)), userHandle: bytesToB64url(userHandle) } }
-    },
-  }
-}
-
-/** A guest, a registration ceremony started, and the verify body ready to send. */
-async function startRegistration(env) {
-  const guest = (await account(env, '/api/session')).body
-  const opts = (await account(env, '/api/auth/passkey/register/options', { token: guest.token })).body
-  const auth = await authenticator()
-  const credential = await auth.create(opts.publicKey)
-  return { guest, auth, verify: { token: guest.token, body: { challengeToken: opts.challengeToken, credential, nickname: 'Casey' } } }
-}
 
 test.describe('the harness races like a Durable Object', () => {
   class Naive {
@@ -219,15 +141,16 @@ test.describe('the harness races like a Durable Object', () => {
 test.describe('double fire: two identical requests in the same millisecond', () => {
   test('POST /api/session as a stranger: two guests, no storage written', async () => {
     const env = makeEnv()
-    const [a, b] = await both(() => account(env, '/api/session'))
+    const [a, b] = await both(() => session(env, '/api/session'))
     expect([a.status, b.status]).toEqual([200, 200])
-    expect(env.VISITOR.slots.size).toBe(0)
+    expect(a.body.visitor).not.toBe(b.body.visitor)
+    expect(env.VISITOR_MEMORY.slots.size).toBe(0)
   })
 
   test('POST /api/session with a token: the same visitor both times', async () => {
     const env = makeEnv()
-    const token = await issueSession(env, GUEST_V, false)
-    const [a, b] = await both(() => account(env, '/api/session', { token }))
+    const token = await issueSession(env, GUEST_V)
+    const [a, b] = await both(() => session(env, '/api/session', { token }))
     expect(a.body.visitor).toBe(GUEST_V)
     expect(b.body.visitor).toBe(GUEST_V)
   })
@@ -300,91 +223,15 @@ test.describe('double fire: two identical requests in the same millisecond', () 
     expect((await ledger(env)).killed).toBe(true)
   })
 
-  test('passkey register/verify twice: one account, one passkey, one refusal', async () => {
-    const env = makeEnv()
-    const { guest, verify } = await startRegistration(env)
-    const rs = await both(() => account(env, '/api/auth/passkey/register/verify', verify))
-    expect(statuses(rs)).toEqual([200, 400])
-    const db = visitorDb(env, guest.visitor)
-    expect(db.prepare('SELECT COUNT(*) AS n FROM credentials').get().n).toBe(1)
-    expect(JSON.parse(db.prepare("SELECT v FROM kv WHERE k = 'profile'").get().v).nickname).toBe('Casey')
-  })
-
-  test('passkey login/verify with one assertion, twice: one session, one "already used"', async () => {
-    const env = makeEnv()
-    const { auth, verify } = await startRegistration(env)
-    await account(env, '/api/auth/passkey/register/verify', verify)
-    const opts = (await account(env, '/api/auth/passkey/login/options')).body
-    const credential = await auth.get(opts.publicKey)
-    const rs = await both(() => account(env, '/api/auth/passkey/login/verify', { body: { challengeToken: opts.challengeToken, credential } }))
-    expect(statuses(rs)).toEqual([200, 401])
-  })
-
-  test('logout twice with one account token: both answer with a fresh guest; the token is dead', async () => {
-    const env = makeEnv()
-    const token = await issueSession(env, ACCOUNT, true)
-    const rs = await both(() => account(env, '/api/session/logout', { token }))
-    expect(statuses(rs)).toEqual([200, 200])
-    expect(rs[0].body.visitor).not.toBe(rs[1].body.visitor)
-    expect(await getVisitor(req('/x', { token }), env)).toBeNull()
-  })
-
   test('Forget me twice: everything gone, and nothing comes back', async () => {
     const env = makeEnv()
-    const token = await issueSession(env, ACCOUNT, true)
-    await memCall(env, ACCOUNT, 'remember', { kind: 'about', text: 'Plays the cello' })
-    await seedVisit(env, ACCOUNT)
-    const rs = await both(() => account(env, '/api/account/forget', { token }))
-    expect(rs.some((r) => r.status === 200)).toBe(true)
-    for (const r of rs) expect([200, 401]).toContain(r.status)
-    expect(memRows(env, ACCOUNT, 'SELECT * FROM facts')).toEqual([])
-    expect(memRows(env, ACCOUNT, 'SELECT * FROM visits')).toEqual([])
-  })
-
-  test('adopt guest memory twice: the visit, the visit count and the facts land once', async () => {
-    const env = makeEnv()
-    await seedVisit(env, GUEST_V, { said: 'Hello from the guest' })
+    const token = await issueSession(env, GUEST_V)
     await memCall(env, GUEST_V, 'remember', { kind: 'about', text: 'Plays the cello' })
-    const accountToken = await issueSession(env, ACCOUNT, true)
-    const guestToken = await issueSession(env, GUEST_V, false)
-    /* The import is slow on the wire, so both requests export the guest
-     * before either deletes it: the double click that actually happens. */
-    env.VISITOR_MEMORY.latency = (id, url) => (url.endsWith('/import') ? 15 : 0)
-    const rs = await both(() => account(env, '/api/account/memory/adopt', { token: accountToken, body: { guestToken } }))
+    await seedVisit(env, GUEST_V)
+    const rs = await both(() => session(env, '/api/forget', { token }))
     expect(statuses(rs)).toEqual([200, 200])
-    expect(memRows(env, ACCOUNT, 'SELECT * FROM visits').length).toBe(1)
-    expect(memRows(env, ACCOUNT, "SELECT v FROM meta WHERE k = 'visits'")).toEqual([{ v: '1' }])
-    expect(memRows(env, ACCOUNT, 'SELECT text FROM facts')).toEqual([{ text: 'Plays the cello' }])
+    expect(memRows(env, GUEST_V, 'SELECT * FROM facts')).toEqual([])
     expect(memRows(env, GUEST_V, 'SELECT * FROM visits')).toEqual([])
-  })
-
-  test('PUT /api/profile twice: one nickname', async () => {
-    const env = makeEnv()
-    const token = await issueSession(env, ACCOUNT, true)
-    const rs = await both(() => account(env, '/api/profile', { method: 'PUT', token, body: { nickname: 'Casey' } }))
-    expect(statuses(rs)).toEqual([200, 200])
-    expect((await account(env, '/api/profile', { method: 'GET', token })).body.nickname).toBe('Casey')
-  })
-
-  const SAVE = (edits = [[1, 136, 2, 'stone', 'air']]) => ({
-    v: 1, updatedAt: 1767225600000,
-    state: { dimension: 'overworld', position: [1.5, 137, 2.5], gamemode: 'adventure', time: 6000,
-      inventory: { slots: [{ key: 'dirt', count: 3 }, null], armor: [], offhand: [], selected: 0 } },
-    worlds: { overworld: { gen: 'g1-abc', edits } },
-  })
-
-  test('PUT /api/world twice with one baseRev: one revision; the duplicate is answered ok, not 409', async () => {
-    const env = makeEnv()
-    const token = await issueSession(env, ACCOUNT, true)
-    const put = () => account(env, '/api/world', { method: 'PUT', token, body: { baseRev: 0, save: SAVE() } })
-    const rs = await both(put)
-    expect(statuses(rs)).toEqual([200, 200])
-    expect(rs.map((r) => r.body.rev)).toEqual([1, 1])
-    expect((await account(env, '/api/world', { method: 'GET', token })).body.rev).toBe(1)
-    // A replay later is still the same revision; a DIFFERENT save on the old base is a conflict.
-    expect((await put()).body).toMatchObject({ ok: true, rev: 1 })
-    const other = await account(env, '/api/world', { method: 'PUT', token, body: { baseRev: 0, save: SAVE([[9, 9, 9, 'dirt', 'air']]) } })
-    expect(other.status).toBe(409)
   })
 
   test('memory remember, the same fact twice: one fact', async () => {
@@ -462,13 +309,6 @@ test.describe('replay after the first one finished', () => {
     expect((await guard(env, '/api/evan', { body }, { inner: m.inner, now: Date.now() + 2000 })).status).toBe(200)
     expect(m.calls.length).toBe(2)
     expect((await ledger(env)).openReservations).toBe(0)
-  })
-
-  test('a replayed passkey registration is refused even though the first landed', async () => {
-    const env = makeEnv()
-    const { verify } = await startRegistration(env)
-    expect((await account(env, '/api/auth/passkey/register/verify', verify)).status).toBe(200)
-    expect((await account(env, '/api/auth/passkey/register/verify', verify)).status).toBe(400)
   })
 })
 
@@ -620,58 +460,15 @@ test.describe('crash halfway, then retry: every multi-step write converges', () 
     expect(out.today.limit).toBe(1)
   })
 
-  test('passkey registration crashes after the challenge is spent: the same ceremony retried succeeds, one passkey', async () => {
+  test('Forget me crashes in the memory wipe: the retry with the same session finishes the job', async () => {
     const env = makeEnv()
-    const { guest, verify } = await startRegistration(env)
-    env.VISITOR.faults.arm((op) => /INSERT INTO credentials/.test(op.query), 'store passkey')
-    expect((await account(env, '/api/auth/passkey/register/verify', verify)).status).toBe(500)
-    const retry = await account(env, '/api/auth/passkey/register/verify', verify)
+    const token = await issueSession(env, GUEST_V)
+    await memCall(env, GUEST_V, 'remember', { kind: 'about', text: 'Plays the cello' })
+    env.VISITOR_MEMORY.faults.arm((op) => /DELETE FROM visits/.test(op.query), 'memory forget')
+    expect((await session(env, '/api/forget', { token })).status).toBe(500)
+    const retry = await session(env, '/api/forget', { token })
     expect(retry.status).toBe(200)
-    expect(retry.body.account).toBe(true)
-    expect(visitorDb(env, guest.visitor).prepare('SELECT COUNT(*) AS n FROM credentials').get().n).toBe(1)
-  })
-
-  for (const [where, arm] of [
-    ['in the memory wipe', (env) => env.VISITOR_MEMORY.faults.arm((op) => /DELETE FROM visits/.test(op.query), 'memory forget')],
-    ['in the account wipe', (env) => env.VISITOR.faults.arm((op) => /DELETE FROM credentials/.test(op.query), 'account forget')],
-  ]) {
-    test(`Forget me crashes ${where}: the retry with the same session finishes the job`, async () => {
-      const env = makeEnv()
-      const { guest, verify } = await startRegistration(env)
-      const token = (await account(env, '/api/auth/passkey/register/verify', verify)).body.token
-      await memCall(env, guest.visitor, 'remember', { kind: 'about', text: 'Plays the cello' })
-      arm(env)
-      expect((await account(env, '/api/account/forget', { token })).status).toBe(500)
-      const retry = await account(env, '/api/account/forget', { token })
-      expect(retry.status).toBe(200)
-      expect(memRows(env, guest.visitor, 'SELECT * FROM facts')).toEqual([])
-      expect(visitorDb(env, guest.visitor).prepare('SELECT COUNT(*) AS n FROM credentials').get().n).toBe(0)
-      expect(await getVisitor(req('/x', { token }), env)).toBeNull()
-    })
-  }
-
-  test('adopt crashes after the import, before the guest copy is deleted: the retry does not import twice', async () => {
-    const env = makeEnv()
-    await seedVisit(env, GUEST_V, { said: 'Hello from the guest' })
-    const accountToken = await issueSession(env, ACCOUNT, true)
-    const guestToken = await issueSession(env, GUEST_V, false)
-    env.VISITOR_MEMORY.faults.arm((op) => /DELETE FROM meta/.test(op.query), 'guest forget')
-    expect((await account(env, '/api/account/memory/adopt', { token: accountToken, body: { guestToken } })).status).toBe(500)
-    expect((await account(env, '/api/account/memory/adopt', { token: accountToken, body: { guestToken } })).status).toBe(200)
-    expect(memRows(env, ACCOUNT, 'SELECT * FROM visits').length).toBe(1)
-    expect(memRows(env, ACCOUNT, "SELECT v FROM meta WHERE k = 'visits'")).toEqual([{ v: '1' }])
-    expect(memRows(env, GUEST_V, 'SELECT * FROM visits')).toEqual([])
-  })
-
-  test('a world save crashes after the world rows, before the revision: rolled back, the retry is rev 1', async () => {
-    const env = makeEnv()
-    const token = await issueSession(env, ACCOUNT, true)
-    const save = { v: 1, updatedAt: 1, state: null, worlds: { overworld: { gen: 'g1', edits: [[1, 2, 3, 'stone', 'air']] }, nether: { gen: 'n1', edits: [] } } }
-    env.VISITOR.faults.arm((op) => /INSERT INTO kv/.test(op.query) && op.bindings[0] === 'save', 'save meta')
-    expect((await account(env, '/api/world', { method: 'PUT', token, body: { baseRev: 0, save } })).status).toBe(500)
-    expect(visitorDb(env, ACCOUNT).prepare('SELECT COUNT(*) AS n FROM worlds').get().n).toBe(0)
-    const retry = await account(env, '/api/world', { method: 'PUT', token, body: { baseRev: 0, save } })
-    expect(retry.body).toMatchObject({ ok: true, rev: 1 })
+    expect(memRows(env, GUEST_V, 'SELECT * FROM facts')).toEqual([])
   })
 
   test('the summariser crashes while applying: rolled back, the next alarm summarises once', async () => {

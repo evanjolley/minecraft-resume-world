@@ -117,10 +117,10 @@ export class MemoryStore {
    *           { ok:true, visitId:number, history:Array, incoming:Array,
    *             memoryBlock:string, observed:Array, newVisit:boolean }}
    */
-  begin({ now, delta, account = false }) {
+  begin({ now, delta }) {
     const L = this.L
     // Standing first, before the lease: a visitor he left is refused without a model call or a transcript write.
-    const standing = this.standing({ now, account, attempt: true })
+    const standing = this.standing({ now, attempt: true })
     if (standing.state === STANDING.left) {
       return { ok: false, status: 403, left: true, refuse: null }
     }
@@ -215,7 +215,7 @@ export class MemoryStore {
     return block
   }
 
-  commit({ now, visitId, incoming = [], appended = [], usage = null, observed = [], conduct = null, account = false }) {
+  commit({ now, visitId, incoming = [], appended = [], usage = null, observed = [], conduct = null }) {
     let id = visitId
     if (!id) {
       this.sql.run('INSERT INTO visits (started_at, last_at, turns) VALUES (?, ?, 0)', now, now)
@@ -234,7 +234,7 @@ export class MemoryStore {
     this.sql.run('UPDATE visits SET last_at = ?, turns = turns + ? WHERE id = ?', now, typed ? 1 : 0, id)
     if (usage) this.bookUsage(now, usage)
     for (const o of observed) this.observe(o)
-    if (conduct) this.setStanding({ now, ...conduct, account })
+    if (conduct) this.setStanding({ now, ...conduct })
     else if (typed) this.keepWarning(now)
     this.set('last_seen', now)
     if (typed) this.set('last_said_at', now)
@@ -321,118 +321,39 @@ export class MemoryStore {
     for (const t of ['meta', 'facts', 'visits', 'messages', 'usage']) this.sql.run(`DELETE FROM ${t}`)
   }
 
-  // Export/import for the two-worlds choice (docs/ACCOUNTS.md), called only by worker/account/adopt.js. A merge: facts deduped,
-  // visits appended, usage summed (no budget reset), standing takes the stricter, frozen memory block dropped.
-  exportAll() {
-    return {
-      v: 1,
-      meta: this.sql.all('SELECT k, v FROM meta'),
-      facts: this.sql.all('SELECT kind, text, created_at, updated_at FROM facts ORDER BY id'),
-      visits: this.sql.all('SELECT id, started_at, last_at, turns, title, summary, consolidated FROM visits ORDER BY id'),
-      messages: this.sql.all('SELECT visit_id, role, content, at FROM messages ORDER BY id'),
-      usage: this.sql.all('SELECT day, input, output, cache_read, calls FROM usage'),
-      standing: this.standingRow(),
-    }
-  }
-
-  importAll(dump, now = Date.now(), from = null) {
-    if (!dump || dump.v !== 1) return { ok: false }
-    // Idempotent per source (test/140-concurrency): a dump no newer than the stored marker imports nothing.
-    const srcLast = Number((dump.meta ?? []).find((r) => r.k === 'last_seen')?.v ?? 0)
-      || Math.max(0, ...(dump.visits ?? []).map((v) => Number(v.last_at) || 0))
-    const marker = from ? `imported:${String(from).slice(0, 64)}` : null
-    if (marker && Number(this.get(marker) ?? -1) >= srcLast) {
-      return { ok: true, visits: 0, facts: 0, replay: true }
-    }
-    if (marker) this.set(marker, srcLast)
-    const meta = new Map((dump.meta ?? []).map((r) => [r.k, r.v]))
-    const have = new Set(this.facts().map((f) => f.text.toLowerCase()))
-    for (const f of dump.facts ?? []) {
-      if (!FACT_KINDS.has(f.kind) || have.has(String(f.text).toLowerCase())) continue
-      have.add(String(f.text).toLowerCase())
-      this.sql.run('INSERT INTO facts (kind, text, created_at, updated_at) VALUES (?, ?, ?, ?)', f.kind, String(f.text), f.created_at ?? now, f.updated_at ?? now)
-    }
-    let visits = 0
-    for (const v of dump.visits ?? []) {
-      this.sql.run('INSERT INTO visits (started_at, last_at, turns, title, summary, consolidated) VALUES (?, ?, ?, ?, ?, ?)',
-        v.started_at, v.last_at, v.turns ?? 0, v.title ?? null, v.summary ?? null, v.consolidated ? 1 : 0)
-      const id = this.sql.all('SELECT MAX(id) AS id FROM visits')[0].id
-      for (const m of (dump.messages ?? []).filter((x) => x.visit_id === v.id)) {
-        this.sql.run('INSERT INTO messages (visit_id, role, content, at) VALUES (?, ?, ?, ?)', id, m.role, m.content, m.at)
-      }
-      visits++
-    }
-    for (const u of dump.usage ?? []) {
-      this.sql.run(`INSERT INTO usage (day, input, output, cache_read, calls) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(day) DO UPDATE SET input = input + excluded.input, output = output + excluded.output,
-        cache_read = cache_read + excluded.cache_read, calls = calls + excluded.calls`,
-      u.day, u.input ?? 0, u.output ?? 0, u.cache_read ?? 0, u.calls ?? 0)
-    }
-    const theirs = dump.standing
-    if (theirs && (theirs.state === STANDING.warned || theirs.state === STANDING.left)) {
-      const mine = this.standingRow()
-      const rank = { [STANDING.warned]: 1, [STANDING.left]: 2 }
-      if (!mine || rank[theirs.state] > (rank[mine.state] ?? 0)
-        || (theirs.state === mine.state && (theirs.until > mine.until || theirs.account))) {
-        this.sql.run(`INSERT INTO standing (id, state, at, until, account, kind) VALUES (1, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET state = excluded.state, at = excluded.at, until = excluded.until,
-          account = MAX(account, excluded.account), kind = excluded.kind`,
-        theirs.state, theirs.at, theirs.until, theirs.account ? 1 : 0, theirs.kind ?? null)
-      }
-    }
-    const seen = new Set([...this.getJson('chapters_seen', []), ...(() => { try { return JSON.parse(meta.get('chapters_seen') ?? '[]') } catch { return [] } })()])
-    this.set('chapters_seen', JSON.stringify(CHAPTER_IDS.filter((c) => seen.has(c))))
-    this.set('visits', Number(this.get('visits') ?? 0) + Number(meta.get('visits') ?? 0))
-    const first = [this.get('first_seen'), meta.get('first_seen')].filter(Boolean).map(Number)
-    if (first.length) this.set('first_seen', Math.min(...first))
-    const last = [this.get('last_seen'), meta.get('last_seen')].filter(Boolean).map(Number)
-    if (last.length) this.set('last_seen', Math.max(...last))
-    if (!this.get('name') && meta.get('name')) this.set('name', meta.get('name'))
-    this.set('block_text', null)
-    this.set('block_visit', null)
-    return { ok: true, visits, facts: (dump.facts ?? []).length }
-  }
-
   standingRow() {
-    return this.sql.all('SELECT state, at, until, account, kind FROM standing WHERE id = 1')[0] ?? null
+    return this.sql.all('SELECT state, at, until, kind FROM standing WHERE id = 1')[0] ?? null
   }
 
   /**
-   * Where this visitor stands with Evan. A row written while signed in is permanent, and so is a guest row once that guest
-   * signs in. Otherwise it times out at `until`; an `attempt` while he is gone extends it by a visit gap.
+   * Where this visitor stands with Evan. It times out at `until`; an `attempt` while he is gone extends it by a visit gap.
    * @param {object} a
    * @param {number} a.now
-   * @param {boolean} [a.account]  is the visitor signed in on THIS request
    * @param {boolean} [a.attempt]  is this a message to him (moves the window)
-   * @returns {{ state:'none'|'warned'|'left', permanent:boolean }}
+   * @returns {{ state:'none'|'warned'|'left' }}
    */
-  standing({ now, account = false, attempt = false }) {
+  standing({ now, attempt = false }) {
     const row = this.standingRow()
-    if (!row) return { state: STANDING.none, permanent: false }
-    const permanent = row.state === STANDING.left && (row.account === 1 || account)
-    if (permanent) {
-      if (!row.account) this.sql.run('UPDATE standing SET account = 1 WHERE id = 1')
-      return { state: STANDING.left, permanent: true }
-    }
+    if (!row) return { state: STANDING.none }
     if (row.until <= now) {
       this.sql.run('DELETE FROM standing')
-      return { state: STANDING.none, permanent: false }
+      return { state: STANDING.none }
     }
     if (attempt && row.state === STANDING.left) {
       this.sql.run('UPDATE standing SET until = ? WHERE id = 1', now + this.L.visitGapMs)
     }
-    return { state: row.state, permanent: false }
+    return { state: row.state }
   }
 
-  // Never goes backwards; only time can, and only for a guest.
-  setStanding({ now, state, kind = null, account = false }) {
+  // Never goes backwards; only time can.
+  setStanding({ now, state, kind = null }) {
     if (state !== STANDING.warned && state !== STANDING.left) return
     const cur = this.standingRow()
     if (cur?.state === STANDING.left) return
-    this.sql.run(`INSERT INTO standing (id, state, at, until, account, kind) VALUES (1, ?, ?, ?, ?, ?)
+    this.sql.run(`INSERT INTO standing (id, state, at, until, kind) VALUES (1, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET state = excluded.state, at = excluded.at, until = excluded.until,
-      account = excluded.account, kind = excluded.kind`,
-    state, now, now + this.L.visitGapMs, account ? 1 : 0, kind ? String(kind).slice(0, 20) : null)
+      kind = excluded.kind`,
+    state, now, now + this.L.visitGapMs, kind ? String(kind).slice(0, 20) : null)
   }
 
   // A warning lasts for the visit it was given in.
@@ -499,13 +420,11 @@ export class MemoryStore {
     return Math.max(now + 1000, Math.min(...times))
   }
 
-  // Delete a visitor past retention; true means the DO can drop its storage. A signed-in visitor Evan left keeps one standing row.
+  // Delete a visitor past retention; true means the DO can drop its storage.
   expire(now) {
     const lastSeen = Number(this.get('last_seen') ?? 0)
     if (lastSeen && now - lastSeen > this.L.retentionMs) {
       this.forget()
-      const row = this.standingRow()
-      if (row?.state === STANDING.left && row.account === 1) return false
       this.sql.run('DELETE FROM standing')
       return true
     }

@@ -1,6 +1,6 @@
 // workerd treats every named export of the main module as an entrypoint, so export only the handler and DO classes.
 import { routeGuard } from './guard/router.js'
-import { routeAccount } from './account/routes.js'
+import { routeSession } from './session/routes.js'
 import { prune } from './store/messages.js'
 import { routeDev } from './dev/vanilla.js'
 
@@ -15,8 +15,8 @@ export default {
     // The guard first: every path that can spend money is behind it.
     const guarded = await routeGuard(request, env, ctx)
     if (guarded) return guarded
-    const account = await routeAccount(request, env)
-    if (account) return account
+    const session = await routeSession(request, env)
+    if (session) return session
     if (env.ASSETS) return env.ASSETS.fetch(request)
     return new Response('Not found', { status: 404 })
   },

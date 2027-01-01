@@ -7,7 +7,7 @@ import { mockSummariser } from './mock.js'
 import { meteredUpstream, ledgerClient } from '../guard/meter.js'
 import { guardConfig } from '../guard/config.js'
 
-const METHODS = new Set(['begin', 'commit', 'release', 'remember', 'forget', 'snapshot', 'render', 'standing', 'export', 'import'])
+const METHODS = new Set(['begin', 'commit', 'release', 'remember', 'forget', 'snapshot', 'render', 'standing'])
 
 // The visit summariser runs from the alarm through the same meter as chat, so the ledger sees every dollar.
 export function meteredSummariser(env, ctx) {
@@ -42,10 +42,8 @@ export class VisitorMemory {
     else if (method === 'forget') out = this.atomic(() => this.store.forget())
     // Keeps a failed turn's line so the next failure says something else.
     else if (method === 'release') out = this.atomic(() => this.store.release({ errorLine: typeof args.errorLine === 'string' ? args.errorLine.slice(0, 200) : null, now }))
-    else if (method === 'export') out = this.store.exportAll()
-    else if (method === 'import') out = this.atomic(() => this.store.importAll(args.dump, now, args.from))
     else out = this.atomic(() => this.store[method]({ now, ...args }))
-    if (method === 'commit' || method === 'forget' || method === 'import') await this.schedule(now)
+    if (method === 'commit' || method === 'forget') await this.schedule(now)
     return Response.json(out ?? null)
   }
 
@@ -84,7 +82,5 @@ export function memoryClient(stub) {
     forget: call('forget'),
     snapshot: call('snapshot'),
     standing: call('standing'),
-    export: call('export'),
-    import: call('import'),
   }
 }

@@ -1,4 +1,4 @@
-import { requestVisitorId } from '../account/session.js'
+import { requestVisitorId } from '../session/session.js'
 import { guardConfig } from './config.js'
 import { clientIp, ipRange } from './ip.js'
 import { enforce } from './limits.js'

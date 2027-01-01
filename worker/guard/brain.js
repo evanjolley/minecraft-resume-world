@@ -97,7 +97,7 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
   const startedAt = Date.now()
   const { status, reply: raw, usage } = await runTurnCore({
     env, channel, delta: turn.delta, memory: turn.memory, clientTools: turn.clientTools, now: turn.now,
-    account: turn.account, worldContext: turn.worldContext, upstream, system,
+    worldContext: turn.worldContext, upstream, system,
     chunks: deps.chunks ?? PROMPT.CHUNKS ?? [],
     gate: loggingGate(filter, env, ctx, state, { channel, ...meta }),
     onText, trace,
@@ -148,7 +148,7 @@ function record({ env, ctx, channel, meta, turn, conversationId, trace, status, 
     const text = blocks.map((b) => (b.type === 'text' ? b.text
       : b.type === 'tool_use' ? `[${b.name} ${JSON.stringify(b.input ?? {})}]` : '')).filter(Boolean).join('\n')
     const who = channel === 'api' ? (meta.principal?.startsWith('key:') ? `api-${meta.principal}` : 'api-anon')
-      : turn.account ? 'account' : 'guest'
+      : 'guest'
     recordExchange(env, ctx, {
       at, channel, who, visitorId: turn.visitorId,
       conversation: conversationId, visit: conversationId ? null : trace.visitId ?? null,

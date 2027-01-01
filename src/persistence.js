@@ -10,11 +10,10 @@ const SAVE_VERSION = 1
 const DB_NAME = 'world'
 const STORE = 'saves'
 const SLOT = 'local'
-// Matches worker/world/save.js. Past this, new edits are refused rather than the sync failing.
+// Past this, new edits are refused rather than the save growing without bound.
 const MAX_EDITS_PER_WORLD = 40_000
 const CHUNK = 32
 const LOCAL_SAVE_MS = 4_000
-const SYNC_MS = 30_000
 
 function persistenceEnabled(storage = globalThis.localStorage) {
   try {
@@ -47,7 +46,7 @@ async function idb(mode, fn) {
   } finally { db.close() }
 }
 
-/** @returns {Promise<null | { save, syncedRev, dirty, owner }>} */
+/** @returns {Promise<null | { save }>} Older records also carry syncedRev, dirty and owner from the account sync. */
 async function readLocal() {
   try { return (await idb('readonly', (s) => s.get(SLOT))) ?? null } catch { return null }
 }
@@ -65,49 +64,14 @@ function fnv(str) {
   return (h >>> 0).toString(36)
 }
 
-// Union of edits (`preferred` wins a clash); state from whichever was saved last.
-function mergeSaves(preferred, other) {
-  if (!other) return preferred
-  if (!preferred) return other
-  const worlds = {}
-  for (const dim of new Set([...Object.keys(other.worlds ?? {}), ...Object.keys(preferred.worlds ?? {})])) {
-    const a = preferred.worlds?.[dim]
-    const b = other.worlds?.[dim]
-    const byPos = new Map()
-    for (const e of b?.edits ?? []) byPos.set(`${e[0]},${e[1]},${e[2]}`, e)
-    for (const e of a?.edits ?? []) byPos.set(`${e[0]},${e[1]},${e[2]}`, e)
-    const tiles = a?.tiles ?? b?.tiles
-    worlds[dim] = { gen: a?.gen ?? b?.gen ?? '', edits: [...byPos.values()].slice(0, MAX_EDITS_PER_WORLD), ...(tiles ? { tiles } : {}) }
-  }
-  const newer = (preferred.updatedAt ?? 0) >= (other.updatedAt ?? 0) ? preferred : other
-  return { v: SAVE_VERSION, updatedAt: Math.max(preferred.updatedAt ?? 0, other.updatedAt ?? 0),
-    state: newer.state ?? null, worlds }
-}
-
 /**
- * Called by main.js before the Engine exists. Signed-in visitors also ask the server, with a timeout,
- * and take the newer save.
+ * Called by main.js before the Engine exists. The save is this browser's IndexedDB copy only.
  *
  * @returns {Promise<null | { record, save }>}
  */
-export async function loadSave(account, { timeoutMs = 2500 } = {}) {
+export async function loadSave() {
   if (!persistenceEnabled()) return null
-  let record = await readLocal()
-  // A signed-in visitor ignores another visitor's local save. Guests keep theirs.
-  if (record && account.state.account && record.owner && record.owner !== account.state.visitor) {
-    record = null
-  }
-  if (account.enabled && account.state.account) {
-    const remote = await Promise.race([
-      account.call('/api/world', { method: 'GET' }).catch(() => null),
-      new Promise((r) => setTimeout(() => r(null), timeoutMs)),
-    ])
-    if (remote?.ok && remote.data?.save && remote.data.rev > (record?.syncedRev ?? 0)) {
-      const save = record?.dirty ? mergeSaves(record.save, remote.data.save) : remote.data.save
-      record = { save, syncedRev: remote.data.rev, dirty: !!record?.dirty, owner: account.state.visitor }
-      await writeLocal(record)
-    }
-  }
+  const record = await readLocal()
   return record?.save?.v === SAVE_VERSION ? { record, save: record.save } : null
 }
 
@@ -120,9 +84,8 @@ export async function loadSave(account, { timeoutMs = 2500 } = {}) {
  * @param {Function} deps.getVoxelID               the generator
  * @param {() => string} deps.currentDimension     which world getVoxelID answers for
  * @param {{record, save} | null} deps.loaded      what loadSave returned
- * @param {object} deps.account                    src/account.js
  */
-export function installPersistence(noa, { ids, getVoxelID, currentDimension, loaded, account }) {
+export function installPersistence(noa, { ids, getVoxelID, currentDimension, loaded }) {
   const enabled = persistenceEnabled()
   const keyOf = new Map(Object.entries(ids).map(([k, id]) => [id, k]))
   keyOf.set(0, 'air')
@@ -133,9 +96,8 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
   const gens = new Map()
   // Kept for worlds not visited this session so a resave does not blank them.
   const savedGens = new Map(Object.entries(loaded?.save?.worlds ?? {}).map(([d, w]) => [d, w.gen]))
-  let record = loaded?.record ?? { save: null, syncedRev: 0, dirty: false, owner: null }
+  let record = loaded?.record ?? { save: null }
   let dirty = false
-  let changedSinceSync = !!record.dirty
   let dropped = 0
   let lastSnapshot = loaded?.save?.state ?? null
 
@@ -211,7 +173,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
         if (was !== undefined) {
           put(dim, x, y, z, id, was)
           dirty = true
-          changedSinceSync = true
         }
       }
       return out
@@ -239,7 +200,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
         chests?.forget([e.x, e.y, e.z])
         dropped++
         dirty = true
-        changedSinceSync = true
         continue
       }
       data.set(i, j, k, e.to)
@@ -372,46 +332,13 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     }
     saving = (async () => {
       lastPrint = print ?? fingerprint()
-      record = { save: buildSave(), syncedRev: record.syncedRev ?? 0, dirty: changedSinceSync || dirty,
-        owner: account?.state.visitor ?? record.owner ?? null }
-      changedSinceSync = record.dirty
+      record = { save: buildSave() }
       dirty = false
       const ok = await writeLocal(record)
       if (!ok) lastPrint = null
       return ok
     })()
     try { return await saving } finally { saving = null }
-  }
-
-  /** Push to the server, merging on a conflict. Single-flight so concurrent syncs share one baseRev. */
-  let syncing = null
-  function sync(opts) {
-    // A pagehide keepalive push cannot wait; the server accepts a replayed PUT.
-    if (opts?.keepalive) return syncOnce(opts)
-    if (syncing) return syncing
-    syncing = syncOnce(opts).finally(() => { syncing = null })
-    return syncing
-  }
-  async function syncOnce({ keepalive = false } = {}) {
-    if (!enabled || !recording || !account?.enabled || !account.state.account) return { ok: false, skipped: true }
-    if (!changedSinceSync && record.syncedRev) return { ok: true, skipped: true }
-    const save = buildSave()
-    const send = (baseRev, s) => account.call('/api/world', { method: 'PUT', body: { baseRev, save: s }, keepalive })
-    try {
-      let res = await send(record.syncedRev ?? 0, save)
-      let final = save
-      if (res.status === 409 && res.data) {
-        final = mergeSaves(save, res.data.save)
-        res = await send(res.data.rev, final)
-      }
-      if (!res.ok) return { ok: false, status: res.status }
-      changedSinceSync = false
-      record = { save: final, syncedRev: res.data.rev, dirty: false, owner: account.state.visitor }
-      await writeLocal(record)
-      return { ok: true, rev: res.data.rev }
-    } catch (e) {
-      return { ok: false, error: e?.message }
-    }
   }
 
   /**
@@ -476,11 +403,10 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       }
     }
 
-    inventory.onChange?.(() => { dirty = true; changedSinceSync = true })
+    inventory.onChange?.(() => { dirty = true })
     if (enabled) {
       setInterval(() => { saveLocal({ ifChanged: true }) }, LOCAL_SAVE_MS)
-      setInterval(() => { sync() }, SYNC_MS)
-      const flush = () => { saveLocal(); sync({ keepalive: true }) }
+      const flush = () => { saveLocal() }
       document.addEventListener('visibilitychange', () => { if (document.hidden) flush() })
       addEventListener('pagehide', flush)
     }
@@ -492,14 +418,13 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     overlayChunk,
     attach,
     saveLocal,
-    sync,
     buildSave,
     generationId,
     get positionTrusted() { return positionTrusted },
     get dropped() { return dropped },
     editCount(dim = currentDimension()) { return edits.get(dim)?.size ?? 0 },
     tiles: () => collectTiles(currentDimension()),
-    /** Stop recording and saving, so a pagehide after sign-out does not rewrite the wiped save. */
+    /** Stop recording and saving, so a pagehide after Forget Me does not rewrite the wiped save. */
     pause() { recording = false },
     resume() { recording = enabled },
     get record() { return record },

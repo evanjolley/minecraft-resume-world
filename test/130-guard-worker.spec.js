@@ -9,7 +9,7 @@ import { classifyInput } from '../worker/guard/injection.js'
 import { costOf, estimateUsd } from '../worker/guard/prices.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
 import { sha256Hex } from '../worker/guard/http.js'
-import { sign } from '../worker/account/token.js'
+import { sign } from '../worker/session/token.js'
 import { mapStorage, guardBindings, unlimitedMemory } from './helpers/do-harness.js'
 
 /*
@@ -346,9 +346,9 @@ test.describe('bot protection: Turnstile-earned tickets', () => {
     expect(r.status).toBe(401)
   })
 
-  test('an account session token cannot be used as a ticket', async () => {
+  test('a session token cannot be used as a ticket', async () => {
     const env = makeEnv({ TURNSTILE_SECRET: TEST_TURNSTILE_SECRET })
-    const session = await sign({ v: VISITOR, a: 0 }, SECRET, { purpose: 'session', ttlMs: 60000 })
+    const session = await sign({ v: VISITOR }, SECRET, { purpose: 'session', ttlMs: 60000 })
     const r = await say(env, { inner: fakeModel().inner, memory: unlimitedMemory() }, 'hi', { headers: { 'x-evan-ticket': session } })
     expect(r.status).toBe(401)
   })
