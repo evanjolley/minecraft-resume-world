@@ -2,7 +2,7 @@
 // waiting when they fall behind. Runs in the browser on the live voxels; no baked navmesh to regenerate when plots move.
 
 // Search lives in evanMind/nav.js. The tour keeps conservative rules (walk, hop one, drop three, no water, no jumps) so a visitor can follow.
-import { findRoute, standable } from './evanMind/nav.js'
+import { findRoute, findRouteAsync, standable } from './evanMind/nav.js'
 import { PLACE_CHAPTER } from './evanToolDefs.js'
 
 export { standable }
@@ -16,6 +16,12 @@ export { standable }
 export function findPath({ from, to, solidAt, fluidAt = () => false, radius = 1.5, maxNodes = 120_000 }) {
   const route = findRoute({ from, to, solidAt, fluidAt, radius, maxNodes, swim: false, gaps: false })
   return route && route.map((n) => [n.x, n.y, n.z])
+}
+
+// findPath without blocking the page: the search yields every few ms (a hopeless one used to hold the main thread about 1 s).
+export async function findPathAsync({ from, to, solidAt, fluidAt = () => false, radius = 1.5, maxNodes = 120_000, signal }) {
+  const route = await findRouteAsync({ from, to, solidAt, fluidAt, radius, maxNodes, swim: false, gaps: false, signal })
+  return route?.map((n) => [n.x, n.y, n.z]) ?? null
 }
 
 // Thin a path to turns and height changes, at most maxGap apart, as checkpoints to look back from.
@@ -116,7 +122,8 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
     }
     if (!feature) return { arrived: true, ...base, visitorWithYou: gap() <= WAIT_RADIUS }
 
-    const path = findPath({ from: npc.position, to: [feature.x, feature.z], solidAt, fluidAt })
+    const path = await findPathAsync({ from: npc.position, to: [feature.x, feature.z], solidAt, fluidAt, signal })
+    check()
     if (!path) {
       return { arrived: true, ...base, feature: feature.id, walked: false, note: `no walkable route to ${feature.label}`, visitorWithYou: gap() <= WAIT_RADIUS }
     }

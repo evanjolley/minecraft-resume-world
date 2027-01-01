@@ -85,7 +85,41 @@ function arrive(x, y, z, solidAt, fluidAt, { swim, fromWater }) {
  * @param {number} [a.maxNodes]
  * @returns {null | Array<{x:number,y:number,z:number,move:string,water:boolean}>} start excluded
  */
-export function findRoute({
+export function findRoute(opts) {
+  const run = searchRoute(opts)
+  for (;;) {
+    const r = run.next()
+    if (r.done) return r.value
+  }
+}
+
+// How many expansions between clock checks in findRouteAsync; each cost about 8 us in the Omaha probe.
+const SLICE_NODES = 256
+
+/**
+ * findRoute, time-sliced: yields the main thread (a macrotask) whenever a
+ * slice has run past sliceMs, so a long or hopeless search cannot freeze the
+ * page. A full 120k-node search took about 0.9 s in one block before.
+ *
+ * @param {object} opts          findRoute's options
+ * @param {number} [opts.sliceMs]
+ * @param {AbortSignal} [opts.signal]  stops the search; resolves null
+ * @returns {Promise<null | Array<{x:number,y:number,z:number,move:string,water:boolean}>>}
+ */
+export async function findRouteAsync({ sliceMs = 6, signal, ...opts }) {
+  const run = searchRoute(opts)
+  let t0 = performance.now()
+  for (;;) {
+    const r = run.next()
+    if (r.done) return r.value
+    if (performance.now() - t0 < sliceMs) continue
+    await new Promise((res) => setTimeout(res, 0))
+    if (signal?.aborted) return null
+    t0 = performance.now()
+  }
+}
+
+function* searchRoute({
   from, to, solidAt, fluidAt = () => false, radius = 1.5,
   swim = true, gaps = true, extraCost = null, maxNodes = 120_000,
 }) {
@@ -111,7 +145,7 @@ export function findRoute({
 
   const consider = (n, nx, ny, nz, move, water, step) => {
     let g = n.g + step
-    if (extraCost) g += extraCost(nx, ny, nz) || 0
+    if (extraCost) g += extraCost(nx, ny, nz) ?? 0
     const k = key(nx, ny, nz)
     if (g >= (best.get(k) ?? Infinity)) return
     best.set(k, g)
@@ -125,6 +159,7 @@ export function findRoute({
     if (n.g > (best.get(n.k) ?? Infinity)) continue
     if (h(n.x, n.z) <= radius) return unwind(parent, info, n.k, startK)
     if (++expanded > maxNodes) return null
+    if (expanded % SLICE_NODES === 0) yield
 
     for (const [dx, dz] of DIRS) {
       const nx = n.x + dx
