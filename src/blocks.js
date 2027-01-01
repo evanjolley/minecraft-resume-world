@@ -888,7 +888,7 @@ for (let v = 0; v < BAMBOO_VARIANTS; v++) {
     BAMBOO.push({
       id, key: bambooKey(v, leaves), name: 'Bamboo',
       all: bambooTexture(leaves), shape: bambooShapeKey(v, leaves),
-      // bamboo_stalk.png has no transparency, so bare canes stay on the opaque page.
+      // Bare canes sit on the opaque page: their uvs read only the stalk's side and caps, which every set fills.
       ...(leaves === 'none' ? {} : { alpha: true, cutout: true }),
       hardness: T(1, false),
       // Every cane drops the canonical id so items.js reuses the existing bamboo item.
@@ -2212,7 +2212,8 @@ export const MATERIAL_RECIPES = {
 for (const leaves of ['small', 'large']) {
   MATERIAL_RECIPES[`bamboo_stalk_${leaves}_leaves`] = {
     base: `bamboo_${leaves}_leaves`,
-    stripe: { from: 'bamboo_stalk', x0: 6, x1: 10 },
+    // The stalk's side (columns 0..3, vanilla layout) lands on columns 6..9, where the leafy cane's uvs read it.
+    stripe: { from: 'bamboo_stalk', from0: 0, x0: 6, x1: 9 },
   }
 }
 for (const def of BLOCK_TYPES) {

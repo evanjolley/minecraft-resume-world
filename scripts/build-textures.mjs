@@ -672,13 +672,33 @@ const DERIVED = Object.entries(MATERIAL_RECIPES).filter(([, r]) => r.base)
 
 const derivedSources = () => DERIVED.flatMap(([, r]) => (r.stripe ? [r.base, r.stripe.from] : [r.base]))
 
-function stripe(dst, src, x0, x1) {
+// Copies src columns from0.. onto dst columns x0..x1.
+function stripe(dst, src, { x0, x1, from0 = x0 }) {
   for (let y = 0; y < TILE; y++) {
     for (let x = x0; x < x1; x++) {
-      const i = (y * TILE + x) * 4
-      src.copy(dst, i, i, i + 4)
+      const i = (y * TILE + x) * 4, j = (y * TILE + from0 + x - x0) * 4
+      src.copy(dst, i, j, j + 4)
     }
   }
+}
+
+// Copies a w x h texel block from (sx, sy) to (dx, dy) within one tile.
+function blit(buf, [sx, sy, dx, dy, w, h]) {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const s = ((sy + y) * TILE + sx + x) * 4
+      buf.copy(buf, ((dy + y) * TILE + dx + x) * 4, s, s + 4)
+    }
+  }
+}
+
+// REFI art whose layout differs from vanilla's, moved into vanilla's places so the
+// vanilla uvs in src/blockMeshes.js read it. Each entry: [sx, sy, dx, dy, w, h].
+// bamboo_stalk: REFI keeps the side in columns 0..3 like vanilla but draws its one
+// 3x3 cap at (3, 0); vanilla reads the up cap at (13, 0) and the down cap at (13, 4).
+// Bare canes sit on the opaque page, where a transparent texel draws black.
+const REFI_RELAYOUT = {
+  bamboo_stalk: [[3, 0, 13, 0, 3, 3], [3, 0, 13, 4, 3, 3]],
 }
 
 // `orient` code: a/b = along/against columns, c/d = along/against rows (src/cubeFacing.js).
@@ -733,6 +753,8 @@ async function decodeAll(dir, allowSubstitutes, alt = null) {
     const buf = await decode(file(s ? s.from : name))
     if (s) multiply(buf, s.mul)
     if (!s && alt?.has(name) && REFI_REGREY.has(name)) regreyed(buf)
+    const moves = !s && alt?.has(name) ? REFI_RELAYOUT[name] ?? [] : []
+    for (const m of moves) blit(buf, m)
     // REFI anti-aliases some cutout edges; snap alpha at 50% to match the shader cutoff.
     if (!s && alt?.has(name) && CUTOUT_NAMES.has(name)) {
       for (let i = 3; i < buf.length; i += 4) buf[i] = buf[i] >= 128 ? 255 : 0
@@ -743,7 +765,7 @@ async function decodeAll(dir, allowSubstitutes, alt = null) {
   for (const [name, r] of DERIVED) {
     if (r.orient) continue
     const buf = Buffer.from(raw.get(r.base))
-    stripe(buf, raw.get(r.stripe.from), r.stripe.x0, r.stripe.x1)
+    stripe(buf, raw.get(r.stripe.from), r.stripe)
     raw.set(name, buf)
   }
 

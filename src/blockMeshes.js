@@ -258,7 +258,15 @@ for (const facing of SIGN_FACINGS) {
 
 // Bamboo (1.21.8 multipart): 3 px cane plus axis-aligned leaf planes.
 
-const BAMBOO_CANE = [6.5 / 16, 0, 6.5 / 16, 9.5 / 16, 1, 9.5 / 16]
+const BAMBOO_CANE_BOX = [6.5 / 16, 0, 6.5 / 16, 9.5 / 16, 1, 9.5 / 16]
+
+// bamboo1_age1.json's face uvs on bamboo_stalk.png: side in columns 0 to 3, caps at 13..16 rows 0..3 (up) and 4..7 (down).
+const caneUv = (side, up, down) => ({ north: side, south: side, east: side, west: side, up, down })
+const BAMBOO_CANE = [...BAMBOO_CANE_BOX, null, null, caneUv([0, 0, 3, 16], [13, 0, 16, 3], [13, 4, 16, 7])]
+
+// Leafy canes share one image with the leaves, so build-textures.mjs stamps the stalk's side into columns 6..9
+// (MATERIAL_RECIPES stripe in blocks.js). The caps read the top of that stamp, since the leaf art fills the rest.
+const BAMBOO_LEAFY_CANE = [...BAMBOO_CANE_BOX, null, null, caneUv([6, 0, 9, 16], [6, 0, 9, 3], [6, 13, 9, 16])]
 
 const BAMBOO_LEAF_PLANES = [
   [0.8 / 16, 0, 0.5, 15.2 / 16, 1, 0.5],
@@ -289,7 +297,7 @@ for (let v = 0; v < BAMBOO_VARIANTS; v++) {
     const key = bambooShapeKey(v, leaves)
     SHAPE_BOXES[key] = leaves === 'none'
       ? [BAMBOO_CANE]
-      : [BAMBOO_CANE, ...BAMBOO_LEAF_PLANES]
+      : [BAMBOO_LEAFY_CANE, ...BAMBOO_LEAF_PLANES]
     SHAPE_ROTATION[key] = rotation
   }
 }

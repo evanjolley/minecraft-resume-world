@@ -34,6 +34,10 @@ committed files are unmodified):
     looped to the world's frame count.
   - Door and sign item sprites are cut from REFI planks in a door or sign
     outline (deriveSignFromPlanks).
+  - Bamboo stalk: the 3x3 cap is copied from (3, 0) to vanilla's cap
+    places at (13, 0) and (13, 4), so the cane's vanilla uvs read it
+    (REFI_RELAYOUT). The side columns are unchanged. The leafy cane images
+    get the stalk's side columns 0 to 3 stamped into columns 6 to 9.
 
 End stone and bone block come from Refined Textures, awuuwa's fork of this
 pack; see ../refined/NOTICE.txt.

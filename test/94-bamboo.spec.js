@@ -198,6 +198,21 @@ test.describe('bamboo is a plant, not a cube', () => {
     })
 })
 
+/** Texels in a face's uv rect (vanilla pixels) that are not fully opaque, or near black: every channel under 32. REFI's darkest stalk texel peaks at 86. */
+function badTexels({ data, info }, [u0, v0, u1, v1]) {
+  const px = info.width / 16, out = []
+  const xs = [Math.min(u0, u1) * px, Math.max(u0, u1) * px]
+  const ys = [Math.min(v0, v1) * px, Math.max(v0, v1) * px]
+  for (let y = ys[0]; y < ys[1]; y++) {
+    for (let x = xs[0]; x < xs[1]; x++) {
+      const i = (y * info.width + x) * 4
+      const [r, g, b, a] = data.subarray(i, i + 4)
+      if (a < 255 || Math.max(r, g, b) < 32) out.push(`(${x},${y}) rgba ${r},${g},${b},${a}`)
+    }
+  }
+  return out
+}
+
 test.describe('the geometry, without rendering it', () => {
   test('the shapes are vanilla, and the four variants really differ',
     async ({ page }) => {
@@ -212,10 +227,13 @@ test.describe('the geometry, without rendering it', () => {
       const cane = SHAPE_BOXES[bambooShapeKey(0, 'none')]
       expect(cane).toHaveLength(1)
       // bamboo1_age1.json.
-      expect(cane[0]).toEqual([6.5 / 16, 0, 6.5 / 16, 9.5 / 16, 1, 9.5 / 16])
+      expect(cane[0].slice(0, 6)).toEqual([6.5 / 16, 0, 6.5 / 16, 9.5 / 16, 1, 9.5 / 16])
+      // bamboo1_age1.json face uvs: side columns 0..3, caps at the top right.
+      expect(cane[0][8]).toMatchObject({ north: [0, 0, 3, 16], up: [13, 0, 16, 3], down: [13, 4, 16, 7] })
 
       const leafy = SHAPE_BOXES[bambooShapeKey(0, 'large')]
       expect(leafy).toHaveLength(3)
+      expect(leafy[0].slice(0, 6)).toEqual(cane[0].slice(0, 6))
       expect(leafy[1]).toEqual([0.8 / 16, 0, 0.5, 15.2 / 16, 1, 0.5])
       expect(leafy[2]).toEqual([0.5, 0, 0.8 / 16, 0.5, 1, 15.2 / 16])
 
@@ -234,5 +252,27 @@ test.describe('the geometry, without rendering it', () => {
       for (let v = 1; v < BAMBOO_VARIANTS; v++) {
         expect(SHAPE_BOXES[bambooShapeKey(v, 'none')][0]).toEqual(cane[0])
       }
+    })
+
+  // REFI's bamboo_stalk.png is transparent outside vanilla's regions, and a bare cane
+  // sits on the opaque page, so a texel its uvs read outside the art draws black.
+  test('every texel a cane face reads on the served set is opaque and not black',
+    async ({ page }) => {
+      const { SHAPE_BOXES, bambooShapeKey } = await import('../src/blockMeshes.js')
+      const cases = [
+        ['bamboo_stalk', SHAPE_BOXES[bambooShapeKey(0, 'none')][0]],
+        ['bamboo_stalk_small_leaves', SHAPE_BOXES[bambooShapeKey(0, 'small')][0]],
+        ['bamboo_stalk_large_leaves', SHAPE_BOXES[bambooShapeKey(0, 'large')][0]],
+      ]
+      const bad = []
+      for (const [name, box] of cases) {
+        const res = await page.request.get(`/textures/${name}.png`)
+        expect(res.ok(), name).toBe(true)
+        const img = await sharp(await res.body()).ensureAlpha().raw()
+          .toBuffer({ resolveWithObject: true })
+        const faces = Object.entries(box[8])
+        for (const [face, uv] of faces) bad.push(...badTexels(img, uv).map(t => `${name} ${face} ${t}`))
+      }
+      expect(bad.slice(0, 12), `${bad.length} bad texels`).toEqual([])
     })
 })
