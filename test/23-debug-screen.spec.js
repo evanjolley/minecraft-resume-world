@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from './fixtures.js'
 import { shot } from './helpers/shots.js'
 import {
@@ -236,10 +237,14 @@ test.describe('F3 debug screen', () => {
     expect(s.display[0]).toBeGreaterThan(0)
     expect(s.gl.renderer.length).toBeGreaterThan(0)
     expect(s.runtime).toMatch(/\d/)
-    expect(s.source).toBe('vanilla')
+    // The texture set is whatever the build installed (vanilla on a machine with Minecraft,
+    // ce on a runner), so the expected value is read from the same file the page fetches.
+    const built = readFileSync(new URL('../public/textures/.source', import.meta.url), 'utf8').trim()
+    expect(built).toMatch(/^(vanilla|ce|refi)$/)
+    expect(s.source).toBe(built)
 
     const { right } = await lines(page)
-    expect(right[0]).toBe('Minecraft 1.21.8 (1.21.8/vanilla)')
+    expect(right[0]).toBe(`Minecraft 1.21.8 (1.21.8/${built})`)
   })
 
   test('F3+G toggles chunk borders without toggling the overlay', async ({ page }) => {

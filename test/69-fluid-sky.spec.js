@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from './fixtures.js'
 import sharp from 'sharp'
 import { teleport, look, waitFrames, waitTicks, useGamemode, HEADING, SURFACE_Y, worldSettled, setBlock, pinPlayer as pin, unpinPlayer as unpin } from './helpers/world.js'
@@ -249,6 +250,10 @@ test('water is dark in a sealed room at noon, lit by a glowstone, and unchanged 
 })
 
 test('lava lights itself in a sealed room, which sky light has no say in', async ({ page, terrain }) => {
+  // The luma floor below is set for lava art. CE has none and stands darker magma in for it, which
+  // reads about 0.19. REFI (deploy and CI) and vanilla are real lava.
+  const textures = readFileSync(new URL('../public/textures/.source', import.meta.url), 'utf8').trim()
+  test.skip(textures === 'ce', 'the CE texture set has no lava art, only a darker magma stand-in')
   await prepare(page, [LAVAC])
   await terrain.keep(...box(LAVAC))
   await buildRoom(page, LAVAC, { fluid: LAVA, roofed: true })

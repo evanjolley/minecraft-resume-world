@@ -66,6 +66,24 @@ async function faceBrightness(page) {
   return s.mean
 }
 
+/** One pass over the four views, reading every time of day from each spot: 4 moves, not 4 per time. */
+async function sampleFacesAt(page, times) {
+  const out = times.map(() => ({}))
+  for (const [name, view] of Object.entries(VIEWS)) {
+    await teleport(page, view.at[0], BASE + 1, view.at[1])
+    await settleOnGround(page)
+    await look(page, { heading: view.heading, pitch: 0 })
+    for (const [i, t] of times.entries()) {
+      const t0 = Date.now()
+      await page.evaluate((v) => window.game.sky.setTime(v), t)
+      await waitTicks(page, 3)
+      out[i][name] = await faceBrightness(page)
+      console.log(`[faces] ${name} at ${t}: ${Date.now() - t0} ms`)
+    }
+  }
+  return out
+}
+
 async function sampleFaces(page, timeOfDay, tag) {
   await page.evaluate((t) => window.game.sky.setTime(t), timeOfDay)
   await waitTicks(page, 3)
@@ -122,9 +140,7 @@ test.describe('block face shading', () => {
   test('the shading table is fixed and does not rotate with the sun',
     async ({ page }) => {
       // The multipliers do not follow the sun.
-      const morning = await sampleFaces(page, 1000)
-      const noon = await sampleFaces(page, NOON)
-      const evening = await sampleFaces(page, 11000)
+      const [morning, noon, evening] = await sampleFacesAt(page, [1000, NOON, 11000])
       for (const [label, s] of [['morning', morning], ['noon', noon], ['evening', evening]]) {
         const r = s.plusX / s.minusX
         expect(r, `${label} +X/-X ${r.toFixed(3)}`).toBeCloseTo(1, 1)

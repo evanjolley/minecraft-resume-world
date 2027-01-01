@@ -23,6 +23,8 @@ const DOWN = Math.PI / 2
 const damage = (page, amount, cause = 'generic') =>
   page.evaluate(([a, c]) => window.game.survival.damage(a, c), [amount, cause])
 
+const stepDigPairs = (family) => [1, 2, 3, 4].map(n => `step/${family}${n}|dig/${family}${n}`)
+
 const lastPlayed = (page) => page.evaluate(() => window.game.sounds.lastPlayed)
 
 test.describe('sounds', () => {
@@ -53,14 +55,14 @@ test.describe('sounds', () => {
     })
 
   test('two samples sharing a fingerprint would make every name below a guess',
-    async () => {
+    async ({ page }) => {
       // Vanilla ships step/snowN and dig/snowN (and wool as cloth) as bit-identical PCM, so they collide.
-      expect(await audio.collisions()).toEqual([
-        'step/snow1|dig/snow1', 'step/snow2|dig/snow2',
-        'step/snow3|dig/snow3', 'step/snow4|dig/snow4',
-        'step/cloth1|dig/cloth1', 'step/cloth2|dig/cloth2',
-        'step/cloth3|dig/cloth3', 'step/cloth4|dig/cloth4',
-      ])
+      // The free set (CI, deploy) reuses one file for snow step and dig on purpose and has no cloth
+      // family at all (build-sounds.mjs: vanilla only), so the expected list follows the built groups.
+      // Any collision outside these known pairs still fails, whatever the set.
+      const groups = await page.evaluate(() => Object.keys(window.game.sounds.manifest.groups ?? {}))
+      expect(await audio.collisions()).toEqual(
+        ['snow', 'cloth'].filter(f => groups.includes(f)).flatMap((f) => stepDigPairs(f)))
     })
 
   test('taking damage is silent', async ({ page }) => {
