@@ -130,6 +130,10 @@ const META_ABSTAIN = {
 const ABSTAIN_LINE = 'Not sure about that one.'
 const countSentences = (t) => (String(t).match(/[^.!?]+[.!?]*/g) ?? []).filter((x) => x.trim()).length
 
+/* The linter's rhetorical-q rule matches a question that is a whole line. A question after other sentences is not
+ * standalone in the reply the visitor sees, and in chat it is usually the tour offer, so it stays. */
+const notStandalone = (blocked, shown) => (shown ? blocked.filter((b) => b.cat !== 'rhetorical-q') : blocked)
+
 export function createVoiceFilter({ maxSentences = MAX_SENTENCES, allowEmoji = false } = {}) {
   let buf = ''
   const dropped = []
@@ -137,6 +141,7 @@ export function createVoiceFilter({ maxSentences = MAX_SENTENCES, allowEmoji = f
   const take = (sentence) => {
     let { text, blocked } = clean(sentence, { allowEmoji })
     if (!text) return ''
+    blocked = notStandalone(blocked, shown)
     /* "My notes don't say, so I can't tell you" is a real abstention with a meta clause. Dropping it leaves only the
      * nearby fact after it, which reads as an answer, so the first sentence keeps a plain abstention instead. */
     if (!shown && blocked.length > 0 && blocked.every((b) => b.cat === 'meta') && META_ABSTAIN.test(text)) {

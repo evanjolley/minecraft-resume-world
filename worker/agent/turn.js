@@ -93,7 +93,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
    * not an opening (which needs the AI line and the tour offer) is capped at two sentences. */
   const shortAsk = !!visitorText && visitorText.trim().split(/\s+/).length <= 5 && !isOpening(visitorText)
   const opener = visitorText && visitorTurns(begun.history) === 0 && isOpening(visitorText) ? openerNote(Math.random, { place: where.place, resumed: where.resumed === true }) : ''
-  const context = renderTurnContext(hits) + (placeNote ? `\n\n${placeNote}` : '') + (opener ? `\n\n${opener}` : '') + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
+  const context = renderTurnContext(hits, { opening: !!opener }) + (placeNote ? `\n\n${placeNote}` : '') + (opener ? `\n\n${opener}` : '') + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
   logRoute(route, { hits: hits.length, chars: visitorText.length, channel })
   t.route = route

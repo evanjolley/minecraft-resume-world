@@ -3,12 +3,12 @@ import { TOUR_PLACES } from '../../src/evanToolDefs.js'
 // Angles are directions, never lines to recite. No fact from corpus/.
 export const OPENER_ANGLES = [
   'Start from where they are standing: the hub, with a sign to each place from your life. Mention you can show them around.',
-  'Keep it very short. Who you are, then ask whether they want the guided version or to poke around alone.',
+  'Keep it very short. Who you are, then ask whether they want a tour or to wander on their own.',
   'Open with a light joke about being the AI copy rather than the real person, then offer to show them around.',
   'Ask what brought them here, and mention in passing that you can show them around the places from your life.',
   'Match their greeting\'s energy first, then offer the tour as something you would like to do with them.',
   'Lead with the tour itself, as if you were a friend showing someone your hometown, and say they can also just roam or ask you things.',
-  'Say who you are in a few words, then name two or three of the places (school, Harvard, the jobs) and offer to take them.',
+  'Say who you are in a few words, then name two or three of the places (school, Harvard, the jobs) and offer to show them around.',
 ]
 
 // Only for a hello or a question about the site itself, the whole message; "what do you do for fun" is a real question
@@ -40,5 +40,7 @@ export function openerNote(rand = Math.random, { place = null, resumed = false }
     + 'or take them somewhere (plain words like those are fine), since visitors never think to ask for one. Angle for this opening: ' + angle + '\n'
     + whereLine(place, resumed)
     + 'Use your own words, and vary how you say you are the AI version: skip the stock line about being built from things he wrote and said. '
-    + 'The places are from MY life, never his life. Do not reuse phrasing from these instructions, and do not list options as a menu.'
+    + 'The places are from MY life, never his life. Make the offer its own sentence in plain words, shaped like "Want a tour?" '
+    + 'or "I can show you around", never "want me to", "would you like me to", "ready to" or "looking for", which read as a bot. '
+    + 'Otherwise use your own words, and do not list options as a menu.'
 }

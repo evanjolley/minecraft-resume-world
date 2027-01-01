@@ -33,6 +33,7 @@ const SYNONYMS = {
   siblings: 'brother sister', sibling: 'brother sister', brothers: 'brother', sisters: 'sister', family: 'brother sister father',
   dad: 'father', father: 'father', mom: 'mother', parents: 'father',
   visit: 'visitors', visitors: 'visitors stories coffee',
+  hair: 'hair pomade style', skincare: 'skincare style', wear: 'style outerwear', clothes: 'style outerwear', outfit: 'style outerwear',
 }
 
 function queryTokens(s) {
@@ -127,7 +128,9 @@ export function retrieveForTurn(text, chunks, { previous = '', limit = 4, rel = 
   return scored.filter((x) => x.s >= top * rel).slice(0, limit)
 }
 
-export function renderTurnContext(hits) {
+export function renderTurnContext(hits, { opening = false } = {}) {
+  // A bare hello has no hits; the "you do not know it, say so" line pushed the opener toward a short reply without the tour.
+  if (opening && hits.length === 0) return 'RETRIEVED FOR THIS MESSAGE\nNothing to look up, it is a hello. Follow the first-message note below.'
   if (!hits.length) {
     return 'RETRIEVED FOR THIS MESSAGE\nNothing in your knowledge matches this message. If it asks a fact about Evan, '
       + 'you do not know it. Say so in a few words, and if they want more they can email you at contact@evanjolley.com.'
