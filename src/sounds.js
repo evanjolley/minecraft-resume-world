@@ -308,7 +308,7 @@ for (const [k, m] of Object.entries(MIX)) {
   if (!m.cat) m.cat = DEFAULT_CAT[k] ?? (/^(cow|pig|sheep|chicken)/.test(k) ? 'neutral' : 'master')
 }
 
-const SOUND_CATEGORIES = ['master', 'music', 'records', 'weather', 'blocks', 'hostile',
+const SOUND_CATEGORIES = ['master', 'music', 'records', 'blocks', 'hostile',
   'neutral', 'players', 'ambient', 'voice']
 
 const CAVE_MOOD = { tickDelay: 6000, blockSearchExtent: 8, soundPositionOffset: 2.0 }

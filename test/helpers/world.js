@@ -28,7 +28,7 @@ export const ID = {
 /** OP passphrase from src/authority.js, duplicated for the same reason. Not a secret. */
 export const OP_PASSPHRASE = 'diamond-pickaxe'
 
-// Read from the live table, not listed: weather.js registers doWeatherCycle at runtime, and a missed rule leaks into later specs.
+// Read from the live table, not listed, so a missed rule cannot leak into later specs.
 const gameruleNames = (page) =>
   page.evaluate(() => window.game.authority.gameruleNames())
 
@@ -252,7 +252,7 @@ export function waitFrames(page, n = 1) {
   }), n)
 }
 
-/** Reset between tests on one shared page (boot costs ~8 s). Anything global a test can reach is reset here; derive state lists rather than enumerate them. rainLevel, NPC state and paintings are not restored. /deop also restores flight and gravity via gamemode.js. */
+/** Reset between tests on one shared page (boot costs ~8 s). Anything global a test can reach is reset here; derive state lists rather than enumerate them. NPC state and paintings are not restored. /deop also restores flight and gravity via gamemode.js. */
 export async function resetWorld(page, { home = 'overworld' } = {}) {
   for (const k of ALL_KEYS) await page.keyboard.up(k).catch(() => {})
   await page.mouse.up({ button: 'left' }).catch(() => {})
@@ -282,8 +282,6 @@ export async function resetWorld(page, { home = 'overworld' } = {}) {
     const a = window.game.authority
     await a.requestOp(pass)
     for (const rule of rules) await a.requestGamerule(rule, 'true')
-    // A fixed duration, not a sampled RAIN_DELAY, so the suite never rains by chance. rainLevel still fades over 5 s.
-    await a.requestWeather('clear', 180000)
     await a.requestDeop()
   }, [OP_PASSPHRASE, await gameruleNames(page)])
 

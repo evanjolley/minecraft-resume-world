@@ -16,7 +16,7 @@ export const DEFAULTS = {
   renderScale: 0,
   fullscreen: false,
   volume: {
-    master: 1, music: 1, records: 1, weather: 1, blocks: 1,
+    master: 1, music: 1, records: 1, blocks: 1,
     hostile: 1, neutral: 1, players: 1, ambient: 1, voice: 1,
   },
   keys: {},              // action -> KeyboardEvent.code, only the rebound ones

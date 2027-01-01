@@ -52,7 +52,6 @@ import { itemName, itemId, dropFor, rollDrops, unmappedDrops, stackMax, item as 
 import { itemModelStats } from './itemModel.js'
 import { installSounds } from './sounds.js'
 import { installParticles } from './particles.js'
-import { installWeather } from './weather.js'
 import { installItemEntities } from './itemEntity.js'
 import { installBeams } from './beam.js'
 import { installBuckets } from './bucket.js'
@@ -352,8 +351,6 @@ const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds,
 const tickProfile = installTickProfile(noa)
 const renderWatchdog = installRenderWatchdog(noa, { travel, tickProfile })
 const particles = installParticles(noa, { interaction, movement })
-// After sounds (rain uses its AudioContext), before installCommands (registers doWeatherCycle).
-const weather = installWeather(noa, { sky, authority, sounds })
 
 const drops = installItemEntities(noa, { inventory, authority, sounds, inputLock })
 
@@ -708,7 +705,7 @@ window.game = {
   titles,
   fluids, chunkBudget, mobs, food,
   inventory, survival, move, sky, menu, chat, inputLock, perspective,
-  skinMaterial, sounds, particles, drops, weather, underwater,
+  skinMaterial, sounds, particles, drops, underwater,
   renderOrder,
   terrainAnim,
   held, itemModelStats,

@@ -270,10 +270,9 @@ export function installMenu(noa, { inputLock, inventory, inventoryScreen, sounds
       rows: [
         [volSlider('Master Volume', 'master', 310)],
         [volSlider('Music', 'music'), volSlider('Jukebox/Note Blocks', 'records')],
-        [volSlider('Weather', 'weather'), volSlider('Blocks', 'blocks')],
-        [volSlider('Hostile Creatures', 'hostile'), volSlider('Friendly Creatures', 'neutral')],
-        [volSlider('Players', 'players'), volSlider('Ambient/Environment', 'ambient')],
-        [volSlider('Voice/Speech', 'voice')],
+        [volSlider('Blocks', 'blocks'), volSlider('Hostile Creatures', 'hostile')],
+        [volSlider('Friendly Creatures', 'neutral'), volSlider('Players', 'players')],
+        [volSlider('Ambient/Environment', 'ambient'), volSlider('Voice/Speech', 'voice')],
         [fixed('Device: System Default', 310)],
         [fixed('Show Subtitles: OFF'), fixed('Directional Audio: OFF')],
       ],

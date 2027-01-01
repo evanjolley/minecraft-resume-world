@@ -4,7 +4,6 @@ import { PLACE_IDS, TOUR_PLACES } from '../../src/evanToolDefs.js'
 
 const DIMENSIONS = ['overworld']
 const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator']
-const WEATHER = ['clear', 'rain', 'thunder', 'snow']
 const TIMES = ['dawn', 'day', 'dusk', 'night']
 
 const ID_RE = /^(?:minecraft:)?([a-z][a-z0-9_]{0,39})$/
@@ -47,7 +46,6 @@ const FIELDS = {
   resumed: (v) => (typeof v === 'boolean' ? v : undefined),
   dimension: oneOf(DIMENSIONS),
   gameMode: oneOf(GAME_MODES),
-  weather: oneOf(WEATHER),
   timeOfDay: oneOf(TIMES),
   position: (v) => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
@@ -113,7 +111,6 @@ function lines(w) {
   if (w.health !== undefined) out.push(`health: ${w.health}/20`)
   if (w.food !== undefined) out.push(`food: ${w.food}/20`)
   if (w.timeOfDay) out.push(`time: ${w.timeOfDay}`)
-  if (w.weather) out.push(`weather: ${w.weather}`)
   if (w.held) out.push(`holding: ${w.held}`)
   if (w.lookingAt) out.push(`looking at: ${w.lookingAt}`)
   if (w.nearby) out.push(`nearby: ${w.nearby.join(', ')}`)

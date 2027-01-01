@@ -16,7 +16,6 @@ const OP_COMMANDS = [
   '/setblock 4 200 4 stone',
   '/fill 4 200 4 5 200 5 stone',
   '/gamerule doDaylightCycle false',
-  '/weather rain',
   '/deop',
 ]
 
@@ -277,14 +276,11 @@ test.describe('operator commands, opped', () => {
       expect(errorsIn(bad)).toEqual(['Unknown game rule: doTileDrops'])
     })
 
-  // Ends with /weather clear: rain changes light and frame rate for later specs.
-  test('/weather sets the weather and parses like vanilla', async ({ page }) => {
+  // Weather is cut (docs/CUT-FEATURES.md): the sky is always clear and /weather is unknown, even to an op.
+  test('/weather is not a command', async ({ page }) => {
+    await page.evaluate((pass) => window.game.authority.requestOp(pass), OP_PASSPHRASE)
     const out = await chatCommand(page, '/weather rain')
-    expect(systemIn(out)).toEqual(['Set the weather to rain'])
-    expect(await page.evaluate(() => window.game.weather.kind)).toBe('rain')
-
-    const bad = await chatCommand(page, '/weather sideways')
-    expect(errorsIn(bad)).toEqual([REFUSED, '/weather sideways<--[HERE]'])
-    await chatCommand(page, '/weather clear')
+    expect(errorsIn(out)).toEqual([REFUSED, '/weather rain<--[HERE]'])
+    expect(await page.evaluate(() => window.game.weather)).toBeUndefined()
   })
 })

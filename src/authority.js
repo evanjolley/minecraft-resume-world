@@ -74,7 +74,7 @@ export function createAuthority({ world, storage = globalThis.localStorage } = {
     caps,
     gamerule: (name) => GAMERULES[name]?.value,
 
-    /** Live rule names; weather.js adds doWeatherCycle at install, so never hardcode the list. */
+    /** Live rule names. */
     gameruleNames: () => Object.keys(GAMERULES),
 
     /**

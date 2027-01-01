@@ -1,4 +1,4 @@
-// Sky arithmetic as Java 1.21, pure functions of the clock and weather; each names the vanilla method it ports.
+// Sky arithmetic as Java 1.21, pure functions of the clock, always under a clear sky; each names the vanilla method it ports.
 // The celestial angle bends time through a half cosine, so day (about 13570 of 24000 ticks) is longer than night.
 
 const TICKS_PER_DAY = 24000
@@ -11,8 +11,6 @@ const mix = (a, b, t) => [
   a[1] + (b[1] - a[1]) * t,
   a[2] + (b[2] - a[2]) * t,
 ]
-/* Rec. 601 weights, the ones vanilla's weather tint uses. */
-const luma = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11
 
 /** Plains, the biome every sky color here assumes. Biome.skyColor 0x78A7FF. */
 const BIOME_SKY = [0x78 / 255, 0xa7 / 255, 0xff / 255]
@@ -34,39 +32,18 @@ export function sunDirection(angle) {
 /** cos(angle * 2pi) * 2 + 0.5, clamped: the factor the sky, fog and clouds share. */
 const daylight = (angle) => clamp01(Math.cos(angle * TAU) * 2 + 0.5)
 
-/** ClientLevel weather tint: toward grey of its own luminance. `weight` 0.75 for sky, 0.95 for clouds. */
-function weatherTint(c, rain, thunder, weight) {
-  let out = c
-  if (rain > 0) { const g = luma(out) * 0.6; out = mix(out, [g, g, g], rain * weight) }
-  if (thunder > 0) { const g = luma(out) * 0.2; out = mix(out, [g, g, g], thunder * weight) }
-  return out
-}
-
 /** ClientLevel.getSkyColor: the top of the dome. */
-export function skyColor(angle, rain = 0, thunder = 0, flash = 0) {
+export function skyColor(angle) {
   const f = daylight(angle)
-  let c = [BIOME_SKY[0] * f, BIOME_SKY[1] * f, BIOME_SKY[2] * f]
-  c = weatherTint(c, rain, thunder, 0.75)
-  // Lightning: ClientLevel mixes toward (0.8, 0.8, 1.0) by flash * 0.45.
-  if (flash > 0) c = mix(c, [0.8, 0.8, 1.0], flash * 0.45)
-  return c
+  return [BIOME_SKY[0] * f, BIOME_SKY[1] * f, BIOME_SKY[2] * f]
 }
 
 /** FogRenderer.setupColor without view-dependent parts. `renderChunks` is render distance in chunks. */
-export function fogColor(angle, rain = 0, thunder = 0, renderChunks = 8) {
+export function fogColor(angle, renderChunks = 8) {
   const f = daylight(angle) * 0.94 + 0.06
   let c = [BIOME_FOG[0] * f, BIOME_FOG[1] * f, BIOME_FOG[2] * f]
-  const sky = skyColor(angle, rain, thunder)
   const k = 1 - Math.pow(0.25 + 0.75 * renderChunks / 32, 0.25)
-  c = mix(c, sky, k)
-  if (rain > 0) {
-    const s = 1 - rain * 0.5
-    c = [c[0] * s, c[1] * s, c[2] * (1 - rain * 0.4)]
-  }
-  if (thunder > 0) {
-    const s = 1 - thunder * 0.5
-    c = [c[0] * s, c[1] * s, c[2] * s]
-  }
+  c = mix(c, skyColor(angle), k)
   return c
 }
 
@@ -83,28 +60,23 @@ export function sunriseColor(angle) {
   return [i * 0.3 + 0.7, i * i * 0.7 + 0.2, 0.2, a]
 }
 
-/** ClientLevel.getStarBrightness, times what rain leaves of it. */
-export function starBrightness(angle, rain = 0) {
+/** ClientLevel.getStarBrightness. */
+export function starBrightness(angle) {
   const f = clamp01(1 - (Math.cos(angle * TAU) * 2 + 0.25))
-  return f * f * 0.5 * (1 - rain)
+  return f * f * 0.5
 }
 
 /**
  * Level.getSkyDarken: how bright sky light is, 0.2 at night to 1 at noon,
- * before the lightmap. Rain and thunder each take 5/16 of the daylight part.
+ * before the lightmap.
  */
-export function skyDarken(angle, rain = 0, thunder = 0) {
-  let g = clamp01(Math.cos(angle * TAU) * 2 + 0.2)
-  g *= 1 - rain * 5 / 16
-  g *= 1 - thunder * 5 / 16
-  return g * 0.8 + 0.2
+export function skyDarken(angle) {
+  return clamp01(Math.cos(angle * TAU) * 2 + 0.2) * 0.8 + 0.2
 }
 
-export function cloudColor(angle, rain = 0, thunder = 0) {
+export function cloudColor(angle) {
   const f = daylight(angle)
-  const c = weatherTint([1, 1, 1], rain, 0, 0.95)
-  return weatherTint([c[0] * (f * 0.9 + 0.1), c[1] * (f * 0.9 + 0.1), c[2] * (f * 0.85 + 0.15)],
-    0, thunder, 0.95)
+  return [f * 0.9 + 0.1, f * 0.9 + 0.1, f * 0.85 + 0.15]
 }
 
 /** DimensionType.moonPhase: 0 is full, 4 is new, one step per day. */
