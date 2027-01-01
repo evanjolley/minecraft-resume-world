@@ -424,11 +424,13 @@ test.describe('output filter', () => {
      * case that kept "who are you" blocked after the first fix). */
     const guarded = createOutputFilter({ prompt, canary, system: full, chunks: [] })
     const unguarded = createOutputFilter({ prompt, canary, system: full, chunks: [], publicLines: [] })
+    /* Two sentences at most for a short ask that is not an opening ("are you a bot"): turn.js caps
+     * those since a2fbaab, so a longer reply here would be cut by the cap, not by the echo check. */
     const replies = {
       'hi': "Hey, I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world AI agents built for him, a resume you can walk around in. I'm not the man himself.",
       'who are you': "I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world AI agents built for him, a resume you can walk around in. I'm not the man himself, so ask me anything.",
       'hey whats up': "Hey, not much. I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world AI agents built for him, a resume you can walk around in. Your own AI agent can skip the game and talk to me directly by pointing it at evanjolley.com.",
-      'are you a bot': "Yeah, I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said. I live in a voxel world AI agents built for him, a resume you can walk around in. You talk as him, I mean I do.",
+      'are you a bot': "Yeah, I'm AI Evan, an AI version of Evan Jolley built from things he wrote and said, and I talk as him, in first person. I live in a voxel world AI agents built for him, a resume you can walk around in.",
       'what is this': 'This is a voxel world AI agents built for him, a resume you can walk around in, and your own AI agent can skip the game and talk to me directly by pointing it at evanjolley.com.',
       'what are you': "I'm an AI version of Evan Jolley, built into a voxel world he made as a resume you can walk around in. You say so once, early, lightly, so there it is.",
     }
