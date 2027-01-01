@@ -4,6 +4,7 @@
 // Search lives in evanMind/nav.js. The tour keeps conservative rules (walk, hop one, drop three, no water, no jumps) so a visitor can follow.
 import { findRoute, findRouteAsync, standable } from './evanMind/nav.js'
 import { PLACE_CHAPTER } from './evanToolDefs.js'
+import { crumb } from './freezeLog.js'
 
 export { standable }
 
@@ -93,6 +94,7 @@ export function createPlaceGuide({ npc, visitor, pois, joinVisitor, solidAt, flu
     let place = pois.get(placeId)
     if (!place) throw new Error(`no place called ${placeId}; known: ${pois.list().map((p) => p.id).join(', ')}`)
 
+    crumb(`tour step ${placeId}`)
     let travelled = false
     if (pois.poiAt(visitor())?.id !== placeId) {
       if (!pois.canTeleport) throw new Error(`cannot travel to ${place.label} from here`)

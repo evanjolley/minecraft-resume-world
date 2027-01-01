@@ -68,6 +68,8 @@ import { installClimbRun } from './climbRun.js'
 import { installRenderWatchdog } from './renderWatchdog.js'
 import { HUB, poiOfDimension } from './poi.js'
 import { installBugReport, installAutoReport } from './bugReport.js'
+import { installBlackScreen } from './blackScreen.js'
+import { installFreezeLog } from './freezeLog.js'
 import { installTitles, installTitleCommand } from './titles.js'
 import { installDimensions, prepare as prepareDimension } from './dimensions.js'
 import { installVista } from './vista.ts'
@@ -437,6 +439,12 @@ const bugReport = installBugReport(chat, {
 })
 const autoReport = installAutoReport(bugReport, { holdWhile: () => renderWatchdog.stalled() })
 renderWatchdog.onRepair((kind, what) => autoReport.repair(kind, what))
+const blackScreen = installBlackScreen(noa, { watchdog: renderWatchdog, bug: bugReport })
+const freezeLog = installFreezeLog({
+  send: bugReport.send,
+  probe: () => ({ world: noa.worldName, backlog: chunkBudget.backlog() }),
+  enabled: !navigator.webdriver || new URLSearchParams(location.search).get('freeze') === '1',
+})
 
 // An offset from spawn, not an address, so he stays by spawn in every world (npc.js).
 const EVAN_XZ = [SPAWN[0] + 2, SPAWN[2] - 3]
@@ -681,6 +689,8 @@ window.game = {
   renderState: () => renderWatchdog.state(),
   renderWatchdog,
   autoReport,
+  blackScreen,
+  freezeLog,
   titles,
   fluids, chunkBudget, mobs, food,
   inventory, survival, move, sky, menu, chat, inputLock, perspective,

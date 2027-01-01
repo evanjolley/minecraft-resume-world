@@ -6,6 +6,7 @@ import {
 } from './island.js'
 import { hubPatch } from './builds/hub.js'
 import { POIS, dimensionOf } from './poi.js'
+import { crumb } from './freezeLog.js'
 
 export const DIMENSIONS = {
   overworld: {
@@ -50,6 +51,7 @@ export function installDimensions(noa, { teleport, authority = null }) {
     if (name === active) return { ok: false, error: `Already in the ${name}` }
     if (pending) return { ok: false, error: 'Still loading the last one' }
 
+    crumb(`world enter ${name}`)
     if (!isLoaded(name)) {
       pending = prepare(name)
       try { await pending } catch (e) {
@@ -59,6 +61,7 @@ export function installDimensions(noa, { teleport, authority = null }) {
       pending = null
     }
 
+    crumb(`world switch ${name}`)
     setIslandDimension(name)
     noa.worldName = name
     active = name
