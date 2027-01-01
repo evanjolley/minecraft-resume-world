@@ -1,54 +1,8 @@
 import { test, expect } from './fixtures.js'
+import { installFakePointerLock } from './helpers/pointerLock.js'
 
 // Cursor after the Escape menu closes (docs/REPORTED.md #4) must be locked again. Fakes pointer lock: headless never grants it, and Chrome refuses requestPointerLock for about 1.25 s after a user Escape.
 const CHROME_ESC_COOLDOWN_MS = 1250
-
-const installFakePointerLock = (page, cooldownMs) => page.evaluate((COOLDOWN) => {
-  const el = window.noa.container.element
-  let held = null
-  let cooldownUntil = 0
-
-  const change = () => document.dispatchEvent(new Event('pointerlockchange'))
-  const realExit = document.exitPointerLock
-
-  window.__fakePL = {
-    get locked() { return held === el },
-    asks: 0,
-    refusals: 0,
-    /** What the browser does when the USER presses Escape while locked. */
-    userEscape() {
-      if (held !== el) return
-      held = null
-      cooldownUntil = Date.now() + COOLDOWN
-      change()
-    },
-    restore() {
-      delete document.pointerLockElement
-      delete el.requestPointerLock
-      document.exitPointerLock = realExit
-      delete window.__fakePL
-    },
-  }
-
-  Object.defineProperty(document, 'pointerLockElement', {
-    configurable: true,
-    get: () => held,
-  })
-  el.requestPointerLock = () => {
-    window.__fakePL.asks++
-    const refused = Date.now() < cooldownUntil
-    setTimeout(() => {
-      if (refused) {
-        window.__fakePL.refusals++
-        document.dispatchEvent(new Event('pointerlockerror'))
-        return
-      }
-      held = el
-      change()
-    }, 20)
-  }
-  document.exitPointerLock = () => { held = null; change() }
-}, cooldownMs)
 
 /** Locked, in the world, which is where a player is when they press Escape. */
 const startLocked = async (page) => {
@@ -59,7 +13,7 @@ const startLocked = async (page) => {
 test.describe('the cursor goes away again when the Escape menu closes', () => {
   test('Escape closes it and the pointer ends up locked, cooldown or not',
     async ({ page }) => {
-      await installFakePointerLock(page, CHROME_ESC_COOLDOWN_MS)
+      await installFakePointerLock(page, { cooldownMs: CHROME_ESC_COOLDOWN_MS, refusal: 'error' })
       try {
         await startLocked(page)
 
@@ -84,7 +38,7 @@ test.describe('the cursor goes away again when the Escape menu closes', () => {
 
   test('Back to Game does the same, and the lock stays put afterwards',
     async ({ page }) => {
-      await installFakePointerLock(page, CHROME_ESC_COOLDOWN_MS)
+      await installFakePointerLock(page, { cooldownMs: CHROME_ESC_COOLDOWN_MS, refusal: 'error' })
       try {
         await startLocked(page)
         await page.evaluate(() => window.__fakePL.userEscape())

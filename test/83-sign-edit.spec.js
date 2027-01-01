@@ -4,6 +4,7 @@ import {
   getBlock, isFlying, ID,
 } from './helpers/world.js'
 import { shot, shotRegion } from './helpers/shots.js'
+import { installFakePointerLock, fakeLocked } from './helpers/pointerLock.js'
 
 // Sign edit screen opens on place, copied from vanilla.
 
@@ -186,52 +187,15 @@ test.describe('the edit screen is a screen', () => {
   })
 })
 
-// 50-inventory-escape fake pointer lock: headless Chromium never grants real pointer lock.
-
 const ESC_COOLDOWN_MS = 1250
 
-const installFakePointerLock = (page) => page.evaluate((cooldown) => {
-  const el = window.noa.container.element
-  let held = null
-  let lastEscape = -Infinity
-  window.__fakePL = { get locked() { return held === el }, restore: null }
-  const change = () => document.dispatchEvent(new Event('pointerlockchange'))
-  const realExit = document.exitPointerLock
-  Object.defineProperty(document, 'pointerLockElement', {
-    configurable: true, get: () => held,
-  })
-  el.requestPointerLock = () => {
-    if (performance.now() - lastEscape < cooldown) return
-    setTimeout(() => { held = el; change() }, 20)
-  }
-  document.exitPointerLock = () => { held = null; change() }
-  const onEsc = (e) => {
-    if (e.code !== 'Escape') return
-    lastEscape = performance.now()
-    if (held !== el) return
-    held = null
-    change()
-    e.stopImmediatePropagation()
-    e.preventDefault()
-  }
-  window.addEventListener('keydown', onEsc, true)
-  window.__fakePL.restore = () => {
-    window.removeEventListener('keydown', onEsc, true)
-    delete document.pointerLockElement
-    delete el.requestPointerLock
-    document.exitPointerLock = realExit
-    delete window.__fakePL
-  }
-}, ESC_COOLDOWN_MS)
-
-const locked = (page) => page.evaluate(() => window.__fakePL.locked)
 const menuOpen = (page) => page.evaluate(() => window.game.menu.isOpen)
 
 test.describe('Escape out of the sign screen', () => {
   test('Escape closes it and gives the crosshair back, not the pause menu',
     async ({ page }) => {
       await signFloor(page)
-      await installFakePointerLock(page)
+      await installFakePointerLock(page, { cooldownMs: ESC_COOLDOWN_MS, escapeKey: 'swallow' })
       try {
         await page.evaluate(() => window.noa.container.setPointerLock(true))
         await page.waitForFunction(() => window.__fakePL.locked, null, { timeout: 5000 })
@@ -239,7 +203,7 @@ test.describe('Escape out of the sign screen', () => {
         const at = [CX - 3, PY + 1, CZ - 3]
         await placeSign(page, at)
         expect((await screen(page)).open, 'nothing opened to escape from').toBe(true)
-        expect(await locked(page), 'the edit screen kept the mouse captured')
+        expect(await fakeLocked(page), 'the edit screen kept the mouse captured')
           .toBe(false)
 
         await type(page, 'OK')
@@ -257,7 +221,7 @@ test.describe('Escape out of the sign screen', () => {
           .catch(() => {})
         await waitTicks(page, 2)
         expect(await menuOpen(page), 'the pause menu opened while re-locking').toBe(false)
-        expect(await locked(page),
+        expect(await fakeLocked(page),
           'Escape left the player without their crosshair -- the reported bug')
           .toBe(true)
         expect(await textVertices(page, ...at)).toBe(8)
