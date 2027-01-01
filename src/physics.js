@@ -859,6 +859,8 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
 
   return {
     isSprinting: () => st.sprinting,
+    // A hit's knockback: the air ticks carry the launch, so it has to be the launch.
+    knock(vx, vz) { st.launch[0] = vx; st.launch[1] = vz; st.sinceJump = Infinity },
     flight,
     blockMoves,
     ...installMovementFeedback(noa),
