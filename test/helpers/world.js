@@ -635,10 +635,20 @@ export const grantOp = (page) =>
   page.evaluate((pass) => window.game.authority.requestOp(pass), OP_PASSPHRASE)
 
 /** Double-tap jump inside 350 ms; each tap must outlast a 30 Hz tick. */
+/*
+ * Both taps go in one page task, through window key events (the path src/touch/index.js drives), so they land
+ * well inside physics.js's 350 ms DOUBLE_TAP_MS. Four separate Playwright key commands each wait for the
+ * renderer to take the event; under software GL on a CI runner a frame can take long enough that the second
+ * press arrived over 350 ms after the first, flight never toggled, and a "land" waited 30 s for nothing.
+ * A person's taps queued behind a slow frame are handled back to back, so this is the visitor's case too.
+ */
 export async function doubleTapFly(page) {
-  await tapKey(page, 'Space', 60)
-  await page.waitForTimeout(40)
-  await tapKey(page, 'Space', 60)
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }))
+    }
+  })
   await waitTicks(page, 2)
 }
 

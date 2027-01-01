@@ -7257,13 +7257,13 @@
   },
   "test/184-render-stall.spec.js": {
     "playwright/no-wait-for-timeout": {
-      "count": 3
+      "count": 2
     },
     "playwright/prefer-to-have-length": {
       "count": 3
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/no-unenclosed-multiline-block": {
       "count": 1
@@ -9682,10 +9682,10 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/no-hardcoded-passwords": {
       "count": 1

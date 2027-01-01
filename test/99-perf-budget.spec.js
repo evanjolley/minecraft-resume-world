@@ -4,8 +4,15 @@ import { BOOT_URL, waitForWorld, waitTicks, chatCommand } from './helpers/world.
 import { POIS } from '../src/poi.js'
 
 const REAL_GPU = !!process.env.NO_GL_FLAGS
+/*
+ * Frames per sample. 90 on a real GPU, where the median and p90 are asserted against the 60 fps budget. Under
+ * SwiftShader no frame time is asserted (they are printed for the record), and on a 4 vCPU CI runner 90 frames
+ * at the hub and each of six POIs (630 in all) ran past the 5 minute test timeout before any assertion.
+ * 15 frames still gives a median for the table.
+ */
+const FRAMES = REAL_GPU ? 90 : 15
 
-const sample = (page) => page.evaluate(() => new Promise((resolve) => {
+const sample = (page) => page.evaluate((frames) => new Promise((resolve) => {
   const deltas = []
   /* Headless rAF caps at 60 Hz, so also time scene.render. */
   const scene = window.noa.rendering.getScene()
@@ -15,7 +22,7 @@ const sample = (page) => page.evaluate(() => new Promise((resolve) => {
   let last = performance.now()
   const step = (t) => {
     deltas.push(t - last); last = t
-    if (deltas.length < 90) requestAnimationFrame(step)
+    if (deltas.length < frames) requestAnimationFrame(step)
     else {
       scene.render = render
       deltas.sort((a, b) => a - b)
@@ -30,7 +37,7 @@ const sample = (page) => page.evaluate(() => new Promise((resolve) => {
     }
   }
   requestAnimationFrame(step)
-}))
+}), FRAMES)
 
 test('boot to the hub, then frame cost at the hub and every POI', async ({ page }) => {
   test.setTimeout(300_000)
