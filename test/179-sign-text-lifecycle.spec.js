@@ -3,9 +3,14 @@ import { typeCommand, arrivedAt } from './helpers/play.js'
 
 /*
  * A SIGN'S TEXT LIVES AS LONG AS ITS CHUNK (src/signText.js). Leaving a world
- * takes its sign text meshes out of the scene, and coming back draws them
- * again by the time the trip ends. Before, a POI's text meshes stayed after
+ * takes its sign text meshes out of the scene, and coming back draws each
+ * one again as its chunk arrives. Before, a POI's text meshes stayed after
  * the visit and the hub's stayed through every trip.
+ *
+ * The trip only holds the fade for the ground near the player (travel.js
+ * holdUntilBuilt), so far hub chunks may still be loading when it ends. The
+ * check at arrival is that no loaded sign is blank; the full set is checked
+ * as the rest of the hub streams in.
  */
 
 /* The sign text meshes in the scene, with the world x each one is at. */
@@ -29,8 +34,23 @@ test('sign text follows its chunk out of and back into the scene', async ({ page
 
   await typeCommand(page, '/hub')
   await arrivedAt(page, 'hub')
+  /* As the trip ends, every hub sign whose block is already back has its text. */
+  const blank = await page.evaluate((names) => {
+    const drawn = new Set(window.noa.rendering.getScene().meshes.map(m => m.name))
+    return names.filter(n => {
+      const [x, y, z] = n.slice('sign-text-'.length).split(',').map(Number)
+      return window.noa.getBlock(x, y, z) !== 0 && !drawn.has(n)
+    })
+  }, [...hubNames])
+  expect(blank, 'hub signs back without their text').toEqual([])
+
+  /* Once the hub has loaded, every hub sign is drawn again and nothing of harvard's stays. */
+  const hubSorted = [...hubNames].sort()
+  const names = async () => {
+    const meshes = await signMeshes(page)
+    return meshes.map(m => m.name).sort()
+  }
+  await expect.poll(names, { timeout: 10_000 }).toEqual(hubSorted)
   const back = await signMeshes(page)
-  /* Every hub sign is drawn again as the trip ends, and nothing of harvard's stays. */
-  expect(back.map(m => m.name).sort()).toEqual([...hubNames].sort())
   expect(back.every(m => m.enabled)).toBe(true)
 })

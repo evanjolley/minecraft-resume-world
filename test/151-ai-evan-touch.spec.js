@@ -87,7 +87,9 @@ test('phone: tapping AI Evan talks to him through chat, and walking off with the
   await page.waitForFunction(() => window.game.aiEvan.talking, null, { timeout: 5000 })
 
   const ev = await page.evaluate(() => [...window.game.EVAN_POS])
-  const me = await page.evaluate(() => [...window.noa.camera.getTargetPosition()])
+  // The entity, not the camera target: the target moves on the next render, so right after the teleport it can
+  // still be at the pad's start, behind Evan, and the look would turn away from him.
+  const me = await page.evaluate(() => [...window.noa.ents.getPosition(window.noa.playerEntity)])
   await look(Math.atan2(ev[0] - me[0], ev[2] - me[2]), 0.05)
   const s = await project([ev[0], ev[1] + 1.2, ev[2]])
   await down(9, s.x, s.y)
