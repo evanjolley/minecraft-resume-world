@@ -196,6 +196,7 @@ export function hubPatch() {
     }
   }
   band(18, -10, 20, -34); band(-18, -10, -20, -34); band(20, -34, -20, -36)
+  fountain(s)
 
   const G = GLOBE
   const rG = (x, z) => Math.hypot(x - G.x, z - G.z)
@@ -292,6 +293,55 @@ export function hubPatch() {
   plaque(-7, sz, ['', '/help lists', 'commands', ''])
 
   return world
+}
+
+/** Plaza centre fountain, read by 200-hub-atlas. `r` is the outer rim radius; the plaza is clear beyond it. */
+export const FOUNTAIN = { x: C[0], z: C[1], r: 6.5, jetTop: 9 }
+
+// Wide and low, with a thin jet up the middle: from spawn the back gates' windows clear the basin, and the jet
+// lines up with the globe's water column behind it. Five sea lanterns, four under water: each raises flood pops at boot (99-perf-budget).
+function fountain(s) {
+  const F = FOUNTAIN
+  const at = (dx, y, dz, key) => s.set(F.x + dx, y, F.z + dz, key)
+  const span = Math.ceil(F.r)
+  for (let i = 0; i < (2 * span + 1) ** 2; i++) {
+    basinCell(at, (i % (2 * span + 1)) - span, Math.floor(i / (2 * span + 1)) - span)
+  }
+  // Pedestal, a lit cup, then the jet.
+  s.pillar(F.x, F.z, 1, 2, 'quartz_pillar')
+  for (let i = 0; i < 9; i++) {
+    const dx = (i % 3) - 1, dz = Math.floor(i / 3) - 1
+    at(dx, 3, dz, i === 4 ? 'sea_lantern' : 'smooth_quartz')
+    at(dx, 4, dz, dx && dz ? 'quartz_slab' : 'water')
+  }
+  s.pillar(F.x, F.z, 4, F.jetTop, 'water')
+  for (const [dx, dz] of [[4, 2], [-2, 4], [2, -4], [-4, -2]]) {
+    at(dx, -2, dz, 'sea_lantern')
+    // Low jets over the lanterns.
+    at(dx, 1, dz, 'water')
+  }
+  for (const [dx, dz] of [[5, 0], [-4, 2], [1, 5], [-2, -5], [4, -2], [0, -4], [-3, -4]]) at(dx, 1, dz, 'lily_pad')
+}
+
+// One column of the basin, outer rim to middle bowl.
+function basinCell(at, dx, dz) {
+  const r = Math.hypot(dx, dz)
+  if (r > FOUNTAIN.r) return
+  const column = (keys) => { for (const [k, key] of keys.entries()) if (key) at(dx, k - 2, dz, key) }
+  if (r <= FOUNTAIN.r - 1) {
+    if (r > 3.5) column(['dark_prismarine', 'water', 'water'])
+    else if (r > 2.5) column([null, 'prismarine_bricks', 'quartz_bricks', 'smooth_quartz'])
+    else column([null, 'prismarine_bricks', 'dark_prismarine', 'water'])
+    return
+  }
+  // Rim seat, one block high, with planters on the diagonals and chiseled quartz on the axes.
+  at(dx, -1, dz, 'quartz_bricks')
+  if (Math.abs(dx) === Math.abs(dz)) {
+    at(dx, 0, dz, 'moss_block')
+    at(dx, 1, dz, (dx > 0) === (dz > 0) ? 'allium' : 'azure_bluet')
+    return
+  }
+  at(dx, 0, dz, dx === 0 || dz === 0 ? 'chiseled_quartz_block' : 'smooth_quartz')
 }
 
 // One gate is 7 wide, 3 deep, 10 tall (docs/hub-redesign.md). Gate frame: `c` across (-3..3, viewer's left to right), `d` back from the front face, y up.
