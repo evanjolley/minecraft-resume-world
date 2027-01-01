@@ -47,8 +47,9 @@ const FORCE = {
     cam.layerMask = 0
     window.game.blackScreen.undo = () => { cam.layerMask = was }
   },
-  /* A fade the watchdog leaves alone: it lifts only when no trip is under way, so busy reads true. */
-  travelFade: () => {
+  /* A fade the watchdog leaves alone: it lifts only when no trip is under way, so busy reads true. During a
+     trip the fade counts only past TRAVEL_STUCK_MS. */
+  travelStuck: () => {
     const el = document.querySelector('#travel-fade')
     const travel = window.game.travel
     const busy = Object.getOwnPropertyDescriptor(travel, 'busy')
@@ -78,7 +79,7 @@ async function trip(page) {
   await page.evaluate(() => window.game.travel.teleportToPoi('the-climb'))
   await page.waitForFunction(() => !window.game.travel.busy, null, { timeout: 20_000 })
 }
-const SETUP = { travelFade: trip }
+const SETUP = { travelStuck: trip }
 
 // Proving that nothing fires needs a span of time, not a condition.
 const idle = (page, ms) => page.evaluate((t) => new Promise((r) => { setTimeout(r, t) }), ms)
@@ -93,7 +94,7 @@ for (const [cause, force] of Object.entries(FORCE)) {
     expect(await page.evaluate(() => window.game.blackScreen.cause)).toBeNull()
     expect(posts).toHaveLength(0)
     await page.evaluate(`(${force})()`)
-    await expect(page.locator('#black-diag')).toBeVisible({ timeout: 8000 })
+    await expect(page.locator('#black-diag')).toBeVisible({ timeout: cause === 'travelStuck' ? 14_000 : 8000 })
     await expect(page.locator('#black-diag')).toHaveAttribute('data-cause', cause)
     await expect(page.locator('#black-diag pre')).toContainText('"feet"')
     await expect(page.locator('#black-diag pre')).toContainText('"msSinceRender"')

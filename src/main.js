@@ -443,6 +443,13 @@ const bugReport = installBugReport(chat, {
 })
 const autoReport = installAutoReport(bugReport, { holdWhile: () => renderWatchdog.stalled() })
 renderWatchdog.onRepair((kind, what) => autoReport.repair(kind, what))
+// Sent at once, not on autoReport's timer: the stuck trip it reports was a page whose timers had stopped.
+const travelStuck = { sent: false }
+travel.onStuck((what) => {
+  if (travelStuck.sent || !autoReport.enabled) return
+  travelStuck.sent = true
+  void bugReport.send(`[auto] travel stuck: ${what}`)
+})
 const blackScreen = installBlackScreen(noa, { watchdog: renderWatchdog, bug: bugReport })
 const freezeLog = installFreezeLog({
   send: bugReport.send,

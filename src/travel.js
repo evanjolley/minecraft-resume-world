@@ -12,12 +12,15 @@ let busy = false
 const listeners = new Set()
 
 const FADE_MS = 120
-// Hard ceiling: past it the fade lifts anyway and the stall is logged for /bug.
-const FADE_GUARD_MS = 6000
+// Hard cap on a whole trip: past it the fade lifts, the trip is dropped and onStuck files a /bug.
+export const TRIP_MAX_MS = 8000
 // Steps awaited with a ceiling so a stuck promise cannot block every later trip.
 const STEP_MAX_MS = 5000
-const withCeiling = (p, what) => Promise.race([p, new Promise((_, rej) =>
-  setTimeout(() => rej(new Error(`${what} took over ${STEP_MAX_MS} ms`)), STEP_MAX_MS))])
+async function ceiling(what) {
+  await wait(STEP_MAX_MS)
+  throw new Error(`${what} took over ${STEP_MAX_MS} ms`)
+}
+const withCeiling = (p, what) => Promise.race([p, ceiling(what)])
 // The floor hold (src/floorHold.js) keeps the player safe, so the fade need not wait long.
 const HOLD_MAX_MS = 300
 // Rejected: the full 3x3x3 block, which held the fade past 1.5 s at every POI.
@@ -37,23 +40,40 @@ function overlay() {
   return el
 }
 
-// Ends on a timer, not the CSS transition: Chrome on the live site left the fade black until a tab switch.
-let settleTimer = null
+// Live Chrome (2027-01-01 Omaha report) stopped firing setTimeout and setInterval while rAF and ticks ran on, so a
+// trip waiting on a timer never ended. Every wait here resolves on its timer or on the first frame or tick past
+// its deadline, whichever comes first.
+const waiters = new Set()
+function pumpWaiters() {
+  if (waiters.size === 0) return
+  const now = performance.now()
+  for (const w of waiters) if (now >= w.at) { waiters.delete(w); w.resolve() }
+}
+function wait(ms) {
+  return new Promise(resolve => {
+    const w = { at: performance.now() + ms, resolve }
+    waiters.add(w)
+    setTimeout(() => { if (waiters.delete(w)) resolve() }, ms)
+  })
+}
+
+// Ends on a wait, not the CSS transition: Chrome on the live site left the fade black until a tab switch.
+const settle = { seq: 0 }
 export function setFade(el, on) {
-  clearTimeout(settleTimer)
+  const seq = ++settle.seq
   crumb(`fade ${on ? 'on' : 'off'}`)
   el.style.transition = `opacity ${FADE_MS}ms linear`
   el.style.visibility = 'visible'
   el.style.opacity = on ? '1' : '0'
-  settleTimer = setTimeout(() => {
-    settleTimer = null
-    el.style.transition = 'none'
-    el.style.opacity = on ? '1' : '0'
-    if (!on) el.style.visibility = 'hidden'
-  }, FADE_MS + 40)
+  void settleFade(el, on, seq)
 }
-
-const wait = (ms) => new Promise(r => setTimeout(r, ms))
+async function settleFade(el, on, seq) {
+  await wait(FADE_MS + 40)
+  if (seq !== settle.seq) return
+  el.style.transition = 'none'
+  el.style.opacity = on ? '1' : '0'
+  if (!on) el.style.visibility = 'hidden'
+}
 
 // Synthesised: the shipped sounds have no teleport.
 function whoosh() {
@@ -130,6 +150,9 @@ async function holdUntilBuilt() {
 // One trip at a time; a second waits, a repeat joins the one under way.
 let trip = null
 let tripTo = null
+// hooks.current, the trip under way: { to, since, step, resolve }. abandon() settles it so waiters move on.
+/** @type {{ onStuck: ((what: string) => void) | null, current: { to: string, since: number, step: string, resolve: (r: unknown) => void } | null, maxMs: number }} */
+const hooks = { onStuck: null, current: null, maxMs: TRIP_MAX_MS }
 
 async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
   if (!ctx) return { ok: false, error: 'Travel is not installed yet' }
@@ -138,24 +161,54 @@ async function go(dimName, facingDeg, poiId, pitchDeg = 0) {
     await trip
   }
   tripTo = dimName
-  trip = travel(dimName, facingDeg, poiId, pitchDeg)
-  try { return await trip } finally { trip = null; tripTo = null }
+  const t = { to: dimName, since: performance.now(), step: 'start', resolve: null }
+  const mine = new Promise(resolve => { t.resolve = resolve })
+  hooks.current = t
+  void runTrip(t, { dimName, facingDeg, poiId, pitchDeg })
+  trip = mine
+  try { return await mine } finally { if (trip === mine) { trip = null; tripTo = null } }
 }
 
-async function travel(dimName, facingDeg, poiId, pitchDeg) {
+async function runTrip(t, opts) {
+  try { t.resolve(await travel(t, opts)) } catch (error) { t.resolve({ ok: false, error: String(error) }) }
+}
+
+// The hard cap, checked on every frame and tick as well as by timer: lift the fade, drop the trip, report it.
+function abandon(why) {
+  const t = hooks.current
+  if (!t) return
+  hooks.current = null
+  busy = false
+  const what = `trip to ${t.to} held the fade ${Math.round(performance.now() - t.since)} ms (step ${t.step}); ${why}`
+  console.warn(`[travel] ${what}`)
+  crumb(`travel abandoned ${t.to}`)
+  setFade(overlay(), false)
+  t.resolve({ ok: false, error: 'Travel took too long' })
+  try { hooks.onStuck?.(what) } catch { /* reporting never blocks the lift */ }
+}
+function checkStuck() {
+  pumpWaiters()
+  if (hooks.current && performance.now() - hooks.current.since > hooks.maxMs) abandon('lifted')
+}
+
+async function travel(t, { dimName, facingDeg, poiId, pitchDeg }) {
+  const live = () => hooks.current === t
+  const step = (name) => { if (live()) t.step = name }
   busy = true
   crumb(`travel start ${dimName}`)
   const el = overlay()
-  const guard = setTimeout(() => {
-    console.warn(`[travel] fade held over ${FADE_GUARD_MS} ms on the way to ${dimName}; lifted`)
-    setFade(el, false)
-  }, FADE_GUARD_MS)
+  const guard = setTimeout(checkStuck, hooks.maxMs + 50)
   try {
     whoosh()
     setFade(el, true)
+    step('fade in')
     await wait(FADE_MS)
+    if (!live()) return { ok: false, error: 'Travel took too long' }
     const { dimensions, teleport, noa } = ctx
+    step('prewarm')
     await withCeiling(warming.get(dimName) ?? null, 'prewarm').catch(e => console.warn(`[travel] ${e.message}`))
+    if (!live()) return { ok: false, error: 'Travel took too long' }
+    step('enter')
     if (dimensions.active === dimName) {
       teleport(...spawnFor(dimName))
     } else {
@@ -163,10 +216,13 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
         .catch(e => { console.warn(`[travel] ${e.message}`); return { ok: false, error: e.message } })
       if (!res.ok) return res
     }
+    step('hold')
     await holdUntilBuilt()
+    if (!live()) return { ok: false, error: 'Travel took too long' }
     noa.camera.heading = (facingDeg ?? 0) * Math.PI / 180
     noa.camera.pitch = (pitchDeg ?? 0) * Math.PI / 180
     setFade(el, false)
+    step('landing')
     const t1 = performance.now()
     const down = () => { try { return landed() } catch { return true } }
     while (!down() && performance.now() - t1 < LAND_MAX_MS) await wait(16)
@@ -175,9 +231,12 @@ async function travel(dimName, facingDeg, poiId, pitchDeg) {
     return { ok: true, poi: poiId ?? 'hub' }
   } finally {
     clearTimeout(guard)
-    crumb(`travel end ${dimName}`)
-    if (el.style.opacity !== '0') setFade(el, false)
-    busy = false
+    if (live()) {
+      hooks.current = null
+      crumb(`travel end ${dimName}`)
+      if (el.style.opacity !== '0') setFade(el, false)
+      busy = false
+    }
   }
 }
 
@@ -271,19 +330,30 @@ function checkLinks() {
   busy = true
   const el = overlay()
   setFade(el, true)
-  setTimeout(() => {
-    ctx.teleport(hit.to[0] + 0.5, hit.to[1], hit.to[2] + 0.5)
-    ctx.noa.camera.heading = hit.heading
-    setTimeout(() => { setFade(el, false); busy = false }, 120)
-  }, FADE_MS)
+  void (async () => {
+    try {
+      await wait(FADE_MS)
+      ctx.teleport(hit.to[0] + 0.5, hit.to[1], hit.to[2] + 0.5)
+      ctx.noa.camera.heading = hit.heading
+      await wait(120)
+    } finally { setFade(el, false); busy = false }
+  })()
 }
 
 export function installTravel({ noa, dimensions, teleport, sounds = null, floorHold = null, flying = null }) {
   ctx = { noa, dimensions, teleport, sounds, floorHold, flying }
   noa.on('tick', checkLinks)
   noa.on('tick', warmTargetedSign)
+  noa.on('tick', checkStuck)
+  noa.on('beforeRender', checkStuck)
   const api = { teleportToPoi, prewarm, teleportToHub, currentPlace, onTravel, visitedPois, useTravelSign,
     signs: () => [...TRAVEL_SIGNS].map(([k, id]) => ({ id, at: k.split(',').map(Number) })),
-    get busy() { return busy } }
+    get busy() { return busy },
+    /** ms the trip under way has held the fade, or 0 */
+    tripMs: () => (hooks.current ? performance.now() - hooks.current.since : 0),
+    tripStep: () => hooks.current?.step ?? null,
+    onStuck(fn) { hooks.onStuck = fn },
+    get tripMaxMs() { return hooks.maxMs },
+    set tripMaxMs(ms) { hooks.maxMs = ms } }
   return api
 }
