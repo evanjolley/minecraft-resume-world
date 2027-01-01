@@ -117,21 +117,23 @@ export function landSpeed(noa, body, move, speed) {
   return settlingSpeed(speed, move.responsiveness, drag, 1 / noa.tickRate, body.mass)
 }
 
-let crouching = false
-export const isCrouching = () => crouching
-
 // `swimming` is Entity.isSwimming; `pose` is what the box and eye are (crawl shares Pose.SWIMMING).
-let swimming = false
-let pose = 'standing'
-let swimAmount = 0
-let eyeNow = 1.62
-export const playerPose = () => pose
-export const isSwimming = () => swimming
-export const isCrawling = () => pose === 'swimming' && !inWaterNow
-let inWaterNow = false
-export const isPlayerInWater = () => inWaterNow
-export const getSwimAmount = () => swimAmount
-export const currentEyeHeight = () => eyeNow
+const live = {
+  crouching: false,
+  swimming: false,
+  /** @type {'standing' | 'crouching' | 'swimming'} */
+  pose: 'standing',
+  swimAmount: 0,
+  eyeNow: 1.62,
+  inWaterNow: false,
+}
+export const isCrouching = () => live.crouching
+export const playerPose = () => live.pose
+export const isSwimming = () => live.swimming
+export const isCrawling = () => live.pose === 'swimming' && !live.inWaterNow
+export const isPlayerInWater = () => live.inWaterNow
+export const getSwimAmount = () => live.swimAmount
+export const currentEyeHeight = () => live.eyeNow
 
 export function installPhysics(noa) {
   // Set on noa directly so the number sits beside its source.
@@ -286,8 +288,72 @@ const CLIMB_SIDE = 0.15 * 20               // per axis
 const HONEY_SLIDE = 0.05 * 20              // 1.0 b/s
 const GROUND_ACCEL_SHARE = 1 - MC.AIR_FRICTION * MC.DEFAULT_FRICTION  // 0.454
 
+function climbTarget(move, c) {
+  const { body } = c
+  const vy = body.velocity[1]
+  const pushing = (body.resting[0] !== 0 || body.resting[2] !== 0) && move.running
+  if (pushing || c.S.jump) return CLIMB_UP
+  if (c.sneaking && vy < c.g) return 0
+  if (vy - c.g < -CLIMB_DOWN) return -CLIMB_DOWN
+  return null
+}
+
+function climb(move, c) {
+  const { body } = c
+  body._impulses[1] = 0
+  body.velocity[0] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[0]))
+  body.velocity[2] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[2]))
+  const target = climbTarget(move, c)
+  if (target !== null && !(c.grounded && target <= 0)) body.velocity[1] = target + c.g
+}
+
+function findStuckIn(noa, dat) {
+  for (const id of blocksInside(noa, dat.position, dat.width, dat.height)) {
+    const m = blockMovement(id)?.stuckIn
+    if (m) return m
+  }
+  return null
+}
+
+// Vanilla zeroes velocity each tick, so movement is one tick of input accel and gravity times the multiplier.
+function stick(bm, c, stuckIn) {
+  const { body } = c
+  body._impulses[1] = 0
+  const share = GROUND_ACCEL_SHARE * (c.grounded && !c.inFluid ? 1 : MC.AIR_CONTROL)
+  bm.drive.horizontal(body, c.secs, 0, bm.move.maxSpeed * share * stuckIn[0])
+  if (!c.grounded) body.velocity[1] = -0.08 * 0.98 * stuckIn[1] * MC.TICKS_PER_SECOND + c.g
+}
+
+function onHoney(noa, dat) {
+  const wide = blocksInside(noa, dat.position, dat.width + 0.05, Math.min(dat.height, 0.9))
+  for (const id of wide) {
+    if (blockMovement(id)?.slide) return true
+  }
+  return false
+}
+
+// Honey slide (HoneyBlock.isSlidingDown). Checked one tick of gravity ahead so a held -1 b/s keeps sliding.
+function honeySlide(noa, c) {
+  const { body } = c
+  if (c.grounded || body.velocity[1] - c.g >= -0.08 * 20 || !onHoney(noa, c.dat)) return false
+  const vy = body.velocity[1]
+  if (vy < -0.13 * 20) {
+    const k = -HONEY_SLIDE / vy
+    body.velocity[0] *= k
+    body.velocity[2] *= k
+  }
+  body.velocity[1] = -HONEY_SLIDE + c.g
+  return true
+}
+
+// Slime bounces a landing that is not sneaked.
+function bounces(noa, c) {
+  return !c.sneaking && c.grounded && !!blockMovement(blockUnder(noa, c.dat.position))?.bounce
+}
+
 function createBlockMoves(noa, move, drive) {
   const player = noa.playerEntity
+  const bm = { move, drive }
   let wasAirborne = false
   let lastVy = 0
   let climbing = false
@@ -295,70 +361,26 @@ function createBlockMoves(noa, move, drive) {
 
   const feetBlock = (p) => noa.getBlock(Math.floor(p[0]), Math.floor(p[1] + 1e-3), Math.floor(p[2]))
 
-  function tick(body, secs, S, sneaking, inFluid) {
+  function tick(body, secs, S, { sneaking, inFluid }) {
     const dat = noa.ents.getPositionData(player)
-    const p = dat.position
     const g = MC.GRAVITY * body.gravityMultiplier * secs
-    const grounded = body.atRestY() < 0
-    let ownsHorizontal = false
-    let resetFall = false
+    const c = { body, secs, S, sneaking, inFluid, dat, g, grounded: body.atRestY() < 0 }
 
-    climbing = !!blockMovement(feetBlock(p))?.climbable
-    if (climbing) {
-      body._impulses[1] = 0
-      body.velocity[0] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[0]))
-      body.velocity[2] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[2]))
-      const vy = body.velocity[1]
-      const pushing = (body.resting[0] !== 0 || body.resting[2] !== 0) && move.running
-      let target = null
-      if (pushing || S.jump) target = CLIMB_UP
-      else if (sneaking && vy - g < 0) target = 0
-      else if (vy - g < -CLIMB_DOWN) target = -CLIMB_DOWN
-      if (target !== null && !(grounded && target <= 0)) body.velocity[1] = target + g
-      resetFall = true
-    }
+    climbing = !!blockMovement(feetBlock(dat.position))?.climbable
+    if (climbing) climb(move, c)
 
-    let stuckIn = null
-    for (const id of blocksInside(noa, p, dat.width, dat.height)) {
-      const m = blockMovement(id)?.stuckIn
-      if (m) { stuckIn = m; break }
-    }
+    const stuckIn = findStuckIn(noa, dat)
     stuck = !!stuckIn
-    if (stuckIn) {
-      body._impulses[1] = 0
-      // Vanilla zeroes velocity each tick, so movement is one tick of input accel and gravity times the multiplier.
-      const share = GROUND_ACCEL_SHARE * (grounded && !inFluid ? 1 : MC.AIR_CONTROL)
-      drive.horizontal(body, secs, 0, move.maxSpeed * share * stuckIn[0])
-      ownsHorizontal = true
-      if (!grounded) body.velocity[1] = -0.08 * 0.98 * stuckIn[1] * MC.TICKS_PER_SECOND + g
-      resetFall = true
-    }
+    if (stuckIn) stick(bm, c, stuckIn)
 
-    // Honey slide (HoneyBlock.isSlidingDown). Checked one tick of gravity ahead so a held -1 b/s keeps sliding.
-    if (!grounded && !climbing && !stuck && body.velocity[1] - g < -0.08 * 20) {
-      const wide = blocksInside(noa, p, dat.width + 0.05, Math.min(dat.height, 0.9))
-      let slide = false
-      for (const id of wide) if (blockMovement(id)?.slide) { slide = true; break }
-      if (slide) {
-        const vy = body.velocity[1]
-        if (vy < -0.13 * 20) {
-          const k = -HONEY_SLIDE / vy
-          body.velocity[0] *= k
-          body.velocity[2] *= k
-        }
-        body.velocity[1] = -HONEY_SLIDE + g
-        resetFall = true
-      }
-    }
+    const sliding = !climbing && !stuck && honeySlide(noa, c)
 
-    if (grounded && wasAirborne && !sneaking && lastVy < -1) {
-      if (blockMovement(blockUnder(noa, p))?.bounce) body.velocity[1] = -lastVy
-    }
+    if (wasAirborne && lastVy < -1 && bounces(noa, c)) body.velocity[1] = -lastVy
 
-    wasAirborne = !grounded
+    wasAirborne = !c.grounded
     lastVy = body.velocity[1]
-    body.mcFallReset = resetFall
-    return { ownsHorizontal }
+    body.mcFallReset = climbing || stuck || sliding
+    return { ownsHorizontal: stuck }
   }
 
   return {
@@ -436,278 +458,407 @@ function createFlight(noa, move, drive) {
   }
 }
 
+/**
+ * How the player travels this tick. `swim` is being in a fluid (travel's fluid branch, whatever the pose);
+ * the land kinds pick the ground gait, sneak and crawl both at sneak speed.
+ * @typedef {{ kind: 'fly', speed: number }
+ *   | { kind: 'swim', speed: number }
+ *   | { kind: 'walk' | 'sprint' | 'sneak' | 'crawl' }} MoveMode
+ */
+
+/** @returns {MoveMode} */
+function landMode(sneaking, crawling, sprinting) {
+  if (sneaking) return { kind: 'sneak' }
+  if (crawling) return { kind: 'crawl' }
+  return { kind: sprinting ? 'sprint' : 'walk' }
+}
+
+/** @returns {MoveMode} */
+function resolveMode(ctx, sneaking, crawling) {
+  const sprinting = ctx.st.sprinting
+  if (ctx.flight.flying) return { kind: 'fly', speed: sprinting ? MC.FLY_SPRINT_SPEED : MC.FLY_SPEED }
+  // In a fluid, travel's fluid branch replaces ground movement; maxSpeed() is pre-compensated for fluid drag.
+  const fluid = ctx.fluids?.maxSpeed() ?? null
+  return fluid === null ? landMode(sneaking, crawling, sprinting) : { kind: 'swim', speed: fluid }
+}
+
+/** @param {MoveMode} mode */
+const onLand = (mode) => mode.kind !== 'fly' && mode.kind !== 'swim'
+
+/** @param {MoveMode} mode */
+function modeSpeed(mode, sprinting) {
+  switch (mode.kind) {
+    case 'fly': { return mode.speed }
+    case 'swim': {
+      return sprinting && live.inWaterNow ? mode.speed * (MC.SPRINT_SWIM_SPEED / MC.SWIM_SPEED) : mode.speed
+    }
+    case 'sneak':
+    case 'crawl': { return MC.SNEAK_SPEED }
+    case 'sprint': { return MC.SPRINT_SPEED }
+    case 'walk': { return MC.WALK_SPEED }
+  }
+}
+
+const airborne = (body) => body.atRestY() >= 0
+const hungry = (survival) => (survival?.food ?? Infinity) <= 6
+
+// Water breaks sprint unless swimming; a crawl on land does too.
+function waterBreaksSprint(underWater) {
+  const wet = live.inWaterNow
+  const swimLost = live.swimming ? !wet : wet && !underWater
+  return swimLost || (live.pose === 'swimming' && !wet)
+}
+
+function updateSprint(ctx, S, flying, underWater) {
+  const { st } = ctx
+  if (S.sprint && S.forward) st.sprinting = true
+  if (!S.forward || live.crouching) st.sprinting = false
+  if (!flying && (hungry(ctx.survival) || waterBreaksSprint(underWater))) st.sprinting = false
+}
+
+// Player.updateSwimming: starting needs eyes under; keeping only needs water.
+function updateSwimming(sprinting, flying, underWater) {
+  const wet = live.inWaterNow
+  live.swimming = !flying && sprinting && (live.swimming ? wet : wet && underWater)
+}
+
+function stepSwimAmount(secs) {
+  const step = MC.SWIM_AMOUNT_STEP * (secs * MC.TICKS_PER_SECOND)
+  live.swimAmount = live.pose === 'swimming'
+    ? Math.min(1, live.swimAmount + step) : Math.max(0, live.swimAmount - step)
+}
+
+// Shift descends while flying. `sneaking` is the pose and holds under a low ceiling; edge protection asks
+// about the key (Player.isStayingOnGroundSurface).
+function readState(ctx, S, secs) {
+  const flying = ctx.flight.flying
+  const shiftHeld = S.sneak && !flying
+  live.inWaterNow = ctx.fluids?.feet === 'water'
+  const underWater = ctx.fluids?.eyes === 'water'
+  updateSprint(ctx, S, flying, underWater)
+  updateSwimming(ctx.st.sprinting, flying, underWater)
+  const sneaking = updatePose(ctx.noa, shiftHeld)
+  const crawling = live.pose === 'swimming' && !live.inWaterNow
+  stepSwimAmount(secs)
+  return { shiftHeld, sneaking, crawling }
+}
+
+function applySpeeds(ctx, mode, body) {
+  const { noa, move } = ctx
+  // No air-control penalty underwater, or moveForce * 0.2 caps swimming at 1.73 b/s.
+  if (mode.kind !== 'fly') move.airMoveMult = mode.kind === 'swim' ? 1 : MC.AIR_CONTROL
+  const gear = modeSpeed(mode, ctx.st.sprinting)
+  move.maxSpeed = gear
+  const under = blockUnder(noa, noa.ents.getPositionData(noa.playerEntity).position)
+  move.jumpImpulse = JUMP_IMPULSE * (blockMovement(under)?.jumpFactor ?? 1)
+  if (onLand(mode)) move.maxSpeed = landSpeed(noa, body, move, gear)
+  return gear
+}
+
+// Vertical air drag, travelInAir's (vy - 0.08) * 0.98, gives terminal velocity 78.4 b/s.
+// Not while flying or in a fluid. JUMP_IMPULSE is calibrated with this on.
+function applyAirDrag(noa, body, secs) {
+  const noaDrag = airDragOf(noa, body)
+  const already = Math.max(1 - (noaDrag * secs) / body.mass, 1e-3)
+  body.velocity[1] *= MC.VERTICAL_AIR_RETENTION ** (secs * MC.TICKS_PER_SECOND) / already
+}
+
+// SlimeBlock.stepOn scales horizontal velocity by 0.4 + |vy| * 0.2.
+function driveSurface(ctx, f) {
+  const { body, surface } = f
+  const under = blockMovement(ctx.drive.under())
+  const vyTick = Math.abs(body.velocity[1]) / MC.TICKS_PER_SECOND
+  const stepOn = under?.stepOn && f.mode.kind !== 'sneak' && vyTick < 0.1 ? under.stepOn + vyTick * 0.2 : 1
+  const { retain, speedMult } = surfaceModel({ ...surface, speedFactor: surface.speedFactor * stepOn })
+  ctx.drive.horizontal(body, f.secs, retain, f.gear * speedMult)
+}
+
+// Airborne, vanilla's travelInAir: moved = stored + accel; stored = moved * friction, 0.546 on the launch tick
+// and 0.91 after. The first handler blends the rest of the 50 ms launch tick into noa's 33 ms step.
+// A body that left a fluid or a flight, not the ground, has no launch tick to model.
+function driveAir(ctx, f) {
+  const { st, move } = ctx
+  const { body, secs } = f
+  const kGround = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
+  body._forces[0] = body._forces[2] = 0
+  if (st.fromGround && st.airTime === 0) {
+    const a = Math.max(0, Math.min(1, (1 / MC.TICKS_PER_SECOND - secs) / secs))
+    const k = a + (1 - a) * kGround
+    body.velocity[0] = st.launch[0] * k
+    body.velocity[2] = st.launch[1] * k
+  }
+  const share = f.mode.kind === 'sneak' ? 0.3 : 1
+  const target = (st.sprinting ? AIR_SPRINT_TERMINAL : AIR_WALK_TERMINAL) * share
+  if (st.fromGround && st.airTime > 0 && st.airTime < 1.5 * secs) {
+    const acc = move.running ? target * (1 - MC.AIR_FRICTION) : 0
+    body.velocity[0] = st.launch[0] * kGround + Math.sin(move.heading) * acc
+    body.velocity[2] = st.launch[1] * kGround + Math.cos(move.heading) * acc
+    ctx.drive.horizontal(body, secs, 1, 0)
+  } else {
+    ctx.drive.horizontal(body, secs, MC.AIR_FRICTION, target)
+  }
+  st.airTime += secs
+}
+
+const MAX_LANDING_SPEED = 2 * SPRINT_JUMP_LAUNCH
+
+function landingSpeed(ctx, secs) {
+  const p = ctx.noa.ents.getPositionData(ctx.noa.playerEntity).position
+  const { lastPos } = ctx.st
+  const vx = (p[0] - lastPos[0]) / secs, vz = (p[2] - lastPos[2]) / secs
+  return Math.hypot(vx, vz) > MAX_LANDING_SPEED ? null : [vx, vz]
+}
+
+// Just landed: vanilla's landing recurrence, unless jump is held (then the launch code handles the carry).
+function shouldRunLanding(ctx, f) {
+  const { st } = ctx
+  if (f.S.jump || ctx.blockMoves.climbing || st.landing.done()) return false
+  if (st.landing.active()) return true
+  return st.prevAirborne && st.fromGround && landingSpeed(ctx, f.secs) !== null
+}
+
+function driveLanding(ctx, f) {
+  const { landing } = ctx.st
+  const { move } = ctx
+  const { body, secs } = f
+  if (!landing.active()) {
+    const v = landingSpeed(ctx, secs)
+    landing.start(v[0], v[1], secs)
+  }
+  const acc = move.running ? (f.gear * (1 - MC.AIR_FRICTION * MC.DEFAULT_FRICTION)) / MC.TICKS_PER_SECOND : 0
+  const v = landing.step(secs, Math.sin(move.heading) * acc, Math.cos(move.heading) * acc)
+  body.velocity[0] = v[0]
+  body.velocity[2] = v[1]
+  ctx.drive.horizontal(body, secs, 1, 0)
+}
+
+// One owner of the horizontal per tick: a cobweb, a special surface, the air, the landing, or noa.
+function driveHorizontal(ctx, f) {
+  if (f.inBlock?.ownsHorizontal) return
+  if (f.surface) { driveSurface(ctx, f); return }
+  const land = onLand(f.mode)
+  if (land && airborne(f.body)) { driveAir(ctx, f); return }
+  if (land && shouldRunLanding(ctx, f)) { driveLanding(ctx, f); return }
+  if (f.mode.kind !== 'fly') ctx.drive.release()
+}
+
+function settleLanding(ctx, f) {
+  const { st } = ctx
+  const land = onLand(f.mode)
+  const onPlainGround = land && !airborne(f.body) && !f.surface
+  if (!onPlainGround || f.S.jump || st.landing.done()) {
+    if (onPlainGround && st.landing.active()) ctx.drive.release()
+    st.landing.stop()
+  }
+  if (!land || !airborne(f.body)) st.airTime = 0
+}
+
+// Camera.tick: eyeHeight += (target - eyeHeight) * 0.5 a tick.
+function easeEye(ctx, secs) {
+  const { st } = ctx
+  let targetEye = MC.EYE_HEIGHT
+  if (live.pose === 'swimming') targetEye = MC.SWIM_EYE_HEIGHT
+  else if (live.crouching) targetEye = MC.SNEAK_EYE_HEIGHT
+  st.eyeHeight += (targetEye - st.eyeHeight) * (1 - 0.5 ** (secs * MC.TICKS_PER_SECOND))
+  live.eyeNow = st.eyeHeight
+  ctx.follow.offset[1] = st.eyeHeight
+}
+
+const airDragOf = (noa, body) => (body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag)
+
+function fluidDragOf(noa, body) {
+  const drag = body.fluidDrag >= 0 ? body.fluidDrag : noa.physics.fluidDrag
+  return drag * (1 - (1 - body.ratioInFluid) ** 2)
+}
+
+// Swim pitch follows the look (Player.travel); the recurrence is solved and resampled to noa's tick.
+function swimPitch(ctx, f) {
+  const { noa } = ctx
+  const { body, secs } = f
+  const d = -Math.sin(noa.camera.pitch)
+  const q = d < -0.2 ? 0.085 : 0.06
+  const p = noa.ents.getPositionData(noa.playerEntity).position
+  if (d > 0 && !f.S.jump && ctx.fluids?.at?.(p[0], p[1] + 0.9, p[2]) !== 'water') return
+  const k = 1 - 0.8 * (1 - q)
+  const target = (0.8 * q * d / k) * MC.TICKS_PER_SECOND
+  body.velocity[1] += (target - body.velocity[1]) * (1 - (1 - k) ** (secs * MC.TICKS_PER_SECOND))
+  const used = body.inFluid ? fluidDragOf(noa, body) : airDragOf(noa, body)
+  body.velocity[1] /= Math.max(1 - (used * secs) / body.mass, 1e-3)
+}
+
+function easeFov(ctx, mode, secs) {
+  const sprintMult = ctx.st.sprinting ? SPRINT_FOV_MULT : 1
+  const flyMult = mode.kind === 'fly' ? FLYING_FOV_MULT : 1
+  const targetFov = ctx.fov.base * sprintMult * flyMult
+  ctx.camera.fov += (targetFov - ctx.camera.fov) * (1 - Math.exp(-secs * FOV_EASE_PER_SEC))
+}
+
+function clampToLaunch(v) {
+  const speed = Math.hypot(v[0], v[1])
+  if (speed <= SPRINT_JUMP_LAUNCH) return
+  v[0] *= SPRINT_JUMP_LAUNCH / speed
+  v[1] *= SPRINT_JUMP_LAUNCH / speed
+}
+
+// Sprint-jump boost on each jump start, so held space bunny-hops. Launch clamped to SPRINT_JUMP_LAUNCH
+// because noa's weak air drag lets slope hops compound.
+function sprintJumpBoost(ctx, f) {
+  const { boostNow } = ctx.st
+  const { body } = f
+  boostNow[0] = boostNow[1] = 0
+  if (!f.S.jump || !ctx.st.sprinting || !onLand(f.mode) || airborne(body)) return
+  const h = ctx.noa.camera.heading
+  boostNow[0] = Math.sin(h) * MC.SPRINT_JUMP_BOOST
+  boostNow[1] = Math.cos(h) * MC.SPRINT_JUMP_BOOST
+  body.velocity[0] += boostNow[0]
+  body.velocity[2] += boostNow[1]
+  const v = [body.velocity[0], body.velocity[2]]
+  clampToLaunch(v)
+  body.velocity[0] = v[0]
+  body.velocity[2] = v[1]
+}
+
+function gaitAccel(mode, sprinting) {
+  if (mode.kind === 'sneak') return 0.3
+  return sprinting ? 1.3 : 1
+}
+
+// Jump tick is a ground tick: stored * friction (0.546, or 0.91 if just landed) plus one ground accel plus boost.
+function jumpTickVelocity(ctx, f) {
+  const { st, move } = ctx
+  const { body } = f
+  const keep = st.prevAirborne ? MC.AIR_FRICTION : MC.AIR_FRICTION * MC.DEFAULT_FRICTION
+  const rawX = body.velocity[0] - st.boostNow[0], rawZ = body.velocity[2] - st.boostNow[1]
+  const g = [rawX * keep, rawZ * keep]
+  if (move.running) {
+    const acc = GROUND_ACCEL_PER_SEC * gaitAccel(f.mode, st.sprinting)
+    g[0] += Math.sin(move.heading) * acc
+    g[1] += Math.cos(move.heading) * acc
+  }
+  const m = Math.hypot(g[0], g[1])
+  if (!st.prevAirborne && m > 0) {
+    const want = Math.min(f.gear, Math.max(m, Math.hypot(rawX, rawZ)))
+    g[0] *= want / m
+    g[1] *= want / m
+  }
+  return g
+}
+
+// Move at the launch only when faster than the body's velocity (standing and short run-ups). Divided by noa's drag.
+function launchJump(ctx, f) {
+  const { launch, boostNow } = ctx.st
+  const { body } = f
+  const g = jumpTickVelocity(ctx, f)
+  launch[0] = g[0] + boostNow[0]
+  launch[1] = g[1] + boostNow[1]
+  clampToLaunch(launch)
+  if (Math.hypot(launch[0], launch[1]) <= Math.hypot(body.velocity[0], body.velocity[2])) return
+  const drag = airDragOf(ctx.noa, body)
+  const mult = Math.max(1 - (drag * f.dt / 1000) / body.mass, 1e-3)
+  body.velocity[0] = launch[0] / mult
+  body.velocity[2] = launch[1] / mult
+  body._forces[0] = body._forces[2] = 0
+}
+
+// Ground ticks record the launch velocity; the two ticks after a jump hold it.
+function trackLaunch(ctx, f) {
+  const { st } = ctx
+  const { body } = f
+  st.sinceJump = f.S.jump ? 0 : st.sinceJump + 1
+  if (st.sinceJump > 2) {
+    st.launch[0] = body.velocity[0]
+    st.launch[1] = body.velocity[2]
+  } else if (st.sinceJump > 0) {
+    body.velocity[0] = st.launch[0]
+    body.velocity[2] = st.launch[1]
+  } else {
+    launchJump(ctx, f)
+  }
+}
+
+function endTick(ctx, f, groundedNow) {
+  const { st } = ctx
+  const land = onLand(f.mode)
+  if (!groundedNow) st.sinceJump = Infinity
+  const p = ctx.noa.ents.getPositionData(ctx.noa.playerEntity).position
+  st.lastPos[0] = p[0]
+  st.lastPos[2] = p[2]
+  st.prevAirborne = !groundedNow && land
+  if (!land) st.fromGround = false
+  else if (groundedNow) st.fromGround = true
+}
+
+function speedModesTick(ctx, dt) {
+  const { noa, flight, st } = ctx
+  const S = noa.inputs.state
+  const secs = dt / 1000
+  const { shiftHeld, sneaking, crawling } = readState(ctx, S, secs)
+  let mode = resolveMode(ctx, sneaking, crawling)
+  const body = noa.ents.getPhysics(noa.playerEntity).body
+  const gear = applySpeeds(ctx, mode, body)
+  flight.tick(dt, S, st.sprinting ? MC.FLY_SPRINT_SPEED : MC.FLY_SPEED)
+  // Flight can end on touchdown; the rest of the tick is then a land tick that keeps the flying gear.
+  if (mode.kind === 'fly' && !flight.flying) mode = landMode(sneaking, crawling, st.sprinting)
+  if (onLand(mode) && airborne(body)) applyAirDrag(noa, body, secs)
+  const inBlock = mode.kind === 'fly' ? null : ctx.blockMoves.tick(body, secs, S, { sneaking, inFluid: mode.kind === 'swim' })
+  // Non-default surfaces only; a lookup miss releases the takeover.
+  const surface = onLand(mode) && !airborne(body) ? ctx.drive.surface() : null
+  const f = { S, dt, secs, body, mode, gear, inBlock, surface }
+  driveHorizontal(ctx, f)
+  settleLanding(ctx, f)
+  finishTick(ctx, f, shiftHeld)
+}
+
+function finishTick(ctx, f, shiftHeld) {
+  easeEye(ctx, f.secs)
+  if (live.swimming && f.mode.kind === 'swim') swimPitch(ctx, f)
+  easeFov(ctx, f.mode, f.secs)
+  sprintJumpBoost(ctx, f)
+  if (shiftHeld) preventWalkingOffEdge(ctx.noa)
+  const groundedNow = !airborne(f.body)
+  if (groundedNow && onLand(f.mode)) trackLaunch(ctx, f)
+  endTick(ctx, f, groundedNow)
+}
+
 export function installSpeedModes(noa, move, survival, fluids = null) {
   noa.inputs.bind('sprint', 'ControlLeft')
   noa.inputs.bind('sneak', 'ShiftLeft')
 
   const camera = noa.rendering.camera
-  let baseFov = ((settings.get('fov') ?? BASE_FOV_DEG) * Math.PI) / 180
-  camera.fov = baseFov
-  settings.onChange((k, v) => { if (k === 'fov') baseFov = (v * Math.PI) / 180 })
+  const fov = { base: ((settings.get('fov') ?? BASE_FOV_DEG) * Math.PI) / 180 }
+  camera.fov = fov.base
+  settings.onChange((k, v) => { if (k === 'fov') fov.base = (v * Math.PI) / 180 })
 
   const drive = createDrive(noa, move)
   const flight = createFlight(noa, move, drive)
   const blockMoves = createBlockMoves(noa, move, drive)
 
-  let sprinting = false
-  let lastForwardPress = -Infinity
-  let airTime = 0
-  const launch = [0, 0]
-  const boostNow = [0, 0]
-  let prevAirborne = false
-  let fromGround = true
-  let sinceJump = Infinity
-  const landing = createLanding()
-  const lastPos = [0, 0, 0]
-  const MAX_LANDING_SPEED = 2 * SPRINT_JUMP_LAUNCH
-  const landingSpeed = (dt) => {
-    const p = noa.ents.getPositionData(noa.playerEntity).position
-    const secs = dt / 1000
-    const vx = (p[0] - lastPos[0]) / secs, vz = (p[2] - lastPos[2]) / secs
-    return Math.hypot(vx, vz) > MAX_LANDING_SPEED ? null : [vx, vz]
+  const st = {
+    sprinting: false,
+    lastForwardPress: -Infinity,
+    airTime: 0,
+    launch: [0, 0],
+    boostNow: [0, 0],
+    prevAirborne: false,
+    fromGround: true,
+    sinceJump: Infinity,
+    landing: createLanding(),
+    lastPos: [0, 0],
+    eyeHeight: MC.EYE_HEIGHT,
   }
-
   const follow = noa.ents.getState(noa.camera.cameraTarget, 'followsEntity')
-  let eyeHeight = MC.EYE_HEIGHT
+  const ctx = { noa, move, survival, fluids, drive, flight, blockMoves, camera, fov, follow, st }
 
   noa.inputs.down.on('forward', () => {
     const now = performance.now()
-    if (now - lastForwardPress < DOUBLE_TAP_MS) sprinting = true
-    lastForwardPress = now
+    if (now - st.lastForwardPress < DOUBLE_TAP_MS) st.sprinting = true
+    st.lastForwardPress = now
   })
 
-  noa.on('tick', (dt) => {
-    const S = noa.inputs.state
-    const forward = S.forward
-
-    // Shift descends while flying. `sneaking` is the pose and holds under a low ceiling; edge protection asks
-    // about the key (Player.isStayingOnGroundSurface).
-    const shiftHeld = S.sneak && !flight.flying
-    inWaterNow = fluids?.feet === 'water'
-    const underWater = fluids?.eyes === 'water'
-
-    if (S.sprint && forward) sprinting = true
-
-    if (!forward) sprinting = false
-    if (crouching) sprinting = false
-    if (survival && survival.food <= 6 && !flight.flying) sprinting = false
-    if (!flight.flying) {
-      if (swimming ? !inWaterNow : inWaterNow && !underWater) sprinting = false
-      if (pose === 'swimming' && !inWaterNow) sprinting = false
-    }
-    // Player.updateSwimming: starting needs eyes under; keeping only needs water.
-    swimming = !flight.flying && sprinting &&
-      (swimming ? inWaterNow : inWaterNow && underWater)
-    const sneaking = updatePose(noa, shiftHeld)
-    const crawling = pose === 'swimming' && !inWaterNow
-    {
-      const ticks = (dt / 1000) * MC.TICKS_PER_SECOND
-      const step = MC.SWIM_AMOUNT_STEP * ticks
-      swimAmount = pose === 'swimming'
-        ? Math.min(1, swimAmount + step) : Math.max(0, swimAmount - step)
-    }
-
-    // In a fluid, travel's fluid branch replaces ground movement; maxSpeed() is pre-compensated for fluid drag.
-    const swim = flight.flying ? null : fluids?.maxSpeed() ?? null
-
-    // No air-control penalty underwater, or moveForce * 0.2 caps swimming at 1.73 b/s.
-    if (!flight.flying) move.airMoveMult = swim !== null ? 1 : MC.AIR_CONTROL
-
-    const flySpeed = sprinting ? MC.FLY_SPRINT_SPEED : MC.FLY_SPEED
-    move.maxSpeed = flight.flying
-      ? flySpeed
-      : swim !== null
-        ? (sprinting && inWaterNow ? swim * (MC.SPRINT_SWIM_SPEED / MC.SWIM_SPEED) : swim)
-      : sneaking || crawling ? MC.SNEAK_SPEED
-      : sprinting ? MC.SPRINT_SPEED
-      : MC.WALK_SPEED
-
-    const gear = move.maxSpeed
-
-    move.jumpImpulse = JUMP_IMPULSE
-      * (blockMovement(blockUnder(noa, noa.ents.getPositionData(noa.playerEntity).position))?.jumpFactor ?? 1)
-
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-
-    if (!flight.flying && swim === null) move.maxSpeed = landSpeed(noa, body, move, gear)
-
-    // One owner of the horizontal per tick. flight.tick returns without driving if flight ended, so the ground
-    // branch re-reads flight.flying. It gets the Speed/Slowness-scaled gear, since moveForce is 0 in flight.
-    flight.tick(dt, S, flySpeed)
-
-    // Vertical air drag, travelInAir's (vy - 0.08) * 0.98, gives terminal velocity 78.4 b/s.
-    // Not while flying, in a fluid, or under Levitation. JUMP_IMPULSE is calibrated with this on.
-    if (!flight.flying && swim === null && body.atRestY() >= 0) {
-      const secs = dt / 1000
-      const noaDrag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
-      const already = Math.max(1 - (noaDrag * secs) / body.mass, 1e-3)
-      body.velocity[1] *= MC.VERTICAL_AIR_RETENTION ** (secs * MC.TICKS_PER_SECOND) / already
-    }
-
-    const inBlock = flight.flying ? null
-      : blockMoves.tick(body, dt / 1000, S, sneaking, swim !== null)
-
-    // Non-default surfaces only; a lookup miss releases the takeover. Airborne and fluid are excluded.
-    const surface = flight.flying || swim !== null || body.atRestY() >= 0
-      ? null : drive.surface()
-    if (inBlock?.ownsHorizontal) {
-      // A cobweb drives the horizontal this tick (createBlockMoves).
-    } else if (surface) {
-      // SlimeBlock.stepOn scales horizontal velocity by 0.4 + |vy| * 0.2.
-      const under = blockMovement(drive.under())
-      const vyTick = Math.abs(body.velocity[1]) / MC.TICKS_PER_SECOND
-      const stepOn = under?.stepOn && !sneaking && vyTick < 0.1 ? under.stepOn + vyTick * 0.2 : 1
-      const { retain, speedMult } = surfaceModel({ ...surface, speedFactor: surface.speedFactor * stepOn })
-      drive.horizontal(body, dt / 1000, retain, gear * speedMult)
-    } else if (!flight.flying && swim === null && body.atRestY() >= 0) {
-      // Airborne, vanilla's travelInAir: moved = stored + accel; stored = moved * friction, 0.546 on the launch tick
-      // and 0.91 after. The first handler blends the rest of the 50 ms launch tick into noa's 33 ms step.
-      const secs = dt / 1000
-      const kGround = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
-      body._forces[0] = body._forces[2] = 0
-      if (!fromGround) {
-        // Left a fluid or a flight, not the ground: no launch tick to model.
-      } else if (airTime === 0) {
-        const a = Math.max(0, Math.min(1, (1 / MC.TICKS_PER_SECOND - secs) / secs))
-        const k = a + (1 - a) * kGround
-        body.velocity[0] = launch[0] * k
-        body.velocity[2] = launch[1] * k
-      }
-      const share = sneaking ? 0.3 : 1
-      const target = (sprinting ? AIR_SPRINT_TERMINAL : AIR_WALK_TERMINAL) * share
-      if (fromGround && airTime > 0 && airTime < 1.5 * secs) {
-        const acc = move.running ? target * (1 - MC.AIR_FRICTION) : 0
-        body.velocity[0] = launch[0] * kGround + Math.sin(move.heading) * acc
-        body.velocity[2] = launch[1] * kGround + Math.cos(move.heading) * acc
-        drive.horizontal(body, secs, 1, 0)
-      } else {
-        drive.horizontal(body, secs, MC.AIR_FRICTION, target)
-      }
-      airTime += secs
-    } else if (!flight.flying && swim === null && !S.jump && !inBlock?.ownsHorizontal && !blockMoves.climbing
-        && (landing.active() || (prevAirborne && fromGround && landingSpeed(dt) !== null)) && !landing.done()) {
-      // Just landed: vanilla's landing recurrence, unless jump is held (then the launch code handles the carry).
-      const secs = dt / 1000
-      if (!landing.active()) {
-        const v = landingSpeed(dt)
-        landing.start(v[0], v[1], secs)
-      }
-      const acc = move.running ? (gear * (1 - MC.AIR_FRICTION * MC.DEFAULT_FRICTION)) / MC.TICKS_PER_SECOND : 0
-      const v = landing.step(secs, Math.sin(move.heading) * acc, Math.cos(move.heading) * acc)
-      body.velocity[0] = v[0]
-      body.velocity[2] = v[1]
-      drive.horizontal(body, secs, 1, 0)
-    } else if (!flight.flying) {
-      drive.release()
-    }
-    const onPlainGround = !flight.flying && swim === null && body.atRestY() < 0 && !surface
-    if (!onPlainGround || S.jump || landing.done()) {
-      if (landing.active() && onPlainGround) drive.release()
-      landing.stop()
-    }
-    if (flight.flying || swim !== null || body.atRestY() < 0) airTime = 0
-
-    // Camera.tick: eyeHeight += (target - eyeHeight) * 0.5 a tick.
-    const targetEye = pose === 'swimming' ? MC.SWIM_EYE_HEIGHT
-      : sneaking ? MC.SNEAK_EYE_HEIGHT : MC.EYE_HEIGHT
-    eyeHeight += (targetEye - eyeHeight) * (1 - 0.5 ** ((dt / 1000) * MC.TICKS_PER_SECOND))
-    eyeNow = eyeHeight
-    follow.offset[1] = eyeHeight
-
-    // Swim pitch follows the look (Player.travel); the recurrence is solved and resampled to noa's tick.
-    if (swimming && swim !== null) {
-      const d = -Math.sin(noa.camera.pitch)
-      const q = d < -0.2 ? 0.085 : 0.06
-      const p = noa.ents.getPositionData(noa.playerEntity).position
-      if (d <= 0 || S.jump || fluids.at?.(p[0], p[1] + 0.9, p[2]) === 'water') {
-        const k = 1 - 0.8 * (1 - q)
-        const target = (0.8 * q * d / k) * MC.TICKS_PER_SECOND
-        body.velocity[1] += (target - body.velocity[1])
-          * (1 - (1 - k) ** ((dt / 1000) * MC.TICKS_PER_SECOND))
-        const secs = dt / 1000
-        const used = body.inFluid
-          ? (body.fluidDrag >= 0 ? body.fluidDrag : noa.physics.fluidDrag) * (1 - (1 - body.ratioInFluid) ** 2)
-          : (body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag)
-        body.velocity[1] /= Math.max(1 - (used * secs) / body.mass, 1e-3)
-      }
-    }
-
-    const targetFov = baseFov
-      * (sprinting ? SPRINT_FOV_MULT : 1) * (flight.flying ? FLYING_FOV_MULT : 1)
-    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-(dt / 1000) * FOV_EASE_PER_SEC))
-
-    // Sprint-jump boost on each jump start, so held space bunny-hops. Launch clamped to SPRINT_JUMP_LAUNCH
-    // because noa's weak air drag lets slope hops compound.
-    boostNow[0] = boostNow[1] = 0
-    if (S.jump && sprinting && !flight.flying && swim === null && body.atRestY() < 0) {
-      const h = noa.camera.heading
-      body.velocity[0] += Math.sin(h) * MC.SPRINT_JUMP_BOOST
-      body.velocity[2] += Math.cos(h) * MC.SPRINT_JUMP_BOOST
-      boostNow[0] = Math.sin(h) * MC.SPRINT_JUMP_BOOST
-      boostNow[1] = Math.cos(h) * MC.SPRINT_JUMP_BOOST
-
-      const speed = Math.hypot(body.velocity[0], body.velocity[2])
-      if (speed > SPRINT_JUMP_LAUNCH) {
-        const k = SPRINT_JUMP_LAUNCH / speed
-        body.velocity[0] *= k
-        body.velocity[2] *= k
-      }
-    }
-
-    if (shiftHeld) preventWalkingOffEdge(noa)
-
-    const groundedNow = body.atRestY() < 0
-    if (!flight.flying && swim === null && groundedNow) {
-      if (S.jump) sinceJump = 0
-      else sinceJump++
-      if (sinceJump > 2) {
-        launch[0] = body.velocity[0]
-        launch[1] = body.velocity[2]
-      } else if (sinceJump > 0) {
-        body.velocity[0] = launch[0]
-        body.velocity[2] = launch[1]
-      } else if (sinceJump === 0) {
-        // Jump tick is a ground tick: stored * friction (0.546, or 0.91 if just landed) plus one ground accel plus boost.
-        const keep = prevAirborne ? MC.AIR_FRICTION : MC.AIR_FRICTION * MC.DEFAULT_FRICTION
-        let gx = (body.velocity[0] - boostNow[0]) * keep
-        let gz = (body.velocity[2] - boostNow[1]) * keep
-        if (move.running) {
-          const acc = GROUND_ACCEL_PER_SEC * (sneaking ? 0.3 : sprinting ? 1.3 : 1)
-          gx += Math.sin(move.heading) * acc
-          gz += Math.cos(move.heading) * acc
-        }
-        if (!prevAirborne) {
-          const m = Math.hypot(gx, gz), cap = gear
-          const raw = Math.hypot(body.velocity[0] - boostNow[0], body.velocity[2] - boostNow[1])
-          const want = Math.min(cap, Math.max(m, raw))
-          if (m > 0) { gx *= want / m; gz *= want / m }
-        }
-        launch[0] = gx + boostNow[0]
-        launch[1] = gz + boostNow[1]
-        const ls = Math.hypot(launch[0], launch[1])
-        if (ls > SPRINT_JUMP_LAUNCH) {
-          launch[0] *= SPRINT_JUMP_LAUNCH / ls
-          launch[1] *= SPRINT_JUMP_LAUNCH / ls
-        }
-        // Move at the launch only when faster than the body's velocity (standing and short run-ups). Divided by noa's drag.
-        if (Math.hypot(launch[0], launch[1]) > Math.hypot(body.velocity[0], body.velocity[2])) {
-          const drag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
-          const mult = Math.max(1 - (drag * dt / 1000) / body.mass, 1e-3)
-          body.velocity[0] = launch[0] / mult
-          body.velocity[2] = launch[1] / mult
-          body._forces[0] = body._forces[2] = 0
-        }
-      }
-    }
-    if (!groundedNow) sinceJump = Infinity
-    { const p = noa.ents.getPositionData(noa.playerEntity).position; lastPos[0] = p[0]; lastPos[1] = p[1]; lastPos[2] = p[2] }
-    prevAirborne = !groundedNow && !flight.flying && swim === null
-    if (flight.flying || swim !== null) fromGround = false
-    else if (groundedNow) fromGround = true
-  })
+  noa.on('tick', (dt) => { speedModesTick(ctx, dt) })
 
   return {
-    isSprinting: () => sprinting,
+    isSprinting: () => st.sprinting,
     flight,
     blockMoves,
     ...installMovementFeedback(noa),
@@ -775,24 +926,31 @@ function installMovementFeedback(noa) {
 const POSE_HEIGHT = {
   standing: MC.PLAYER_HEIGHT, crouching: MC.SNEAK_HEIGHT, swimming: MC.SWIM_HEIGHT,
 }
+function desiredPose(shiftHeld) {
+  if (live.swimming) return 'swimming'
+  return shiftHeld ? 'crouching' : 'standing'
+}
+
+function choosePose(fits, shiftHeld) {
+  if (!fits(MC.SWIM_HEIGHT)) return live.pose
+  const desired = desiredPose(shiftHeld)
+  if (fits(POSE_HEIGHT[desired])) return desired
+  return fits(MC.SNEAK_HEIGHT) ? 'crouching' : 'swimming'
+}
+
 function updatePose(noa, shiftHeld) {
   const player = noa.playerEntity
   const { body } = noa.ents.getPhysics(player)
-  const fits = (h) => bodyFitsHeight(noa, body, h)
-  if (fits(MC.SWIM_HEIGHT)) {
-    const desired = swimming ? 'swimming' : shiftHeld ? 'crouching' : 'standing'
-    pose = fits(POSE_HEIGHT[desired]) ? desired
-      : fits(MC.SNEAK_HEIGHT) ? 'crouching' : 'swimming'
-  }
-  crouching = pose === 'crouching'
+  live.pose = choosePose((h) => bodyFitsHeight(noa, body, h), shiftHeld)
+  live.crouching = live.pose === 'crouching'
 
-  const height = POSE_HEIGHT[pose]
+  const height = POSE_HEIGHT[live.pose]
   if (noa.ents.getPositionData(player).height !== height || Math.abs(body.aabb.vec[1] - height) > 1e-6) {
     noa.ents.setEntitySize(player, MC.PLAYER_WIDTH, height, MC.PLAYER_WIDTH)
     body.aabb.vec[1] = height
     body.aabb.max[1] = body.aabb.base[1] + height
   }
-  return crouching
+  return live.crouching
 }
 
 // Sneak edge protection restores position per axis (a queued force would otherwise creep you off), so you can

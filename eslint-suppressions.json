@@ -4115,41 +4115,14 @@
     "@typescript-eslint/unbound-method": {
       "count": 2
     },
-    "complexity": {
-      "count": 2
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 3
-    },
     "max-params": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/cognitive-complexity": {
-      "count": 4
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 10
-    },
-    "sonarjs/null-dereference": {
-      "count": 1
-    },
-    "unicorn/no-lonely-if": {
-      "count": 1
-    },
-    "unicorn/no-negated-condition": {
-      "count": 2
-    },
-    "unicorn/no-nested-ternary": {
-      "count": 6
-    },
-    "unicorn/no-subtraction-comparison": {
       "count": 1
     },
     "unicorn/no-top-level-assignment-in-function": {
-      "count": 10
+      "count": 4
     },
     "unicorn/no-zero-fractions": {
       "count": 1
@@ -4159,9 +4132,6 @@
     },
     "unicorn/prefer-modern-math-apis": {
       "count": 1
-    },
-    "unicorn/prefer-simple-condition-first": {
-      "count": 12
     }
   },
   "src/playerModel.js": {
