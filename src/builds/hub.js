@@ -205,22 +205,7 @@ export function hubPatch() {
       const r = rG(x, z)
       if (r > 6.4) continue
       if (r > 5.4) { s.set(x, 0, z, 'chiseled_stone_bricks'); s.set(x, -1, z, 'stone_bricks') }
-      else if (r > 3.4) { s.set(x, -1, z, 'water'); s.set(x, -2, z, 'prismarine_bricks') }
-      else {
-        // Two deep so a swimmer fits under the glass sleeve and can rise into it.
-        s.set(x, -1, z, 'water'); s.set(x, -2, z, 'water'); s.set(x, -3, z, 'prismarine_bricks')
-      }
-    }
-  }
-  const colTop = G.y - 4
-  const inColumn = (x, y, z) => x === G.x && z === G.z && y <= colTop
-  for (let y = 0; y <= colTop; y++) {
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const x = G.x + dx, z = G.z + dz
-        if (!dx && !dz) s.set(x, y, z, 'water')
-        else if (Math.hypot(dx, y - G.y, dz) > G.r - 0.5) s.set(x, y, z, 'light_blue_stained_glass')
-      }
+      else { s.set(x, -1, z, 'water'); s.set(x, -2, z, 'prismarine_bricks') }
     }
   }
 
@@ -243,7 +228,7 @@ export function hubPatch() {
       for (let x = G.x - G.r - 1; x <= G.x + G.r + 1; x++) {
         const dx = x - G.x, dy = y - G.y, dz = z - G.z
         const r = Math.hypot(dx, dy, dz)
-        if (r > G.r + 0.5 || (inColumn(x, y, z) && r > G.r - 1.5)) continue
+        if (r > G.r + 0.5) continue
         if (lamps.has(`${x},${y},${z}`)) { s.set(x, y, z, 'sea_lantern'); continue }
         if (r <= G.r - 0.5) { s.set(x, y, z, 'smooth_quartz'); continue }
         s.set(x, y, z, surface(...latLon(dx, dy, dz)))
@@ -258,7 +243,6 @@ export function hubPatch() {
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2
       const p = [0, 1, 2].map(k => Math.round(cen[k] + R_RING * (Math.cos(a) * u[k] + Math.sin(a) * v[k])))
-      if (Math.abs(p[0] - G.x) <= 1 && Math.abs(p[2] - G.z) <= 1 && p[1] <= colTop + 1) continue
       s.set(p[0], p[1], p[2], 'gold_block')
     }
   }
@@ -296,10 +280,10 @@ export function hubPatch() {
 }
 
 /** Plaza centre fountain, read by 200-hub-atlas. `r` is the outer rim radius; the plaza is clear beyond it. */
-export const FOUNTAIN = { x: C[0], z: C[1], r: 6.5, jetTop: 9 }
+export const FOUNTAIN = { x: C[0], z: C[1], r: 6.5, cupTop: 4 }
 
-// Wide and low, with a thin jet up the middle: from spawn the back gates' windows clear the basin, and the jet
-// lines up with the globe's water column behind it. Five sea lanterns, four under water: each raises flood pops at boot (99-perf-budget).
+// Wide and low, topped by a still cup: from spawn the back gates' windows clear the basin.
+// Five sea lanterns, four under water: each raises flood pops at boot (99-perf-budget).
 function fountain(s) {
   const F = FOUNTAIN
   const at = (dx, y, dz, key) => s.set(F.x + dx, y, F.z + dz, key)
@@ -307,14 +291,13 @@ function fountain(s) {
   for (let i = 0; i < (2 * span + 1) ** 2; i++) {
     basinCell(at, (i % (2 * span + 1)) - span, Math.floor(i / (2 * span + 1)) - span)
   }
-  // Pedestal, a lit cup, then the jet.
+  // Pedestal and a lit cup holding still water.
   s.pillar(F.x, F.z, 1, 2, 'quartz_pillar')
   for (let i = 0; i < 9; i++) {
     const dx = (i % 3) - 1, dz = Math.floor(i / 3) - 1
     at(dx, 3, dz, i === 4 ? 'sea_lantern' : 'smooth_quartz')
     at(dx, 4, dz, dx && dz ? 'quartz_slab' : 'water')
   }
-  s.pillar(F.x, F.z, 4, F.jetTop, 'water')
   for (const [dx, dz] of [[4, 2], [-2, 4], [2, -4], [-4, -2]]) {
     at(dx, -2, dz, 'sea_lantern')
     // Low jets over the lanterns.
