@@ -1,15 +1,10 @@
 import { BLOCK_BY_ID, BLOCK_TYPES } from './blocks.js'
-// hud.js draws the air bubbles off the same constants.
 import { MC } from './physics.js'
 
-// Minecraft block sounds via Web Audio. Samples come from `npm run sounds` into gitignored public/sounds/;
-// with no manifest everything is silent instead of throwing. The AudioContext waits for a user gesture.
+// Minecraft block sounds via Web Audio from `npm run sounds`; silent without a manifest.
 
-// SoundType families. GROUP_RULES maps block to family, SOUND_GROUPS is the family's (volume, pitch).
-// `from` is the family to play when the build did not extract this one. Numbers come from minecraft/sounds.json
-// (1.21.8, index 26). metal and glass reuse step/stone; only SoundType.METAL's 1.5 pitch makes iron ring.
+// SoundType families; numbers from minecraft/sounds.json (1.21.8, index 26). `from` is the fallback family.
 export const SOUND_GROUPS = {
-  /* The six the build has always produced, from both sources. */
   stone: { volume: 1.0, pitch: 1.0 },
   grass: { volume: 1.0, pitch: 1.0 },
   wood: { volume: 1.0, pitch: 1.0 },
@@ -17,7 +12,6 @@ export const SOUND_GROUPS = {
   sand: { volume: 1.0, pitch: 1.0 },
   snow: { volume: 1.0, pitch: 1.0 },
 
-  /* Extracted by the vanilla build, because the terrain patch is made of them. */
   deepslate: { volume: 1.0, pitch: 1.0, from: 'stone' },
   tuff: { volume: 1.0, pitch: 1.0, from: 'stone' },
   moss: { volume: 1.0, pitch: 1.0, from: 'grass' },
@@ -27,7 +21,6 @@ export const SOUND_GROUPS = {
   basalt: { volume: 1.0, pitch: 1.0, from: 'stone' },
   cloth: { volume: 1.0, pitch: 1.0, from: 'grass' },
 
-  // Mapped but not extracted; each resolves through `from`.
   metal: { volume: 1.0, pitch: 1.5, from: 'stone' },   // SoundType.METAL
   glass: { volume: 1.0, pitch: 1.0, from: 'stone' },   // stone steps, glass break
   copper: { volume: 1.0, pitch: 1.0, from: 'stone' },
@@ -61,20 +54,15 @@ export const SOUND_GROUPS = {
 
 const DEFAULT_GROUP = 'stone'
 
-// Block key -> family, by rule because blocks.js generates most of the palette. First match wins, so specific
-// before general. Dirt is SoundType.GRAVEL. `null` is a deliberate silence. Unmatched keys are reported.
+// Block key -> family, first match wins. `null` is a deliberate silence; unmatched keys are reported.
 const GROUP_RULES = [
-  // Fluids have no SoundType (splash and swim are separate events), flow levels included.
   [/^(water|lava)(_[1-7]|_falling)?$/, null, 'fluids have no SoundType'],
-  // Vanilla barrier inherits stone.
   [/^barrier$/, 'stone', 'vanilla barrier inherits SoundType.STONE'],
   [/^light$/, null, 'vanilla light block is never stepped on or hit'],
 
-  // Signs before the wood rules, since the non-cube stripper does not know `_r<n>` or `_wall_sign_<facing>`.
-  // Vanilla paintings are entities with no SoundType; wood is the nearest family.
+  // Signs before the wood rules: the non-cube stripper does not know their suffixes.
   [/^oak_sign(_r\d+)?$|^oak_wall_sign_(north|south|east|west)$/, 'wood', 'SoundType.WOOD'],
-  // Blocks part 6. Signs and hanging signs take their wood's set
-  // (NETHER_WOOD, CHERRY_WOOD, BAMBOO_WOOD; HANGING_SIGN's variants map the same way).
+  // Signs and hanging signs take their wood's SoundType.
   [/^(crimson|warped)_(wall_)?(hanging_)?sign/, 'nether_wood', 'SoundType.NETHER_WOOD(_HANGING_SIGN)'],
   [/^cherry_(wall_)?(hanging_)?sign/, 'cherry_wood', 'SoundType.CHERRY_WOOD(_HANGING_SIGN)'],
   [/^bamboo_(wall_)?(hanging_)?sign/, 'bamboo_wood', 'SoundType.BAMBOO_WOOD(_HANGING_SIGN)'],
@@ -85,15 +73,12 @@ const GROUP_RULES = [
   [/^painting(_wall_(south|east|west))?$/, 'wood',
     'vanilla painting is an entity with its own events; wood is the nearest block family'],
 
-  /* ---- foliage, before anything that matches a wood name ---- */
   [/^cherry_leaves$/, 'cherry_leaves', 'SoundType.CHERRY_LEAVES'],
-  // Azalea leaves have their own family in vanilla; this world has none.
   [/_leaves$/, 'grass', 'SoundType.GRASS'],
   [/^(short_grass|tall_grass|fern|large_fern|dead_bush|lily_pad)(_top)?$/, 'grass', 'SoundType.GRASS'],
   [/^(dandelion|poppy|blue_orchid|allium|azure_bluet|(red|orange|white|pink)_tulip|oxeye_daisy|cornflower|lily_of_the_valley|lilac|rose_bush|peony)(_top)?$/,
     'grass', 'SoundType.GRASS'],
 
-  /* ---- the nether, before the wood and stone rules eat it ---- */
   [/nylium$/, 'nylium', 'SoundType.NYLIUM'],
   [/wart_block$/, 'netherwart', 'SoundType.WART_BLOCK'],
   [/^shroomlight$/, 'shroomlight', 'SoundType.SHROOMLIGHT'],
@@ -121,7 +106,6 @@ const GROUP_RULES = [
   [/amethyst/, 'amethyst', 'SoundType.AMETHYST'],
   [/^dripstone_block$/, 'dripstone', 'SoundType.DRIPSTONE_BLOCK'],
 
-  /* ---- ground ---- */
   [/^grass$/, 'grass', 'SoundType.GRASS -- the grass BLOCK, and only it'],
   [/^rooted_dirt$/, 'rooted_dirt', 'SoundType.ROOTED_DIRT'],
   [/^(dirt|coarse_dirt|podzol|mycelium|clay|gravel|farmland)$/, 'gravel', 'SoundType.GRAVEL'],
@@ -132,17 +116,14 @@ const GROUP_RULES = [
   [/^packed_mud$/, 'packed_mud', 'SoundType.PACKED_MUD'],
   [/^mud_bricks$|^mud_brick_wall(_\d+)?$/, 'mud_bricks', 'SoundType.MUD_BRICKS'],
   [/^snow_block$/, 'snow', 'SoundType.SNOW'],
-  // All three ices are SoundType.GLASS.
   [/^(ice|packed_ice|blue_ice)$/, 'glass', 'SoundType.GLASS'],
 
-  /* ---- wood, in order of specificity ---- */
   [/^(stripped_)?cherry_/, 'cherry_wood', 'SoundType.CHERRY_WOOD'],
   [/bamboo/, 'bamboo_wood', 'SoundType.BAMBOO_WOOD'],
   [/mushroom/, 'wood', 'SoundType.WOOD'],
   [/^(planks|melon|pumpkin|carved_pumpkin|jack_o_lantern|bookshelf|chiseled_bookshelf|crafting_table|note_block|jukebox|barrel|loom|cartography_table|fletching_table|smithing_table|beehive|bee_nest)$/,
     'wood', 'SoundType.WOOD'],
   [/_(planks|log|wood|stem|hyphae)$/, 'wood', 'SoundType.WOOD'],
-  // Blocks.TORCH and WALL_TORCH are SoundType.WOOD.
   [/^(torch|wall_torch_(north|south|east|west))$/, 'wood', 'SoundType.WOOD'],
   [/^(oak|spruce|birch|jungle|acacia|dark_oak|mangrove|pale_oak)_fence(_\d+)?$/, 'wood', 'SoundType.WOOD'],
   [/^(\w+_stained_)?glass_pane(_\d+)?$/, 'glass', 'SoundType.GLASS'],
@@ -163,7 +144,6 @@ const GROUP_RULES = [
   // Marker: slabs and stairs fall through to the stripper, which re-runs the rules on the source cube's name.
   [/_(slab|slab_top|stairs)$|_stairs_/, null, 'HANDLED BY THE NON-CUBE STRIPPER'],
 
-  /* ---- soft things ---- */
   [/_wool$/, 'cloth', 'SoundType.WOOL -- step/cloth, dig/cloth'],
   [/^(hay_block|dried_kelp_block|tnt|target)$/, 'grass', 'SoundType.GRASS'],
   [/^honeycomb_block$/, 'coral', 'SoundType.CORAL_BLOCK'],
@@ -175,7 +155,6 @@ const GROUP_RULES = [
 
   // The six mineral blocks are METAL; coal and raw blocks are STONE.
   [/^(iron|gold|diamond|emerald|lapis|redstone)_block$/, 'metal', 'SoundType.METAL'],
-  // Copper ore and raw copper are stone, so they leave before the copper rule.
   [/^(copper_ore|raw_copper_block)$/, 'stone', 'SoundType.STONE'],
   [/copper/, 'copper', 'SoundType.COPPER'],
 
@@ -187,7 +166,6 @@ const GROUP_RULES = [
 // Non-cube families take their source block's family: strip the suffix and re-run the rules.
 const NON_CUBE_SUFFIX = /_(slab|slab_top|stairs)$|_stairs_(north|south|east|west)_(top|bottom)$/
 
-/** The family for a block key, or null for a deliberate silence. */
 function ruleFor(key) {
   for (const [pattern, group, why] of GROUP_RULES) {
     if (!pattern.test(key)) continue
@@ -196,7 +174,6 @@ function ruleFor(key) {
   }
   const stripped = key.replace(NON_CUBE_SUFFIX, '')
   if (stripped !== key) {
-    // Wood families strip to a bare wood name, so retry as `<wood>_planks`.
     const inherited = ruleFor(stripped) ?? ruleFor(`${stripped}_planks`)
     if (inherited) return { group: inherited.group, why: `${inherited.why} (from ${stripped})` }
   }
@@ -207,17 +184,14 @@ const RULE_BY_KEY = new Map(BLOCK_TYPES.map(b => [b.key, ruleFor(b.baseKey ?? b.
 
 const soundRuleForKey = (key) => RULE_BY_KEY.get(key) ?? null
 
-/** Every registered block no rule claims. */
 export const unmappedBlocks = () =>
   BLOCK_TYPES.filter(b => !RULE_BY_KEY.get(b.key)).map(b => b.key)
 
-/** The SoundType family for a block id, or null for air and for fluids. */
 function groupForBlock(id) {
   if (!id) return null
   const def = BLOCK_BY_ID.get(id)
   if (!def) return null
   const rule = RULE_BY_KEY.get(def.key)
-  // Unmapped still makes a noise; unmappedBlocks() reports it.
   if (!rule) return DEFAULT_GROUP
   return rule.group
 }
@@ -233,8 +207,7 @@ const MIX = {
   break: { set: 'dig', cat: 'blocks', volume: (v) => (v + 1) / 2, pitch: 0.8 },
   place: { set: 'dig', cat: 'blocks', volume: (v) => (v + 1) / 2, pitch: 0.8 },
 
-  // `shared` sets are not keyed by block family. hurt and death share damage/hit1-3 like vanilla, so there is no
-  // `death` set. `vary` is getVoicePitch, (rand - rand) * 0.2 + 1.
+  // `shared` sets are not keyed by family. `vary` is getVoicePitch, (rand - rand) * 0.2 + 1.
   hurt: { set: 'hurt', shared: true, volume: 0.85, pitch: 1.0, vary: 0.2 },
   death: { set: 'hurt', shared: true, volume: 0.85, pitch: 1.0, vary: 0.2 },
 
@@ -245,16 +218,13 @@ const MIX = {
   // SimpleSoundInstance.forUI hardcodes 0.25.
   uiClick: { set: 'uiClick', shared: true, cat: 'master', volume: 0.25, pitch: 1.0 },
 
-  // Player.take plays pickup at 0.2, pitch ((rand - rand) * 0.7 + 1) * 2. random/pop is not extracted yet,
-  // so `fallback` plays the UI click.
+  // Player.take pitch ((rand - rand) * 0.7 + 1) * 2. random/pop is not extracted, so it falls back to the UI click.
   pickup: { set: 'pickup', fallback: 'uiClick', shared: true, volume: 0.3, pitch: 2.0, vary: 0.7 },
 
-  // Water sounds are entity and ambient events, so they are shared. Volumes from sounds.json where published;
-  // splash and swim are mixed by ear.
+  // Water sounds are shared; splash and swim volumes are by ear.
   splash: { set: 'splash', shared: true, volume: 0.6, pitch: 1.0, vary: 0.2 },
   splashHigh: { set: 'splashHigh', shared: true, volume: 0.7, pitch: 1.0, vary: 0.2 },
   swim: { set: 'swim', shared: true, volume: 0.3, pitch: 1.0, vary: 0.4 },
-  // block.water.ambient is pitch 0.5 to 1.5 in sounds.json.
   waterAmbient: { set: 'waterAmbient', shared: true, volume: 0.35, pitch: 1.0, vary: 0.5 },
   underwaterEnter: { set: 'underwaterEnter', shared: true, volume: 0.5, pitch: 1.0 },
   underwaterExit: { set: 'underwaterExit', shared: true, volume: 0.3, pitch: 1.0 },
@@ -262,8 +232,7 @@ const MIX = {
   lavaPop: { set: 'lavaPop', shared: true, volume: 0.4, pitch: 1.0, vary: 0.3 },
   breath: { set: 'breath', shared: true, volume: 0.5, pitch: 1.0, vary: 0.1 },
 
-  // Potions use vanilla callers' arguments. The throw pitch 0.4 / (rand*0.4 + 0.8) spans 0.333 to 0.5,
-  // reproduced as pitch 0.4167 vary 0.2. Shatter stays at vanilla's 1.0.
+  // Throw pitch 0.4 / (rand*0.4 + 0.8) spans 0.333 to 0.5, reproduced as 0.4167 vary 0.2.
   drink: { set: 'drink', shared: true, volume: 0.5, pitch: 0.95, vary: 0.05 },
   potionThrow: { set: 'potionThrow', shared: true, volume: 0.5, pitch: 0.4167, vary: 0.2 },
   shatter: { set: 'shatter', shared: true, volume: 1.0, pitch: 0.95, vary: 0.05 },
@@ -347,17 +316,14 @@ const CAVE_MOOD = { tickDelay: 6000, blockSearchExtent: 8, soundPositionOffset: 
 // LivingEntity.getFallDamageSound: over 4 damage is a big fall (damage, not distance).
 const BIG_FALL_DAMAGE = 4
 
-// Every 4 ticks while mining.
 const HIT_INTERVAL = 0.2
 
 const LAND_MIN_SPEED = 3
 
-// Pool the panner/gain chain; a source node is one-shot by spec. A separate non-positional pool avoids a
-// panner sitting on the listener.
+// Pooled panner/gain chains; source nodes are one-shot by spec.
 const POSITIONAL_VOICES = 16
 const FLAT_VOICES = 8
 
-// A clock stands in for Entity.playSwimSound's distance-based step.
 const SWIM_INTERVAL = 0.3
 
 const ambientGap = () => 2 + Math.random() * 6
@@ -398,8 +364,7 @@ export function installSounds(noa, deps = {}) {
   let nextPositional = 0
   let nextFlat = 0
 
-  // Samples download on the first gesture or a few seconds after boot, not at boot, so they do not race the
-  // world build. The manifest is still fetched early.
+  // Samples download on first gesture or a few seconds after boot so they do not race the world build.
   let startFetch
   const fetchGate = new Promise((resolve) => { startFetch = resolve })
   setTimeout(() => startFetch(), FETCH_AFTER_MS)
@@ -421,7 +386,6 @@ export function installSounds(noa, deps = {}) {
           for (let i = 1; i <= count; i++) grab(`${set}/${group}${i}`)
         }
       }
-      // `sets` names samples by vanilla path. Optional for older builds.
       for (const paths of Object.values(m.sets ?? {})) paths.forEach(grab)
 
       await Promise.all(jobs)
@@ -452,7 +416,6 @@ export function installSounds(noa, deps = {}) {
 
     for (let i = 0; i < POSITIONAL_VOICES; i++) {
       const panner = ctx.createPanner()
-      // equalpower, not HRTF: cheaper with many live voices.
       panner.panningModel = 'equalpower'
       panner.distanceModel = 'inverse'
       // Sounds carry about 16 blocks; no falloff inside refDistance.
@@ -472,8 +435,7 @@ export function installSounds(noa, deps = {}) {
     return true
   }
 
-  // Underwater bed: a loop gated by gain (like rainAudio.js). Builds without `underwaterLoop` (free, deploy)
-  // synthesise it as white noise through a 260 Hz lowpass rather than ship an unattributed sample.
+  // Underwater bed. Builds without `underwaterLoop` synthesise white noise through a 260 Hz lowpass.
   let bedGain = null
   let bedSynthetic = false
 
@@ -497,7 +459,6 @@ export function installSounds(noa, deps = {}) {
       const lp = ctx.createBiquadFilter()
       lp.type = 'lowpass'
       lp.frequency.value = 260
-      // No resonance, or the noise whistles.
       lp.Q.value = 0.4
       src.connect(lp).connect(bedGain)
     }
@@ -526,7 +487,6 @@ export function installSounds(noa, deps = {}) {
       }
     }
   }
-  // touchend because phones grant audio activation on the end of a tap.
   for (const ev of GESTURES) {
     // Capture phase: menus and chat stop propagation on some of these.
     window.addEventListener(ev, unlock, true)
@@ -534,11 +494,6 @@ export function installSounds(noa, deps = {}) {
 
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
 
-  /**
-   * Pick a random variant and return its logical name (what `lastPlayed` reports).
-   *
-   * @param group a SoundType family, or null for one of the shared sets.
-   */
   function sampleName(set, group) {
     if (!manifest) return null
     if (!group) {
@@ -550,11 +505,9 @@ export function installSounds(noa, deps = {}) {
     return count ? `${set}/${built}${1 + Math.floor(Math.random() * count)}` : null
   }
 
-  // Follow SOUND_GROUPS' `from` chain to a family the build has. Only samples fall back; the mix stays with
-  // the mapped family (iron plays stone samples at METAL's 1.5 pitch).
+  // Follow `from` to a built family. Only samples fall back; the mix stays with the mapped family.
   function builtGroup(group) {
     let g = group
-    // Bounded: a cycle is a typo in SOUND_GROUPS.
     for (let i = 0; g && i < 8; i++) {
       if (manifest.groups?.[g]) return g
       g = SOUND_GROUPS[g]?.from
@@ -575,12 +528,7 @@ export function installSounds(noa, deps = {}) {
     return true
   }
 
-  /**
-   * @param event one of MIX's keys
-   * @param group a SoundType family name, or a block id to derive one from.
-   *              Ignored for the `shared` events, which have no block.
-   * @param worldPos [x,y,z] to play it at, or null for a non-positional sound
-   */
+  // `group` is a family name or block id (ignored for shared events); worldPos null means non-positional.
   function play(event, group = null, worldPos = null) {
     if (!ctx || ctx.state !== 'running') return false
     if (!MIX[event] && VANILLA_EVENTS[event]) event = VANILLA_EVENTS[event]
@@ -591,7 +539,6 @@ export function installSounds(noa, deps = {}) {
       if (typeof group === 'number') group = groupForBlock(group)
       if (!group) return false
     }
-    // `fallback` is a stand-in for a sample the build does not produce, not for one that failed to load.
     const set = (mix.fallback && !manifest?.sets?.[mix.set]) ? mix.fallback : mix.set
     const name = sampleName(set, group)
     const buf = name && buffers.get(name)
@@ -664,7 +611,6 @@ export function installSounds(noa, deps = {}) {
       play('place', id, center(position))
     }))
 
-    // Rate-limited to every 4 ticks; resets on release so tapping cannot machine-gun it.
     let sinceHit = HIT_INTERVAL
     unsubscribe.push(interaction.onBreakProgress(({ id, position, dt }) => {
       if (!position) { sinceHit = HIT_INTERVAL; return }
@@ -676,20 +622,16 @@ export function installSounds(noa, deps = {}) {
   }
 
   if (survival) {
-    // Vanilla plays hurt or death on a hit, never both.
     unsubscribe.push(survival.onHurt(({ amount, health, cause }) => {
-      // The fall thump is separate from the landing thud: it plays only when the fall cost health.
       if (cause === 'fall') play(amount > BIG_FALL_DAMAGE ? 'fallBig' : 'fallSmall')
 
-      // Every cause here takes the plain hurt sound; vanilla's variants (fire, drowning, freezing, berries) do not occur.
       if (health > 0) play('hurt')
     }))
 
     unsubscribe.push(survival.onDeath(() => play('death')))
   }
 
-  // ui.button.click, delegated off .mc-button on mousedown like vanilla (plays on press). Not pointerdown: the
-  // autoplay gate on window is a mousedown listener and must run first. Inventory slots are silent in vanilla.
+  // Mousedown, not pointerdown: the autoplay gate on window is a mousedown listener and must run first.
   const onUiClick = (e) => {
     if (e.target instanceof Element && e.target.closest('.mc-button')) play('uiClick')
   }
@@ -699,7 +641,6 @@ export function installSounds(noa, deps = {}) {
   // Water sounds hang off fluids.js's sensor. The splash follows the feet; submerged sounds follow the eyes.
   if (fluids) {
     const body = () => noa.ents.getPhysics(noa.playerEntity)?.body
-    // installFluids runs after installSounds, so flow is read per tick.
     const flowMeta = (id) => fluids.flow?.metaOf(id)
 
     let wasFeet = null
@@ -730,14 +671,9 @@ export function installSounds(noa, deps = {}) {
         sinceSwim += dt
         if (sinceSwim >= SWIM_INTERVAL) { sinceSwim = 0; play('swim') }
       } else {
-        // Reset rather than freeze so pushing off starts a fresh stroke.
         sinceSwim = SWIM_INTERVAL
       }
 
-      /*
-       * BlockLiquid.randomDisplayTick: flowing water (level 1-7) plays liquid.water at 1/64 per sampled cell.
-       * RenderGlobal samples 667 cells a tick; this takes 32 and raises p to 667 / (64 * 32) for the same rate.
-       */
       if (flowMeta) {
         for (let n = 0; n < FLOW_SOUND_SAMPLES; n++) {
           const p = noa.ents.getPosition(noa.playerEntity)
@@ -820,10 +756,8 @@ export function installSounds(noa, deps = {}) {
   unsubscribe.push(() => noa.off('tick', onMoodTick))
 
   if (movement) {
-    // Non-positional: your own feet.
     unsubscribe.push(movement.onFootstep(({ blockId }) => play('step', blockId)))
     unsubscribe.push(movement.onLand(({ blockId, speed }) => {
-      // Filters ground brushes; a real jump lands at about 8.9 b/s.
       if (speed > LAND_MIN_SPEED) play('land', blockId)
     }))
   }
@@ -831,7 +765,6 @@ export function installSounds(noa, deps = {}) {
   return {
     play,
     groupForBlock,
-    /** Mix an event would play at (pre-slider volume, centre pitch), for the specs. */
     mixFor(event, group = null) {
       const key = MIX[event] ? event : VANILLA_EVENTS[event]
       const mix = MIX[key]
@@ -849,11 +782,9 @@ export function installSounds(noa, deps = {}) {
     get mood() { return mood },
     set mood(v) { mood = v },
     moodTick,
-    // `unmapped` is the same list build-sounds.mjs refuses to build against.
     groups: SOUND_GROUPS,
     ruleForKey: soundRuleForKey,
     unmapped: unmappedBlocks,
-    // `synthetic` says whether the bed is Mojang's recording or the noise stand-in; read from the manifest until built.
     get underwaterBed() {
       const synthetic = bedGain ? bedSynthetic : !manifest?.sets?.underwaterLoop?.[0]
       return { running: !!bedGain, synthetic, gain: bedGain?.gain.value ?? 0 }
@@ -863,7 +794,6 @@ export function installSounds(noa, deps = {}) {
     get manifest() { return manifest },
     get decoded() { return buffers.size },
     get decodeErrors() { return decodeErrors },
-    // The graph cannot say which sample played, and hurt and death share a set.
     get lastPlayed() { return lastPlayed },
     ready: () => loading,
     dispose() { unsubscribe.forEach(fn => fn()) },

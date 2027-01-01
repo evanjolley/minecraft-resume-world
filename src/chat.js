@@ -4,9 +4,7 @@ import { deathMessage } from './deathMessages.js'
 // Imported rather than injected: the persistent lock loop has exactly one off switch.
 import { cancelPersistentLock } from './menu.js'
 
-// Minecraft chat (ChatComponent, ChatScreen), in GUI pixels times hud.js's SCALE. The world does not
-// pause; inputLock only detaches input. send defaults to local echo; a network transport would call
-// addMessage().
+// Minecraft chat (ChatComponent, ChatScreen) in GUI px times hud.js's SCALE. The world does not pause.
 
 const WIDTH = 320             // default "Chat Width" setting
 const LINE = 9                // one line of Minecraft's font
@@ -26,7 +24,6 @@ const SCROLLBACK = 100        // ChatComponent trims allMessages to 100
 const FADE_TICKS = 200        // 10 seconds at 20 tps, of which the last 1s fades
 const BLINK_MS = 300          // EditBox blinks on `frame / 6 % 2`, i.e. 6 ticks
 
-// Vanilla formatting codes.
 const COLORS = {
   chat: 0xffffff,
   system: 0xffffff,
@@ -46,14 +43,12 @@ function timeFactor(ticks) {
   return d * d
 }
 
-// ChatScreen.normalizeChatMessage. Enter on an empty box just closes chat.
 const normalize = (s) => s.trim().replace(/\s+/g, ' ')
 
 export function installChat(noa, {
   inputLock,
   requestPointerLock,
-  // Read at send time; the name can change while the page is open. Returns a roster entry so the
-  // team prefix travels with it.
+  // Read at send time; the name can change. Returns a roster entry so the team prefix travels with it.
   speaker = () => ({ name: 'Player' }),
   send = null,
   onOpen = null,
@@ -76,7 +71,6 @@ export function installChat(noa, {
   input.style.lineHeight = caret.style.lineHeight = px(BAR_H)
   input.style.paddingLeft = px(BAR_TEXT_INSET - BAR_INSET)
   input.maxLength = MAX_LENGTH
-  // EditBox caret: fill(x, y-1, x+1, y+10).
   caret.style.setProperty('--caret-w', px(1))
   caret.style.setProperty('--caret-h', px(11))
   caret.style.setProperty('--caret-top', px((BAR_H - 8) / 2 - 1))
@@ -96,8 +90,6 @@ export function installChat(noa, {
   }
 
   /**
-   * The one way anything gets into chat.
-   *
    * @param {{ text: string, kind?: 'chat'|'system'|'join'|'error',
    *           from?: { name: string, prefix?: { text: string, color: number } } }} msg
    */
@@ -108,8 +100,7 @@ export function installChat(noa, {
     el.dataset.kind = kind
     const body = String(text).slice(0, MAX_LENGTH)
     if (from) {
-      // Vanilla chat.type.text is <%s> %s; a rank goes in front of the brackets in its own colour. Brackets
-      // belong to the chat line, not the name, so system messages use the bare name.
+      // chat.type.text is <%s> %s; a rank sits before the brackets, system messages use the bare name.
       if (from.prefix) el.appendChild(styled(from.prefix.text, from.prefix.color))
       el.append(`<${from.name}> ${body}`)
     } else {
@@ -146,13 +137,11 @@ export function installChat(noa, {
     return entry
   }
 
-  // Per-frame alpha on text and background together. CSS transitions cannot express the curve and drift
-  // from the game clock.
+  // Per-frame alpha; CSS transitions cannot express the curve and drift from the game clock.
   const paint = () => {
     const now = performance.now()
     for (const entry of log) {
       const a = open ? 1 : timeFactor((now - entry.addedAt) / MC.TICK_MS)
-      // Skip unchanged lines to avoid style recalculation.
       if (Math.abs(a - entry.alpha) < 0.004) continue
       entry.alpha = a
       entry.el.style.opacity = a
@@ -191,7 +180,6 @@ export function installChat(noa, {
       const a = cmd.args[i]
       const n = argLiteral(a, done) ? `(${(a.options?.(done) ?? []).join('|')})` : `<${argName(a, done)}>`
       out.push(argOptional(a, done) ? `[${n}]` : n)
-      // What follows a keyword depends on which keyword, so stop at one.
       if (argLiteral(a, done)) break
     }
     return out.join(' ')
@@ -236,7 +224,6 @@ export function installChat(noa, {
   const runCommand = (raw) => {
     const [cmdName, ...args] = raw.slice(1).split(' ').filter(Boolean)
     const cmd = commands.get(cmdName)
-    // No permission reads as an unknown command, as in vanilla.
     if (!cmd || !cmd.permission()) return parseError(raw)
     if (missingArg(cmd, args) >= 0) return incomplete(cmdName, args)
 
@@ -253,7 +240,6 @@ export function installChat(noa, {
     setOpen(false)
     if (!text) return
 
-    // Vanilla recentChat: commands included, no cap, immediate repeats skipped.
     if (history[history.length - 1] !== text) history.push(text)
 
     if (text.startsWith('/')) runCommand(text)
@@ -292,9 +278,7 @@ export function installChat(noa, {
     paint()
   }
 
-  // Capture phase on document runs before noa (window, bubble) and the other document listeners, so
-  // stopPropagation keeps game keys out while the input still gets characters. noa.inputs.disabled
-  // still tracks key state, so it is not used.
+  // Capture phase on document runs before noa, so stopPropagation keeps game keys out of the game.
   // Suggestions follow vanilla CommandSuggestions: Tab cycles without narrowing.
   const suggestEl = document.createElement('div')
   suggestEl.id = 'chat-suggest'
@@ -385,7 +369,6 @@ export function installChat(noa, {
 
   // keyup is not stopped, so noa clears keys held when chat opened.
 
-  // Vanilla stashes the half-typed draft while browsing history.
   const recall = (dir) => {
     if (!history.length) return
     if (historyPos === -1) {
@@ -399,8 +382,7 @@ export function installChat(noa, {
     input.setSelectionRange(input.value.length, input.value.length)
   }
 
-  // Minecraft's own caret: underscore at the end, thin bar inside. Index positioning works because
-  // Monocraft is monospaced.
+  // Vanilla caret: underscore at the end, thin bar inside. Monocraft is monospaced.
   const ADVANCE = FONT_PX * (2 / 3)
 
   const paintCaret = () => {
@@ -428,12 +410,10 @@ export function installChat(noa, {
     announceLeave: (who) => addMessage({ text: `${who} left the game`, kind: 'join' }),
 
     /**
-     * Somebody died. Takes a name, not the local player. Plain white system text, since vanilla death
-     * messages carry no formatting code.
+     * Death message, plain white like vanilla.
      *
-     * @param {string} who  the bare name off the roster -- no rank, no `<>`.
-     * @param {{ cause?: string, fallDistance?: number }} [detail]  straight off
-     *   survival.js's death event.
+     * @param {string} who  bare roster name, no rank.
+     * @param {{ cause?: string, fallDistance?: number }} [detail]  survival.js's death event.
      */
     announceDeath: (who, detail) =>
       addMessage({ text: deathMessage(who, detail), kind: 'system' }),

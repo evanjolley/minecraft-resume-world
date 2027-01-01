@@ -7,7 +7,6 @@ import { bodyFitsHeight } from './blockMeshes.js'
 // Minecraft Java movement mapped onto noa physics. Match what a player feels (jump apex 1.2522, walk 4.317 b/s,
 // sprint 5.612, sneak 1.295); MC holds Minecraft's own numbers, converted per tick to per second (1 tick = 0.05 s).
 export const MC = {
-  // Minecraft's 20 Hz clock, not noa's 30 Hz tick.
   TICKS_PER_SECOND: 20,
   TICK_MS: 50,
 
@@ -30,13 +29,10 @@ export const MC = {
   SWIM_HEIGHT: 0.6,
   SWIM_EYE_HEIGHT: 0.4,
   SPRINT_SWIM_SPEED: 3.918,
-  // LivingEntity.updateSwimAmount: 0.09 a tick toward 1 or 0.
   SWIM_AMOUNT_STEP: 0.09,
 
-  // Fall damage begins after 3 blocks, then 1 half-heart per extra block.
   FALL_SAFE_BLOCKS: 3,
 
-  // 0.2 b/tick forward on a sprint jump, i.e. 4 b/s.
   SPRINT_JUMP_BOOST: 4,
 
   // Abilities.flyingSpeed 0.05/tick against 0.91 retention settles at a measured 10.89 b/s; sprint doubles it.
@@ -55,7 +51,6 @@ export const MC = {
   AIR_FRICTION: 0.91,
   GROUND_ACCEL_NUMERATOR: 0.21600002,
 
-  // Mid-jump steering as a fraction of ground. Being in a fluid cancels it (installSpeedModes).
   AIR_CONTROL: 0.2,
 
   // LivingEntity.travel fluid branches. Accelerations are b/tick^2 * 400; drags are derived in fluids.js.
@@ -73,15 +68,12 @@ export const MC = {
   WATER_RETENTION: 0.8,
   LAVA_RETENTION: 0.5,
 
-  // Terminal sink speeds in b/s; fluids.js derives its drag coefficients from these.
   WATER_SINK_SPEED: 0.5,
   LAVA_SINK_SPEED: 0.8,
 
-  // Sink speeds with sneak held. A check that fluids.js reproduces, not a tuning knob.
   WATER_SNEAK_SINK_SPEED: 4.5,
   LAVA_SNEAK_SINK_SPEED: 2.4,
 
-  // Horizontal terminal: 0.1 b/tick water, 0.04 lava.
   SWIM_SPEED: 2.0,
   LAVA_SPEED: 0.8,
 
@@ -90,7 +82,6 @@ export const MC = {
   AIR_BUBBLES: 10,
   DROWN_GRACE_TICKS: 20,
   DROWN_DAMAGE: 2,
-  // Entity.increaseAirSupply: +4 per tick, so empty to full takes 3.75 s.
   AIR_REFILL_PER_TICK: 4,
 
   // Lava hurts 4 every 10 ticks under the i-frame rule (8/s), plus 15 s of burning.
@@ -104,14 +95,10 @@ export const MC = {
 // Calibrated in the browser against MC.JUMP_APEX with the 0.98 vertical air drag on.
 const JUMP_IMPULSE = 9.82
 
-// Fastest sprint-jump launch: a steady sprint plus one boost.
-
 // Vanilla airborne horizontal terminal: 4.356 and 5.662 b/s.
 const AIR_WALK_TERMINAL = (0.02 * 0.98 / (1 - MC.AIR_FRICTION)) * MC.TICKS_PER_SECOND
 const AIR_SPRINT_TERMINAL = AIR_WALK_TERMINAL * 1.3
-// One tick of ground acceleration, 0.1 * 0.98 b/tick, per second.
 const GROUND_ACCEL_PER_SEC = 0.1 * 0.98 * MC.TICKS_PER_SECOND
-// Ceiling on a sprint-jump launch: vanilla's steady chain launch, 11.70 b/s.
 const SPRINT_JUMP_LAUNCH = AIR_SPRINT_TERMINAL * MC.AIR_FRICTION
   + GROUND_ACCEL_PER_SEC * 1.3 + MC.SPRINT_JUMP_BOOST
 
@@ -130,7 +117,6 @@ export function landSpeed(noa, body, move, speed) {
   return settlingSpeed(speed, move.responsiveness, drag, 1 / noa.tickRate, body.mass)
 }
 
-// Crouching pose, not Shift: you stay crouched under a low ceiling, and Shift descends while flying.
 let crouching = false
 export const isCrouching = () => crouching
 
@@ -141,28 +127,22 @@ let swimAmount = 0
 let eyeNow = 1.62
 export const playerPose = () => pose
 export const isSwimming = () => swimming
-/** Pose.SWIMMING out of water: vanilla's isVisuallyCrawling. */
 export const isCrawling = () => pose === 'swimming' && !inWaterNow
 let inWaterNow = false
 export const isPlayerInWater = () => inWaterNow
-/** LivingEntity.swimAmount, 0..1, lerped 0.09 a tick. */
 export const getSwimAmount = () => swimAmount
 export const currentEyeHeight = () => eyeNow
 
 export function installPhysics(noa) {
-  // noa's global gravity, not the engine option, so the number stays next to
-  // the comment explaining where it came from.
+  // Set on noa directly so the number sits beside its source.
   noa.physics.gravity = [0, -MC.GRAVITY, 0]
 
-  // noa ships the player with gravityMultiplier 2, which doubled gravity.
   noa.ents.getPhysics(noa.playerEntity).body.gravityMultiplier = 1
 
   const move = noa.ents.getMovement(noa.playerEntity)
 
-  // noa's debug option sets airJumps = 999. Minecraft has exactly one ground jump.
   move.airJumps = 0
 
-  // Single impulse; noa's hold-to-jump-higher is off.
   move.jumpForce = 0
   move.jumpTime = 0
 
@@ -175,7 +155,6 @@ export function installPhysics(noa) {
   move.maxSpeed = landSpeed(
     noa, noa.ents.getPhysics(noa.playerEntity).body, move, MC.WALK_SPEED)
 
-  // Ground accel 0.1/tick vs 0.02 in air.
   move.airMoveMult = MC.AIR_CONTROL
 
   move.standingFriction = 4
@@ -195,28 +174,10 @@ const FLYING_FOV_MULT = 1.1
 const FOV_EASE_PER_SEC = 13.9
 const DOUBLE_TAP_MS = 350
 
-// Takeover for non-default surfaces (ice, slime, soul sand) and flight. Velocity is written from Minecraft's
-// recurrence instead of noa's push; on ordinary 0.6 ground every ratio is 1 and walking is untouched.
-// Not reproduced: slime bounce, honey, frosted ice.
+// Takeover for non-default surfaces (ice, slime, soul sand) and flight; ordinary 0.6 ground is untouched.
 
-/**
- * One axis, advanced by Minecraft's `v' = (v + a) * retain`.
- *
- * THE SUBTLETY IS THE DIVISION AT THE END, and it is the same
- * one-step-ahead correction fluids.js's dragFor() carries. This runs in
- * noa's 'tick' event, which fires AFTER the physics step -- so the number
- * written here is not the velocity that moves the player, it is the
- * velocity noa will apply its global airDrag to and THEN move with.
- * Dividing the drag back out means the displacement per tick is exactly
- * Minecraft's, which is the thing a player can actually see. Skip it and
- * everything here reads 0.33% slow.
- *
- * `retain` is Minecraft's per-20-Hz-tick figure and is resampled onto noa's
- * tick rate by exponent, which is legal for the same reason it is legal in
- * fluids.js's sinkTransient: it is a pure geometric decay with the
- * acceleration already separated out of it, so `r^(20*dt)` has the same
- * continuous rate at any tick rate.
- */
+// v' = (v + a) * retain, divided by noa's airDrag because this runs after noa's step (else 0.33% slow).
+// `retain` is per 20 Hz tick, resampled by exponent r^(20*dt).
 function driveAxis(body, axis, dtSec, retain, target, drag) {
   const f = retain ** (MC.TICKS_PER_SECOND * dtSec)
   const mult = Math.max(1 - (drag * dtSec) / body.mass, 0)
@@ -224,11 +185,7 @@ function driveAxis(body, axis, dtSec, retain, target, drag) {
   body.velocity[axis] = mult > 0 ? v / mult : v
 }
 
-/**
- * The speed multiplier and per-tick retention a block produces, as ratios
- * against ordinary ground. Both are exactly 1 and 0.546 when the block is
- * ordinary, which is what makes this safe to layer.
- */
+// Speed multiplier and per-tick retention as ratios against ordinary ground (1 and 0.546).
 function surfaceModel({ friction, speedFactor }) {
   const retain = MC.AIR_FRICTION * friction * speedFactor
   const plain = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
@@ -237,7 +194,6 @@ function surfaceModel({ friction, speedFactor }) {
   return { retain, speedMult: (accel * (1 - plain)) / (1 - retain) }
 }
 
-/** One owner of the horizontal per tick; both callers zero move.moveForce and must not fight over it. */
 function createDrive(noa, move) {
   const player = noa.playerEntity
 
@@ -251,7 +207,6 @@ function createDrive(noa, move) {
   const hold = (on) => {
     if (on === held) return
     held = on
-    // Both frictions: noa's Coulomb ground brake must not act on ice.
     move.moveForce = on ? 0 : base.moveForce
     move.standingFriction = on ? 0 : base.standing
     move.runningFriction = on ? 0 : base.running
@@ -272,10 +227,8 @@ function createDrive(noa, move) {
 
     under,
 
-    /** Heading includes strafe, matching vanilla's moveRelative. */
     horizontal(b, dtSec, retain, speed) {
       hold(true)
-      // Heading keeps its last value when no key is down, so it gates the target.
       const t = move.running ? speed : 0
       const drag = dragOf(b)
       driveAxis(b, 0, dtSec, retain, t * Math.sin(move.heading), drag)
@@ -284,7 +237,6 @@ function createDrive(noa, move) {
 
     vertical(b, dtSec, retain, target) {
       driveAxis(b, 1, dtSec, retain, target, dragOf(b))
-      // Writing velocity does not wake a sleeping body (gravityMultiplier 0 in flight), so wake it.
       if (target !== 0 || Math.abs(b.velocity[1]) > 1e-4) b._markActive?.()
     },
   }
@@ -307,7 +259,6 @@ function createLanding() {
       stored[0] = moved[0] * MC.AIR_FRICTION; stored[1] = moved[1] * MC.AIR_FRICTION
     },
     done: () => n >= 10,
-    /** Average b/s over the next `h` seconds; acc is b/tick for new ticks. */
     step(h, ax, az) {
       let dx = 0, dz = 0, rem = h
       while (rem > 1e-9) {
@@ -357,7 +308,6 @@ function createBlockMoves(noa, move, drive) {
       body._impulses[1] = 0
       body.velocity[0] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[0]))
       body.velocity[2] = Math.max(-CLIMB_SIDE, Math.min(CLIMB_SIDE, body.velocity[2]))
-      // Only a firing rule writes vy; otherwise gravity runs to the -3 b/s clamp, like vanilla.
       const vy = body.velocity[1]
       const pushing = (body.resting[0] !== 0 || body.resting[2] !== 0) && move.running
       let target = null
@@ -418,12 +368,7 @@ function createBlockMoves(noa, move, drive) {
   }
 }
 
-/*
- * Flight for creative and spectator. Gravity stops, full air control, vertical is driven (0.6) and
- * horizontal retains 0.91, both via createDrive. Toggle is a jump double-tap on the keydown event.
- * Noclip swaps noa.physics.testSolid, which is global (affects every body), so it must become per-body
- * if other physics bodies appear.
- */
+// Flight for creative and spectator. Noclip swaps noa.physics.testSolid, which affects every body.
 function createFlight(noa, move, drive) {
   const player = noa.playerEntity
   const body = () => noa.ents.getPhysics(player).body
@@ -435,7 +380,6 @@ function createFlight(noa, move, drive) {
   let alwaysFlying = false   // spectator: flight is the mode, not a toggle
   let flying = false
   let lastJumpPress = -Infinity
-  // Without this, the take-off tick reads as a landing and cancels the flight just begun.
   let liftedOff = false
 
   const setFlying = (on) => {
@@ -444,7 +388,6 @@ function createFlight(noa, move, drive) {
     liftedOff = false
     body().gravityMultiplier = on ? 0 : 1
     move.airMoveMult = on ? 1 : groundAirMoveMult
-    // Clear vertical velocity so leaving flight neither launches you nor bills fall damage.
     if (!on) body().velocity[1] = 0
   }
 
@@ -457,7 +400,6 @@ function createFlight(noa, move, drive) {
     const now = performance.now()
     if (now - lastJumpPress < DOUBLE_TAP_MS) {
       setFlying(!flying)
-      // Consume the pair, or a triple-tap toggles twice.
       lastJumpPress = -Infinity
       return
     }
@@ -474,15 +416,12 @@ function createFlight(noa, move, drive) {
       setNoClip(caps.noClip)
       if (!mayFly) setFlying(false)
       else if (caps.startsFlying) setFlying(true)
-      // Creative keeps the current flight state, like vanilla.
     },
 
-    /** `speed` is passed in so a sprint gear change lands on this tick. */
     tick(dt, S, speed) {
       if (!flying) return
       const b = body()
 
-      // Landing ends creative flight, like vanilla. A spectator never lands.
       if (!alwaysFlying) {
         if (b.atRestY() >= 0) liftedOff = true
         else if (liftedOff) { setFlying(false); return }
@@ -490,7 +429,6 @@ function createFlight(noa, move, drive) {
 
       const dtSec = dt / 1000
 
-      // Space and Shift together cancel (LocalPlayer.aiStep).
       const up = (S.jump ? 1 : 0) - (S.sneak ? 1 : 0)
       drive.vertical(b, dtSec, MC.FLY_VERTICAL_RETENTION, up * MC.FLY_VERTICAL_SPEED)
       drive.horizontal(b, dtSec, MC.FLY_RETENTION, speed)
@@ -514,7 +452,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   let sprinting = false
   let lastForwardPress = -Infinity
   let airTime = 0
-  // Captured on the jump tick: noa lifts off a tick late and would rub the boost off with ground friction.
   const launch = [0, 0]
   const boostNow = [0, 0]
   let prevAirborne = false
@@ -522,7 +459,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
   let sinceJump = Infinity
   const landing = createLanding()
   const lastPos = [0, 0, 0]
-  // null when it cannot be a landing; a teleport between ticks would otherwise fling the player.
   const MAX_LANDING_SPEED = 2 * SPRINT_JUMP_LAUNCH
   const landingSpeed = (dt) => {
     const p = noa.ents.getPositionData(noa.playerEntity).position
@@ -531,11 +467,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     return Math.hypot(vx, vz) > MAX_LANDING_SPEED ? null : [vx, vz]
   }
 
-  // Sneak eye drop 1.62 to 1.27, applied to the camera target's follow offset.
   const follow = noa.ents.getState(noa.camera.cameraTarget, 'followsEntity')
   let eyeHeight = MC.EYE_HEIGHT
 
-  // Keydown event, not polling: a tap can begin and end between two ticks.
   noa.inputs.down.on('forward', () => {
     const now = performance.now()
     if (now - lastForwardPress < DOUBLE_TAP_MS) sprinting = true
@@ -554,11 +488,9 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
 
     if (S.sprint && forward) sprinting = true
 
-    // `crouching` and `pose` are last tick's, as in LocalPlayer.aiStep.
     if (!forward) sprinting = false
     if (crouching) sprinting = false
     if (survival && survival.food <= 6 && !flight.flying) sprinting = false
-    // LocalPlayer.aiStep water rules for ending a sprint.
     if (!flight.flying) {
       if (swimming ? !inWaterNow : inWaterNow && !underWater) sprinting = false
       if (pose === 'swimming' && !inWaterNow) sprinting = false
@@ -581,7 +513,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     // No air-control penalty underwater, or moveForce * 0.2 caps swimming at 1.73 b/s.
     if (!flight.flying) move.airMoveMult = swim !== null ? 1 : MC.AIR_CONTROL
 
-    // Sprinting doubles flight speed.
     const flySpeed = sprinting ? MC.FLY_SPRINT_SPEED : MC.FLY_SPEED
     move.maxSpeed = flight.flying
       ? flySpeed
@@ -591,7 +522,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       : sprinting ? MC.SPRINT_SPEED
       : MC.WALK_SPEED
 
-    /** Raw gear; the surface drive writes velocity itself and must not be corrected twice. */
     const gear = move.maxSpeed
 
     move.jumpImpulse = JUMP_IMPULSE
@@ -608,7 +538,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     // Vertical air drag, travelInAir's (vy - 0.08) * 0.98, gives terminal velocity 78.4 b/s.
     // Not while flying, in a fluid, or under Levitation. JUMP_IMPULSE is calibrated with this on.
     if (!flight.flying && swim === null && body.atRestY() >= 0) {
-      // noa already drags every axis a little, so that share is divided back out.
       const secs = dt / 1000
       const noaDrag = body.airDrag >= 0 ? body.airDrag : noa.physics.airDrag
       const already = Math.max(1 - (noaDrag * secs) / body.mass, 1e-3)
@@ -634,7 +563,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       // and 0.91 after. The first handler blends the rest of the 50 ms launch tick into noa's 33 ms step.
       const secs = dt / 1000
       const kGround = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
-      // Drop the air push noa queued for the first airborne step.
       body._forces[0] = body._forces[2] = 0
       if (!fromGround) {
       } else if (airTime === 0) {
@@ -646,7 +574,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       const share = sneaking ? 0.3 : 1
       const target = (sprinting ? AIR_SPRINT_TERMINAL : AIR_WALK_TERMINAL) * share
       if (fromGround && airTime > 0 && airTime < 1.5 * secs) {
-        // Launch tick over: stored is launch * 0.546, plus one air accel.
         const acc = move.running ? target * (1 - MC.AIR_FRICTION) : 0
         body.velocity[0] = launch[0] * kGround + Math.sin(move.heading) * acc
         body.velocity[2] = launch[1] * kGround + Math.cos(move.heading) * acc
@@ -695,7 +622,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         const target = (0.8 * q * d / k) * MC.TICKS_PER_SECOND
         body.velocity[1] += (target - body.velocity[1])
           * (1 - (1 - k) ** ((dt / 1000) * MC.TICKS_PER_SECOND))
-        // The 0.8 is inside the recurrence, so noa's fluid drag is divided back out.
         const secs = dt / 1000
         const used = body.inFluid
           ? (body.fluidDrag >= 0 ? body.fluidDrag : noa.physics.fluidDrag) * (1 - (1 - body.ratioInFluid) ** 2)
@@ -708,19 +634,16 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       * (sprinting ? SPRINT_FOV_MULT : 1) * (flight.flying ? FLYING_FOV_MULT : 1)
     camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-(dt / 1000) * FOV_EASE_PER_SEC))
 
-    // Sprint-jump boost fires when a jump starts this tick (S.jump && grounded, same test noa makes), so a held
-    // space bunny-hops with a boost on every hop. Launch speed is clamped to SPRINT_JUMP_LAUNCH because noa's weak
-    // air drag lets short hops on slopes compound. Not while flying or in a fluid.
+    // Sprint-jump boost on each jump start, so held space bunny-hops. Launch clamped to SPRINT_JUMP_LAUNCH
+    // because noa's weak air drag lets slope hops compound.
     boostNow[0] = boostNow[1] = 0
     if (S.jump && sprinting && !flight.flying && swim === null && body.atRestY() < 0) {
-      // Boost goes along the body yaw (jumpFromGround), not the strafe heading.
       const h = noa.camera.heading
       body.velocity[0] += Math.sin(h) * MC.SPRINT_JUMP_BOOST
       body.velocity[2] += Math.cos(h) * MC.SPRINT_JUMP_BOOST
       boostNow[0] = Math.sin(h) * MC.SPRINT_JUMP_BOOST
       boostNow[1] = Math.cos(h) * MC.SPRINT_JUMP_BOOST
 
-      // Scale both axes so the clamp keeps the direction.
       const speed = Math.hypot(body.velocity[0], body.velocity[2])
       if (speed > SPRINT_JUMP_LAUNCH) {
         const k = SPRINT_JUMP_LAUNCH / speed
@@ -739,7 +662,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         launch[0] = body.velocity[0]
         launch[1] = body.velocity[2]
       } else if (sinceJump > 0) {
-        // noa lifts off a step late; vanilla moves the whole launch tick at the launch velocity.
         body.velocity[0] = launch[0]
         body.velocity[2] = launch[1]
       } else if (sinceJump === 0) {
@@ -775,7 +697,6 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
         }
       }
     }
-    // sinceJump only counts grounded ticks, so end it at lift-off or the landing tick restores launch speed.
     if (!groundedNow) sinceJump = Infinity
     { const p = noa.ents.getPositionData(noa.playerEntity).position; lastPos[0] = p[0]; lastPos[1] = p[1]; lastPos[2] = p[2] }
     prevAirborne = !groundedNow && !flight.flying && swim === null
@@ -805,7 +726,6 @@ function installMovementFeedback(noa) {
   let wasOnGround = true
   let fallSpeed = 0
 
-  // One below the feet: a resting y sits on the block boundary.
   const groundBlock = (pos) =>
     noa.getBlock(Math.floor(pos[0]), Math.floor(pos[1] - 0.1), Math.floor(pos[2]))
 
@@ -815,7 +735,6 @@ function installMovementFeedback(noa) {
     const onGround = body.atRestY() < 0
 
     if (!onGround) {
-      // Sampled while airborne; contact zeroes the velocity.
       fallSpeed = Math.max(0, -body.velocity[1])
     }
 
@@ -841,7 +760,6 @@ function installMovementFeedback(noa) {
   })
 
   return {
-    /** @param fn ({ position, blockId }) => void */
     onFootstep: footstep.on,
     /** @param fn ({ position, blockId, speed }) => void, speed in blocks/sec downward. */
     onLand: land.on,
@@ -878,7 +796,6 @@ function updatePose(noa, shiftHeld) {
 // Sneak edge protection restores position per axis (a queued force would otherwise creep you off), so you can
 // still slide along the rim.
 
-// How far under the feet to look for support.
 const FOOT_PROBE = 0.1
 
 let safeX = null

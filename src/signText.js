@@ -6,9 +6,8 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js'
 import { SIGN_GEOMETRY } from './blockMeshes.js'
 import { isSignId, isWallSign, isHangingSign, signNormal } from './blocks.js'
 
-// Sign text. noa thin instances share vertices and materials, so the board is a block and the text is a
-// separate mesh per sign. Glyphs live in one shared 128x66 atlas (a canvas per sign would be about 1 MB
-// each) and every sign shares one material. Alpha tested, not blended: a texel is ink or nothing.
+// Sign text: a separate mesh per sign over the board block, one shared 128x66 glyph atlas and material.
+// Alpha tested, not blended.
 
 /** Blocks per font pixel. Vanilla: 0.015625 * RENDER_SCALE, = (1/64) * (2/3). */
 const FONT_PX = 1 / 96
@@ -16,7 +15,6 @@ const FONT_PX = 1 / 96
 const LINE_HEIGHT = 10
 export const SIGN_LINES = 4
 
-// Monocraft: 6 font px advance, 9 px line box.
 const GLYPH_W = 6
 const GLYPH_H = 9
 
@@ -24,14 +22,12 @@ const GLYPH_H = 9
 const MAX_LINE_WIDTH = 90
 const MAX_CHARS = Math.floor(MAX_LINE_WIDTH / GLYPH_W)
 
-// SignRenderer.TEXT_OFFSET, in blocks before the 2/3 scale. The z puts the text 0.005 blocks proud of
-// the board, vanilla's z-fighting fix.
+// SignRenderer.TEXT_OFFSET, in blocks before the 2/3 scale; z sits 0.005 proud of the board.
 const TEXT_OFFSET_Y = 0.33333334
 const TEXT_INSET = 0.046666667 - (SIGN_GEOMETRY.BOARD_THICKNESS / 2) / 16
 
 const WALL_PIVOT_DROP = 0.3125
 
-// Canvas pixels per font pixel while rasterising, before the reduction to one texel per font pixel.
 const SUPERSAMPLE = 8
 
 
@@ -53,14 +49,10 @@ const DEFAULT_COLOUR = '#000000'
 
 const fontSpec = () => `${GLYPH_H * SUPERSAMPLE}px Monocraft, monospace`
 
-// The atlas is one texel per font pixel. An 8x NEAREST atlas minified at about 3 texels per screen pixel
-// sampled partial-coverage fringes by phase and made strokes uneven (test/90-sign-crispness.spec.js).
-// Rasterise at 8x, then reduce each 8x8 block with a 50% coverage rule. No mipmaps: they average alpha
-// and alpha-tested text would erode. nametag.js keeps 8x because it blends.
+// One texel per font pixel: rasterise at 8x and reduce each 8x8 block by 50% coverage
+// (test/90-sign-crispness.spec.js). No mipmaps, they erode alpha-tested text.
 
-// Font pixel grid phase in the rasterisation, measured not assumed: Chromium and WebKit land Monocraft
-// half a font pixel apart. Boundaries are where the row/column alpha sum jumps; the most common offset
-// mod 8 wins.
+// Grid phase is measured, not assumed: Chromium and WebKit land Monocraft half a font pixel apart.
 const phaseOf = (profile, from = 0, to = profile.length) => {
   const jump = new Float64Array(SUPERSAMPLE)
   let any = false
@@ -87,10 +79,7 @@ function gridPhase(src, hiW, hiH) {
   return [phaseOf(cols), phaseOf(rows)]
 }
 
-/*
- * Per-glyph horizontal phase: f, i, k, l and t sit half a font pixel off Monocraft's grid, so the font-wide
- * vote made their stems two texels wide. Vertical stays on the global vote.
- */
+// f, i, k, l and t sit half a font pixel off Monocraft's grid, so they get their own horizontal phase.
 function glyphPhaseX(src, hiW, col, row, globalX) {
   const x0 = col * GLYPH_W * SUPERSAMPLE
   const y0 = row * GLYPH_H * SUPERSAMPLE
@@ -101,13 +90,11 @@ function glyphPhaseX(src, hiW, col, row, globalX) {
   }
   const own = phaseOf(profile, Math.max(0, x0 - 1), Math.min(hiW, x0 + w + 1))
   if (own < 0) return globalX
-  // Shift the shorter way; an exact half moves the glyph left.
   let d = (own - globalX + SUPERSAMPLE) % SUPERSAMPLE
   if (d > SUPERSAMPLE / 2) d -= SUPERSAMPLE
   return globalX + d
 }
 
-// Drawn white so the material tints it.
 function drawGlyphAtlas(texture) {
   const hiW = COLUMNS * GLYPH_W * SUPERSAMPLE
   const hiH = ROWS * GLYPH_H * SUPERSAMPLE
@@ -168,8 +155,7 @@ function drawGlyphAtlas(texture) {
   texture.update(false)
 }
 
-// Reading direction is derived, never assumed, because Babylon is left-handed. A reader looks along -n,
-// so right = (-n.z, 0, n.x). Works for all sixteen rotations. Checked in test/76-signs and 82-sign-rotation.
+// Babylon is left-handed. A reader looks along -n, so right = (-n.z, 0, n.x).
 const readingDirection = (normal) => [-normal[2], 0, normal[0]]
 
 function textAnchor(id, x, y, z, side = 'front') {
@@ -178,7 +164,6 @@ function textAnchor(id, x, y, z, side = 'front') {
   const origin = [x + 0.5, 0, z + 0.5]
 
   if (isHangingSign(id)) {
-    // Hanging sign: 14x10 board, y 0..10 px, 2 px thick.
     const out = 1 / 16 + TEXT_INSET
     origin[0] = x + 0.5 + normal[0] * out
     origin[2] = z + 0.5 + normal[2] * out
@@ -231,15 +216,13 @@ function textVertexData(lines, right) {
       for (const [u, v] of [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]) {
         positions.push(right[0] * u * FONT_PX, v * FONT_PX, right[2] * u * FONT_PX)
       }
-      // v runs down the canvas: v = canvasY / H, so the top of a cell has the smaller v. Flipping the whole
-      // texture (as nametag.js does) would also swap atlas rows.
+      // v runs down the canvas; flipping the texture would also swap atlas rows.
       const uMin = (col * CELL_W + PAD) / ATLAS_W
       const uMax = (col * CELL_W + PAD + GLYPH_W) / ATLAS_W
       const vTop = (row * CELL_H + PAD) / ATLAS_H
       const vBottom = (row * CELL_H + PAD + GLYPH_H) / ATLAS_H
       uvs.push(uMin, vTop, uMax, vTop, uMax, vBottom, uMin, vBottom)
       indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
-      // Unlit, but Babylon computes bogus normals when missing and culling reads them.
       for (let k = 0; k < 4; k++) normals.push(0, 0, 1)
     }
   }
@@ -251,8 +234,6 @@ function textVertexData(lines, right) {
   return data
 }
 
-// Registry. Module-level and writable before noa exists, because builds set text while stamping.
-
 const texts = new Map()
 const live = new Map()
 const pending = new Set()
@@ -262,23 +243,11 @@ let ctx = null
 const keyOf = (x, y, z) => `${x},${y},${z}`
 
 /**
- * Put words on a sign.
- *
- * THIS IS THE CALL A BUILD MAKES. World coordinates, up to four lines, each
- * truncated at vanilla's 90-pixel line width (15 Monocraft characters):
- *
- *     import { setSignText } from '../signText.js'
- *     setSignText(-63, 137, 120, ['Stage 7', 'Patronus AI', '2026'])
- *
- * The sign block itself is placed the ordinary way -- `oak_sign` for a
- * standing one, which resolves to a facing on placement, or one of the eight
- * ids directly. Text set for a coordinate with no sign on it is kept and
- * drawn; text on a coordinate that stops being a sign is dropped.
+ * Put words on a sign; the call a build makes. Each line truncates at 90 px (15 characters).
  *
  * @param {number} x @param {number} y @param {number} z world coordinates
  * @param {string[]} lines up to four
- * @param {{colour?: string, side?: 'front'|'back'}} [opts] CSS colour (vanilla's
- *   default is black), and which face: every sign has a back since 1.20
+ * @param {{colour?: string, side?: 'front'|'back'}} [opts] CSS colour (default black) and face
  */
 export function setSignText(x, y, z, lines, opts = {}) {
   const face = {
@@ -287,7 +256,6 @@ export function setSignText(x, y, z, lines, opts = {}) {
   }
   const key = keyOf(x, y, z)
   const was = texts.get(key)
-  // Front and back are stored separately, as vanilla's two SignText objects.
   const entry = opts.side === 'back'
     ? { lines: was?.lines ?? [], colour: was?.colour ?? DEFAULT_COLOUR, back: face }
     : (was?.back ? { ...face, back: was.back } : face)
@@ -295,7 +263,6 @@ export function setSignText(x, y, z, lines, opts = {}) {
   if (ctx) renderSign(x, y, z, entry)
 }
 
-// For signScreen.js prefill. Returns the stored entry, not a copy.
 export function signTextAt(x, y, z, side = 'front') {
   const entry = texts.get(keyOf(x, y, z))
   return side === 'back' ? entry?.back : entry
@@ -350,8 +317,7 @@ function renderSign(x, y, z, entry) {
   const key = keyOf(x, y, z)
   disposeSign(key)
   const signId = ctx.noa.getBlock(x, y, z)
-  // Text cannot draw without the sign block (it decides the reading direction). Kept pending and retried
-  // via the setBlock hook and a tick retry, since builds stamp through the chunk generator.
+  // Text needs the sign block for its reading direction; kept pending and retried until it exists.
   if (!isSignId(signId)) { pending.add(key); return }
   pending.delete(key)
 
@@ -364,7 +330,6 @@ function renderSign(x, y, z, entry) {
     data.applyToMesh(mesh)
     mesh.material = materialFor(face.colour)
     mesh.isPickable = false
-    // Static: noa's octree owns frustum culling and origin rebasing.
     ctx.noa.rendering.addMeshToScene(mesh, true, origin)
     return mesh
   }
@@ -373,11 +338,9 @@ function renderSign(x, y, z, entry) {
   if (mesh || back) live.set(key, { mesh, back })
 }
 
-// The setBlock wrap is installed after installAttachment and installPlacementOrientation so it reads
-// the resolved facing id.
+// Installed after installAttachment and installPlacementOrientation so it reads the resolved facing id.
 export function installSignText(noa) {
   const scene = noa.rendering.getScene()
-  // No mipmaps (alpha tested), NEAREST.
   const atlas = new DynamicTexture('sign-glyph-atlas', {
     width: ATLAS_W, height: ATLAS_H,
   }, scene, false, Texture.NEAREST_SAMPLINGMODE)
@@ -405,8 +368,7 @@ export function installSignText(noa) {
     renderSign(x, y, z, entry)
   }
 
-  // Text meshes live as long as their chunk; on unload the words go back to pending and are redrawn when
-  // the chunk returns. Disposed rather than disabled to free GPU buffers.
+  // Text meshes live and die with their chunk; disposed to free GPU buffers.
   const inChunk = (key, i, j, k) => {
     const s = noa.world._chunkSize
     const [x, y, z] = key.split(',').map(Number)
@@ -431,7 +393,6 @@ export function installSignText(noa) {
     }
   })
 
-  // Retry every 20 ticks; free once pending is empty.
   let tick = 0
   noa.on('tick', () => {
     if (pending.size === 0 || ++tick % 20) return

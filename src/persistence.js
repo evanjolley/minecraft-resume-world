@@ -3,11 +3,8 @@ import { bounds } from './island.js'
 import { signTextEntries, signTextAt, setSignText, clearSignText } from './signText.js'
 import { paintingEntries, registerPainting, clearPainting } from './paintingArt.js'
 
-// World persistence (docs/FUTURE.md 1c). Local IndexedDB save, synced to the Durable Object when signed in.
-// Only blocks that differ from the generator are stored, each with `was`; an edit replays only where the
-// generator still produces `was`. A changed per-world `gen` fingerprint distrusts the saved position.
-// Edits are caught at noa.world.setBlockID and replayed inside chunk generation (overlayChunk).
-// Off under automation unless localStorage['world:persist'] = '1'.
+// World persistence (docs/FUTURE.md 1c). Only blocks that differ from the generator are stored, each with `was`,
+// and replayed only where the generator still produces `was`. Off under automation unless localStorage['world:persist'] = '1'.
 
 const SAVE_VERSION = 1
 const DB_NAME = 'world'
@@ -68,11 +65,7 @@ function fnv(str) {
   return (h >>> 0).toString(36)
 }
 
-/**
- * Two saves of the same world, made on two devices, folded into one.
- * Edits: the union, and where both changed one coordinate `preferred` wins.
- * State (position, inventory, time): whichever was saved last.
- */
+// Union of edits (`preferred` wins a clash); state from whichever was saved last.
 function mergeSaves(preferred, other) {
   if (!other) return preferred
   if (!preferred) return other
@@ -119,7 +112,7 @@ export async function loadSave(account, { timeoutMs = 2500 } = {}) {
 }
 
 /**
- * Installed right after registerBlocks, before the first chunk is requested.
+ * Installed after registerBlocks, before the first chunk is requested.
  *
  * @param {object} noa
  * @param {object} deps
@@ -135,7 +128,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
   keyOf.set(0, 'air')
   const idOf = (key) => (key === 'air' ? 0 : ids[key])
 
-  /* dim -> Map<"x,y,z", {x,y,z,to,was}> and dim -> Map<chunkKey, Set<"x,y,z">> */
   const edits = new Map()
   const chunks = new Map()
   const gens = new Map()
@@ -199,7 +191,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     }
   }
 
-  // Checked before the first tick so a changed landscape puts you at spawn.
   const savedState = loaded?.save?.state ?? null
   const savedGen = loaded?.save?.worlds?.[savedState?.dimension ?? 'overworld']?.gen
   const positionTrusted = !!savedState?.position
@@ -241,7 +232,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       const i = e.x - x0, j = e.y - y0, k = e.z - z0
       if (i < 0 || j < 0 || k < 0 || i >= data.shape[0] || j >= data.shape[1] || k >= data.shape[2]) continue
       if (data.get(i, j, k) !== e.was) {
-        // The landscape moved: drop the edit and its tile data.
         list.delete(pos)
         set.delete(pos)
         if (signTextAt(e.x, e.y, e.z) && !baselineSigns.has(pos)) clearSignText(e.x, e.y, e.z)
@@ -258,9 +248,7 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
 
   let collectState = () => lastSnapshot
 
-  // Tile data (signs, paintings, chests) lives in side tables restored separately from blocks. Only visitor
-  // changes are saved: anything at an edited coordinate, rewritten build signs (diffed against the boot
-  // baseline), and tombstones for removed build tiles. Dropped with their block edit.
+  // Tile data (signs, paintings, chests): only visitor changes are saved, dropped with their block edit.
   let chests = null
   let baselineSigns = new Map()
   let baselinePaintings = new Set()
@@ -292,7 +280,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       live.add(k)
       if (edited(dim, k) || baselineSigns.get(k) !== JSON.stringify(e)) {
         const row = [...parsePos(k), e.lines.map((l) => String(l).slice(0, 64)), e.colour ?? null]
-        // Back face appended so older saves read the same.
         if (e.back) row.push(e.back.lines.map((l) => String(l).slice(0, 64)), e.back.colour ?? null)
         signs.push(row)
       }
@@ -437,7 +424,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
     if (enabled) restoreTiles(currentDimension())
     collectState = () => {
       const pos = noa.ents.getPosition(playerEntity())
-      // e.g. the climb restores your checkpoint (src/climbRun.js).
       const over = placeOverride?.() ?? null
       const stack = (s) => {
         if (!s) return null
@@ -477,7 +463,6 @@ export function installPersistence(noa, { ids, getVoxelID, currentDimension, loa
       if (typeof st.time === 'number') sky.setTime(st.time)
       if (typeof st.heading === 'number') camera.heading = st.heading
       if (typeof st.pitch === 'number') camera.pitch = st.pitch
-      // Only an operator gets a granted mode back.
       if (st.gamemode && st.gamemode !== authority.gamemode && authority.isOperator()) {
         authority.requestGamemode(st.gamemode)
       }
