@@ -16,7 +16,8 @@ const SERVER_TOOLS = [
       'Look up what is actually known about Evan before you say it. Give a '
       + 'plain-English topic, the way the visitor asked it. Returns the passages '
       + 'that cover it, or nothing at all -- and nothing at all means you do not '
-      + 'know, not that you should guess.',
+      + 'know, not that you should guess. Call it before writing anything, with '
+      + 'no line first like "let me check".',
     input_schema: {
       type: 'object',
       properties: {

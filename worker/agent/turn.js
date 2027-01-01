@@ -89,6 +89,9 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   // Mirror note is part of the stored note so the transcript stays append-only and the cache keeps hitting.
   const mirror = visitorText ? mirrorNote(visitorText, visitorTurns(begun.history) + 1) : ''
   const allowEmoji = /\p{Extended_Pictographic}/u.test(queryText)
+  /* A few words get a few words back. The model overshoots the mirror note's word budget, so a short message that is
+   * not an opening (which needs the AI line and the tour offer) is capped at two sentences. */
+  const shortAsk = !!visitorText && visitorText.trim().split(/\s+/).length <= 5 && !isOpening(visitorText)
   const opener = visitorText && visitorTurns(begun.history) === 0 && isOpening(visitorText) ? openerNote(Math.random, { place: where.place, resumed: where.resumed === true }) : ''
   const context = renderTurnContext(hits) + (placeNote ? `\n\n${placeNote}` : '') + (opener ? `\n\n${opener}` : '') + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
@@ -114,7 +117,11 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   try {
     for (let call = 0; call < TURN_CAPS.maxServerCalls; call++) {
       // Streamed text passes the voice filter and the gate per sentence, so nothing the checks would stop reaches the visitor.
-      const voice = createVoiceFilter({ allowEmoji })
+      /* Text said before a server tool counts against the same budget, so a lead-in plus a full answer after
+       * corpus_lookup cannot add up to twice the length. */
+      const spent = said.reduce((n, b) => n + ((b.text.match(/[^.!?]+[.!?]*/g) ?? []).filter((x) => x.trim()).length), 0)
+      const voiceOpts = { allowEmoji, maxSentences: Math.max(1, (shortAsk ? 2 : 4) - spent) }
+      const voice = createVoiceFilter(voiceOpts)
       let gated = null
       let streamed = false
       const stream = onText ? (d) => {
@@ -132,7 +139,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         await memory.release(reply.kind && !reply.capped ? { errorLine: line, now } : {})
         return { status: reply.status ?? 502, reply: say(line) }
       }
-      cleanVoice(reply, { allowEmoji })
+      cleanVoice(reply, voiceOpts)
       addUsage(usage, reply.usage)
       logCache(route, reply)
 
@@ -151,7 +158,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
             return { status: again.status ?? 503, reply: say(again.error) }
           }
           if (!again.error) {
-            cleanVoice(again, { allowEmoji })
+            cleanVoice(again, voiceOpts)
             addUsage(usage, again.usage)
             logCache({ ...route, tier: 'recover' }, again)
             if (!unusable(again)) reply = again
