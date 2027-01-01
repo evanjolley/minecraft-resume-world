@@ -21,6 +21,7 @@ export default tseslint.config(
       '**/*.generated.js',
       '*-src/**',
       'docs/**',
+      '.claude/**',
     ],
   },
   js.configs.recommended,
