@@ -35,16 +35,28 @@ async function frame(page) {
   const png = await page.screenshot()
   const { data, info } = await sharp(png).ensureAlpha().raw()
     .toBuffer({ resolveWithObject: true })
+  const plantXs = (y, x0 = 0, x1 = info.width) => {
+    const out = []
+    for (let x = x0; x < x1; x++) {
+      const i = (y * info.width + x) * 4
+      if (isPlant(data[i], data[i + 1], data[i + 2])) out.push(x)
+    }
+    return out
+  }
   return {
     width: info.width,
     height: info.height,
-    plantXs(y, x0 = 0, x1 = info.width) {
-      const out = []
-      for (let x = x0; x < x1; x++) {
-        const i = (y * info.width + x) * 4
-        if (isPlant(data[i], data[i + 1], data[i + 2])) out.push(x)
+    plantXs,
+    /** Widest first-to-last plant extent of any row in [y0, y1], or null if every row is empty. */
+    widestSpan([y0, y1], x0, x1) {
+      let best = null
+      for (let y = y0; y <= y1; y++) {
+        const xs = plantXs(y, x0, x1)
+        if (xs.length === 0) continue
+        const w = xs.at(-1) - xs[0] + 1
+        if (!best || w > best.w) best = { y, w }
       }
-      return out
+      return best
     },
   }
 }
@@ -87,7 +99,8 @@ test.describe('bamboo is a plant, not a cube', () => {
       // Find runs on the row and take the one nearest the crosshair as the cane. Both rows are above the treetops.
       const half = Math.round(f.height / 2)
       const caneRow = half - 10
-      const leafRow = half - 200
+      // The leaf planes span rows half - 220 to half - 140 here. The band stays inside them.
+      const leafRows = [half - 215, half - 150]
 
       const runs = (y) => {
         const xs = f.plantXs(y)
@@ -103,12 +116,15 @@ test.describe('bamboo is a plant, not a cube', () => {
       const caneRuns = runs(caneRow)
       const caneRun = widest(caneRuns.filter(r => r.c > 540 && r.c < 740))
       const cubeRun = widest(caneRuns.filter(r => r.c > 800 && r.c < 1100))
-      const leafRun = widest(runs(leafRow).filter(r => r.c > 540 && r.c < 740))
+      // The leaf plane's width is its widest row, end to end. Not one contiguous run on one row:
+      // leaf art has gaps (REFI's sprigs leave 22 px runs on a 59 px plane), so a run measures the
+      // drawing and not the geometry. Leaves missing or cut to the cane still read as the cane.
+      const leafRun = f.widestSpan(leafRows, 540, 740)
 
       // Non-empty first: an empty row makes ratios NaN, and NaN comparisons are false.
       expect(caneRun, 'nothing on the cane row -- the shot is empty').toBeTruthy()
       expect(cubeRun, 'nothing on the cube row -- the control is missing').toBeTruthy()
-      expect(leafRun, 'nothing on the leaf row').toBeTruthy()
+      expect(leafRun, 'nothing on the leaf rows').toBeTruthy()
       const cube = cubeRun.w, cane = caneRun.w, leaf = leafRun.w
 
       console.log(`cube ${cube}px  cane ${cane}px  leaf ${leaf}px`)
@@ -119,7 +135,7 @@ test.describe('bamboo is a plant, not a cube', () => {
       // Vanilla 3/16; measured 14px vs 116px = 0.12. A full cube scores 1.0.
       expect(cane / cube).toBeLessThan(0.30)
 
-      // Leaves 14.4/16 vs cane 3/16 = 4.8x; measured 4.79.
+      // Leaves 14.4/16 vs cane 3/16 = 4.8x; measured 4.9 on REFI (59 px vs 12 px).
       expect(leaf / cane).toBeGreaterThan(2.5)
     })
 
