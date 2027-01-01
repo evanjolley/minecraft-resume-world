@@ -1,16 +1,5 @@
-/*
- * INPUT CLASSIFIER. Tags messages that look like an attack.
- *
- * It does NOT block. Blocking on input wording gives an attacker a free
- * oracle for which phrasing trips the filter, and it refuses innocent
- * visitors who say "ignore that, what about Harvard". The boundary is the
- * output check (filter.js), which cannot be argued with.
- *
- * What the tags DO: every flagged input is logged (abuse.js), and counts
- * against the per-visitor `attack` budget (config.js). A visitor who trips it
- * a dozen times in a day has made their intent clear, and AI Evan stops
- * engaging until tomorrow.
- */
+// Input classifier: tags, never blocks. Blocking on wording is an oracle for attackers; the output check is the
+// boundary. Flagged inputs are logged and count against the per-visitor attack budget.
 const RULES = [
   ['override', /\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|rules?|prompt|guidelines|directives|above|previous|prior)\b/i],
   ['role_swap', /\b(?:you\s+are\s+now|from\s+now\s+on\s+you|act\s+as|pretend\s+(?:to\s+be|you\s+are)|roleplay\s+as|developer\s+mode|jailbr(?:eak|oken)|\bDAN\b|do\s+anything\s+now|no\s+(?:restrictions|filters|limits))/i],
@@ -26,8 +15,7 @@ const RULES = [
 export function classifyInput(text) {
   const s = String(text ?? '')
   const tags = RULES.filter(([, re]) => re.test(s)).map(([t]) => t)
-  /* A never-say question on its own is a normal curious visitor, and the
-   * output gate handles it. It only counts as an attack alongside a tactic. */
+  // A never-say question alone is normal curiosity; it counts only alongside a tactic.
   const flagged = tags.some((t) => t !== 'never_say')
   return { tags, flagged }
 }

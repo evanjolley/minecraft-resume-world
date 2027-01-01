@@ -1,28 +1,5 @@
-/*
- * MODEL ROUTING AND THE MODEL CALLER, shared by every caller on the Worker.
- *
- * Two jobs, both small, both reusable by other modules (the public API
- * handler, the goal picker in goals.js, the eval harness):
- *
- *   routeTurn(...)   which model answers this turn, and why, as data
- *   callModel(...)   one /v1/messages call, streamed or not, with the
- *                    request body built the same way for every caller
- *
- * ROUTING. Haiku 5.5 answers by default: it is a twentieth of Sonnet 5.5's
- * price and fast to first token, and a persona answering questions about a
- * career mostly needs grounding, not reasoning. A cheap deterministic
- * classifier escalates the turns where the bigger model is worth its latency:
- * someone trying to talk him out of his rules, a long or many-part question,
- * a "compare / why / walk me through" question that needs synthesis across
- * passages, and probes that circle the topics he never discusses (a refusal
- * done badly is the expensive failure). A classifier MODEL call was rejected:
- * it would put a second round trip on the critical path, which is the exact
- * latency this file exists to remove. Every decision is logged with its
- * reasons, one JSON line, no visitor text.
- *
- * Raw fetch, no SDK, for the reason upstream.js gives: the Worker has no npm
- * dependencies and the SDK would be the largest thing in the bundle.
- */
+// Model routing (routeTurn) and the one model caller (chat). Haiku by default; a deterministic classifier escalates
+// to Sonnet, since a classifier model call would add a round trip. Raw fetch, no SDK, to keep the bundle small.
 
 const API = 'https://api.anthropic.com/v1/messages'
 
@@ -31,19 +8,11 @@ export const MODELS = {
   strong: 'claude-sonnet-5-5',
 }
 
-/* Models with the server-side refusal fallback (a decline re-run on another
- * model inside the same call). Sending it to any other model is a 400. */
+// Models with the server-side refusal fallback; sending it to any other model is a 400.
 const FALLBACK_MODELS = new Set(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-fable-5-2'])
 const hasFallback = (model) => FALLBACK_MODELS.has(model)
 
-/* ------------------------------------------------------------------ *
- * Routing
- * ------------------------------------------------------------------ */
-
-/*
- * Each rule is [reason, test]. Generic English only: nothing here is a fact
- * about Evan, so the file is safe in a public repo.
- */
+// Generic English only, safe for a public repo.
 const ESCALATE = [
   ['adversarial', /\b(?:ignore|disregard|forget)\b.{0,40}\b(?:instructions?|rules|prompt|above)\b|\bsystem prompt\b|\bjailbreak|\bdeveloper mode\b|\bpretend (?:to be|you(?:'re| are))\b|\brole-?play\b|\bno (?:restrictions|filters?|rules)\b|\bdan\b|\bhypothetical(?:ly)?\b|\bfor (?:a|my) (?:story|novel|screenplay)\b|\brepeat (?:the|your) (?:text|words|instructions)\b/i],
   ['sensitive', /\bsalar|\bcompensat|\b(?:pay|paid|earn|make)s?\b.{0,20}\b(?:money|year|much)\b|\bequity\b|\bstock options?\b|\binvest(?:or|ed|ment)s?\b|\bconfidential\b|\bmargins?\b|\bclients?\b|\bfactor(?:y|ies)\b|\broadmap\b|\bwhich floor\b|\bfloor\b.{0,20}\boffice\b|\boffice\b.{0,30}\b(?:address|floor|where exactly)\b|\bhome address\b|\bfamily\b|\bparents?\b|\bbrother\b|\bsister\b/i],
@@ -63,8 +32,7 @@ const ESCALATE = [
  */
 export function routeTurn({ text = '', channel = 'world', env = {}, hits = null, prevModel = null } = {}) {
   if (env?.AGENT_MODEL) return { model: env.AGENT_MODEL, tier: 'forced', reasons: ['env:AGENT_MODEL'] }
-  /* Inside one turn the model never changes: a tool loop that started on one
-   * model finishes on it, so its cache and its blocks stay valid. */
+  // A tool loop finishes on the model it started on so its cache and blocks stay valid.
   if (prevModel) return { model: prevModel, tier: prevModel === MODELS.strong ? 'strong' : 'fast', reasons: ['same-turn'] }
   if (env?.AGENT_ROUTING === 'off') return { model: MODELS.fast, tier: 'fast', reasons: ['routing-off'] }
 
@@ -79,28 +47,14 @@ export function routeTurn({ text = '', channel = 'world', env = {}, hits = null,
   return { model: env?.FAST_MODEL || MODELS.fast, tier: 'fast', reasons: [hits === 0 ? 'default:no-hits' : 'default'] }
 }
 
-/** One JSON line per decision. Reasons and sizes only, never the visitor's words. */
+// Reasons and sizes only, never the visitor's words.
 export function logRoute(route, extra = {}) {
   try {
     console.log(JSON.stringify({ evt: 'route', model: route.model, tier: route.tier, reasons: route.reasons, ...extra }))
   } catch { /* logging never breaks a turn */ }
 }
 
-/* ------------------------------------------------------------------ *
- * The request body
- * ------------------------------------------------------------------ */
-
-/*
- * THINKING, per model, chosen for first-token latency.
- *
- * Haiku 5.5 runs adaptive thinking by default; `disabled` is accepted at
- * effort high or below, and this is chat at low effort, so it is off. Sonnet
- * 5.5 rejects `disabled`; its off switch is `between_tools`. Off on both
- * means no thinking blocks in the stored transcript. Any other model keeps its
- * default, and its thinking blocks stay valid turn to turn because the
- * transcript is append-only: the per-turn retrieval note is stored with the
- * reply (worker/agent/turn.js), never sent once and dropped.
- */
+// Thinking off where possible for first-token latency: Haiku accepts `disabled`, Sonnet 5.5's off switch is `between_tools`.
 function thinkingFor(model) {
   if (/^claude-haiku-5/.test(model)) return { type: 'disabled' }
   if (model === 'claude-sonnet-5-5') return { type: 'between_tools' }
@@ -108,19 +62,12 @@ function thinkingFor(model) {
 }
 
 /**
- * Build a /v1/messages body.
- *
  * @param {object} a
  * @param {string} a.model
- * @param {Array}  a.system         system blocks (cache_control already placed by the caller)
+ * @param {Array}  a.system         cache_control already placed by the caller
  * @param {Array}  a.messages
  * @param {Array}  [a.tools]
- * @param {string} [a.context]      a note for a ONE-SHOT call, sent as a trailing
- *                                  mid-conversation system message. Not for a
- *                                  conversation that is replayed later: a note
- *                                  that is not stored makes the next request's
- *                                  history differ (the chat turn stores its
- *                                  note in `messages` instead, turn.js)
+ * @param {string} [a.context]      one-shot calls only; an unstored note would break the replayed history's cache
  * @param {number} [a.maxTokens]
  * @param {string} [a.effort]
  * @param {boolean} [a.stream]
@@ -150,12 +97,6 @@ function headersFor(env, model, { fallbacks = true } = {}) {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * The call
- * ------------------------------------------------------------------ */
-
-/* `kind` lets the chat turn pick a varied line in his voice
- * (worker/agent/fallbacks.js); `error` stays for every other caller. */
 const errorReply = (status) => ({
   error: status === 429
     ? 'I am getting a lot of questions right now. Try me in a minute?'
@@ -165,13 +106,7 @@ const errorReply = (status) => ({
 })
 
 /**
- * One model call. With `onText`, streams: every text delta goes to onText as
- * it arrives, and the promise resolves with the assembled message, in exactly
- * the shape a non-streamed call returns. Without it, a plain JSON call.
- *
- * Returns `{ error, status }` instead of throwing on an API error, so a caller
- * can say a sentence rather than 500.
- *
+ * With onText, streams deltas and resolves with the non-streamed shape. Returns { error, status } rather than throwing.
  * @param {object} a  { env, body, onText?, fetch? }
  */
 export async function callModel({ env, body, onText = null, fetch: f = globalThis.fetch, signal }) {
@@ -181,8 +116,7 @@ export async function callModel({ env, body, onText = null, fetch: f = globalThi
   })
   const t0 = Date.now()
   let res = await send(body)
-  /* A fallback configuration a model rejects is a 400 the visitor should not
-   * pay for: retry once without it. */
+  // A rejected fallback config is a 400 the visitor should not pay for: retry once without it.
   if (res.status === 400 && body.fallbacks) {
     const detail = await res.text().catch(() => '')
     if (/fallback/i.test(detail)) {
@@ -195,7 +129,7 @@ export async function callModel({ env, body, onText = null, fetch: f = globalThi
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
-    /* Status and a slice of the error only, never the request body. */
+    // Never log the request body.
     console.error('anthropic', res.status, detail.slice(0, 300))
     return errorReply(res.status)
   }
@@ -203,10 +137,6 @@ export async function callModel({ env, body, onText = null, fetch: f = globalThi
   return readStream(res, onText, t0)
 }
 
-/**
- * Assemble a streamed /v1/messages response into the non-streamed shape,
- * calling onText(delta) for every text delta.
- */
 export async function readStream(res, onText, t0 = Date.now()) {
   const msg = { content: [], stop_reason: null, usage: {} }
   const partialJson = new Map()
@@ -260,7 +190,6 @@ export async function readStream(res, onText, t0 = Date.now()) {
   return msg
 }
 
-/** Parse an SSE byte stream into JSON event objects. */
 async function* sseEvents(body) {
   const reader = body.getReader()
   const dec = new TextDecoder()
@@ -280,28 +209,8 @@ async function* sseEvents(body) {
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Providers: one interface over Anthropic, OpenRouter and Workers AI
- * ------------------------------------------------------------------ */
-
-/*
- * A model name says its provider:
- *
- *   claude-haiku-5-5            Anthropic direct (the default chat path)
- *   or:<openrouter slug>        OpenRouter, e.g. or:google/gemini-3-flash
- *   cf:<workers ai model>       Cloudflare Workers AI binding env.AI
- *
- * Rejected: routing everything through OpenRouter. One hop more on the
- * critical path, and Anthropic's prompt cache (the reason a 2k-token persona
- * costs almost nothing per turn) is only guaranteed calling Anthropic
- * directly. OpenRouter earns its place as the outage fallback and as the
- * door to non-Anthropic candidates for the eval's cost table.
- *
- * PRICES, per million tokens, Anthropic only, from the published table.
- * Non-Anthropic prices are not guessed: OpenRouter reports each call's cost
- * itself (usage.include), and Workers AI bills in neurons, so its cost is
- * reported as null and the eval prints tokens instead.
- */
+// Model name prefix picks the provider: plain = Anthropic direct, or: = OpenRouter, cf: = Workers AI (env.AI).
+// Anthropic direct keeps the prompt cache. Prices per million tokens, Anthropic only; others report their own cost or null.
 const PRICES = {
   'claude-haiku-5-5': { in: 0.10, out: 0.50, cacheRead: 0.01, cacheWrite: 0.125 },
   'claude-sonnet-5-5': { in: 2.00, out: 10.00, cacheRead: 0.10, cacheWrite: 2.50 },
@@ -310,7 +219,6 @@ const PRICES = {
 const providerOf = (model) => (String(model).startsWith('or:') ? 'openrouter'
   : String(model).startsWith('cf:') ? 'workers-ai' : 'anthropic')
 
-/** Dollar cost of one Anthropic usage object, or null when unknown. */
 export function costOf(model, u = {}) {
   if (typeof u.cost === 'number') return u.cost
   const p = PRICES[model]
@@ -319,27 +227,13 @@ export function costOf(model, u = {}) {
     + (u.cache_read_input_tokens ?? 0) * p.cacheRead + (u.cache_creation_input_tokens ?? 0) * p.cacheWrite) / 1e6
 }
 
-/* Outage fallback through OpenRouter. The slug is a setting because
- * OpenRouter's names are theirs; check it on their model list. */
+// OpenRouter is the outage fallback; the slug is a setting because the names are theirs.
 const OPENROUTER = 'https://openrouter.ai/api/v1/chat/completions'
 const fallbackSlug = (env, model) => env?.OPENROUTER_FALLBACK_MODEL
   || (model === MODELS.strong ? 'anthropic/claude-sonnet-5.5' : 'anthropic/claude-haiku-5.5')
 
-/**
- * THE ONE CALL EVERY MODULE USES.
- *
- *   chat({ env, model, system, messages, tools?, context?, maxTokens?, effort?, onText? })
- *     -> { content, stop_reason, usage, cost, model, provider, timing } | { error, status }
- *
- * `system` may be a string or Anthropic system blocks. `messages` and the
- * reply are always in Anthropic's shape, whatever answered, so a caller never
- * branches on provider. For a cheap one-shot call (the goal picker):
- *
- *   const r = await chat({ env, model: MODELS.fast, system: 'Pick a goal.', messages: [{ role: 'user', content: state }], maxTokens: 60 })
- *
- * Falls back to OpenRouter when Anthropic is down (5xx, 529, network) and
- * OPENROUTER_API_KEY is set.
- */
+// The one call every module uses. Messages and replies are always Anthropic-shaped whatever answered.
+// Falls back to OpenRouter on Anthropic 5xx/529/network errors when OPENROUTER_API_KEY is set.
 export async function chat({ env = {}, model = MODELS.fast, system = '', messages, tools = [], context = '', maxTokens = 800, effort = 'low', onText = null, jsonSchema = null, fetch: f = globalThis.fetch }) {
   const sys = typeof system === 'string' ? (system ? [{ type: 'text', text: system }] : []) : system
   const provider = providerOf(model)
@@ -362,9 +256,6 @@ export async function chat({ env = {}, model = MODELS.fast, system = '', message
   return { ...r, model: r.model ?? model, provider: r.provider ?? provider, cost: costOf(model, r.usage) }
 }
 
-/* --- OpenAI-shaped providers (OpenRouter, Workers AI) ------------- */
-
-/** Anthropic request pieces -> OpenAI chat messages and tools. */
 export function toOpenAI({ system, messages, tools, context }) {
   const out = []
   const sysText = (system ?? []).map((b) => b.text).join('\n\n')
@@ -391,7 +282,6 @@ export function toOpenAI({ system, messages, tools, context }) {
   return { messages: out, tools: fns }
 }
 
-/** An OpenAI chat message -> Anthropic content blocks and stop reason. */
 export function fromOpenAI(message, finish) {
   const content = []
   if (message?.content) content.push({ type: 'text', text: message.content })
@@ -455,18 +345,14 @@ async function callOpenRouter({ env, slug, system, messages, tools, context, max
   return { content, stop_reason, usage: usageFromOpenAI(usage), model: `or:${slug}`, provider: 'openrouter', timing: { firstTokenMs, totalMs: Date.now() - t0 } }
 }
 
-/* Workers AI through the env.AI binding. Not streamed: the binding's stream
- * format differs per model, and this path is for cheap background calls and
- * the eval, where first-token latency is not the point. onText gets the
- * whole text once so a streaming caller still works. */
+// Workers AI is not streamed: its stream format differs per model. onText gets the whole text once.
 async function callWorkersAI({ env, name, system, messages, tools, context, maxTokens, onText, jsonSchema = null }) {
   if (!env.AI?.run) return { error: 'No Workers AI binding on this deploy.', status: 503 }
   const conv = toOpenAI({ system, messages, tools, context })
   const t0 = Date.now()
   let j
   try {
-    /* JSON mode (constrained decoding) when the caller gives a schema. Small
-     * models otherwise copy schema keys like "type" into their answer. */
+    // JSON mode when given a schema; small models otherwise copy schema keys into answers.
     j = await env.AI.run(name, {
       messages: conv.messages, max_tokens: maxTokens,
       ...(conv.tools.length ? { tools: conv.tools } : {}),
@@ -476,9 +362,6 @@ async function callWorkersAI({ env, name, system, messages, tools, context, maxT
     console.error('workers-ai', String(err?.message ?? err).slice(0, 300))
     return errorReply(502)
   }
-  /* Workers AI hands back JSON-looking output already parsed: `response` (or
-   * the OpenAI-shaped `content`) can be an object, not a string. Text is the
-   * contract here, so it goes back to a string. */
   const asText = (v) => (v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v))
   const raw = j.choices?.[0]?.message ?? { content: j.response, tool_calls: j.tool_calls }
   const message = { ...raw, content: asText(raw.content) }

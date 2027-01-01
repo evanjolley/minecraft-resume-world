@@ -1,4 +1,3 @@
-/* Small response helpers shared by the guard's routes. */
 
 export const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
@@ -11,7 +10,6 @@ export const say = (text, status = 200, extra = {}, headers = {}) =>
 
 export const retryHeaders = (secs) => (secs ? { 'retry-after': String(Math.max(1, Math.ceil(secs))) } : {})
 
-/** Read a body with a hard byte cap, before anything parses it. */
 export async function readCapped(request, maxBytes) {
   const declared = Number(request.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > maxBytes) return { tooLarge: true }

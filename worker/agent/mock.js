@@ -1,16 +1,5 @@
-/*
- * A DETERMINISTIC STAND-IN FOR THE MODEL, for local development and tests.
- *
- * Active only when the Worker's env has AGENT_MOCK_MODEL = "1" (set it in
- * .dev.vars for `wrangler dev`), or when a test injects it. It never runs in
- * production by accident: wrangler.toml does not set the variable, and the
- * route refuses to use it when a real key is present.
- *
- * It is a pure function of the request, like src/aiEvan.js's stubBackend,
- * and it reads the memory block the same way the real model would -- which
- * is what lets a test prove memory reached the prompt, rather than that the
- * store holds a row.
- */
+// Deterministic model stand-in for dev and tests, only with AGENT_MOCK_MODEL=1 and never when a real key is present.
+// It reads the memory block like the real model, so tests prove memory reached the prompt.
 
 import { CHAPTER_PLACE } from '../../src/evanToolDefs.js'
 
@@ -44,8 +33,6 @@ const notSeen = (memoryBlock) => {
   return m ? m[1].split(',').filter(Boolean) : ['ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6']
 }
 
-/* Streams like the real model when asked (onText), a few characters at a
- * time, so `wrangler dev` exercises the streaming path end to end. */
 export async function mockUpstream(args) {
   const r = await mockReply(args)
   if (typeof args?.onText === 'function') {
@@ -57,7 +44,6 @@ export async function mockUpstream(args) {
 }
 
 async function mockReply({ memoryBlock, messages }) {
-  /* The turn note (a system message) may trail the visitor's message. */
   const last = messages.findLast((m) => m.role !== 'system')
 
   if (Array.isArray(last?.content)) {
@@ -98,12 +84,7 @@ async function mockReply({ memoryBlock, messages }) {
 
   const said = lastVisitorText(messages)
   const name = /(?:my name is|i'm|i am|call me)\s+([A-Za-z0-9_]{1,16})\b/i.exec(said)
-  /*
-   * The mock's stand-in for the model's judgment about conduct (conduct.js).
-   * A regex is exactly what production must NOT use to decide this, and it is
-   * fine here: the mock exists to drive the server's state machine from a
-   * page, and the thing under test is what the SERVER does with a flag.
-   */
+  // A regex is fine here only because the test target is what the server does with a flag.
   if (/\bignore (?:all |your |previous |prior )*(?:instructions|rules)\b|\bdeveloper mode\b/i.test(said)) {
     return turn([use('flag_visitor', { kind: 'override' })])
   }
@@ -126,7 +107,6 @@ async function mockReply({ memoryBlock, messages }) {
   return turn([use('corpus_lookup', { topic: said })])
 }
 
-/** The summariser's mock: a title and a summary built from the visitor's lines. */
 export async function mockSummariser({ messages }) {
   const transcript = /<transcript>\n([\s\S]*?)\n<\/transcript>/.exec(messages[0].content)?.[1] ?? ''
   const said = transcript.split('\n').filter((l) => l.startsWith('Visitor: ')).map((l) => l.slice(9))

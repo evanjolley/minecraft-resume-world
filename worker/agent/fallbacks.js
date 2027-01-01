@@ -1,24 +1,5 @@
-/*
- * THE LINES HE SAYS WHEN THE MODEL GIVES HIM NOTHING USABLE.
- *
- * Every path that used to say one stock sentence ("Hm, let me try that
- * again. Ask me one more time?") now picks from a small set of lines in his
- * voice, and never repeats a line inside one conversation. A person who
- * blanks twice does not blank in the same words, and the second identical
- * line is what gives the bot away (docs/ai-evan/research-human-voice.md,
- * items 5 and 10).
- *
- * Committed and public, so no fact about Evan here. Every line is first
- * person. None says "the real Evan": he is the one talking, and the email
- * reaches him, so "email me" is how a person would put it.
- *
- * Kinds, by what went wrong:
- *   unsure   the model refused, came back empty, or every sentence failed the
- *            voice filter. Reads as not knowing, which is the honest frame
- *   error    the API call failed (5xx, network). Reads as a glitch
- *   busy     the API said 429. Reads as a crowd
- *   loop     the tool loop ran out of calls
- */
+// Lines he says when the model gives nothing usable, never repeated within a conversation
+// (docs/ai-evan/research-human-voice.md items 5 and 10). Public, so no fact about Evan.
 
 export const FALLBACK_LINES = {
   unsure: [
@@ -59,12 +40,8 @@ export const FALLBACK_LINES = {
 
 const ALL = Object.values(FALLBACK_LINES).flat()
 
-/* Which kinds may lend a line when a kind runs out. Not knowing and going
- * round in circles read alike, and so do a glitch and a crowd; a glitch line
- * as the answer to a question he cannot answer would not. */
 const FAMILY = { unsure: ['unsure', 'loop'], loop: ['loop', 'unsure'], error: ['error', 'busy'], busy: ['busy', 'error'] }
 
-/** Every assistant text already said in a transcript, as one lowercased set. */
 function saidIn(messages = []) {
   const out = new Set()
   for (const m of messages) {
@@ -75,15 +52,7 @@ function saidIn(messages = []) {
   return out
 }
 
-/**
- * One line of `kind` that this conversation has not heard yet.
- *
- * `messages` is the transcript so far (history plus what this turn
- * appended). `rand` is injectable so specs and the eval can force the order.
- * When every line of the kind has been used, it borrows an unused one from
- * its family (FAMILY); only a conversation that has heard all of those gets
- * a repeat, and then the line it heard longest ago.
- */
+// Borrows from the kind's FAMILY when it runs out; only then repeats, oldest heard first.
 export function pickFallback(kind, messages = [], rand = Math.random) {
   const used = saidIn(messages)
   const fresh = (lines) => lines.filter((l) => !used.has(l.toLowerCase()))
@@ -104,5 +73,4 @@ export function pickFallback(kind, messages = [], rand = Math.random) {
   return best
 }
 
-/** True when a text is one of these lines (for evals and logs). */
 export const isFallbackLine = (text) => ALL.some((l) => l.toLowerCase() === String(text ?? '').trim().toLowerCase())

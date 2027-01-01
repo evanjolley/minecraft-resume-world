@@ -1,28 +1,9 @@
 import { bytesToB64url, b64urlToBytes, fromUtf8, utf8 } from './b64.js'
 
-/*
- * PASSKEYS, VERIFIED WITH WEBCRYPTO AND NOTHING ELSE.
- *
- * Just enough of WebAuthn Level 2 for a site that asks for attestation
- * 'none': it checks that a credential was made for THIS origin and THIS
- * challenge, keeps its public key, and later checks a signature against it.
- * It deliberately does not verify attestation statements (which authenticator
- * model made the key), because nothing here cares, and that is the part of
- * the spec that needs certificate chains.
- *
- * Rejected: @simplewebauthn/server. It is good and it runs on Workers. It is
- * also a dependency tree in a repo where several agents edit package.json at
- * once, for roughly 200 lines that are mostly a CBOR reader. If this ever
- * needs attestation or more algorithms, swap it in: the two exported
- * functions below are the whole interface.
- *
- * Algorithms: ES256 (-7, every platform authenticator), EdDSA (-8, some
- * security keys) and RS256 (-257, Windows Hello).
- */
+// WebAuthn Level 2 for attestation 'none', on WebCrypto only. Attestation statements are not verified.
+// Algorithms: ES256 (-7), EdDSA (-8), RS256 (-257, Windows Hello).
 
-/* ------------------------------------------------------------------ *
- * CBOR, the subset WebAuthn uses: ints, byte and text strings, arrays, maps.
- * ------------------------------------------------------------------ */
+// CBOR subset WebAuthn uses: ints, byte and text strings, arrays, maps.
 
 function decodeCbor(bytes, start = 0) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
@@ -80,10 +61,6 @@ function decodeCbor(bytes, start = 0) {
   return { value, end: pos }
 }
 
-/* ------------------------------------------------------------------ *
- * Authenticator data
- * ------------------------------------------------------------------ */
-
 const FLAG_UP = 0x01
 const FLAG_UV = 0x04
 const FLAG_AT = 0x40
@@ -98,7 +75,7 @@ function parseAuthData(bytes) {
     signCount: view.getUint32(33),
   }
   if (out.flags & FLAG_AT) {
-    let pos = 37 + 16 // skip aaguid
+    let pos = 37 + 16
     const idLen = view.getUint16(pos); pos += 2
     out.credentialId = u8.slice(pos, pos + idLen); pos += idLen
     const { value, end } = decodeCbor(u8, pos)
@@ -107,10 +84,6 @@ function parseAuthData(bytes) {
   }
   return out
 }
-
-/* ------------------------------------------------------------------ *
- * COSE key -> JWK, and signature checking
- * ------------------------------------------------------------------ */
 
 function coseToJwk(cose) {
   if (!(cose instanceof Map)) throw new Error('COSE key is not a map')
@@ -169,12 +142,7 @@ async function verifySignature({ alg, jwk }, signature, data) {
 const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
 
-/*
- * `originOk` is a predicate rather than one string because the same passkey
- * is used from more than one origin (world.evanjolley.com now, the apex
- * later); worker/account/rp.js owns the list. A plain `origin` string is
- * still accepted for callers that only ever have one.
- */
+// `originOk` because one passkey serves more than one origin; worker/account/rp.js owns the list.
 function checkClientData(clientDataBytes, { type, challenge, origin, originOk }) {
   const cd = JSON.parse(fromUtf8(clientDataBytes))
   if (cd.type !== type) throw new Error('wrong ceremony type')
@@ -184,20 +152,11 @@ function checkClientData(clientDataBytes, { type, challenge, origin, originOk })
   if (cd.crossOrigin === true) throw new Error('cross-origin ceremony')
 }
 
-/*
- * USER VERIFICATION IS REQUIRED. A passkey is the only factor here, so the
- * authenticator must have checked the person (Face ID, PIN), not merely that
- * someone touched it. The options ask for userVerification 'required'; this
- * is the check that a client cannot talk its way past.
- */
+// User verification is required: the passkey is the only factor.
 function checkFlags(auth) {
   if (!(auth.flags & FLAG_UP)) throw new Error('user not present')
   if (!(auth.flags & FLAG_UV)) throw new Error('user not verified')
 }
-
-/* ------------------------------------------------------------------ *
- * The two ceremonies
- * ------------------------------------------------------------------ */
 
 /**
  * navigator.credentials.create() result, as the client serialized it.
@@ -246,11 +205,7 @@ export async function verifyAssertion(credential, stored, { challenge, origin, o
     b64urlToBytes(credential.response.signature), signed)
   if (!ok) throw new Error('bad signature')
 
-  /*
-   * The signature counter. Synced passkeys (iCloud, Google) always report 0,
-   * so only a counter that HAS moved can go backwards, and a backwards one
-   * means a cloned authenticator.
-   */
+  // Synced passkeys always report 0; only a counter that has moved can go backwards (a cloned authenticator).
   if ((auth.signCount > 0 || stored.signCount > 0) && auth.signCount <= stored.signCount) {
     throw new Error('signature counter went backwards')
   }

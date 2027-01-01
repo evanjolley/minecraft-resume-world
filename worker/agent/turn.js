@@ -1,22 +1,5 @@
-/*
- * ONE TURN OF AI EVAN, WITH MEMORY.
- *
- * A split loop (server tools resolved here, client tools handed back to the
- * browser) where THE SERVER HOLDS THE TRANSCRIPT. The browser sends only the one new message -- what the
- * visitor typed, or the results of the tools it ran -- and the transcript is
- * read from and appended to the visitor's memory store.
- *
- * That closes the hole the stateless design documented and lived with: the
- * client can no longer forge a history, so the turn cap and the token budget
- * are real numbers kept somewhere the visitor cannot edit.
- *
- *   begin   memory: validate, repair, lease, return history + memory block
- *   loop    model call -> gate -> server tools -> model call ... (capped)
- *   commit  memory: append incoming + replies, book usage, release lease
- *
- * Nothing is written until commit, so a failed model call leaves the
- * transcript exactly as it was and the visitor can simply say it again.
- */
+// One turn of AI Evan. The server holds the transcript and the browser sends only the new message, so the turn cap and
+// token budget cannot be forged. Nothing is written until commit.
 import { SERVER_TOOL_NAMES, runServerTool, toolsFor } from './tools.js'
 import { CONDUCT_TOOL, STANDING, WARNING_LINE, LEFT_NOTE } from './conduct.js'
 import { retrieveForTurn, renderTurnContext } from './knowledge.js'
@@ -27,16 +10,9 @@ import { renderWorldNote, renderPlaceNote, sanitizeWorldContext } from './worldC
 import { pickFallback } from './fallbacks.js'
 import { mirrorNote } from './mirror.js'
 
-/*
- * Client tools whose result the model does not need to hear. set_player_name
- * either worked or it did not; if the turn that called it already said
- * something ("hey Sam, good to meet you"), a second model call just to read
- * "ok" back was the second half of the ~8s first reply. The result is stored
- * (the transcript must stay valid) and no model runs.
- */
+// Client tools whose result the model need not hear; skipping the second call saves seconds on the first reply.
 const FIRE_AND_FORGET = new Set(['set_player_name'])
 
-/** The visitor's newest typed line, for retrieval on a tool-results turn. */
 function lastVisitorLine(history) {
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i]
@@ -45,14 +21,10 @@ function lastVisitorLine(history) {
   return ''
 }
 
-/* What the early reservation assumes for the history and memory block it
- * has not read yet (about 8k tokens). A longer history swaps the hold for
- * a bigger one at the first call, so this only sets how often that costs
- * a round trip, never how much a call may spend. */
+// Early reservation's assumed history size. Only affects how often a bigger hold costs a round trip, never the spend cap.
 const HISTORY_ALLOWANCE_CHARS = 24_000
 
 const TURN_CAPS = {
-  /* Model calls inside one request while resolving server tools. */
   maxServerCalls: 4,
 }
 
@@ -69,9 +41,6 @@ const TURN_CAPS = {
  * @param {boolean} [a.account]  signed in with a passkey on this request
  */
 export async function runTurn({ memory, delta, clientTools, upstream, staticSystem, chunks, gate, now, account = false, env = {}, onText = null, channel = 'world', worldContext = null, trace = null }) {
-  /* What the guard's message log needs and the reply does not carry: where
-   * the turn sits in the visit (its idempotency key) and how it was routed.
-   * worker/guard/brain.js reads it; nothing here depends on it. */
   const t = trace ?? {}
   const commit = async (a) => {
     const r = await memory.commit(a)
@@ -79,9 +48,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     if (r?.visitId != null) t.visitId = r.visitId
     return r
   }
-  /* The first call's spend reservation starts now, alongside begin(), so the
-   * two Durable Object round trips overlap (worker/guard/meter.js prepare).
-   * Every way out below that makes no model call gives it back. */
+  // The spend reservation overlaps begin() (worker/guard/meter.js prepare). Every exit without a model call gives it back.
   const tools = toolsFor(clientTools)
   upstream.prepare?.({ staticSystem, messages: [delta], tools }, HISTORY_ALLOWANCE_CHARS)
   let begun
@@ -100,7 +67,6 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   t.visitId = begun.visitId
   t.position = begun.history.length
 
-  /* The name shortcut, before any model call (FIRE_AND_FORGET above). */
   if (Array.isArray(delta.content) && delta.content.length
     && delta.content.every((r) => r.type === 'tool_result' && !r.is_error)) {
     const prev = [...begun.history].reverse().find((m) => m.role === 'assistant')
@@ -115,29 +81,15 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     }
   }
 
-  /* Retrieval and routing, once per request, before the first model call. */
   const visitorText = typeof delta.content === 'string' ? delta.content : ''
   const queryText = visitorText || lastVisitorLine(begun.history)
   const hits = retrieveForTurn(queryText, chunks, { previous: visitorText ? lastVisitorLine(begun.history) : '' })
-  /* The trusted part first (retrieval from Evan's corpus), then what the
-   * browser says about the world, validated field by field and labelled as
-   * untrusted visitor data (worker/agent/worldContext.js). Only world chat
-   * has a world; the public API never carries one. */
   const world = channel === 'world' ? renderWorldNote(worldContext) : ''
-  /* Where the visitor is, as a trusted plain fact built only from checked
-   * enum and boolean values (worldContext.js renderPlaceNote). The static
-   * prompt no longer assumes the hub, so this is how he knows. */
   const where = channel === 'world' ? sanitizeWorldContext(worldContext).world : {}
   const placeNote = channel === 'world' ? renderPlaceNote(worldContext) : ''
-  /* How the visitor wrote, and every few turns a short voice reminder
-   * (worker/agent/mirror.js). Part of the stored note, so the transcript
-   * stays append-only and the cache keeps hitting. Trusted, so it goes
-   * before the untrusted world block, which stays last. */
+  // Mirror note is part of the stored note so the transcript stays append-only and the cache keeps hitting.
   const mirror = visitorText ? mirrorNote(visitorText, visitorTurns(begun.history) + 1) : ''
-  /* Emoji in a reply only when the visitor's line had one (declaude.js). */
   const allowEmoji = /\p{Extended_Pictographic}/u.test(queryText)
-  /* A visitor's first message gets a random opening angle (worker/agent/opener.js),
-   * so openings differ from visitor to visitor. */
   const opener = visitorText && visitorTurns(begun.history) === 0 && isOpening(visitorText) ? openerNote(Math.random, { place: where.place, resumed: where.resumed === true }) : ''
   const context = renderTurnContext(hits) + (placeNote ? `\n\n${placeNote}` : '') + (opener ? `\n\n${opener}` : '') + (mirror ? `\n\n${mirror}` : '') + (world ? `\n\n${world}` : '')
   const route = routeTurn({ text: visitorText, channel, env, hits: hits.length })
@@ -146,17 +98,8 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
 
   const work = [...begun.history, ...begun.incoming]
   const appended = []
-  /*
-   * THE TURN NOTE IS STORED. It goes in as a mid-conversation system message
-   * right after the visitor's message and is committed with the reply, so
-   * the transcript is append-only: turn N+1's request starts with exactly
-   * turn N's request plus its reply. A note sent once and then dropped would
-   * be a history edit, which misses the cache from that point and, on the
-   * models with preserved thinking, invalidates every later thinking block.
-   * It always sits after a user message and before an assistant one (every
-   * path that commits it also appends a reply), which is where the API
-   * accepts a system message. Paths that make no model call never add it.
-   */
+  // The turn note is stored as a system message after the visitor's message and committed with the reply. Sending it once
+  // and dropping it would be a history edit, which misses the cache and invalidates preserved thinking.
   if (context) {
     const note = { role: 'system', content: context }
     work.push(note)
@@ -165,19 +108,13 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
   const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
   const said = []
   let forget = false
-  /* One recovery call per request, on the strong model (recover() below). */
   let retried = false
-  /* Everything said this visit, for fallbacks.js to avoid repeating:
-   * the transcript, this turn's replies, and error lines from failed turns
-   * that committed nothing (memory.release keeps those). */
   const heard = () => [...begun.history, ...appended,
     ...(begun.recentErrors ?? []).map((text) => ({ role: 'assistant', content: text }))]
 
   try {
     for (let call = 0; call < TURN_CAPS.maxServerCalls; call++) {
-      /* Streamed text goes through the voice filter and the gate sentence by
-       * sentence, so nothing reaches the visitor that the checks below would
-       * have stopped. */
+      // Streamed text passes the voice filter and the gate per sentence, so nothing the checks would stop reaches the visitor.
       const voice = createVoiceFilter({ allowEmoji })
       let gated = null
       let streamed = false
@@ -192,9 +129,6 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
       let reply = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, model: route.model, onText: stream })
       if (stream && !gated) { const rest = voice.end(); if (rest && !gate.check?.(rest)) { streamed = true; onText(rest) } }
       if (reply.error) {
-        /* A model error with a kind (models.js) gets a varied line; anything
-         * else (the spend meter's cap lines, a kill switch) is already a
-         * sentence written for the case and is said as it is. */
         const line = reply.kind && !reply.capped ? errorLine(reply, heard()) : reply.error
         await memory.release(reply.kind && !reply.capped ? { errorLine: line, now } : {})
         return { status: reply.status ?? 502, reply: say(line) }
@@ -203,18 +137,8 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
       addUsage(usage, reply.usage)
       logCache(route, reply)
 
-      /*
-       * A REPLY WITH NOTHING USABLE IN IT. The API's own refusal
-       * (stop_reason "refusal", which Haiku 5.5 has no server-side fallback
-       * for), a reply with no text and no tool call, or one whose every
-       * sentence the voice filter dropped. Once per request it is asked again
-       * on the strong model, without streaming, through the same metered
-       * upstream (so the spend ledger holds it). What still comes back empty
-       * becomes a line from fallbacks.js the conversation has not heard. Any
-       * text already streamed from the bad reply is taken back (t.retract,
-       * read by worker/guard/brain.js) so it never stands next to the
-       * replacement.
-       */
+      // Unusable reply (API refusal, empty, or all sentences dropped): retry once on the strong model through the metered upstream,
+      // then fall back to an unheard line. Streamed text from the bad reply is retracted (t.retract).
       const problem = unusable(reply)
       if (problem) {
         if (streamed) t.retract = true
@@ -223,7 +147,6 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         if (!retried && !env?.AGENT_MODEL && route.model !== strong) {
           retried = true
           const again = await upstream({ staticSystem, memoryBlock: begun.memoryBlock, messages: work, tools, model: strong, onText: null })
-          /* The spend meter refused the retry: say its line, as for any cap. */
           if (again.error && again.capped) {
             await memory.release()
             return { status: again.status ?? 503, reply: say(again.error) }
@@ -243,16 +166,8 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
       }
       const content = reply.content ?? []
 
-      /*
-       * THE CONDUCT FLAG, before the gate and before any tool runs. If the
-       * model flagged this turn, nothing else it asked for happens: no
-       * lookup, no walk, no forget_visitor (which would otherwise be a way to
-       * wipe the record of the warning in the same breath). What the flag
-       * DOES is the server's call, from the standing begin() read under the
-       * lease. A first flag can only warn, and only a flag after a warning
-       * can make him leave. See conduct.js for why the model gets no say in
-       * that.
-       */
+      // The conduct flag wins before the gate or any tool runs, so forget_visitor cannot wipe a warning in the same turn.
+      // The server decides what a flag does (conduct.js).
       const flag = content.find((b) => b.type === 'tool_use' && b.name === CONDUCT_TOOL.name)
       if (flag) {
         const kind = flag.input?.kind
@@ -267,12 +182,7 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
         return { status: 200, reply: { content: [...said, warning], stop_reason: 'end_turn', evan: STANDING.warned } }
       }
 
-      /*
-       * THE GATE, before anything is stored or returned. A blocked turn is
-       * replaced in the transcript by the line the visitor actually saw, so
-       * the history the model reads next turn is the conversation that
-       * really happened, and its tool calls are dropped with it.
-       */
+      // The gate runs before storing. A blocked turn is stored as the line the visitor saw, tool calls dropped.
       const screened = gate.screen(content)
       if (screened.blocked) {
         appended.push({ role: 'assistant', content: screened.content })
@@ -287,16 +197,8 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
       const serverCalls = calls.filter((b) => SERVER_TOOL_NAMES.has(b.name))
       const clientCalls = calls.filter((b) => !SERVER_TOOL_NAMES.has(b.name))
 
-      /*
-       * MIXED TURNS. If the model asks for a server tool and a client tool in
-       * the same breath ("let me remember that -- follow me"), the server
-       * calls are answered now and stored as a trailing user message; the
-       * browser's results for the client calls arrive as the next user
-       * message. Consecutive user messages are merged by the API, so the
-       * assistant turn ends up followed by every one of its results, which is
-       * the rule. pendingToolUses() in memory.js knows to look past the
-       * trailing partial results.
-       */
+      // Mixed turns: server calls are answered now and stored as a trailing user message; client results arrive next.
+      // The API merges consecutive user messages, so every tool_use is followed by its result.
       if (reply.stop_reason !== 'tool_use' || clientCalls.length || !serverCalls.length) {
         if (clientCalls.length && serverCalls.length) {
           const partial = []
@@ -324,7 +226,6 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
       work.push(resultMsg)
     }
 
-    /* Out of server calls: a sentence, not an error. */
     const giveUp = { role: 'assistant', content: [{ type: 'text', text: pickFallback('loop', heard()) }] }
     appended.push(giveUp)
     await commit({ now, visitId: begun.visitId, incoming: begun.incoming, appended, usage, observed: begun.observed })
@@ -333,16 +234,12 @@ export async function runTurn({ memory, delta, clientTools, upstream, staticSyst
     await memory.release()
     throw err
   } finally {
-    /* A hold the loop never used (it threw before the first call). */
     await upstream.discard?.()
-    /* "Forget me" is honoured after the commit, so nothing written by this
-     * turn survives it. */
+    // Forget runs after the commit so nothing from this turn survives it.
     if (forget) await memory.forget()
   }
 }
 
-/** What the browser gets back: text and its own tool calls. Thinking blocks,
- *  fallback markers and server tool calls stay on the server. */
 function forClient(content) {
   return content.filter((b) => b.type === 'text' || (b.type === 'tool_use' && !SERVER_TOOL_NAMES.has(b.name)))
 }
@@ -355,12 +252,6 @@ function serverResult(call, out) {
   }
 }
 
-/*
- * The voice check on the finished reply, in place: each text block becomes
- * exactly what the streaming filter showed (declaude.js), so the transcript
- * is the conversation the visitor saw. A reply whose every sentence failed
- * is left with no text, and unusable() below decides what happens to it.
- */
 function cleanVoice(reply, opts = {}) {
   const content = reply.content ?? []
   for (const b of content) {
@@ -371,12 +262,7 @@ function cleanVoice(reply, opts = {}) {
   return reply
 }
 
-/*
- * Why a reply cannot be shown, or null. 'refusal' is the API's safety
- * classifier; 'empty' is no text and no tool call (an empty end_turn, a
- * thinking-only reply, or every sentence dropped by the voice filter). A
- * reply that only calls a tool is fine: he can walk without talking.
- */
+// 'refusal' is the API's safety classifier; 'empty' is no text and no tool call. A tool-only reply is fine.
 export function unusable(reply) {
   if (reply?.stop_reason === 'refusal') return 'refusal'
   const content = reply?.content ?? []
@@ -385,17 +271,10 @@ export function unusable(reply) {
   return text || tool ? null : 'empty'
 }
 
-/*
- * The error line. A failed call commits nothing (the visitor just says it
- * again), so the transcript cannot tell which error line this visit already
- * heard. memory.release() keeps the line instead, and begin() hands the
- * visit's recent ones back as recentErrors, which the caller passes in here.
- */
 function errorLine(reply, messages) {
   return pickFallback(reply.kind ?? (reply.status === 429 ? 'busy' : 'error'), messages)
 }
 
-/** How many typed visitor messages a transcript holds. */
 function visitorTurns(history) {
   return history.filter((m) => m.role === 'user' && typeof m.content === 'string').length
 }
@@ -406,10 +285,6 @@ function logRecover(route, problem, call) {
   } catch { /* logging never breaks a turn */ }
 }
 
-/* One line per model call, so cache hits per tier can be read from the
- * Worker logs: a fast tier that never reads from cache means its shared
- * prefix fell under the model's minimum or something in it changes per turn
- * (test/110 checks the layout). */
 function logCache(route, reply) {
   const u = reply?.usage
   if (!u) return
@@ -426,10 +301,4 @@ function addUsage(acc, u) {
 
 const say = (text) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' })
 
-/*
- * He has left. No text: a Minecraft player who leaves says nothing, the
- * server just announces it, and the browser writes that line itself
- * (chat.announceLeave) when it sees `evan: 'left'`. An empty content array is
- * still a valid backend reply for agent.js, which simply has nothing to say.
- */
 const gone = () => ({ content: [], stop_reason: 'end_turn', evan: STANDING.left })

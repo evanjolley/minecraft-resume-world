@@ -1,24 +1,5 @@
-/*
- * MIRRORING AND DRIFT, as one short line in the per-turn note.
- *
- * The prompt already says "match their length and register". Haiku follows
- * that better when it is told what the register IS this turn, so the note
- * names it: how long the visitor's message was, whether it was all
- * lowercase, whether it had emoji. Measured here, deterministically, for a
- * few tokens, rather than left for the model to notice
- * (docs/ai-evan/research-human-voice.md item 2, after Poke's prompt).
- *
- * DRIFT. Persona adherence decays over a long chat (same doc, item 9), and
- * the system prompt sits further back every turn. Every DRIFT_EVERY typed
- * turns from DRIFT_FROM on, the note carries a short voice reminder in the
- * user turn, which is where Anthropic says to put one.
- *
- * Both ride in the turn note, which turn.js STORES with the reply, so the
- * transcript stays append-only and the history cache keeps hitting. Nothing
- * here varies per request beyond the note it is part of.
- *
- * Generic English only; no fact about Evan.
- */
+// Per-turn note naming the visitor's register, and a periodic voice reminder against drift
+// (docs/ai-evan/research-human-voice.md items 2 and 9). Stored with the reply so the history cache keeps hitting.
 
 export const DRIFT_FROM = 6
 export const DRIFT_EVERY = 4
@@ -28,16 +9,10 @@ export const VOICE_REMINDER = 'VOICE CHECK. Still you, first person, talking lik
   + 'no question tacked on the end by habit.'
 
 const EMOJI = /\p{Extended_Pictographic}/u
-/* A hello. It still gets his one-line intro (the frame and the agents line
- * in the prompt), so the word budget does not apply to it. */
 const GREETING = /^(?:hi+|hey+|hello|yo|sup|howdy|hiya|what'?s up|whats up)\b[\s!.,?a-z]{0,20}$/i
 const EMOTICON = /(?:^|\s)[:;]-?[)(DPp](?=\s|$)/
 
 /**
- * The note for one typed visitor message, or '' when there is nothing worth
- * saying (an ordinary mid-length message in normal case, outside a drift
- * turn).
- *
  * @param {string} text     what the visitor typed
  * @param {number} turnNo   1-based count of their typed messages, this one included
  */
@@ -49,8 +24,7 @@ export function mirrorNote(text, turnNo = 1) {
   const lower = letters.length >= 3 && letters === letters.toLowerCase()
   const emoji = EMOJI.test(t) || EMOTICON.test(t)
   const hints = []
-  /* A word budget rather than "be short": Haiku follows a number. Three
-   * times theirs, never under 8 (a fact needs room) or over 30. */
+  // Haiku follows a number better than "be short".
   const budget = Math.min(30, Math.max(8, words * 3))
   if (GREETING.test(t)) hints.push('They said hello, so a short hello back with your one-line intro')
   else if (words <= 12) hints.push(`They wrote ${words === 1 ? 'one word' : `${words} words`}, so answer in about ${budget} words or fewer, the fact first and nothing extra`)

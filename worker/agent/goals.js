@@ -1,45 +1,14 @@
-/*
- * POST /api/evan/goal: AI Evan's goal layer on the server.
- *
- * The browser sends a compact world summary (src/evanMind/index.js
- * summarize()); a cheap model picks ONE goal from the typed menu as strict
- * JSON, and the browser's behaviour layer carries it out. No speech,
- * no corpus, no memory: a goal is a direction to walk in, so nothing private
- * can leak through it, and the reply is re-validated against the menu.
- *
- * A PLAIN FUNCTION, deliberately: worker/guard/goal.js wraps it with the
- * ticket, the limits and the metered `chat`, so this does none of its own
- * beyond hard size caps. On any failure it answers a status the client
- * treats as "use your local rules" (src/evanMind/planner.js backs off).
- *
- * THE MODEL IS CONFIG, not code. env.GOAL_MODEL names it in models.js's
- * provider syntax; the default is a small Workers AI model (same Worker, no
- * extra network hop, inside the free neuron allowance), with cheap
- * OpenRouter models and Haiku as drop-in alternatives:
- *
- *   GOAL_MODEL=cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast   (default)
- *   GOAL_MODEL=or:google/gemini-2.5-flash-lite
- *   GOAL_MODEL=claude-haiku-5-5
- *
- * Output is STRICT JSON text, not a tool call, because tool calling is not
- * uniform across Workers AI models and JSON text is. The reply is parsed,
- * checked against GOAL_SCHEMA and re-validated against the menu; anything
- * else is a 502 with fallback: 'local' and the browser uses its rules.
- * Keys come from env vars and bindings only.
- */
+// POST /api/evan/goal: a cheap model picks one goal from the typed menu as strict JSON. No speech, corpus or memory,
+// so nothing private can leak. Any failure answers fallback 'local' (src/evanMind/planner.js).
 
 import { GOALS, GOAL_NAMES, EMOTES, validateGoal } from '../../src/evanMind/goalMenu.js'
 import { chat as defaultChat } from './models.js'
 
-/* `@cf/meta/llama-3.1-8b-instruct-fast` is not in Cloudflare's current
- * Workers AI pricing table (checked 2026-12-28); its fp8-fast sibling is,
- * and is the cheapest 8B there ($0.045 in / $0.384 out per million). */
+// Cheapest 8B in Workers AI pricing (checked 2026-12-28).
 export const GOAL_MODEL = 'cf:@cf/meta/llama-3.1-8b-instruct-fp8-fast'
-/* Also tried: or:google/gemini-2.5-flash-lite, or:meta-llama/llama-3.1-8b-instruct, claude-haiku-5-5. */
 export const MAX_SUMMARY_BYTES = 4096
 const MAX_TOKENS = 120
 
-/** The one shape a reply may have. Checked by checkSchema before validateGoal. */
 export const GOAL_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -53,7 +22,7 @@ export const GOAL_SCHEMA = {
   },
 }
 
-/* Static, so providers that cache prefixes can cache it. */
+// Static so providers can cache the prefix.
 const GOAL_SYSTEM = [
   'You are the goal planner for AI Evan, a character standing in a Minecraft world built as his resume.',
   'A visitor is exploring. Every few seconds you pick what Evan does next with his body. You never speak.',
@@ -70,7 +39,6 @@ const GOAL_SYSTEM = [
   JSON.stringify(GOAL_SCHEMA),
 ].join('\n')
 
-/** Strict schema check: right keys, right types, enums respected, nothing extra. */
 export function checkSchema(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return false
   for (const k of Object.keys(o)) if (!GOAL_SCHEMA.properties[k]) return false
@@ -93,7 +61,6 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
   status, headers: { 'content-type': 'application/json', ...headers },
 })
 
-/** Keep only the fields the planner needs, size-capped. */
 function cleanSummary(s) {
   if (!s || typeof s !== 'object') return null
   const str = (v, n) => String(v ?? '').slice(0, n)
@@ -114,7 +81,6 @@ function cleanSummary(s) {
   }
 }
 
-/** The chat() arguments for one planning call. Exported for tests. */
 export function goalRequest(summary, env) {
   return {
     env,

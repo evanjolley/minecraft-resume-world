@@ -3,24 +3,8 @@ import { guardConfig } from './config.js'
 import { json, safeEqual } from './http.js'
 import { queryMessages, queryConversations, queryBugs, writeStats } from '../store/messages.js'
 
-/*
- * ADMIN: Evan reads the abuse log and the spend ledger, and can stop spending
- * without a deploy.
- *
- *   GET  /api/admin/abuse?limit=100&type=limit&since=<ms>
- *   GET  /api/admin/spend
- *   POST /api/admin/kill   { "on": true }   runtime kill switch in the ledger
- *   GET  /api/admin/messages?visitor=&conversation=&q=&since=2d&limit=100
- *   GET  /api/admin/conversations?since=&limit=
- *   GET  /api/admin/bugs?q=&since=&limit=
- *
- * The last three read the messages database (worker/store/messages.js).
- * `since` takes ms since epoch or a span: 30m, 6h, 2d, 1w.
- *
- * Authorization: Bearer <ADMIN_TOKEN>. With ADMIN_TOKEN unset (or shorter
- * than 32 characters) every admin path is a 404, so a deploy without the
- * secret has no admin surface at all.
- */
+// Admin routes: abuse, spend, kill, messages, conversations, bugs. Bearer ADMIN_TOKEN; unset or under 32 chars
+// makes every admin path a 404.
 export async function handleAdmin(request, env) {
   const token = env.ADMIN_TOKEN
   if (typeof token !== 'string' || token.length < 32) return json({ error: 'not found' }, 404)

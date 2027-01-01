@@ -7,30 +7,9 @@ import { openTurn } from './brain.js'
 import { readCapped, safeEqual, sha256Hex } from './http.js'
 import { bytesToB64url, utf8 } from '../account/b64.js'
 
-/*
- * THE PUBLIC AGENT API, v1. For visitors' own agents, which skip the world
- * and talk to AI Evan over HTTP. docs/AGENT-API.md is the human version of
- * GET /api/v1, which is the machine version.
- *
- *   GET  /api/v1        self-describing document (endpoints, auth, quotas, errors)
- *   POST /api/v1/ask    { message, conversation_id?, stream? } -> JSON or SSE
- *
- * TWO MODES.
- *   With a key   Authorization: Bearer ek_<id>_<secret>. Keys are listed in
- *                the API_KEYS secret as SHA-256 hashes (scripts/mint-api-key.mjs
- *                prints a key and its line). Per-key quotas.
- *   Anonymous    no header. Tight per-IP-range quota plus a global daily cap
- *                shared by every anonymous caller.
- * A header that is present but wrong is a 401, never a silent downgrade to
- * anonymous: an agent with a typo should hear about it.
- *
- * CORS: any origin, no credentials. Nothing here reads a cookie, so a page on
- * another site calling this gets exactly what curl gets and nothing more.
- *
- * Paths are relative to wherever the Worker is mounted. Moving from
- * world.evanjolley.com to evanjolley.com is a route in wrangler.toml; the
- * document builds its URLs from the request (or PUBLIC_BASE_URL).
- */
+// Public agent API v1 (docs/AGENT-API.md): GET /api/v1 self-describes, POST /api/v1/ask answers in JSON or SSE.
+// Keys are `ek_<id>_<secret>` hashed in API_KEYS (scripts/mint-api-key.mjs); anonymous callers get a per-IP quota and a
+// shared global daily cap. A wrong header is a 401, never anonymous. CORS any origin, no credentials, no cookies read.
 
 const API_VERSION = '1.0.0'
 const CONVERSATION = /^[A-Za-z0-9_-]{8,64}$/
@@ -103,7 +82,6 @@ function apiDoc(request, env) {
   }
 }
 
-/** keyId -> { sha256, name?, windows? } from the API_KEYS secret (JSON). */
 function keyTable(env) {
   try { return typeof env.API_KEYS === 'string' ? JSON.parse(env.API_KEYS) : (env.API_KEYS ?? {}) } catch { return {} }
 }
@@ -115,7 +93,7 @@ async function authenticate(request, env) {
   const m = h.match(/^Bearer\s+(ek_([A-Za-z0-9]{4,32})_([A-Za-z0-9_-]{20,128}))$/)
   if (!m) return { bad: true }
   const entry = keyTable(env)[m[2]]
-  /* Hash anyway when the id is unknown, so timing does not reveal valid ids. */
+  // Hash anyway so timing does not reveal valid ids.
   const got = await sha256Hex(m[1])
   const ok = await safeEqual(got, entry?.sha256 ?? '0'.repeat(64))
   if (!entry || !ok || entry.disabled) return { bad: true }
@@ -171,8 +149,7 @@ export async function handleApi(request, env, ctx, deps = {}) {
   const c = classifyInput(message)
   if (c.tags.length) logEvent(env, ctx, { type: 'attack_input', tags: c.tags.join(','), flagged: c.flagged, ...meta })
 
-  /* The attack budget first and the shared global cap last, checked in order,
-   * so nobody already over their own quota spends everyone else's. */
+  /* Attack budget first, shared global cap last, so nobody over their own quota spends everyone else's. */
   const layers = [c.flagged ? { scope: 'attack', key: principal } : { scope: 'attack', key: principal, cost: 0 }]
   if (auth) layers.push({ scope: 'apiKey', key: auth.id, windows: auth.windows ?? undefined })
   else layers.push({ scope: 'apiAnon', key: range }, { scope: 'apiAnonGlobal', key: 'all' })
@@ -188,8 +165,6 @@ export async function handleApi(request, env, ctx, deps = {}) {
   if (verdict.remaining != null) headers['ratelimit-remaining'] = String(verdict.remaining)
   const t = await openTurn({ env, ctx, request: inner, cfg, channel: 'api', meta, deps, session: null, conversationId })
   if (t.response) {
-    /* The brain refused before any model call (no key on this deploy,
-     * memory not wired): its sentence becomes a typed error. */
     let j = null
     try { j = await t.response.json() } catch { /* empty */ }
     const text = (j?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
@@ -213,13 +188,7 @@ export async function handleApi(request, env, ctx, deps = {}) {
 
 const textOf = (r) => (r?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
 
-/*
- * SSE, streamed from the model. The brain's sentences go through the guard's
- * filter.stream() (worker/guard/brain.js) and arrive here as `delta` and
- * `retract`. The HTTP status is 200 before the turn is decided, so a turn
- * that ends in a refusal (a budget cap, Evan stepping away) arrives as an
- * `error` event, or as `done` with `capped`, instead of a status code.
- */
+// SSE status is 200 before the turn is decided, so a refusal arrives as an `error` event or `done` with `capped`.
 function sse(t, conversationId, headers, ctx) {
   const enc = new TextEncoder()
   const { readable, writable } = new TransformStream()
@@ -237,9 +206,7 @@ function sse(t, conversationId, headers, ctx) {
       ev('error', { type: out.status === 429 ? 'rate_limited' : 'unavailable', message: textOf(out.reply) || 'Unavailable.' })
       return
     }
-    /* The final reply is authoritative. When what streamed is not exactly
-     * it (a block, a cap, a conduct warning, a sentence the gate held), the
-     * stream is retracted and the final text sent whole. */
+    // The final reply is authoritative; if the stream differs it is retracted and sent whole.
     const final = textOf(out.reply)
     if (flat(streamed) !== flat(final)) {
       if (streamed) ev('retract', {})

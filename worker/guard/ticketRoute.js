@@ -7,21 +7,7 @@ import { mintTicket } from './ticket.js'
 import { logEvent } from './abuse.js'
 import { json, retryHeaders, readCapped } from './http.js'
 
-/*
- * BOT PROTECTION ON CHAT TICKETS. Not a session module: sessions (who you
- * are, and revoking that) live in worker/account/session.js and nowhere else.
- * A ticket is a short-lived proof that a browser passed Turnstile, bound to
- * the visitor id that session resolves to.
- *
- *   GET  /api/guard/config   { turnstile: { siteKey, required } }  public, cacheable
- *   POST /api/guard/ticket   { turnstileToken, visitorId? } -> { ticket, exp }
- *
- * The site key is public by design (it is in every page that renders the
- * widget). The secret never leaves the Worker.
- *
- * Minting is itself rate limited per IP range, so a farm of challenge
- * solvers still cannot mint unbounded sessions from one network.
- */
+// GET /api/guard/config (public site key) and POST /api/guard/ticket. Minting is rate limited per IP range.
 
 export function guardClientConfig(request, env) {
   const cfg = guardConfig(env)
@@ -55,8 +41,6 @@ export async function handleTicket(request, env, ctx, deps = {}) {
       return json({ error: 'challenge_failed', codes: v.codes }, 403)
     }
   } else if (cfg.requireTicket) {
-    /* Tickets forced on with no Turnstile secret: a misconfiguration. Refuse
-     * rather than hand out tickets for free. */
     return json({ error: 'turnstile not configured' }, 503)
   }
 

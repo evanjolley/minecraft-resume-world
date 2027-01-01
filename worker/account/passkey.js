@@ -7,40 +7,9 @@ import {
 import { checkNickname } from '../../src/nickname.js'
 import { rpFor } from './rp.js'
 
-/*
- * PASSKEY LOGIN. Four endpoints, two ceremonies, no stored challenges.
- *
- *   POST /api/auth/passkey/register/options   (needs a session, guest or account)
- *   POST /api/auth/passkey/register/verify
- *   POST /api/auth/passkey/login/options      (needs nothing)
- *   POST /api/auth/passkey/login/verify
- *
- * The challenge travels as a signed, five-minute token instead of living in
- * storage, so starting a ceremony costs no write and an abandoned one costs
- * nothing at all.
- *
- * REGISTER IS AN UPGRADE. The passkey's user handle is the visitor id the
- * guest already has, so the account IS the guest: same id, same AI Evan
- * memory, same world. Nothing is migrated because nothing moves.
- *
- * LOGIN NEEDS NO INDEX. Passkeys are requested as discoverable
- * (residentKey: 'required'), so the authenticator hands back the user handle
- * on login, the handle is the visitor id, and the visitor id names the
- * Durable Object holding the public key. One lookup, no global table.
- *
- * THE RELYING PARTY is evanjolley.com, not the host the page is on, so a
- * passkey made on world.evanjolley.com survives the move to the apex.
- * worker/account/rp.js has the rule, the allow-list and the vars.
- *
- * SECURITY PROPERTIES, each with the line that enforces it:
- *   - challenge expiry: the signed token's 5-minute exp (token.js verify)
- *   - challenge single-use: VisitorStore.register / login in the visitor's object
- *   - challenge bound to the ceremony: purpose 'reg' vs 'auth' in the token,
- *     and a registration challenge is bound to the visitor it was issued to
- *   - origin and rpId: checkClientData and the rpIdHash compare (webauthn.js)
- *   - user verification: required in the options AND the UV flag checked
- *   - counter: a counter that has ever moved must keep moving (webauthn.js)
- */
+// Passkey login: register/options, register/verify (need a session), login/options, login/verify. Challenges are signed
+// 5-minute tokens, not stored. Register upgrades the guest in place (user handle = visitor id). Discoverable credentials
+// mean login needs no global table. RP is evanjolley.com (worker/account/rp.js) so passkeys survive a move to the apex.
 
 const CHALLENGE_TTL = 5 * 60 * 1000
 
@@ -80,8 +49,7 @@ export async function registerVerify(request, env) {
   if (!visitor) return json({ error: 'no session' }, 401)
   const req = await body(request)
   const claims = await verify(req?.challengeToken, env.SESSION_SECRET, { purpose: 'reg' })
-  // The challenge must have been issued to THIS visitor. Otherwise a stolen
-  // challenge token could attach someone's passkey to someone else's id.
+  // The challenge must belong to this visitor, or a stolen token could attach a passkey to someone else's id.
   if (!claims || claims.v !== visitor.id) return json({ error: 'challenge expired' }, 400)
 
   let reg
@@ -92,11 +60,8 @@ export async function registerVerify(request, env) {
   }
 
   const stub = visitorStub(env, visitor.id)
-  // The nickname the guest was using comes along, if the filter allows it.
   const nick = checkNickname(req?.nickname)
-  /* One call, one transaction: challenge, passkey and nickname land together
-   * or not at all, so a crash cannot burn the challenge without storing the
-   * passkey (VisitorStore.register, test/140-concurrency). */
+  // One transaction so a crash cannot burn the challenge without storing the passkey (test/140-concurrency).
   const done = await stub.register({ challenge: claims.c, exp: claims.exp, credential: reg, nickname: nick.ok ? nick.name : null })
   if (!done?.ok) return json({ error: 'challenge expired' }, 400)
   const profile = await stub.getProfile()
@@ -137,9 +102,7 @@ export async function loginVerify(request, env) {
   try {
     const { signCount } = await verifyAssertion(req.credential, stored,
       { challenge: claims.c, ...rpFor(request, env) })
-    /* After the signature, so a forged attempt cannot burn a real
-     * challenge; the object is single-threaded, so two copies of the same
-     * valid assertion racing in still get one success between them. */
+    // After the signature, so a forgery cannot burn a real challenge.
     if (!(await stub.login({ challenge: claims.c, exp: claims.exp, credentialId: credId, signCount }))?.ok) {
       throw new Error('challenge already used')
     }

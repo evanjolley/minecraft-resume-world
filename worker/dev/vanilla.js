@@ -4,36 +4,9 @@ import { clientIp, ipRange } from '../guard/ip.js'
 import { safeEqual } from '../guard/http.js'
 import { bytesToB64url, utf8 } from '../account/b64.js'
 
-/*
- * VANILLA ASSETS FOR EVAN'S OWN BROWSERS, AND NOBODY ELSE'S.
- *
- * Mojang's textures and sounds are not redistributable, so the public site
- * ships the free set (CE textures, free sounds) under /h/<hash>/. While the
- * world is being built Evan wants to see the real thing on the real site, so
- * `npm run build:deploy` also places a vanilla build under /v/<hash>/ when a
- * local Minecraft install exists, and this module is the only door to it.
- *
- *   GET  /api/dev/unlock?t=<exp>.<mac>   a page with one button (see below)
- *   POST /api/dev/unlock                 t in the form body; sets the cookie
- *   GET  /api/dev/lock                   clears it
- *   GET  /v/*                            the vanilla files, cookie required
- *
- * The link: `npm run dev-unlock` signs exp (unix seconds, 15 minutes out)
- * with ADMIN_TOKEN. Valid once: the guard's counter remembers each MAC that
- * has been spent. The cookie: `wv=<exp>.<mac>`, exp 90 days out, MAC under
- * SESSION_SECRET with a different label, HttpOnly. `wv_on=1` rides along
- * without HttpOnly so the page can tell, for free, whether to install the
- * service worker (src/vanillaDev.js); it grants nothing by itself.
- *
- * WHY THE GET IS A BUTTON AND NOT THE UNLOCK. A link texted or AirDropped to
- * a phone is fetched first by the link-preview bot, which would spend the
- * one-time token and receive the cookie itself. Preview bots do not submit
- * forms.
- *
- * Every refusal is a bare 404 with no body, the same as a missing asset, so a
- * stranger probing /v/ or /api/dev/ learns nothing. Missing ADMIN_TOKEN or
- * SESSION_SECRET (shorter than 32 characters) means the whole feature is off.
- */
+// Vanilla assets for Evan's own browsers only (Mojang's are not redistributable). Routes: GET/POST /api/dev/unlock,
+// GET /api/dev/lock, GET /v/*. `npm run dev-unlock` signs a one-time 15-minute link with ADMIN_TOKEN; the cookie is
+// HttpOnly under SESSION_SECRET. The GET is a button so link-preview bots cannot spend the token. Every refusal is a bare 404.
 
 const UNLOCK_TTL_S = 15 * 60
 const COOKIE_TTL_S = 90 * 24 * 3600
@@ -53,7 +26,6 @@ async function mac(secret, label, exp) {
 const strong = (s) => typeof s === 'string' && s.length >= 32
 const nowS = (now) => Math.floor(now / 1000)
 
-/** `<exp>.<mac>` if it is well formed, unexpired, no further out than maxTtl, and signed. */
 async function verify(value, secret, label, maxTtl, now) {
   const m = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(String(value ?? ''))
   if (!m) return null
@@ -63,13 +35,11 @@ async function verify(value, secret, label, maxTtl, now) {
   return (await safeEqual(m[2], await mac(secret, label, exp))) ? { exp, mac: m[2] } : null
 }
 
-/** For scripts/dev-unlock.mjs and the specs: the same token the Worker accepts. */
 export async function mintUnlockToken(adminToken, now = Date.now()) {
   const exp = nowS(now) + UNLOCK_TTL_S
   return `${exp}.${await mac(adminToken, 'world-dev-unlock', exp)}`
 }
 
-/** For the specs: a cookie value, as a successful unlock would set it. */
 export async function mintDevCookie(sessionSecret, now = Date.now(), ttl = COOKIE_TTL_S) {
   const exp = nowS(now) + ttl
   return `${exp}.${await mac(sessionSecret, 'world-vanilla', exp)}`
@@ -134,16 +104,13 @@ async function serveVanilla(request, env, now) {
   const res = await env.ASSETS.fetch(request)
   if (!res.ok) return notFound()
   const h = new Headers(res.headers)
-  /* Never a shared cache: the same URL is a 404 for everyone else. The path
-   * is content-hashed, so the browser may keep it for good.
-  * The manifest is the one file here whose name is not hashed. */
+  // Never a shared cache; paths are content-hashed except the manifest.
   const manifest = new URL(request.url).pathname === '/v/vanilla-dirs.json'
   h.set('cache-control', manifest ? 'private, no-store' : 'private, max-age=31536000, immutable')
   h.set('x-robots-tag', 'noindex, nofollow')
   return new Response(res.body, { status: res.status, headers: h })
 }
 
-/** null for every path this module does not own. */
 export async function routeDev(request, env, ctx, { now = Date.now() } = {}) {
   const { pathname } = new URL(request.url)
   try {

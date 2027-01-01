@@ -6,15 +6,6 @@ import { handleForget } from './forget.js'
 import { handleAdopt } from './adopt.js'
 import { requestOriginOk } from './rp.js'
 
-/*
- * Every accounts and world route, behind one function so worker/main.js
- * needs a single line to mount them:
- *
- *   const res = await routeAccount(request, env); if (res) return res
- *
- * Returns null for any path it does not own.
- */
-
 const ROUTES = {
   '/api/session': { POST: handleSession },
   '/api/session/logout': { POST: handleLogout },
@@ -35,12 +26,8 @@ export async function routeAccount(request, env) {
   const handler = route[request.method]
   if (!handler) return json({ error: `${Object.keys(route).join(' or ')} only` }, 405)
 
-  /*
-   * Same-origin for anything that changes state. The session cookie is
-   * SameSite=Strict already; this is the second lock on the same door, and
-   * it costs one comparison. A request with no Origin (curl, a test) passes:
-   * it cannot be carrying a victim's cookie from another site.
-   */
+  // Same-origin check for state changes, a second lock after SameSite=Strict. No Origin (curl, tests) passes, since
+  // it cannot carry a victim's cookie.
   if (request.method !== 'GET') {
     if (!requestOriginOk(request, env, request.headers.get('origin'))) {
       return json({ error: 'cross-origin' }, 403)

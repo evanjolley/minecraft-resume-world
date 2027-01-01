@@ -1,10 +1,4 @@
-/*
- * IP RANGES, the unit the per-network limit counts in.
- *
- * /24 for IPv4 and /56 for IPv6. A single IPv6 subscriber usually gets a /56
- * or /64, so keying on the full address would let one home mint 2^72 keys.
- * A /56 is the smallest block one ordinary customer cannot rotate out of.
- */
+// Limits count per /24 (IPv4) or /56 (IPv6): one subscriber gets a /56 or /64 and must not mint 2^72 keys.
 
 export function clientIp(request) {
   return request.headers.get('cf-connecting-ip')
@@ -14,7 +8,6 @@ export function clientIp(request) {
 
 function expandV6(ip) {
   let s = ip.split('%')[0]
-  /* An embedded IPv4 tail (::ffff:1.2.3.4) becomes two hextets. */
   const v4 = s.match(/(\d+\.\d+\.\d+\.\d+)$/)
   if (v4) {
     const o = v4[1].split('.').map(Number)
@@ -36,7 +29,6 @@ export function ipRange(ip) {
   if (s.includes(':')) {
     const h = expandV6(s)
     if (h.length === 8) {
-      /* An IPv4-mapped address is really IPv4. */
       if (h.slice(0, 5).every((x) => x === 0) && h[5] === 0xffff) {
         return `${h[6] >> 8}.${h[6] & 255}.${h[7] >> 8}.0/24`
       }

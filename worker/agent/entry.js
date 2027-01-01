@@ -1,28 +1,5 @@
-/*
- * THE ENTRY POINT OTHER MODULES CALL: one AI Evan turn, streamed.
- *
- *   const { status, reply, usage } = await runTurnCore({
- *     env, channel: 'world' | 'api', messages, worldContext, memory, onText,
- *   })
- *
- * `messages` is the caller's view of the conversation; only its LAST entry is
- * used (a visitor string, or tool_result blocks), because the transcript is
- * the server's and lives in `memory` (a VisitorMemory client). The public API
- * passes a memory keyed by its API key's visitor id; auth, quotas and spend
- * caps are the guard's job (worker/guard/*) and happen before this is called.
- *
- * ONE ROAD TO A MODEL. This file never builds a real model call itself. The
- * caller hands it `upstream`, and in the Worker the only caller that does is
- * worker/guard/brain.js, which wraps callChat in the spend meter. With no
- * upstream it runs the local mock (AGENT_MOCK_MODEL=1, no key) or refuses.
- * So a model call that skips the meter would have to be written on purpose.
- *
- * The caller frames it (the guard: world chat and /api/v1/ask). `onText` gets
- * cleaned sentences as they are ready; `reply` is the whole reply and is
- * authoritative. `usage` is { input_tokens, output_tokens,
- * cache_read_input_tokens, cache_creation_input_tokens, cost, models[] }, so a
- * spend cap can book real dollars.
- */
+// Only the last message is used; the transcript lives in `memory`. Never builds a real model call itself:
+// worker/guard/brain.js passes a metered upstream.
 import * as PROMPT from '../prompt.generated.js'
 import { createGate } from '../allowlist.js'
 import { runTurn } from './turn.js'
@@ -38,7 +15,6 @@ export const STUB_LINE = 'This build went out without my corpus, so I genuinely 
 
 const say = (text) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' })
 
-/** Turn the caller's `messages` (only the last one counts) into the one delta. */
 function deltaOf(messages = []) {
   const last = messages[messages.length - 1]
   return typeof last?.content === 'string'
@@ -46,12 +22,7 @@ function deltaOf(messages = []) {
     : { role: 'user', content: (Array.isArray(last?.content) ? last.content : []).filter((b) => b?.type === 'tool_result').slice(0, 8) }
 }
 
-/**
- * One turn, no framing. `onText` gets cleaned sentences as they are ready
- * (and turns streaming on); the promise resolves when the turn is done.
- *
- * @returns {Promise<{ status:number, reply:object, usage:object }>}
- */
+/** @returns {Promise<{ status:number, reply:object, usage:object }>} */
 export async function runTurnCore({
   env = {}, channel = 'world', delta, messages, worldContext = null, memory, clientTools = [], now = Date.now(), account = false,
   upstream: inject = null, gate: g = gate, system = STATIC_SYSTEM, chunks = PROMPT.CHUNKS ?? [], onText = null, trace = null,
@@ -60,8 +31,7 @@ export async function runTurnCore({
   const mock = !env.ANTHROPIC_API_KEY && env.AGENT_MOCK_MODEL === '1'
   const base = inject ?? (mock ? mockUpstream : null)
   if (!base) return { status: 503, reply: say(NO_BRAIN_LINE), usage }
-  /* A stub prompt never reaches a real model. An injected upstream is the
-   * caller's statement that it already applied this rule (the guard does). */
+  // A stub prompt never reaches a real model; an injected upstream means the caller already checked.
   if (PROMPT.IS_STUB && !inject && !mock) return { status: 503, reply: say(STUB_LINE), usage }
   if (!memory) throw new Error('runTurnCore needs a memory client')
 

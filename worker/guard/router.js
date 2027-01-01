@@ -7,16 +7,8 @@ import { handleBug } from './bug.js'
 import { logEvent } from './abuse.js'
 import { say, json } from './http.js'
 
-/*
- * EVERY ROUTE THE GUARD OWNS (including /api/bug, worker/guard/bug.js). worker/main.js calls this first:
- *
- *   const guarded = await routeGuard(request, env, ctx); if (guarded) return guarded
- *
- * Returns null for paths it does not own. NOTHING HERE RETURNS A 500: an
- * exception becomes a 503 with a sentence (chat) or a typed error (API), and
- * a guard_error event, so the visitor sees Evan step away rather than a
- * broken page.
- */
+// Every guard route (worker/main.js calls this first). Nothing returns a 500: exceptions become a 503 sentence or
+// typed error plus a guard_error event.
 export async function routeGuard(request, env, ctx, deps = {}) {
   const { pathname } = new URL(request.url)
   try {
@@ -27,8 +19,7 @@ export async function routeGuard(request, env, ctx, deps = {}) {
     if (pathname === '/api/guard/ticket') return await handleTicket(request, env, ctx, deps)
     if (pathname === '/api/bug') return await handleBug(request, env, ctx)
     if (pathname.startsWith('/api/admin/')) return await handleAdmin(request, env)
-    /* The stateless predecessor of /api/evan. Nothing calls it, and it would
-     * be an unmetered path to the model, so it is closed. */
+    // Old stateless route; closed because it would be an unmetered path to the model.
     if (pathname === '/api/agent') return json({ error: 'gone; use /api/evan' }, 410)
   } catch (e) {
     console.error('guard', pathname, e?.stack ?? e)

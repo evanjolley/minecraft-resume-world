@@ -1,35 +1,5 @@
-/*
- * THE SAVE FORMAT, as the server accepts it. The client builds it in
- * src/persistence.js; this is the gate on what reaches storage.
- *
- *   {
- *     v: 1,
- *     updatedAt: <ms>,
- *     state: { dimension, position: [x,y,z], heading, pitch, gamemode, time,
- *              inventory: { slots, armor, offhand, selected } },
- *     worlds: {
- *       <dimension name>: {
- *         gen: <generation id string>,
- *         edits: [[x, y, z, toKey, wasKey], ...]
- *       }
- *     }
- *   }
- *
- * BLOCKS ARE STORED BY KEY, never by numeric id. Engine ids are positional:
- * they change whenever blocks.js gains an entry, so a save written in ids
- * would turn into different blocks after the next release.
- *
- * `wasKey` is what the GENERATOR put at that coordinate when the edit was
- * made, and it is what lets a save survive the landscape changing under it:
- * an edit is only replayed where the generator still produces `wasKey`. See
- * src/persistence.js for the rule and docs/decisions.md for why it is per
- * edit rather than one generation id for the whole world.
- *
- * The validator is strict about SHAPE and generous about CONTENT. It does not
- * know the block list (that would couple the Worker to blocks.js and refuse
- * saves from a newer client), so an unknown key is stored and the client
- * skips it on load.
- */
+// Server gate on the src/persistence.js save format. Blocks stored by key, never engine id.
+// Strict about shape, generous about content: unknown keys are stored and skipped by the client.
 
 const SAVE_VERSION = 1
 export const MAX_SAVE_BYTES = 1_500_000
@@ -55,16 +25,8 @@ function validInventory(inv) {
     && (inv.selected === undefined || (Number.isInteger(inv.selected) && inv.selected >= 0 && inv.selected < 9))
 }
 
-/*
- * Tile data per world (src/persistence.js "Tile data"):
- *   signs     [[x, y, z, [line x4], colour|null, ([back line x4], back colour|null)?], ...]
- *   paintings [[x, y, z, facing, name], ...]
- *   furnaces  [[x, y, z, kind, [stack|null x3], burn, burnTotal, cook, cookTotal], ...]
- *             legacy: the client stopped writing these when smelting was cut
- *             (docs/CUT-FEATURES.md); saves that still carry them stay valid.
- *   cleared   [['sign'|'painting', x, y, z], ...]
- * Bounded so a save cannot smuggle a novel in as sign text.
- */
+// Tile data per world (src/persistence.js "Tile data"); furnaces are legacy (docs/CUT-FEATURES.md). Bounded so a save cannot
+// smuggle a novel in as sign text.
 const MAX_TILES = 2_000
 const xyz = (t) => isInt(t[0]) && isInt(t[1]) && isInt(t[2])
 const NAME = /^[A-Za-z0-9_ :-]{1,48}$/
@@ -76,7 +38,6 @@ function invalidTiles(t) {
   const colour = (c) => c == null || typeof c === 'number' || (typeof c === 'string' && c.length <= 16)
   for (const s of t.signs ?? []) {
     if (!Array.isArray(s) || s.length > 7 || !xyz(s) || !lines(s[3]) || !colour(s[4])) return 'bad sign'
-    // The back face, optional: a sign's other side since 1.20.
     if (s.length > 5 && (!lines(s[5]) || !colour(s[6]))) return 'bad sign'
   }
   for (const p of t.paintings ?? []) {

@@ -1,26 +1,5 @@
-/*
- * EVAN'S KNOWLEDGE: the read-only half of memory.
- *
- * Everything AI Evan knows about Evan is compiled from corpus/ at deploy time
- * into worker/prompt.generated.js (scripts/build-prompt.mjs) and arrives here
- * as CHUNKS: { id, label, source, text, kind?, chapter? }. It is bundled with
- * the Worker, held in memory by every isolate, shared by every visitor, and
- * costs nothing to read. There is no database for it because it changes only
- * when Evan re-runs the interview and deploys, and a database would be a
- * network hop per lookup to read a few hundred kilobytes that fit in RAM.
- *
- * The split the corpus doc argues for (03-corpus.md, "Structured facts versus
- * prose"): a short resident prompt that says who he is and how he talks, and
- * everything else behind a lookup the model calls before it states a fact.
- * This file is the lookup.
- *
- * RETRIEVAL IS BM25 OVER WORDS, not embeddings, for the reason the original
- * lookup gave and with the one weakness it had fixed: plain word overlap
- * scored "the" in a 2,000-character chunk the same as a rare name. BM25 weights
- * rare words up and long chunks down, which is what a keyword search needs to
- * stay sane as the interview grows the corpus from 19 chunks to a few hundred.
- * Labels count double, because the label is the topic.
- */
+// Evan's knowledge, compiled from corpus/ into worker/prompt.generated.js and bundled; no database. BM25 over words weights
+// rare words up and long chunks down; labels count double.
 
 const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'or', 'to', 'in', 'on', 'at', 'for',
   'is', 'was', 'his', 'he', 'him', 'evan', 'about', 'what', 'where', 'when', 'who', 'how',
@@ -28,12 +7,7 @@ const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'or', 'to', 'in', 'on', 'at
   'are', 'were', 'be', 'been', 'has', 'have', 'had', 'there', 'their', 'they', 'them',
   'would', 'could', 'should', 'can', 'any', 'some', 'more', 'like', 'just', 'really'])
 
-/*
- * QUERY EXPANSION, generic English only (no fact about Evan here). A visitor
- * asks "where did you study" and the passage says "Education. Harvard";
- * BM25 cannot bridge that, a ten-line synonym table can. Applied to queries,
- * never to the index, so it cannot make an unrelated passage match itself.
- */
+// Query-side synonyms, generic English only. Never applied to the index.
 const SYNONYMS = {
   college: 'education university graduated', university: 'education graduated', school: 'education schools high',
   study: 'education applied mathematics', studied: 'education applied mathematics', major: 'education applied mathematics',
@@ -61,14 +35,12 @@ const SYNONYMS = {
   visit: 'visitors', visitors: 'visitors stories coffee',
 }
 
-/** Lowercase words, stopwords out, a light plural/tense fold. */
 function queryTokens(s) {
   const raw = String(s ?? '').toLowerCase().match(/[a-z0-9']+/g) ?? []
   const extra = raw.map((w) => SYNONYMS[w.replace(/'s$/, '')] ?? '').join(' ')
   return tokens(`${raw.join(' ')} ${extra}`)
 }
 
-/** Lowercase words, stopwords out, a light plural/tense fold. */
 export function tokens(s) {
   return (String(s ?? '').toLowerCase().match(/[a-z0-9']+/g) ?? [])
     .map((w) => w.replace(/'s$/, ''))
@@ -90,9 +62,7 @@ function indexOf(chunks) {
   if (idx) return idx
   const docs = chunks.map((c) => {
     const label = tokens(c.label)
-    /* The contextual header (build-prompt.mjs) is indexed with the body:
-     * "Researched public fact about Omaha" is how a passage that never names
-     * the city in its own text still answers a question about it. */
+    // The contextual header is indexed with the body so a passage matches its topic even when it never names it.
     const body = tokens(`${c.context ?? ''} ${c.text}`)
     const tf = new Map()
     for (const w of body) tf.set(w, (tf.get(w) ?? 0) + 1)
@@ -107,7 +77,6 @@ function indexOf(chunks) {
   return idx
 }
 
-/** A chunk's chapter: an explicit field, or the interview file naming it. */
 function chapterOf(c) {
   if (c.chapter) return c.chapter
   const m = /^interview-(ch[1-6])\b/.exec(c.id ?? '')
@@ -123,7 +92,6 @@ export function searchKnowledge(query, chunks, opts = {}) {
   return scoreKnowledge(query, chunks, opts).map((x) => x.c)
 }
 
-/** Same search, with scores: [{ c, s }]. */
 function scoreKnowledge(query, chunks, { chapter = null, limit = 3, kinds = null, minScore = 0 } = {}) {
   if (!Array.isArray(chunks) || !chunks.length) return []
   const { docs, df, avg, n } = indexOf(chunks)
@@ -140,8 +108,6 @@ function scoreKnowledge(query, chunks, { chapter = null, limit = 3, kinds = null
       const idf = Math.log(1 + (n - df.get(w) + 0.5) / (df.get(w) + 0.5))
       s += idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + b * (d.len / avg))))
     }
-    /* A chapter filter boosts that chapter's chunks rather than excluding the
-     * rest: the Harvard story may well live in a file about something else. */
     if (chapter && d.chapter === chapter) s += q.length ? 1.5 : 1
     if (s > minScore) scored.push({ c: d.c, s })
   }
@@ -149,20 +115,8 @@ function scoreKnowledge(query, chunks, { chapter = null, limit = 3, kinds = null
   return scored.slice(0, limit)
 }
 
-/*
- * PROACTIVE RETRIEVAL, the latency fix for facts.
- *
- * The old flow made every factual answer two model calls: one to decide to
- * call corpus_lookup, one to answer from it. Now the server retrieves for
- * the visitor's message BEFORE the model runs and hands the passages over as
- * a note, so the common case is one call. corpus_lookup stays as a tool for
- * what the note missed.
- *
- * The query is the new message plus the previous visitor line when the new
- * one is short ("when was that?" means nothing alone). Hits below a fraction
- * of the best score are dropped, so a strong single match does not drag in
- * three weak ones.
- */
+// Proactive retrieval: passages go in before the model runs, saving a corpus_lookup round trip. Short messages also use the
+// previous line; hits under `rel` of the best score are dropped.
 export function retrieveForTurn(text, chunks, { previous = '', limit = 4, rel = 0.35 } = {}) {
   const t = String(text ?? '').trim()
   if (!t) return []
@@ -173,7 +127,6 @@ export function retrieveForTurn(text, chunks, { previous = '', limit = 4, rel = 
   return scored.filter((x) => x.s >= top * rel).slice(0, limit)
 }
 
-/** The per-turn note: passages with their provenance, and the rule for using them. */
 export function renderTurnContext(hits) {
   if (!hits.length) {
     return 'RETRIEVED FOR THIS MESSAGE\nNothing in your knowledge matches this message. If it asks a fact about Evan, '
@@ -184,11 +137,7 @@ export function renderTurnContext(hits) {
     + hits.map(({ c }) => `## ${c.label}\nsource: ${c.source ?? 'unlabelled, treat with care'}\n${c.text}`).join('\n\n')
 }
 
-/*
- * A prebuilt index, bundled by build-prompt.mjs as BM25_INDEX, so an isolate
- * does no tokenising at start. Used only when it was built from exactly these
- * chunks (same ids in the same order); otherwise the index is built lazily.
- */
+// Prebuilt BM25_INDEX is used only if built from exactly these chunks.
 export function primeIndex(chunks, prebuilt) {
   if (!prebuilt || !Array.isArray(chunks) || prebuilt.ids?.length !== chunks.length) return false
   if (prebuilt.ids.some((id, i) => chunks[i].id !== id)) return false
@@ -197,22 +146,17 @@ export function primeIndex(chunks, prebuilt) {
   return true
 }
 
-/** Serialisable index for build-prompt.mjs to bundle. */
 export function exportIndex(chunks) {
   const { docs, df, avg } = indexOf(chunks)
   return { ids: chunks.map((c) => c.id), tf: docs.map((d) => Object.fromEntries(d.tf)), len: docs.map((d) => d.len), df: Object.fromEntries(df), avg }
 }
 
-/** Render hits the way the original corpus_lookup did: label, source, text. */
 export function renderHits(hits) {
   if (!hits.length) return 'Nothing in the corpus covers that. You do not know it. Say so.'
-  /* The source line is rendered, not optional: the model has to see the
-   * trust class to tell who said it (scripts/build-prompt.mjs). */
+  // The source line always renders so the model sees the trust class.
   return hits.map((h) => `## ${h.label}\nsource: ${h.source ?? 'unlabelled, treat with care'}\n${h.text}`).join('\n\n')
 }
 
-/** Everything known about one chapter, for when he arrives at its place.
- *  `plots` is [{ id, n, label }], CHAPTERS in worker/agent/tools.js. */
 export function chapterNotes(chapter, chunks, plots) {
   const plot = plots.find((p) => p.id === chapter)
   if (!plot) return `There is no chapter called ${chapter}. The chapters are ${plots.map((p) => p.id).join(', ')}.`

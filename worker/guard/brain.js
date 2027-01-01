@@ -9,34 +9,14 @@ import { logEvent } from './abuse.js'
 import { classifyInput } from './injection.js'
 import { recordExchange } from '../store/messages.js'
 
-/*
- * THE ADAPTER BETWEEN THE GUARD AND THE BRAIN, AND THE ONLY ROAD TO A MODEL.
- *
- * Both channels (world chat, worker/guard/evan.js, and the public API,
- * worker/guard/api.js) open a turn here. This is the one file that builds a
- * real model call (callChat below), and it builds it only inside the meter:
- *
- *   prepareEvan   who is asking, the delta, memory, forget and status (route.js)
- *   meter         every model call reserves first, settles after (meter.js)
- *   runTurnCore   the brain's turn, streaming sentences (agent/entry.js)
- *   gate          the output filter on every model reply (filter.js)
- *   filter.stream over the released text, with hold-back and retract
- *   screen        the final reply, whole, once more
- *
- * runTurnCore and handleEvan cannot reach a real model on their own: with no
- * upstream they run the local mock or refuse. The visit summariser goes
- * through the same meter from inside VisitorMemory (agent/visitorMemory.js).
- *
- * THE STUB RULE. An upstream is injected only when the brain would have used
- * a real one: a real key with a real prompt, or the local mock.
- */
+// The only road to a model: both channels open a turn here, and the real call (callChat) is built only inside the meter.
+// Pipeline: prepareEvan (route.js) -> meter -> runTurnCore (agent/entry.js) -> filter.stream -> final screen.
+// An upstream is injected only for a real key with a real prompt, or the local mock.
 
 const IS_STUB = PROMPT.IS_STUB === true
 
-/** The model the brain will call, for the reservation estimate. */
 const brainModel = (env) => env?.AGENT_MODEL || CHAT_MODEL
 
-/** Which upstream handleEvan would choose, or null to let it refuse itself. */
 function innerUpstream(env, deps) {
   if (deps.inner) return deps.inner
   if (env.ANTHROPIC_API_KEY && !IS_STUB) return (a) => callChat({ env, ...a })
@@ -59,21 +39,8 @@ async function filterFor(env, deps) {
   return { filter: f, system, canary }
 }
 
-/**
- * Open one guarded turn. Two steps, because a streaming caller must decide
- * its response (SSE or a plain refusal) before the turn starts:
- *
- *   const t = await openTurn({ env, ctx, request, cfg, channel, meta, deps })
- *   if (t.response) return t.response        forget, status, bad input, no brain
- *   const out = await t.run(emit)            emit(event, data) per SSE event
- *
- * Events: `delta` { text } (released by filter.stream()), `retract` {} (drop
- * everything released so far), and finally `reply` (the whole reply, screened
- * again, authoritative). `out` is { status, reply, capped, blocked, spentUsd }.
- *
- * Pass `stream: false` to run without streaming from the model at all (the
- * JSON routes): no deltas, the same reply.
- */
+// Two steps because a streaming caller picks SSE or a refusal before the turn starts. Events: `delta`, `retract`, then the
+// authoritative `reply`. `stream: false` runs without streaming for the JSON routes.
 export async function openTurn({ env, ctx, request, cfg, channel, meta = {}, deps = {}, session, conversationId = null }) {
   const inner = innerUpstream(env, deps)
   const prep = await prepareEvan(request, env, { memory: deps.memory, now: deps.now, wired: !!inner, session })
@@ -105,11 +72,9 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
   upstream.prepare = metered.prepare
   upstream.discard = metered.discard
 
-  /* The stream filter over everything the turn releases. It holds back a
-   * window of text so a forbidden string is whole before any of it leaves. */
+  // Holds back a window so a forbidden string is whole before any of it leaves.
   const fs = filter.stream()
   let streamBlocked = null
-  /* Text released to the client since the last retract. */
   let shown = false
   const take = (r) => {
     if (r.retract) { emit('retract', {}); shown = false }
@@ -120,8 +85,6 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
     }
     if (r.text) { emit('delta', { text: r.text }); shown = true }
   }
-  /* One space between sentences: the voice filter already leads each later
-   * sentence with one, so only add it where neither side has it. */
   let lastChar = ''
   const onText = stream ? (text) => {
     if (streamBlocked || !text) return
@@ -141,8 +104,7 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
   })
   if (stream && !streamBlocked) take(fs.end())
 
-  /* Defence in depth: the final reply is checked again, whole, on its way
-   * out. runTurn already screened each model reply with the same filter. */
+  // Defence in depth: the whole final reply is screened again.
   let reply = raw
   if (Array.isArray(reply?.content)) {
     const screened = filter.screen(reply.content)
@@ -153,19 +115,9 @@ async function runGuarded({ env, ctx, cfg, channel, meta, deps, inner, turn, con
       reply = { ...reply, content: [{ type: 'text', text: filter.gateLine }], stop_reason: 'end_turn', blocked }
     }
   }
-  /*
-   * A block the stream filter did not see still takes back what it released.
-   * runTurn's per-sentence gate stops feeding onText at the first bad
-   * sentence, so the stream filter never sees it, and the turn comes back as
-   * the gate line with the earlier sentences already on screen. Without this
-   * retract the world client kept those lines and dropped the gate line (it
-   * resumes a stream at the line count it already sent). The API channel
-   * compares streamed against final itself; one retract there is harmless.
-   */
+  // A block the stream filter did not see still retracts what was released, or the world client keeps those lines.
   if (state.blocked && shown) { emit('retract', {}); shown = false }
-  /* The same for a reply runTurn replaced after streaming part of it (an
-   * API refusal mid-stream, retried or swapped for a fallback line). The
-   * replacement arrives whole in `reply`. */
+  // Same for a reply runTurn replaced mid-stream; the replacement arrives whole in `reply`.
   if (trace.retract && shown) { emit('retract', {}); shown = false }
   if (state.capped) reply = { ...reply, capped: state.capped.scope }
   emit('reply', reply)
@@ -187,13 +139,7 @@ function loggingGate(filter, env, ctx, state, meta) {
   }
 }
 
-/*
- * THE MESSAGE LOG (worker/store/messages.js). One row per exchange, written
- * after the reply has gone out, under waitUntil, so it can never slow or
- * break the turn. Turns memory refused before any model call (the lease,
- * the turn gap, a visitor he left) and the name shortcut are not exchanges
- * and are not written.
- */
+// One message log row per exchange (worker/store/messages.js), under waitUntil so it never slows the turn.
 function record({ env, ctx, channel, meta, turn, conversationId, trace, status, reply, usage, state, at }) {
   try {
     if (!env?.DB || trace.refused || reply?.skipped) return

@@ -1,29 +1,8 @@
-/*
- * THE THREE STATEFUL CORES: rate counters, the spend ledger, the abuse log.
- *
- * Pure logic over a storage object with the Durable Object KV surface
- * (get, put, delete, list). objects.js wraps each in a Durable Object; the
- * specs hand them a Map. Keeping the logic out of the class is what lets a
- * test prove a limit fires without a Cloudflare runtime.
- *
- * WHY A DURABLE OBJECT AND NOT THE RATE LIMITING BINDING ALONE. The binding
- * is approximate and counts per Cloudflare location, which is the right
- * cheap first layer but cannot be "provably enforced". A Durable Object is a
- * single thread with transactional storage: two requests cannot both read
- * count=11 and both write 12. That is the property a cap needs.
- */
+// Rate counters, spend ledger and abuse log as pure logic over a DO-style KV (objects.js wraps them; specs pass a Map).
+// A Durable Object is single-threaded with transactional storage, so caps are exact, unlike the per-location rate binding.
 
-/* ---------------- rate counters ---------------- */
-
-/**
- * Fixed windows, all-or-nothing: a request is counted only if it fits in
- * every window, so a denied request does not push the reset further away.
- *
- * Rejected: sliding logs (a timestamp per request). Exact, but storage grows
- * with traffic, which is the one thing a limiter under attack must not do.
- */
-/* `sticky`: count the request even when denied. Used for the attack budget,
- * where going over is itself the signal and must keep the visitor over. */
+// Fixed windows, all-or-nothing, so a denied request does not push the reset out. Sliding logs grow with traffic.
+// `sticky` counts denied requests too, for the attack budget.
 export async function counterHit(storage, { windows, now = Date.now(), cost = 1, peek = false, sticky = false }) {
   const state = (await storage.get('w')) ?? {}
   let deny = null
@@ -48,8 +27,6 @@ export async function counterHit(storage, { windows, now = Date.now(), cost = 1,
   return { ok: true, remaining: Math.max(0, remaining) }
 }
 
-/* ---------------- the spend ledger ---------------- */
-
 const dayKey = (now) => new Date(now).toISOString().slice(0, 10)
 const monthKey = (now) => new Date(now).toISOString().slice(0, 7)
 const secsToNextDay = (now) => {
@@ -65,13 +42,7 @@ function freshLedger(now) {
   return { day: dayKey(now), daySpent: 0, month: monthKey(now), monthSpent: 0, res: {}, done: {}, seq: 0, killed: false }
 }
 
-/*
- * Roll the periods over, and turn expired reservations into spend.
- *
- * AN EXPIRED RESERVATION COUNTS AS SPENT, at its estimate. It expires because
- * the Worker died between the model call and the settle, and in that case
- * the call may well have been billed. Assuming it was is the safe direction.
- */
+// An expired reservation counts as spent at its estimate: the Worker died mid-call and the call may have been billed.
 function normalise(s, now) {
   if (s.day !== dayKey(now)) { s.day = dayKey(now); s.daySpent = 0 }
   if (s.month !== monthKey(now)) { s.month = monthKey(now); s.monthSpent = 0 }
@@ -88,16 +59,7 @@ function normalise(s, now) {
   return s
 }
 
-/*
- * SETTLED AND EXPIRED IDS ARE REMEMBERED FOR A DAY (test/140-concurrency).
- *
- * Without this, settle was not idempotent: a settle retried after its
- * response was lost found no reservation, took the "unknown id, the cost
- * still lands" branch, and booked the same call twice. And a settle that
- * arrived after its reservation expired booked the actual cost ON TOP of the
- * estimate the expiry had already counted. Now a repeat settle is a no-op,
- * and a late one replaces the estimate with the actual cost.
- */
+// Settled and expired ids are remembered a day so a repeat settle is a no-op and a late one swaps the estimate (test/140-concurrency).
 const DONE_MS = 24 * 60 * 60 * 1000
 const DONE_MAX = 2000
 function pruneDone(s, now) {
@@ -111,8 +73,6 @@ const reservedSum = (s) => Object.values(s.res).reduce((a, r) => a + r.usd, 0)
 
 export async function ledgerReserve(storage, { usd, dailyUsd, monthlyUsd, now = Date.now(), ttlMs = 300000, key = null }) {
   const s = normalise((await storage.get('ledger')) ?? freshLedger(now), now)
-  /* Idempotency key: a reserve retried after a lost response gets the same
-   * reservation back instead of holding the budget twice. */
   if (key) {
     const open = Object.entries(s.res).find(([, r]) => r.key === key)
     if (open) return { ok: true, id: open[0], replay: true }
@@ -134,8 +94,7 @@ export async function ledgerReserve(storage, { usd, dailyUsd, monthlyUsd, now = 
   return { ok: true, id }
 }
 
-/** Replace a reservation with what the call actually cost. Unknown id: the
- *  cost still lands (it was spent; the reservation merely expired first). */
+// Unknown id: the cost still lands.
 export async function ledgerSettle(storage, { id, usd, now = Date.now() }) {
   const s = normalise((await storage.get('ledger')) ?? freshLedger(now), now)
   const r = s.res[id]
@@ -143,7 +102,6 @@ export async function ledgerSettle(storage, { id, usd, now = Date.now() }) {
   const done = s.done[id]
   if (!r && done) {
     if (done.expired) {
-      /* Late settle: the expiry counted the estimate; swap in the actual. */
       const diff = spent - done.usd
       if (done.day === s.day) s.daySpent = Math.max(0, s.daySpent + diff)
       if (done.month === s.month) s.monthSpent = Math.max(0, s.monthSpent + diff)
@@ -156,8 +114,7 @@ export async function ledgerSettle(storage, { id, usd, now = Date.now() }) {
     delete s.res[id]
     s.done[id] = { usd: spent, day: r.day, month: r.month, key: r.key ?? null, t: now, expired: false }
   }
-  /* A reservation made before midnight settles into the period it was made
-   * in, as long as that period is still the current one. */
+  // A reservation settles into the period it was made in while that period is current.
   if (!r || r.day === s.day) s.daySpent += spent
   if (!r || r.month === s.month) s.monthSpent += spent
   await storage.put('ledger', s)
@@ -180,17 +137,12 @@ export async function ledgerKill(storage, { on, now = Date.now() }) {
   return { ok: true, killed: s.killed }
 }
 
-/* ---------------- the abuse log ---------------- */
-
 const LOG_CAP = 5000
 const pad = (n) => String(n).padStart(12, '0')
 
-/** Append one event; the oldest falls off past LOG_CAP. Daily counts by type
- *  are kept separately so a summary survives the ring rolling over. */
+// Daily counts by type are kept separately so summaries survive the ring rolling over.
 export async function logAppend(storage, { event, now = Date.now() }) {
-  /* One transaction when the storage has them (a Durable Object does), so a
-   * crash between the writes cannot leave seq bumped with no event, or an
-   * event with no count (test/140-concurrency). */
+  // One transaction where available so seq and counts stay consistent (test/140-concurrency).
   const run = typeof storage.transaction === 'function' ? (fn) => storage.transaction(fn) : (fn) => fn(storage)
   return run(async (tx) => {
     const seq = ((await tx.get('seq')) ?? 0) + 1

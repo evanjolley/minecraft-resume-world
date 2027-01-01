@@ -1,31 +1,5 @@
-/*
- * ONE DURABLE OBJECT PER SIGNED-IN VISITOR, WITH ITS OWN SQLITE.
- *
- * Holds everything that belongs to one person and nobody else: their
- * passkeys, their nickname and their saved world. Guests never create one;
- * a guest's world lives in their browser's IndexedDB until they sign in.
- *
- * Why an object per visitor rather than one D1 database for everyone is
- * argued with numbers in docs/decisions.md. The short version: every visitor
- * is a separate world, so there is never a query that spans two of them, and
- * an object per visitor turns "1,000 people saving at once" into 1,000
- * independent single-writer databases instead of one queue.
- *
- * The AI EVAN agent's per-visitor memory can live here too (same key, same
- * lifetime) or in its own class keyed by the same visitor id; either works
- * because the id is the only coupling.
- *
- * This file is the logic only. worker/world/visitor.js is the Durable Object
- * shell that exposes it, and says why that is JSON over fetch rather than
- * native RPC.
- *
- * STORAGE SHAPE, chosen to keep rows written per save at one or two:
- *   kv           profile and state, a JSON blob each
- *   worlds       one row per dimension, the whole edit list as one JSON blob
- *   credentials  one row per passkey
- * A per-edit table was rejected: SQLite-backed objects bill per row written,
- * and a save that touches 50 blocks would be 50 billable rows instead of one.
- */
+// One Durable Object per signed-in visitor with its own SQLite; guests stay in IndexedDB (docs/decisions.md).
+// Rows are blobs so a save writes one or two billable rows.
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -37,11 +11,6 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS session_gen (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
 `
 
-/**
- * The logic, separate from the DurableObject subclass so a test can drive it
- * against node:sqlite without the Workers runtime. `sql` is anything with
- * the `exec(query, ...bindings)` shape of ctx.storage.sql.
- */
 export class VisitorStore {
   constructor(sql) {
     this.sql = sql
@@ -58,8 +27,6 @@ export class VisitorStore {
       k, JSON.stringify(v))
   }
 
-  /* ---- profile ---- */
-
   getProfile() { return this.#get('profile') }
 
   setNickname(nickname) {
@@ -67,8 +34,6 @@ export class VisitorStore {
     this.#set('profile', profile)
     return profile
   }
-
-  /* ---- passkeys ---- */
 
   addCredential({ credentialId, publicKey, signCount }) {
     this.sql.exec(`INSERT INTO credentials (id, public_key, sign_count, created) VALUES (?, ?, ?, ?)
@@ -86,18 +51,7 @@ export class VisitorStore {
   }
 
   /*
-   * SINGLE-USE CHALLENGES. The challenge itself travels as a signed,
-   * five-minute token (worker/account/passkey.js), which proves the server
-   * issued it but not that it has not been used already. So the first
-   * ceremony to complete with a challenge records it here, in the object of
-   * the visitor it was spent on, and any second use inside the five minutes
-   * is refused. Rows are pruned once their token could no longer verify, so
-   * the table never holds more than a few minutes of sign-ins.
-   *
-   * Rejected: a global "used" table. A replayed assertion is only useful
-   * against the account it was made for, and that account's own object is
-   * already the one every login for it goes through, single-threaded.
-   *
+   * Single-use challenges: the signed token proves issue, this records spend. Pruned once the token can no longer verify. No global table: a replay only works against its own account.
    * @returns {boolean} true the first time, false on any reuse
    */
   consumeChallenge(c, exp) {
@@ -110,18 +64,8 @@ export class VisitorStore {
   }
 
   /*
-   * REGISTER, AS ONE STEP (test/140-concurrency). It used to be three calls
-   * from the Worker (consumeChallenge, addCredential, setNickname), so a
-   * crash after the first burned the challenge with no passkey stored: the
-   * authenticator had already saved a passkey the server would never know.
-   * Now the challenge, the credential and the nickname land together
-   * (visitor.js runs every call in one transaction), so a crash leaves the
-   * challenge unspent and the same ceremony can simply be retried.
-   *
-   * A replay of a registration that DID land is still refused, not answered
-   * ok: an ok mints an account session, and a guest token plus a captured
-   * request body must not be enough to get one (test/60 single-use).
-   *
+   * Register as one step (test/140-concurrency) so a crash leaves the challenge unspent. A replay that did land is refused,
+   * since an ok would mint an account session (test/60).
    * @returns {{ ok: boolean }}
    */
   register({ challenge, exp, credential, nickname = null }) {
@@ -131,7 +75,6 @@ export class VisitorStore {
     return { ok: true }
   }
 
-  /** Login's two writes, the challenge and the counter, as one step. */
   login({ challenge, exp, credentialId, signCount }) {
     if (!this.consumeChallenge(challenge, exp)) return { ok: false }
     this.setSignCount(credentialId, signCount)
@@ -141,8 +84,6 @@ export class VisitorStore {
   credentialCount() {
     return this.sql.exec('SELECT COUNT(*) AS n FROM credentials').toArray()[0].n
   }
-
-  /* ---- the saved world ---- */
 
   getSave() {
     const meta = this.#get('save')
@@ -154,23 +95,13 @@ export class VisitorStore {
     return { rev: meta.rev, save: { v: meta.v, updatedAt: meta.updatedAt, state: meta.state, worlds } }
   }
 
-  /**
-   * Optimistic concurrency: the write lands only if the client saw the latest
-   * revision. Otherwise the current save comes back for the client to merge
-   * (src/persistence.js mergeSaves) and retry. Two devices playing at once
-   * therefore never silently overwrite each other.
-   *
-   * Only CHANGED worlds are rewritten, compared as JSON text, so a save that
-   * only moved the player costs one row.
-   */
+  // Optimistic concurrency: lands only on the latest revision, else returns the current save to merge (src/persistence.js).
+  // Only changed worlds are rewritten.
   putSave(baseRev, save) {
     const meta = this.#get('save')
     const rev = meta?.rev ?? 0
     const hash = fingerprint(save)
-    /* A replay of the PUT that made the current revision (a retry whose
-     * response was lost, or a double-fired sync) is answered ok with that
-     * revision rather than a 409 the client would then merge and write
-     * again as a needless second revision (test/140-concurrency). */
+    // A replay of the PUT that made the current revision is answered ok, not 409 (test/140-concurrency).
     if (baseRev === rev - 1 && meta?.hash === hash) return { ok: true, rev, replay: true }
     if (baseRev !== rev) return { ok: false, conflict: true, ...this.getSave() }
 
@@ -193,13 +124,7 @@ export class VisitorStore {
     return { ok: true, rev: next }
   }
 
-  /** "Forget me": every row this visitor has, passkeys included. */
-  /*
-   * THE SESSION GENERATION (worker/account/session.js, REVOCATION). Its own
-   * table so forget() can wipe everything else and keep it: if it went back
-   * to 0 with the rest, every token from before Forget me would be valid
-   * again.
-   */
+  // The session generation has its own table so forget() keeps it; resetting it would revive old tokens.
   sessionGen() {
     return this.sql.exec('SELECT n FROM session_gen WHERE id = 1').toArray()[0]?.n ?? 0
   }
@@ -218,8 +143,7 @@ export class VisitorStore {
 }
 
 
-/* A cheap, stable fingerprint of a save (FNV-1a over its JSON), only for
- * recognising a replayed PUT. Not a security boundary. */
+// FNV-1a fingerprint, only to recognise a replayed PUT. Not a security boundary.
 function fingerprint(save) {
   const t = JSON.stringify(save)
   let h = 0x811c9dc5

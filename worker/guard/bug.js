@@ -5,18 +5,8 @@ import { enforce } from './limits.js'
 import { json, retryHeaders, readCapped } from './http.js'
 import { insertBug } from '../store/messages.js'
 
-/*
- * POST /api/bug. The `/bug <text>` chat command (src/bugReport.js) lands
- * here and is stored in the bug_reports table (worker/store/messages.js).
- *
- * Same layers as chat, minus the ones that only protect money: body byte cap
- * before parsing, then per-visitor and per-IP-range limits in GuardCounter
- * objects. No chat ticket: a report is most useful exactly when something is
- * broken, Turnstile included, and nothing here can reach a model.
- *
- * Every field the browser sends is clipped and type-checked; free text is
- * stored as data and never rendered as HTML by anything in this repo.
- */
+// POST /api/bug. Body cap and per-visitor and per-range limits, but no chat ticket: a report matters most when
+// Turnstile itself is broken, and nothing here reaches a model. Free text is stored as data, never rendered as HTML.
 
 export const BUG_CAPS = { text: 1000, errors: 20, errorChars: 500, chat: 10, chatChars: 300, field: 200 }
 
@@ -24,13 +14,7 @@ const str = (v, n = BUG_CAPS.field) => (typeof v === 'string' && v.trim() ? v.tr
 const fin = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null)
 const list = (v, count, chars) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(-count).map((x) => x.slice(0, chars)) : [])
 
-/*
- * The render state (src/renderWatchdog.js state(), sent as perf.render):
- * camera, fade, the repairs and the per-second rAF/render/tick counters.
- * It is nested, so the shallow rule below used to drop it, and no stored
- * report had it. Kept as data: numbers, short strings, booleans and null,
- * at most 4 levels, 40 keys or items per level, 6 KB in all.
- */
+// Render state from src/renderWatchdog.js: plain data, at most 4 levels, 40 keys per level, 6 KB.
 const RENDER_MAX = 6144
 function dataOf(v, depth = 0) {
   if (v === null || typeof v === 'boolean') return v
@@ -43,9 +27,6 @@ function dataOf(v, depth = 0) {
   return out
 }
 
-/* The perf snapshot: whatever window.game.perfSummary() returned, or the
- * client's own sample. Kept as data, shallow, small: numbers, short strings
- * and booleans one level deep, 2 KB at most; plus `render`, above. */
 function perfOf(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null
   const out = {}

@@ -1,37 +1,16 @@
 import { sign, verify, secretConfigured } from './token.js'
 import { randomB64url } from './b64.js'
 
-/*
- * WHO IS ASKING. The one helper the rest of the Worker needs.
- *
- *   import { getVisitor } from './account/session.js'
- *   const visitor = await getVisitor(request, env)
- *   // null, or { id, account, exp }
- *
- * `id` is an opaque string, stable for the life of the visitor: a guest keeps
- * it when they upgrade to an account, and an account carries it to every
- * device it signs in on. So anything keyed by it (AI Evan's per-visitor
- * memory, the saved world) follows the person without a migration step.
- * Treat it as an opaque key. It is not secret, it is not a name, and it must
- * never be shown to the visitor or to the model.
- *
- * Read from `Authorization: Bearer <token>` first, then from the
- * `world_session` cookie. The cookie is HttpOnly and scoped to /api, so a
- * same-origin fetch from the page carries it with no code at the call site;
- * the header is for tools and tests.
- *
- * Returns null when SESSION_SECRET is not configured. Callers must treat null
- * as "anonymous", never as an error worth a 500: the site has to keep working
- * on a deploy with no secrets at all.
- */
+// getVisitor(request, env) -> null or { id, account, exp }. `id` is an opaque key that follows the person across devices
+// and the guest-to-account upgrade; never show it to the visitor or the model. Read from the Bearer header, then the HttpOnly
+// world_session cookie. Null without SESSION_SECRET means anonymous, never a 500.
 
 const COOKIE = 'world_session'
 const DAY = 24 * 60 * 60 * 1000
 const GUEST_TTL = 365 * DAY
 const ACCOUNT_TTL = 90 * DAY
 
-/* `v_` plus 128 random bits. Short enough to be a WebAuthn user handle (64
- * bytes max) and a Durable Object name, and unguessable. */
+// 128 random bits; short enough for a WebAuthn user handle (64 bytes) and a DO name.
 export const newVisitorId = () => `v_${randomB64url(16)}`
 export const isVisitorId = (s) => typeof s === 'string' && /^v_[A-Za-z0-9_-]{22}$/.test(s)
 
@@ -47,27 +26,8 @@ function readToken(request) {
   return null
 }
 
-/*
- * REVOCATION: THE SESSION GENERATION.
- *
- * A token is a signed claim, so on its own it is good until it expires (90
- * days for an account). To end it early, every account token carries `g`,
- * the generation it was issued at, and the visitor's Durable Object keeps the
- * current generation (worker/world/store.js sessionGen). Sign out and Forget
- * me bump it, and from then on every token issued before is refused here.
- *
- * Sign out is therefore "sign out everywhere". Per-device revocation would
- * need a row per session; one integer per account was the smaller design and
- * a personal site has no use for the difference.
- *
- * ONLY ACCOUNT TOKENS ARE CHECKED. A guest has no Durable Object (that is
- * what lets 1,000 guests arrive with no storage writes), so a guest token is
- * not revocable. A guest's Forget me still wipes the memory and hands the
- * browser a new guest id.
- *
- * The cost is one Durable Object read per account request, memoised per
- * Request so a route that asks twice (the guard, then the brain) pays once.
- */
+// Revocation: account tokens carry generation `g`; sign out and Forget me bump it in the DO (store.js sessionGen), so sign
+// out is everywhere. Guest tokens are not revocable (guests have no DO). One DO read per account request, memoised per Request.
 const seen = new WeakMap()
 
 /**
@@ -83,7 +43,6 @@ export function getVisitor(request, env) {
   return p
 }
 
-/** The visitor a raw token names, with the same checks as getVisitor. */
 export async function visitorFromToken(token, env) {
   if (!secretConfigured(env) || typeof token !== 'string') return null
   const claims = await verify(token, env.SESSION_SECRET, { purpose: 'session' })
@@ -97,29 +56,18 @@ export async function visitorFromToken(token, env) {
   return { id: claims.v, account, exp: claims.exp, gen }
 }
 
-/* The account's current generation, or null if the object is unreachable.
- * Fails closed: an account request that cannot be checked is refused. */
+// Fails closed: an account request that cannot be checked is refused.
 async function currentGen(env, id) {
   try { return Number(await visitorStub(env, id).sessionGen()) || 0 } catch { return null }
 }
 
-/**
- * The visitor id a request may act as, for the routes that also take an id
- * in the body (AI Evan's /api/evan and the chat ticket).
- *
- * The signed session always wins. Without one, the body's id is used only if
- * it is a browser-minted id. An id in the server's own `v_` form is refused
- * on a deploy with sessions: those ids name accounts, are not secret (see the
- * header), and may only be reached with a token. That is also what stops a
- * revoked account token from being swapped for its bare id.
- */
+// The signed session wins. Without one, only a browser-minted body id is accepted; `v_` ids name accounts and need a token.
 export async function requestVisitorId(request, env, bodyId) {
   const session = await getVisitor(request, env)
   if (session) return { id: session.id, session }
   return { id: bodyVisitorId(env, bodyId), session: null }
 }
 
-/** The body's id when there is no session, or null. See requestVisitorId. */
 export function bodyVisitorId(env, bodyId) {
   const id = String(bodyId ?? '')
   if (!/^[A-Za-z0-9_-]{22,64}$/.test(id)) return null
@@ -127,8 +75,6 @@ export function bodyVisitorId(env, bodyId) {
   return id
 }
 
-/** A fresh session token for this visitor id. An account token carries the
- *  account's current generation. */
 export async function issueSession(env, id, account, gen = null) {
   let g = 0
   if (account) g = gen ?? (env.VISITOR ? (await currentGen(env, id)) ?? 0 : 0)
@@ -136,20 +82,17 @@ export async function issueSession(env, id, account, gen = null) {
     { purpose: 'session', ttlMs: account ? ACCOUNT_TTL : GUEST_TTL })
 }
 
-/** Ends every token issued so far for this account. Returns the new generation. */
 async function revokeSessions(env, id) {
   if (!env.VISITOR) return null
   return visitorStub(env, id).bumpSessionGen()
 }
 
-/** Set-Cookie for a token. Secure is fine on http://localhost: browsers
- *  treat localhost as a secure context. */
+// Secure works on http://localhost, which browsers treat as a secure context.
 function sessionCookie(token, account) {
   const maxAge = Math.floor((account ? ACCOUNT_TTL : GUEST_TTL) / 1000)
   return `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`
 }
 
-/** Login needs the session secret and somewhere to keep credentials. */
 export const loginEnabled = (env) =>
   secretConfigured(env) && !!env?.VISITOR && env?.LOGIN !== 'off'
 
@@ -157,19 +100,13 @@ export const json = (body, status = 200, headers = {}) => new Response(JSON.stri
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
 })
 
-/** Response carrying a session: JSON body plus the cookie. */
 export async function sessionResponse(env, id, account, extra = {}) {
   const token = await issueSession(env, id, account)
   return json({ visitor: id, account, token, login: loginEnabled(env), ...extra }, 200,
     { 'set-cookie': sessionCookie(token, account) })
 }
 
-/**
- * POST /api/session. Idempotent "who am I": a valid token is refreshed (so an
- * active visitor never expires), anything else mints a new guest. Stateless
- * for guests, which is the property that lets 1,000 of them arrive at once
- * without a single storage write.
- */
+// POST /api/session: refreshes a valid token, else mints a guest. Stateless for guests, so arrivals cost no storage writes.
 export async function handleSession(request, env) {
   if (!secretConfigured(env)) return json({ error: 'sessions not configured', login: false }, 503)
   const current = await getVisitor(request, env)
@@ -181,8 +118,7 @@ export async function handleSession(request, env) {
   return sessionResponse(env, current.id, current.account, { nickname })
 }
 
-/** POST /api/session/logout: back to a NEW guest, cookie replaced. An
- *  account's tokens are revoked first (every device: see REVOCATION). */
+// POST /api/session/logout: revokes an account's tokens on every device, then issues a new guest.
 export async function handleLogout(request, env) {
   if (!secretConfigured(env)) return json({ error: 'sessions not configured' }, 503)
   const current = await getVisitor(request, env)
@@ -190,11 +126,6 @@ export async function handleLogout(request, env) {
   return sessionResponse(env, newVisitorId(), false)
 }
 
-/**
- * The visitor's Durable Object, one per visitor id, created on first use.
- * Returned as an object whose methods are the store's (see VISITOR_METHODS in
- * worker/world/visitor.js), each a JSON call over the stub's fetch.
- */
 export function visitorStub(env, id) {
   const stub = env.VISITOR.get(env.VISITOR.idFromName(id))
   return new Proxy({}, {

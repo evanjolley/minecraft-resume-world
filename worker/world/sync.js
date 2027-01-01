@@ -1,14 +1,7 @@
 import { getVisitor, json, visitorStub } from '../account/session.js'
 import { invalidSave, MAX_SAVE_BYTES } from './save.js'
 
-/*
- * GET /api/world   -> { rev, save }
- * PUT /api/world   { baseRev, save } -> { ok, rev } | 409 { conflict, rev, save }
- *
- * Accounts only. A guest's world is local (IndexedDB) and costs the server
- * nothing; signing in is what turns on sync. That split is most of the cost
- * argument in docs/decisions.md, since most visitors never sign in.
- */
+// Accounts only; guests stay local and cost the server nothing (docs/decisions.md).
 export async function handleWorld(request, env) {
   const visitor = await getVisitor(request, env)
   if (!visitor) return json({ error: 'no session' }, 401)

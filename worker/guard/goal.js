@@ -9,26 +9,8 @@ import { logEvent } from './abuse.js'
 import { meteredUpstream, ledgerClient, nestedLedger } from './meter.js'
 import { json, retryHeaders, readCapped } from './http.js'
 
-/*
- * POST /api/evan/goal, GUARDED. AI Evan's goal planner (worker/agent/goals.js)
- * picks where he walks next from a small model, every few seconds while a
- * visitor is near him. It never speaks and reads no corpus, but it does call
- * a model, so it gets the same doors as chat:
- *
- *   1. kill switch                    var, no I/O
- *   2. body byte cap                  goals.js caps the summary at 4 KB too
- *   3. chat ticket                    same ticket as chat, same visitor binding
- *   4. limits                         goalVisitor, goalIpRange: looser per
- *                                     minute than chat, since calls are frequent
- *   5. the meter, nested              a goal sub-ledger with its own small caps
- *                                     (AI_GOAL_DAILY_BUDGET_USD, default $0.50)
- *                                     inside the global ledger
- *
- * EVERY REFUSAL SAYS fallback: 'local'. The browser's planner
- * (src/evanMind/planner.js) treats any non-2xx as "use your own rules" and
- * backs off by Retry-After, so a refusal costs the visitor nothing: Evan
- * keeps walking on local rules.
- */
+// POST /api/evan/goal. Same doors as chat: kill switch, byte cap, chat ticket, goal limits, and a nested goal
+// sub-ledger inside the global one. Every refusal says fallback 'local' so the browser planner keeps walking on its rules.
 const local = (status, why, retryAfter) => json({ error: why, fallback: 'local' }, status,
   retryAfter ? retryHeaders(retryAfter) : {})
 
@@ -64,12 +46,10 @@ export async function guardedGoal(request, env, ctx, deps = {}) {
   let capped = null
   const metered = meteredUpstream({
     env, ctx, inner: deps.chat ?? chat, ledger, model: env.GOAL_MODEL || GOAL_MODEL,
-    /* The planner asks for 120 output tokens; reserve for that, not chat's 1,024. */
     cfg: { ...cfg, caps: { ...cfg.caps, maxOutputTokens: 160 } },
     meta,
   })
   const call = async (a) => {
-    /* The planner's schema rides along so Workers AI decodes to it. */
     const r = await metered({ ...a, jsonSchema: a.jsonSchema ?? GOAL_SCHEMA })
     if (r?.capped) capped = r
     return r

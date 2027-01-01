@@ -1,18 +1,8 @@
-/*
- * THE TOOLS AI EVAN HAS ON THE SERVER, and the prompt that explains the tour
- * and the memory to him.
- *
- * Server tools run inside the Worker and never reach the browser: two read
- * Evan's knowledge, two write the visitor's memory, and one (flag_visitor,
- * conduct.js) reports a visitor turn as abuse to the server's state machine. Client tools (the body,
- * the world) are defined in src/evanToolDefs.js and run in the browser.
- */
+// Server tools run in the Worker and never reach the browser; client tools live in src/evanToolDefs.js.
 import { CLIENT_TOOL_DEFS, CLIENT_TOOL_NAMES, TOUR_PLACES } from '../../src/evanToolDefs.js'
 import { searchKnowledge, renderHits, chapterNotes } from './knowledge.js'
 import { CONDUCT_TOOL } from './conduct.js'
 
-/** One row per chapter, from the tour places. The old overworld plot table
- *  (src/builds/plots.js) is archive geometry and stays out of the Worker. */
 export const CHAPTERS = TOUR_PLACES.map((p) => ({
   id: p.chapter,
   n: Number(p.chapter.slice(2)),
@@ -76,11 +66,7 @@ const SERVER_TOOLS = [
 
 export const SERVER_TOOL_NAMES = new Set(SERVER_TOOLS.map((t) => t.name))
 
-/**
- * The tool list for a request: the client tools the browser says it has, in
- * a FIXED order, then the server tools. Fixed order and server-owned wording
- * keep the block byte-stable, which keeps it cacheable.
- */
+// Fixed order and server-owned wording keep the block byte-stable, so it stays cached.
 export function toolsFor(clientNames) {
   const have = new Set(Array.isArray(clientNames) ? clientNames : [])
   return [
@@ -89,7 +75,6 @@ export function toolsFor(clientNames) {
   ]
 }
 
-/** Run one server tool. Returns tool_result content (a string). */
 export function runServerTool(call, { chunks, memory, now }) {
   const input = call.input ?? {}
   switch (call.name) {
@@ -102,26 +87,14 @@ export function runServerTool(call, { chunks, memory, now }) {
     case 'forget_visitor':
       return { forget: true }
     case CONDUCT_TOOL.name:
-      /* Never reached in practice: turn.js intercepts the flag before any
-       * tool runs. Answered anyway so a refactor that lets one through gets
-       * a sentence, not "No such tool". */
+      // Unreachable, turn.js intercepts the flag first; answered so a refactor gets a sentence.
       return 'Noted.'
     default:
       return `No such tool: ${call.name}`
   }
 }
 
-/*
- * THE TOUR AND MEMORY RULES, appended to the built system prompt.
- *
- * Built from TOUR_PLACES (src/evanToolDefs.js), which is public layout data
- * and not a fact about Evan beyond the place names already on the hub signs. Kept short: docs/ai-evan/03-corpus.md measures every extra
- * paragraph of instructions as a tax on accuracy.
- *
- * It must be BYTE-STABLE: it is part of the cached prefix. No dates, no
- * visitor data, nothing that varies per request. Visitor data goes in the
- * second system block, after the cache breakpoint.
- */
+// Part of the cached prefix, so it must be byte-stable: no dates, no visitor data. Short, see docs/ai-evan/03-corpus.md.
 export const TOUR_RULES = `THE TOUR
 
 The world starts at the hub, a spawn square with a sign to each place in

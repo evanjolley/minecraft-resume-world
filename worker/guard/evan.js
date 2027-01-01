@@ -9,23 +9,9 @@ import { openTurn } from './brain.js'
 import { CAP_LINES } from './meter.js'
 import { say, json, retryHeaders, readCapped } from './http.js'
 
-/*
- * POST /api/evan, GUARDED. The in-world chat route, with every layer in
- * front of worker/agent/route.js in this order (cheapest first, and nothing
- * that costs money before everything that is free):
- *
- *   1. kill switch                    var, no I/O
- *   2. body byte cap                  before JSON.parse
- *   3. shape and size caps            message chars, tool result count
- *   4. chat ticket                    HMAC verify, bound to the visitor id
- *   5. layered limits                 session, visitor, IP range, attack budget
- *   6. the brain, metered             the ledger reserves before every model call
- *   7. the output filter              on every model reply and on the final one
- *
- * Every refusal is a sentence in Evan's voice with a machine-readable status
- * and Retry-After. None is a 500: an exception anywhere below becomes a 503
- * sentence in router.js.
- */
+// POST /api/evan, guarded. Layers cheapest first, nothing that costs money before everything free:
+// kill switch, body byte cap, shape caps, chat ticket, layered limits, metered brain, output filter.
+// Every refusal is an in-voice sentence with Retry-After; exceptions become a 503 sentence in router.js.
 
 const LIMIT_LINES = {
   session: 'Give me a second, I am still catching up.',
@@ -46,8 +32,7 @@ export async function guardedEvan(request, env, ctx, deps = {}) {
 
   const isTurn = typeof parsed.message === 'string' || Array.isArray(parsed.toolResults)
 
-  /* The kill switch. A status probe hears "no brain", so the client falls
-   * back to the offline Evan and the world keeps working. */
+  // Kill switch: a status probe hears "no brain", so the client falls back to offline Evan.
   if (cfg.killSwitch) {
     if (parsed.status === true) return json({ evan: 'present', brain: 'none' })
     if (isTurn) {
@@ -112,19 +97,8 @@ export async function guardedEvan(request, env, ctx, deps = {}) {
   return worldStream(t, ctx)
 }
 
-/*
- * WORLD CHAT, STREAMED. Server-sent events, the same names as the brain's
- * own stream (worker/agent/route.js) plus one:
- *
- *   event: text     { text }   one or more whole sentences, ready to show
- *   event: retract  {}         drop every line shown for this turn
- *   event: reply    { ... }    the whole reply, authoritative; carries
- *                              `capped` when a budget answered
- *
- * filter.stream() releases text in arbitrary pieces (it holds back a window),
- * and the client shows chat a sentence at a time, so the pieces are joined
- * back into whole sentences here before they go out.
- */
+// SSE: text (whole sentences), retract, reply (authoritative, carries `capped`). filter.stream() releases
+// arbitrary pieces, so they are joined into whole sentences here.
 function worldStream(t, ctx) {
   const enc = new TextEncoder()
   const { readable, writable } = new TransformStream()
@@ -150,8 +124,6 @@ function worldStream(t, ctx) {
   })
 }
 
-/** Index just past the last sentence end followed by a space or the end of
- *  what has been released, or 0. The filter releases at sentence ends. */
 function lastSentenceEnd(s) {
   let at = 0
   const re = /[.!?]["')\]]*(?:\s+|$)/g

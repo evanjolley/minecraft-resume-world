@@ -1,24 +1,8 @@
 import { bytesToB64url, b64urlToBytes, utf8, fromUtf8 } from './b64.js'
 
-/*
- * SIGNED TOKENS: `v1.<payload>.<mac>`, HMAC-SHA256 under env.SESSION_SECRET.
- *
- * One format for two jobs: the visitor session (purpose 'session') and the
- * short-lived passkey challenge (purposes 'reg' and 'auth'). The purpose is
- * inside the signed payload, so a challenge token can never be replayed as a
- * session and vice versa.
- *
- * Rejected: JWT. It is the same three dot-separated parts with an `alg`
- * header a verifier must then refuse to trust, and nothing outside this
- * Worker ever reads these.
- *
- * Rejected: a session table. A token the server can verify without a lookup
- * costs nothing per request, which matters for guests: they are most visitors
- * and they never touch storage at all. The price is that a token cannot be
- * revoked before it expires. That is acceptable for what it guards (a
- * visitor's own block edits and their own conversation memory) and is
- * written up in docs/decisions.md.
- */
+// Signed tokens `v1.<payload>.<mac>`, HMAC-SHA256 under SESSION_SECRET. Purpose is inside the payload so a challenge
+// cannot replay as a session. Not JWT (no alg header to distrust) and no session table: guests cost no storage, at the
+// price of no early revocation (docs/decisions.md).
 
 const VERSION = 'v1'
 /* Below this the secret is guessable, and a guessable secret mints any id. */
@@ -53,14 +37,7 @@ export async function sign(claims, secret, { purpose, ttlMs }) {
   return `${VERSION}.${payload}.${bytesToB64url(mac)}`
 }
 
-/**
- * The claims, or null for ANY failure: wrong shape, wrong version, bad MAC,
- * wrong purpose, expired. One answer on purpose, so a caller cannot branch on
- * why and accidentally accept a half-valid token.
- *
- * crypto.subtle.verify compares in constant time, which is why this verifies
- * rather than signing again and comparing strings.
- */
+/** Null for ANY failure, so a caller cannot branch on why. crypto.subtle.verify is constant time. */
 export async function verify(token, secret, { purpose }) {
   try {
     const key = await hmacKey(secret)

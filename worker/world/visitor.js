@@ -1,24 +1,7 @@
 import { VisitorStore } from './store.js'
 
-/*
- * The Durable Object shell around VisitorStore (store.js has the design
- * notes). Bound as VISITOR in wrangler.toml with a new_sqlite_classes
- * migration. SQLite, not the legacy KV backend: the backend is fixed when the
- * class is first deployed and cannot be changed later.
- *
- * A PLAIN CLASS WITH fetch(), NOT `extends DurableObject` + native RPC.
- * Native RPC needs `import { DurableObject } from 'cloudflare:workers'`, a
- * module that only exists inside the Workers runtime. worker/main.js
- * re-exports this class, and specs import worker/main.js in plain node, so
- * that one import would take down specs that have nothing to do with
- * accounts. A dozen lines of JSON-over-fetch
- * below cost less than that coupling. `visitorStub()` in
- * worker/account/session.js wraps it so call sites still read
- * `await stub.getSave()`.
- */
+// SQLite backend is fixed at first deploy. Plain fetch() class, not native RPC, so specs can import worker/main.js in node.
 
-/* Only these may be called from outside. Everything else on the store is
- * internal. */
 const VISITOR_METHODS = ['getProfile', 'setNickname', 'addCredential', 'getCredential',
   'setSignCount', 'consumeChallenge', 'credentialCount', 'getSave', 'putSave', 'forget',
   'sessionGen', 'bumpSessionGen', 'register', 'login']
@@ -28,9 +11,7 @@ export class Visitor {
     this.ctx = ctx
     this.env = env
     this.store = new VisitorStore(ctx.storage.sql)
-    /* Each call is one SQLite transaction: an exception halfway through
-     * putSave or register rolls back instead of leaving half a save or a
-     * burned challenge with no passkey (test/140-concurrency). */
+    // One SQLite transaction per call, so a crash cannot leave half a save (test/140-concurrency).
     this.atomic = typeof ctx.storage.transactionSync === 'function'
       ? (fn) => ctx.storage.transactionSync(fn) : (fn) => fn()
   }

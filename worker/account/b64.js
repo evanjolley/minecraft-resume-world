@@ -1,8 +1,4 @@
-/*
- * base64url, the encoding WebAuthn and the session token both speak.
- * Workers have atob/btoa and nothing for the url-safe alphabet, so these four
- * lines exist instead of a dependency.
- */
+// base64url for WebAuthn and tokens; Workers have no url-safe helper.
 
 export function bytesToB64url(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)

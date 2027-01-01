@@ -1,19 +1,8 @@
 import { getVisitor, json, visitorStub } from './session.js'
 import { checkNickname } from '../../src/nickname.js'
 
-/*
- * PUT /api/profile { nickname }
- *
- * The server half of the nickname filter. The browser runs the same
- * src/nickname.js first for instant feedback; this is the copy a modified
- * client cannot skip, and it guards the only names that leave the browser:
- * the one an account stores, and (through the AI EVAN side) the one the
- * model is told.
- *
- * For a guest the name is checked and echoed but not stored, because a guest
- * has no server-side record and creating one per rename would be a write per
- * visitor for nothing. Their name lives in localStorage.
- */
+// PUT /api/profile { nickname }: server copy of src/nickname.js that a modified client cannot skip.
+// Guests are checked and echoed but not stored.
 export async function handleProfile(request, env) {
   const visitor = await getVisitor(request, env)
   if (!visitor) return json({ error: 'no session' }, 401)

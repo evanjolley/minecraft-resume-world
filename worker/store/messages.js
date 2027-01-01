@@ -1,38 +1,16 @@
-/*
- * THE MESSAGES DATABASE. Every AI Evan exchange and every /bug report, in
- * D1 (binding DB, database world-messages, schema in worker/migrations/).
- * Evan reads it with `npm run messages` or GET /api/admin/messages.
- *
- * Three rules, each with a reason:
- *
- *   1. NEVER SLOWS OR BREAKS A TURN. recordExchange returns at once; the
- *      write runs under ctx.waitUntil and every error is swallowed and
- *      counted (writeErrors). A down database costs Evan his log, never a
- *      visitor their reply.
- *   2. IDEMPOTENT. A row's id is the turn's idempotency key and the insert
- *      is an upsert, so the same turn written twice (a retried waitUntil, a
- *      double fire) is one row, holding the last outcome.
- *   3. NO IP, NO RAW VISITOR ID. `visitor` is HMAC(SESSION_SECRET, id): the
- *      same visitor gets the same value across rows, so a conversation can be
- *      followed, but the column cannot be turned back into the id their
- *      browser holds.
- *
- * Rejected: a Durable Object like AbuseLog. Evan wants to search and filter
- * by visitor, conversation and text, which is SQL, and D1 is SQL that
- * `wrangler d1 execute` can also reach without any route.
- */
+// D1 log of every AI Evan exchange and /bug report (schema in worker/migrations/). Read via `npm run messages`.
+// Never slows a turn (waitUntil, errors swallowed and counted), idempotent upserts, and no IP or raw visitor id
+// (`visitor` is HMAC(SESSION_SECRET, id)).
 
 export const RETENTION_DAYS = 365
 const DAY_MS = 86_400_000
 
-/* Per isolate. Read back by /api/admin/messages so a quiet failure shows. */
 const counters = { writeErrors: 0, lastError: null }
 export const writeStats = () => ({ ...counters })
 
 const enc = new TextEncoder()
 const keyCache = new Map()
 
-/** HMAC-SHA256(secret, visitorId), base64url, 22 characters. */
 export async function visitorHash(env, visitorId) {
   const secret = typeof env?.SESSION_SECRET === 'string' && env.SESSION_SECRET ? env.SESSION_SECRET : 'unset-session-secret'
   let key = keyCache.get(secret)
@@ -45,7 +23,6 @@ export async function visitorHash(env, visitorId) {
   return b64url(mac).slice(0, 22)
 }
 
-/** A stable id from parts (the idempotency key), base64url of SHA-256. */
 export async function stableId(...parts) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(parts.map(String).join('|'))))
   return b64url(h).slice(0, 24)
@@ -71,14 +48,7 @@ const EXCHANGE_COLS = ['id', 'at', 'visitor', 'who', 'conversation', 'channel', 
 const UPSERT_EXCHANGE = `INSERT INTO messages (${EXCHANGE_COLS.join(', ')}) VALUES (${EXCHANGE_COLS.map(() => '?').join(', ')})
   ON CONFLICT(id) DO UPDATE SET ${EXCHANGE_COLS.filter((c) => c !== 'id' && c !== 'at').map((c) => `${c} = excluded.${c}`).join(', ')}`
 
-/**
- * Write one exchange. Returns the promise (for tests) and hands it to
- * ctx.waitUntil; it never rejects.
- *
- * `r` is the raw record from worker/guard/brain.js: { key, visitorId, who,
- * conversation, channel, message, reply, model, route[], flags[], blocked,
- * capped, status, costUsd, usage, poi, at }.
- */
+// Never rejects. `r` is the raw record from worker/guard/brain.js.
 export function recordExchange(env, ctx, r) {
   if (!env?.DB) return null
   const p = (async () => {
@@ -90,8 +60,7 @@ export function recordExchange(env, ctx, r) {
       : await stableId('once', visitor, r.at ?? Date.now(), crypto.randomUUID()))
     const row = {
       id, at: r.at ?? Date.now(), visitor, who: clip(r.who ?? 'guest', 40),
-      /* World visit ids count from 1 per visitor, so they are prefixed with
-       * the visitor to be unique across the table. */
+      // World visit ids count from 1 per visitor, so they are prefixed with it.
       conversation: clip(r.visit != null ? `w_${visitor.slice(0, 10)}_${r.visit}` : r.conversation, 80), channel: clip(r.channel ?? 'world', 10),
       message: clip(r.message ?? '', 4000), reply: clip(r.reply ?? '', 8000), model: clip(r.model, 80),
       route: r.route?.length ? JSON.stringify(r.route).slice(0, 400) : null,
@@ -109,8 +78,7 @@ export function recordExchange(env, ctx, r) {
 
 const BUG_COLS = ['id', 'at', 'visitor', 'who', 'text', 'position', 'dimension', 'poi', 'gamemode', 'device', 'build', 'errors', 'chat', 'perf']
 
-/** Write one bug report. Awaited by the route (the write is the point of the
- *  request), so this one does throw. */
+// Awaited by the route, so this one throws.
 export async function insertBug(env, b) {
   const visitor = await visitorHash(env, b.visitorId)
   const at = b.at ?? Date.now()
@@ -121,7 +89,6 @@ export async function insertBug(env, b) {
   return id
 }
 
-/** The daily cron: drop rows older than the retention window. */
 export async function prune(env, now = Date.now(), days = RETENTION_DAYS) {
   if (!env?.DB) return { messages: 0, bugs: 0 }
   const cutoff = now - days * DAY_MS
@@ -129,8 +96,6 @@ export async function prune(env, now = Date.now(), days = RETENTION_DAYS) {
   const b = await env.DB.prepare('DELETE FROM bug_reports WHERE at < ?').bind(cutoff).run()
   return { messages: a?.meta?.changes ?? 0, bugs: b?.meta?.changes ?? 0, cutoff }
 }
-
-/* ---- reads, for the admin routes ---- */
 
 /** `since` is ms since epoch or a span like 2d, 6h, 30m. */
 export function parseSince(v, now = Date.now()) {
