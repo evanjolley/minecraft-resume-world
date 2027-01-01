@@ -1756,9 +1756,6 @@
     "unicorn/max-nested-calls": {
       "count": 1
     },
-    "unicorn/no-adjacent-block-comments": {
-      "count": 1
-    },
     "unicorn/no-for-each": {
       "count": 1
     },
@@ -1804,9 +1801,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 3
-    },
-    "unicorn/no-adjacent-block-comments": {
-      "count": 8
     },
     "unicorn/no-for-each": {
       "count": 2
@@ -1863,9 +1857,6 @@
     },
     "sonarjs/no-unused-vars": {
       "count": 3
-    },
-    "unicorn/no-adjacent-block-comments": {
-      "count": 7
     },
     "unicorn/no-declarations-before-early-exit": {
       "count": 1
@@ -1924,9 +1915,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 3
-    },
-    "unicorn/no-adjacent-block-comments": {
-      "count": 7
     },
     "unicorn/no-array-sort": {
       "count": 1

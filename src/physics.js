@@ -551,6 +551,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
     const surface = flight.flying || swim !== null || body.atRestY() >= 0
       ? null : drive.surface()
     if (inBlock?.ownsHorizontal) {
+      // A cobweb drives the horizontal this tick (createBlockMoves).
     } else if (surface) {
       // SlimeBlock.stepOn scales horizontal velocity by 0.4 + |vy| * 0.2.
       const under = blockMovement(drive.under())
@@ -565,6 +566,7 @@ export function installSpeedModes(noa, move, survival, fluids = null) {
       const kGround = MC.AIR_FRICTION * MC.DEFAULT_FRICTION
       body._forces[0] = body._forces[2] = 0
       if (!fromGround) {
+        // Left a fluid or a flight, not the ground: no launch tick to model.
       } else if (airTime === 0) {
         const a = Math.max(0, Math.min(1, (1 / MC.TICKS_PER_SECOND - secs) / secs))
         const k = a + (1 - a) * kGround

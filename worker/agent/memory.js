@@ -108,7 +108,7 @@ export class MemoryStore {
       .map((r) => ({ role: r.role, content: JSON.parse(r.content) }))
   }
 
-  /**
+  /*
    * Writes nothing to the transcript, so a failed model call leaves history untouched.
    * @param {object} a
    * @param {number} a.now
