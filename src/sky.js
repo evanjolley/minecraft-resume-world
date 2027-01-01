@@ -22,13 +22,12 @@ export const LIGHT_VECTOR = [0, -1, 0]
 
 
 // Clouds are Fancy boxes in one mesh (interior faces skipped, they are translucent).
-// Clock is Minecraft's: 24000 ticks a day, t=0 sunrise. Weather levels come from weather.js; their look is owned here.
+// Clock is Minecraft's: 24000 ticks a day, t=0 sunrise.
 
 const TICKS_PER_DAY = 24000
 // Minecraft starts a new world at ~1000, just after sunrise.
 const START_TIME = 1000
 
-const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v
 
 // Vanilla CloudRenderer numbers: level 192 drawn at +0.33, 12-block cells, 4 thick, alpha 0.8, 0.6 b/s westward.
 // West is +X here (Babylon is left-handed). Face shades: top 1.0, under 0.7, N/S 0.8, E/W 0.9.
@@ -210,10 +209,6 @@ export function installSky(noa) {
 
   let underwaterFog = () => null
 
-  let rainLevel = 0
-  let thunderLevel = 0
-  let flash = 0
-
   const scene_ = scene
   // Terrain and entities no longer read this light; only blockMeshes.js's non-cube meshes do.
   const light = noa.rendering.light
@@ -246,20 +241,19 @@ export function installSky(noa) {
     showPhase(moonPhase(day * TICKS_PER_DAY + time))
     sun.mesh.setEnabled(elevation > -0.15)
     moon.mesh.setEnabled(elevation < 0.15)
-    const celestialAlpha = 1 - rainLevel
     const wet = underwaterFog()
-    sun.mat.alpha = wet ? 0 : celestialAlpha
-    moon.mat.alpha = wet ? 0 : celestialAlpha
+    sun.mat.alpha = wet ? 0 : 1
+    moon.mat.alpha = wet ? 0 : 1
 
-    const sky = skyColor(angle, rainLevel, thunderLevel, flash)
+    const sky = skyColor(angle)
     dome.setEnabled(true)
     dome.update({
       sky,
-      fog: fogColor(angle, rainLevel, thunderLevel),
-      sunrise: rainLevel < 1 ? sunriseColor(angle) : null,
+      fog: fogColor(angle),
+      sunrise: sunriseColor(angle),
       sunX,
       angle,
-      stars: starBrightness(angle, rainLevel),
+      stars: starBrightness(angle),
     })
     scene_.clearColor.set(sky[0], sky[1], sky[2], 1)
     // Under water vanilla's fog hides the sky entirely, so hide the dome and clear to fog colour.
@@ -269,7 +263,7 @@ export function installSky(noa) {
     }
 
     // Level.getSkyDarken
-    const level = Math.max(skyDarken(angle, rainLevel, thunderLevel), flash)
+    const level = skyDarken(angle)
     if (light) {
       light.intensity = level
       light.direction.set(...LIGHT_VECTOR)
@@ -279,11 +273,8 @@ export function installSky(noa) {
     setTerrainLight(level)
 
     // Level.getCloudColor
-    const [cr, cg, cb] = cloudColor(angle, rainLevel, thunderLevel)
-    clouds.mat.emissiveColor.set(
-      Math.min(1, cr + flash * 0.6),
-      Math.min(1, cg + flash * 0.6),
-      Math.min(1, cb + flash * 0.6))
+    const [cr, cg, cb] = cloudColor(angle)
+    clouds.mat.emissiveColor.set(cr, cg, cb)
 
     // The layer follows the player exactly (an owner's choice over world-anchored clouds); only the drift moves it.
     drift += secs * CLOUD_DRIFT
@@ -314,14 +305,6 @@ export function installSky(noa) {
     get running() { return running },
 
     setUnderwaterFog(fn) { underwaterFog = fn ?? (() => null) },
-
-    setWeatherLevels({ rain = 0, thunder = 0, flash: f = 0 } = {}) {
-      rainLevel = clamp01(rain)
-      thunderLevel = clamp01(thunder)
-      flash = clamp01(f)
-    },
-    get rainLevel() { return rainLevel },
-    get thunderLevel() { return thunderLevel },
 
     clouds: {
       get mesh() { return clouds.mesh },

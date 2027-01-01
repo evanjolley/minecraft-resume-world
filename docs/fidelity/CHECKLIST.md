@@ -101,7 +101,7 @@ arguments of each caller. Evidence for every row is test/131-ui-fidelity
 | Doors, trapdoors, fence gates | vol 1.0 x 0.9, pitch r*0.1+0.9 | MIX doorOpen/Close etc, callable by vanilla name (`sounds.play('block.wooden_door.open', null, pos)`) | CLOSED, test/131; blocks themselves are the blocks agent's |
 | Chest | 0.5, r*0.1+0.9 | chestOpen/Close | CLOSED, test/131 |
 | Button, lever, pressure plate | 0.3 at 0.6/0.5 (button, lever), 0.8/0.7 (plate) | same | CLOSED, test/131 |
-| Volume categories | SoundSource sliders | master node plus per-category gain at play time; rain scales by weather | CLOSED, test/131 |
+| Volume categories | SoundSource sliders | master node plus per-category gain at play time; no Weather slider (weather is cut) | CLOSED, test/131 |
 | Music | music.game | not implemented: no CC0 music, and vanilla's is not redistributable | CLOSED as recorded deviation (the Music slider stores a value with nothing behind it) |
 
 ## Menus

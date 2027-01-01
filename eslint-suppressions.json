@@ -2309,9 +2309,6 @@
     "unicorn/no-nested-ternary": {
       "count": 1
     },
-    "unicorn/no-zero-fractions": {
-      "count": 1
-    },
     "unicorn/prefer-math-abs": {
       "count": 1
     },
@@ -3877,19 +3874,19 @@
       "count": 1
     },
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "max-depth": {
-      "count": 5
+      "count": 4
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 2
     },
     "max-params": {
       "count": 2
     },
     "sonarjs/cognitive-complexity": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/no-identical-expressions": {
       "count": 1
@@ -3898,7 +3895,7 @@
       "count": 1
     },
     "sonarjs/no-nested-conditional": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-unenclosed-multiline-block": {
       "count": 5
@@ -3910,7 +3907,7 @@
       "count": 3
     },
     "unicorn/no-computed-property-existence-check": {
-      "count": 3
+      "count": 1
     },
     "unicorn/no-declarations-before-early-exit": {
       "count": 1
@@ -3921,26 +3918,14 @@
     "unicorn/no-for-loop": {
       "count": 1
     },
-    "unicorn/no-negated-condition": {
-      "count": 1
-    },
     "unicorn/no-nested-ternary": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-zero-fractions": {
       "count": 2
     },
     "unicorn/prefer-continue": {
       "count": 2
-    },
-    "unicorn/prefer-math-min-max": {
-      "count": 1
-    },
-    "unicorn/prefer-modern-math-apis": {
-      "count": 1
-    },
-    "unicorn/prefer-simple-condition-first": {
-      "count": 1
     },
     "unicorn/prefer-ternary": {
       "count": 2
@@ -4136,29 +4121,6 @@
     },
     "unicorn/prefer-query-selector": {
       "count": 2
-    }
-  },
-  "src/rainAudio.js": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
-    "unicorn/no-nested-ternary": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener": {
-      "count": 1
-    },
-    "unicorn/prefer-math-min-max": {
-      "count": 1
-    },
-    "unicorn/prefer-simple-condition-first": {
-      "count": 1
     }
   },
   "src/renderLerp.js": {
@@ -4367,22 +4329,13 @@
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
-    "sonarjs/no-nested-conditional": {
-      "count": 1
-    },
     "unicorn/consistent-function-scoping": {
-      "count": 1
-    },
-    "unicorn/no-nested-ternary": {
       "count": 1
     },
     "unicorn/no-unnecessary-parameters": {
       "count": 1
     },
     "unicorn/no-zero-fractions": {
-      "count": 1
-    },
-    "unicorn/prefer-math-min-max": {
       "count": 1
     },
     "unicorn/prefer-ternary": {
@@ -4952,35 +4905,6 @@
     },
     "unicorn/prefer-single-call": {
       "count": 3
-    }
-  },
-  "src/weather.js": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
-    },
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    },
-    "sonarjs/no-nested-conditional": {
-      "count": 2
-    },
-    "unicorn/no-nested-ternary": {
-      "count": 2
-    },
-    "unicorn/prefer-math-min-max": {
-      "count": 1
-    },
-    "unicorn/prefer-minimal-ternary": {
-      "count": 2
     }
   },
   "src/wordmark.js": {
@@ -6639,32 +6563,6 @@
     },
     "unicorn/prefer-query-selector": {
       "count": 2
-    }
-  },
-  "test/16-weather.spec.js": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "playwright/expect-expect": {
-      "count": 2
-    },
-    "sonarjs/assertions-in-tests": {
-      "count": 1
-    },
-    "unicorn/consistent-function-scoping": {
-      "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
-    "unicorn/no-zero-fractions": {
-      "count": 1
-    },
-    "unicorn/prefer-early-return": {
-      "count": 1
     }
   },
   "test/160-deploy-404.spec.js": {

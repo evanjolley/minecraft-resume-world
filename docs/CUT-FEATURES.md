@@ -132,6 +132,35 @@ and rewire `worker/main.js`, `src/main.js`, the `VISITOR` binding in
 that tag. The `Visitor` class keeps its `v2` migration, so restoring it brings
 back the old data as long as no `deleted_classes` migration has run.
 
+## 8. Weather
+
+Cut on 2027-01-01 as its own change. The commit before it is tagged
+`weather-before-cut`. Evan's call: the sky is always clear, with no rain,
+thunder or lightning.
+
+- Removed: `src/weather.js` (the vanilla rain and thunder cycle, lightning
+  bolts and `requestWeather` on the authority), `src/rainAudio.js` (the
+  synthesised rain bed), the rain volume in `src/particles.js`, the rain and
+  thunder tint, fog dimming, star fade, sky darkening, cloud tint and
+  lightning flash in `src/celestial.js`, `src/sky.js` and `src/vista.ts`, the
+  `doWeatherCycle` gamerule, the `/weather` command and its completion, the
+  Weather volume slider and the `weather` sound category (`src/menu.js`,
+  `src/settings.js`, `src/sounds.js`), the `weather` field of AI Evan's world
+  context (`worker/agent/worldContext.js`), `window.game.weather`, spec 16,
+  and the weather tests in 11, 122, 131 and 141.
+- Kept: the day and night cycle, the sun, moon, stars, clouds and sunrise
+  glow, all exactly as a clear vanilla sky. No sound files in `public/` were
+  touched. Weathered copper blocks have nothing to do with weather and stay.
+- Old settings: a saved `weather` volume in localStorage is loaded and
+  ignored.
+
+To restore: `git revert` the cut commit, or
+`git checkout weather-before-cut -- src/weather.js src/rainAudio.js src/particles.js src/celestial.js src/sky.js src/vista.ts src/commands.js test/16-weather.spec.js`
+and rewire `installWeather` in `src/main.js` (after sounds, before
+`installCommands`), the `weather` sound category and slider, the
+`requestWeather('clear', 180000)` reset in `test/helpers/world.js`, and the
+`weather` enum in `worker/agent/worldContext.js`.
+
 ## Also: the globe room
 
 The hub globe was a shell round an empty room reached by swimming up the

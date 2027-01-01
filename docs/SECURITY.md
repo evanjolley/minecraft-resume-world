@@ -107,7 +107,7 @@ Each turn's note is a system-role message stored between the visitor's message a
 | Field | Treatment |
 |---|---|
 | `place`, `nearestPlace` | one of `PLACE_IDS` (hub plus `TOUR_PLACES`), else dropped |
-| `dimension`, `gameMode`, `weather`, `timeOfDay` | fixed enums, else dropped |
+| `dimension`, `gameMode`, `timeOfDay` | fixed enums, else dropped |
 | `position` {x,y,z}, `nearestPlaceDistance`, `yaw`, `health`, `food` | finite numbers only, clamped and rounded; `yaw` wrapped to 0 to 359 |
 | `held`, `lookingAt`, `nearby[]` | ids matching `^(minecraft:)?[a-z][a-z0-9_]{0,39}$`, prefix stripped; `nearby` deduped, 8 at most |
 | `playerName` | the player-name rule `^[A-Za-z0-9_]{1,16}$`, rendered JSON-quoted |

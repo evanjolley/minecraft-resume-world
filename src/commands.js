@@ -3,7 +3,6 @@ import { POIS, POI_BY_ID } from './poi.js'
 import { ITEMS } from './items.js'
 import { GAMEMODE_NAMES } from './gamemode.js'
 import { GAMERULES } from './authority.js'
-import { WEATHER_KINDS } from './weather.js'
 
 // Commands use vanilla syntax and en_us.json wording. Each parses, asks authority.js and prints the result.
 
@@ -16,14 +15,14 @@ const ITEM_BY_KEY = new Map(ITEMS.map(i => [i.key, i]))
 const NAMED_TIMES = { day: 1000, noon: 6000, night: 13000, midnight: 18000 }
 
 // Vanilla time argument: bare ticks, or d/s/t suffixes.
-function ticksFrom(token, min = 1) {
+function ticksFrom(token) {
   const m = /^(\d+(?:\.\d+)?|\.\d+)([dst]?)$/.exec(token ?? '')
   if (!m) return null
   const n = Number(m[1])
   const scale = m[2] === 'd' ? 24000 : m[2] === 's' ? 20 : 1
   // TimeArgument rounds: /time set 0.5d is 12000.
   const ticks = Math.round(n * scale)
-  return ticks >= min ? ticks : null
+  return ticks >= 0 ? ticks : null
 }
 
 // Vec3Argument: a bare integer x or z is the block centre (centerCorrect); y never is.
@@ -169,12 +168,12 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
   chat.command('time', 'Sets, adds to or queries the time: set <day|noon|night|midnight|time>, add <time>, query <daytime|gametime|day>',
     async ([verb, arg]) => {
       if (verb === 'set') {
-        const t = arg in NAMED_TIMES ? NAMED_TIMES[arg] : ticksFrom(arg, 0)
+        const t = arg in NAMED_TIMES ? NAMED_TIMES[arg] : ticksFrom(arg)
         if (t === null) return fail(`Invalid time: ${arg ?? ''}`)
         return report(await authority.requestTime({ set: t }))
       }
       if (verb === 'add') {
-        const t = ticksFrom(arg, 0)
+        const t = ticksFrom(arg)
         if (t === null) return fail(`Invalid time: ${arg ?? ''}`)
         return report(await authority.requestTime({ add: t }))
       }
@@ -305,28 +304,6 @@ export function installCommands(chat, authority, { noa, playerName, mobs = null,
     }, { ...opOnly, args: [
       { name: 'rule', options: () => Object.keys(GAMERULES) },
       { name: 'value', optional: true },
-    ] })
-
-  // Without a duration, samples the natural cycle's random length as vanilla does. Refuses if weather.js is not wired.
-  chat.command('weather', `Sets the weather: ${WEATHER_KINDS.join(', ')} [duration]`,
-    async ([wkind, rawDuration]) => {
-      if (!WEATHER_KINDS.includes(wkind)) {
-        return chat.parseError(`/weather ${wkind ?? ''}`.trimEnd())
-      }
-      if (!authority.requestWeather) {
-        fail('Weather is not implemented in this world: the sky has a day/night')
-        fail('cycle and no precipitation. Nothing was changed.')
-        return
-      }
-      let duration = null
-      if (rawDuration !== undefined) {
-        duration = ticksFrom(rawDuration, 1)
-        if (duration === null) return fail(`Invalid time: ${rawDuration}`)
-      }
-      report(await authority.requestWeather(wkind, duration))
-    }, { ...opOnly, args: [
-      { name: 'weather', options: () => WEATHER_KINDS },
-      { name: 'duration', optional: true },
     ] })
 
   /*

@@ -1,5 +1,9 @@
 # Status
 
+## 2027-01-01, weather-cut (branch, not merged or deployed)
+
+Weather removed: no rain, thunder, lightning or sky dimming, so the sky is always clear. `/weather`, `doWeatherCycle`, the Weather volume slider and AI Evan's `weather` context field are gone. Details and restore steps in `docs/CUT-FEATURES.md` section 8 (tag `weather-before-cut`).
+
 ## 2026-12-31, accounts-cut (branch, not merged or deployed)
 
 Logins removed: passkeys, account sessions and sign out, the account profile, the server copy of the world and its sync, guest to account memory adoption, the sign-in buttons. Kept: the signed guest session for AI Evan's memory, Forget Me (`POST /api/forget`), IndexedDB saves, Turnstile, tickets, limits and the admin routes. An old account token reads as no session, so that browser quietly becomes a new guest. The retired `Visitor` Durable Object still holds the old accounts' data until Evan adds a `deleted_classes` migration. Details and restore steps in `docs/CUT-FEATURES.md` section 7 (tag `accounts-before-cut`).

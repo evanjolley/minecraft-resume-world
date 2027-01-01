@@ -119,11 +119,11 @@ test.describe('sound mix against vanilla', () => {
     const v = await page.evaluate(async () => {
       const { settings } = await window.__src('settings.js')
       settings.setVolume('blocks', 0.4)
-      settings.setVolume('weather', 0.5)
-      return { vols: window.game.sounds.volumes, weather: window.game.sounds.categoryVolume('weather') }
+      settings.setVolume('ambient', 0.5)
+      return { vols: window.game.sounds.volumes, ambient: window.game.sounds.categoryVolume('ambient') }
     })
     expect(v.vols.blocks).toBeCloseTo(0.4, 6)
-    expect(v.weather).toBeCloseTo(0.5, 6)
+    expect(v.ambient).toBeCloseTo(0.5, 6)
     await resetOptions(page)
   })
 })
@@ -237,7 +237,7 @@ test.describe('menus against vanilla layout', () => {
     await page.evaluate(() => window.game.menu.openOptions('sounds'))
     const labels = await page.locator('#options .mc-slider').allTextContents()
     expect(labels).toEqual(['Master Volume: 100%', 'Music: 100%', 'Jukebox/Note Blocks: 100%',
-      'Weather: 100%', 'Blocks: 100%', 'Hostile Creatures: 100%', 'Friendly Creatures: 100%',
+      'Blocks: 100%', 'Hostile Creatures: 100%', 'Friendly Creatures: 100%',
       'Players: 100%', 'Ambient/Environment: 100%', 'Voice/Speech: 100%'])
     await shot(page, 'ui-sounds')
   })

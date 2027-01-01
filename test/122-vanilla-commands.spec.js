@@ -69,9 +69,7 @@ test.describe('/give', () => {
 })
 
 test.describe('the wording', () => {
-  test('/weather thunder and /gamerule say what vanilla says', async ({ page }) => {
-    expect(sys(await chatCommand(page, '/weather thunder 100'))).toEqual(['Set the weather to rain & thunder'])
-    expect(sys(await chatCommand(page, '/weather clear'))).toEqual(['Set the weather to clear'])
+  test('/gamerule says what vanilla says', async ({ page }) => {
     expect(sys(await chatCommand(page, '/gamerule fallDamage')))
       .toEqual(['Gamerule fallDamage is currently set to: true'])
     await waitTicks(page, 2)

@@ -170,7 +170,7 @@ function material(scene: unknown, name: string, frag: string, uniforms: string[]
   })
 }
 
-type Sky = { celestialAngle: number; rainLevel: number; thunderLevel: number }
+type Sky = { celestialAngle: number }
 type Dims = { active: string }
 type Built = { dim: string; solid: Mesh; lights: Mesh; mats: ShaderMaterial[]; drawn: Drawn[]; anchor: V3 }
 
@@ -251,8 +251,8 @@ export function installVista(noa: Noa, { dimensions, sky }: { dimensions: Dims; 
 
   function paint() {
     if (!built) return
-    const { celestialAngle: a, rainLevel: r, thunderLevel: th } = sky
-    const dark = skyDarken(a, r, th), fog = fogColor(a, r, th)
+    const a = sky.celestialAngle
+    const dark = skyDarken(a), fog = fogColor(a)
     const night = clamp01((0.75 - dark) / 0.5)
     for (const m of built.mats) {
       m.setFloat('dark', dark); m.setVector3('fog', new Vector3(...fog))
