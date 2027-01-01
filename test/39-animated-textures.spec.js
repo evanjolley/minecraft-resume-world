@@ -53,6 +53,10 @@ async function fluidRoom(page, terrain, kind) {
   await page.evaluate(async () => {
     await window.game.authority.requestGamerule('doDaylightCycle', 'false')
   })
+  // The cloud layer sits at y 192.33, under this room, and shows through the water floor. It drifts
+  // on the real clock like vanilla's, so a slow capture (software GL) saw it move between two
+  // frozen crops. Hidden here because the crops measure texture frames, not clouds.
+  await page.evaluate(() => { window.game.sky.clouds.mesh.setEnabled(false) })
   await page.evaluate(async ([k, lo, hi, r]) => {
     const id = window.game.fluids.ids[k]
     await window.game.authority.requestFill({ from: [-r, lo, -r], to: [r, hi, r], id })
@@ -64,7 +68,10 @@ async function fluidRoom(page, terrain, kind) {
 
 test.afterEach(async ({ page }) => {
   await unpinPlayer(page)
-  await page.evaluate(() => window.game.terrainAnim.setPaused(false))
+  await page.evaluate(() => {
+    window.game.terrainAnim.setPaused(false)
+    window.game.sky.clouds.mesh.setEnabled(true)
+  })
 })
 
 test('the atlas carries every frame the animation table claims', async ({ page }) => {
