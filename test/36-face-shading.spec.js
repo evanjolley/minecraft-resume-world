@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID,
+  waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID, waitForChunksIdle,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 import { HUB } from '../src/poi.js'
@@ -40,7 +40,9 @@ async function build(page) {
     }
     for (let dy = 1; dy <= 3; dy++) window.noa.setBlock(stone, cx, y + dy, cz)
   }, [CX, CZ, BASE, ID.stone, ID.air])
-  await waitTicks(page, 4)
+  // Meshed before the first read: +X is read first, and on CI it once read 0.711, the sky behind a
+  // column that was not drawn yet, against 0.280 for the stone at -X.
+  await waitForChunksIdle(page)
 }
 
 /** Mean luminance of a centre crop read with gl.readPixels in onAfterRenderObservable (the canvas is not preserveDrawingBuffer). Returns n so callers can prove the sample is non-empty. */
@@ -66,8 +68,16 @@ async function faceBrightness(page) {
   return s.mean
 }
 
-/** One pass over the four views, reading every time of day from each spot: 4 moves, not 4 per time. */
-async function sampleFacesAt(page, times) {
+/**
+ * One pass over the four views, reading every time of day from each spot: 4 moves, not 4 per time.
+ * With `tags`, one evidence shot per time of day from the first view (a shot costs a frame, and
+ * chromium's software GL draws this scene at about one frame a second).
+ * @param {import('@playwright/test').Page} page
+ * @param {number[]} times
+ * @param {string[]} [tags]
+ * @returns {Promise<Record<string, number>[]>}
+ */
+async function sampleFacesAt(page, times, tags) {
   const out = times.map(() => ({}))
   for (const [name, view] of Object.entries(VIEWS)) {
     await teleport(page, view.at[0], BASE + 1, view.at[1])
@@ -78,14 +88,15 @@ async function sampleFacesAt(page, times) {
       await page.evaluate((v) => window.game.sky.setTime(v), t)
       await waitTicks(page, 3)
       out[i][name] = await faceBrightness(page)
+      if (tags && name === 'plusX') await shot(page, `${tags[i]}-${name}`)
       console.log(`[faces] ${name} at ${t}: ${Date.now() - t0} ms`)
     }
   }
   return out
 }
 
-async function sampleFaces(page, timeOfDay, tag) {
-  await page.evaluate((t) => window.game.sky.setTime(t), timeOfDay)
+async function sampleFaces(page) {
+  await page.evaluate((t) => window.game.sky.setTime(t), NOON)
   await waitTicks(page, 3)
   const out = {}
   for (const [name, view] of Object.entries(VIEWS)) {
@@ -94,7 +105,6 @@ async function sampleFaces(page, timeOfDay, tag) {
     await look(page, { heading: view.heading, pitch: 0 })
     await waitTicks(page, 2)
     out[name] = await faceBrightness(page)
-    if (tag) await shot(page, `${tag}-${name}`)
   }
   return out
 }
@@ -117,7 +127,7 @@ test.describe('block face shading', () => {
 
   test('opposite faces of a block shade identically', async ({ page }) => {
     // East and west are one table entry, so they must match (the reported bug).
-    const s = await sampleFaces(page, NOON)
+    const s = await sampleFaces(page)
     const rel = (a, b) => Math.abs(a - b) / Math.max(a, b)
     expect(rel(s.plusX, s.minusX),
       `+X ${s.plusX.toFixed(4)} vs -X ${s.minusX.toFixed(4)}`).toBeLessThan(0.04)
@@ -128,7 +138,7 @@ test.describe('block face shading', () => {
   test('the four sides are TWO values, not one, and they are vanillas',
     async ({ page }) => {
       // N/S 0.8 and E/W 0.6 differ.
-      const s = await sampleFaces(page, NOON)
+      const s = await sampleFaces(page)
       const nsOverEw = ((s.plusZ + s.minusZ) / (s.plusX + s.minusX))
       console.log(`[table] N/S ${((s.plusZ + s.minusZ) / 2).toFixed(4)}`
         + ` E/W ${((s.plusX + s.minusX) / 2).toFixed(4)}`
@@ -141,7 +151,7 @@ test.describe('block face shading', () => {
     async ({ page }) => {
       // The multipliers do not follow the sun.
       const [morning, noon, evening] = await sampleFacesAt(page, [1000, NOON, 11000])
-      for (const [label, s] of [['morning', morning], ['noon', noon], ['evening', evening]]) {
+      for (const [label, s] of /** @type {[string, Record<string, number>][]} */ ([['morning', morning], ['noon', noon], ['evening', evening]])) {
         const r = s.plusX / s.minusX
         expect(r, `${label} +X/-X ${r.toFixed(3)}`).toBeCloseTo(1, 1)
         const q = s.plusZ / s.minusZ
@@ -151,8 +161,8 @@ test.describe('block face shading', () => {
 
   test('the whole table darkens together at night, keeping its ratios',
     async ({ page }) => {
-      const noon = await sampleFaces(page, NOON, 'face-shading-noon')
-      const night = await sampleFaces(page, MIDNIGHT, 'face-shading-midnight')
+      const [noon, night] = await sampleFacesAt(page, [NOON, MIDNIGHT],
+        ['face-shading-noon', 'face-shading-midnight'])
       const mean = (s) => Object.values(s).reduce((a, b) => a + b, 0) / 4
       expect(mean(night), `noon ${mean(noon).toFixed(4)} night ${mean(night).toFixed(4)}`)
         .toBeLessThan(mean(noon) * 0.6)
