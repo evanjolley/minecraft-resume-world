@@ -17,7 +17,7 @@ changes what this project is:
 
 `public/EvanJolley_Resume.pdf` says:
 
-> Patronus AI — September 2026 – Present — *Member of Technical Staff, Growth*
+> Patronus AI — September 2026 – Present — *Founding Marketer* (updated by Evan 2027-01-01; was Member of Technical Staff, Growth)
 
 Every Patronus artifact in the inbox and in Granola — the interview confirmations, the
 calendar titles, the offer thread — calls the role **Founding Marketer**. Separately,

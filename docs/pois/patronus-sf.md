@@ -140,7 +140,7 @@ Default modern SF startup floor, about 30 x 24, ceiling 3 clear:
 
 ## Evan's role here
 
-Member of Technical Staff, Growth at Patronus AI since September 2026; the first growth hire. He lives in San Francisco now, after two years in New York, and wants an SF equivalent of the Citi Bike riding he did in New York and is looking forward to hiking. Patronus's roadmap is confidential.
+Founding Marketer at Patronus AI since September 2026. Marketing did not exist there before him, so he is building the function from scratch, and he completely redid the company's visual identity. He lives in San Francisco now, after two years in New York, and wants an SF equivalent of the Citi Bike riding he did in New York and is looking forward to hiking. Patronus's roadmap is confidential.
 
 ## Verified (real GPU, 2026-12-28)
 
