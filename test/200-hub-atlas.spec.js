@@ -131,15 +131,24 @@ test.describe('Atlas hub', () => {
           }
         }
       }
+      // No water column or glass sleeve: from the pool up to the south pole only the unbroken gold ring crosses.
+      const stub = []
+      for (let y = 0; y < G.y - G.r; y++) {
+        for (let i = 0; i < 9; i++) {
+          const x = G.x + (i % 3) - 1, z = G.z + Math.floor(i / 3) - 1
+          if (!['air', 'gold_block'].includes(key(x, y, z))) stub.push([x, y, z, key(x, y, z)])
+        }
+      }
       return {
-        G, shell, gold, room: key(G.x, G.y, G.z), column: key(G.x, 4, G.z),
+        G, shell, gold, stub, room: key(G.x, G.y, G.z), pole: key(G.x, G.y - G.r, G.z),
         under: key(G.x + 4, G.y - G.r - 2, G.z), front: key(G.x, G.y, G.z + G.r),
       }
     })
     expect(out.G.z, 'behind the back row of gates').toBeLessThan(-40)
     expect(out.shell, 'globe surface blocks').toBeGreaterThan(400)
     expect(out.room, 'solid inside, no hidden room').toBe('smooth_quartz')
-    expect(out.column, 'the water column').toBe('water')
+    expect(out.stub, 'nothing between the pool and the south pole').toEqual([])
+    expect(out.pole, 'the south pole is closed').not.toBe('air')
     expect(out.under, 'clear under the globe').toBe('air')
     expect(out.front).not.toBe('air')
     expect(out.gold, 'ring blocks').toBeGreaterThan(100)
@@ -156,13 +165,17 @@ test.describe('Atlas hub', () => {
       const basin = cells.filter(c => c.r <= F.r)
       const blocked = ring.filter(c => key(c.x, 0, c.z) !== 'air' || key(c.x, 1, c.z) !== 'air').map(c => [c.x, c.z])
       const pool = basin.filter(c => key(c.x, 0, c.z) === 'water').length
-      // Only the pedestal and jet stand above y 2, so the back gates' windows stay in view from spawn.
+      // Only the pedestal and cup stand above y 2, so the back gates' windows stay in view from spawn.
       const tall = basin.filter(c => c.r > 1.5 && key(c.x, 2, c.z) !== 'air').length
-      return { F, blocked, pool, tall, jet: key(F.x, F.jetTop, F.z), above: key(F.x, F.jetTop + 1, F.z) }
+      // No jet: the cup holds still water over its lantern and the air above it is clear.
+      const above = []
+      for (let y = F.cupTop + 1; y <= 16; y++) if (key(F.x, y, F.z) !== 'air') above.push([y, key(F.x, y, F.z)])
+      return { F, blocked, pool, tall, above, cup: key(F.x, F.cupTop, F.z), lamp: key(F.x, F.cupTop - 1, F.z) }
     })
     expect(out.pool, 'water in the outer basin').toBeGreaterThan(40)
-    expect(out.jet, 'the jet').toBe('water')
-    expect(out.above).toBe('air')
+    expect(out.cup, 'still water in the cup').toBe('water')
+    expect(out.lamp, 'a lantern under the cup').toBe('sea_lantern')
+    expect(out.above, 'clear above the cup').toEqual([])
     expect(out.tall, 'nothing but the centre above y 2').toBe(0)
     expect(out.blocked, 'the ring round the rim is walkable').toEqual([])
   })
