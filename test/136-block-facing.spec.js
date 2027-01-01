@@ -1,39 +1,16 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, useGamemode, doubleTapFly, look, HEADING, ID,
+  waitTicks, teleport, look, HEADING,
 } from './helpers/world.js'
+import { blockPad, keyAt } from './helpers/blockPad.js'
 import { shot } from './helpers/shots.js'
 
 // Oriented full cubes (docs/fidelity/CHECKLIST.md, Blocks).
 const PY = 200
 const CX = 90
 const CZ = 40
+const { pad } = blockPad({ x: CX, y: PY, z: CZ, radius: 6, clear: 5, lift: 4 })
 
-async function pad(page) {
-  await useGamemode(page, 'creative')
-  await doubleTapFly(page)
-  await teleport(page, CX + 0.5, PY + 4, CZ + 0.5)
-  await page.waitForFunction(([x, y, z]) => {
-    const w = window.noa.world
-    const CS = w._chunkSize
-    const c = w._storage.getChunkByIndexes(Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))
-    return !!c && !c.isDisposed
-  }, [CX, PY, CZ], { timeout: 20_000 })
-  await page.evaluate(([cx, cz, y, stone, air]) => {
-    for (let dx = -6; dx <= 6; dx++) {
-      for (let dz = -6; dz <= 6; dz++) {
-        window.noa.setBlock(stone, cx + dx, y, cz + dz)
-        for (let dy = 1; dy <= 5; dy++) window.noa.setBlock(air, cx + dx, y + dy, cz + dz)
-      }
-    }
-  }, [CX, CZ, PY, ID.stone, ID.air])
-  await waitTicks(page, 2)
-}
-
-const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await window.__src('blocks.js')
-  return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
-}, [x, y, z])
 /** Place `key`'s item the way a click does: through the orientation hook,
  *  with the clicked face's normal (noa: +x is west) when given. */
 const place = (page, key, x, y, z, normal = null) => page.evaluate(async ([k, a, b, c, n]) => {

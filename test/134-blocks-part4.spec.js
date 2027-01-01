@@ -1,7 +1,8 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, useGamemode, doubleTapFly, getBlock, ID, look, HEADING,
+  waitTicks, teleport, getBlock, ID, look, HEADING,
 } from './helpers/world.js'
+import { blockPad, keyAt, useBlock, shapeBoxes } from './helpers/blockPad.js'
 import { shot } from './helpers/shots.js'
 
 // Blocks part 4 (docs/fidelity/CHECKLIST.md): doors, trapdoor woods, lanterns, soul torches, levers, crops, saplings, sugar cane. Ids duplicated so a renumber fails loudly.
@@ -19,40 +20,9 @@ const FARMLAND = 4894
 const PY = 200
 const CX = 60
 const CZ = 40
-
-async function pad(page) {
-  await useGamemode(page, 'creative')
-  await doubleTapFly(page)
-  await teleport(page, CX + 0.5, PY + 4, CZ + 0.5)
-  await page.waitForFunction(([x, y, z]) => {
-    const w = window.noa.world
-    const CS = w._chunkSize
-    const c = w._storage.getChunkByIndexes(Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))
-    return !!c && !c.isDisposed
-  }, [CX, PY, CZ], { timeout: 20_000 })
-  await page.evaluate(([cx, cz, y, stone, air]) => {
-    for (let dx = -5; dx <= 5; dx++) {
-      for (let dz = -5; dz <= 5; dz++) {
-        window.noa.setBlock(stone, cx + dx, y, cz + dz)
-        for (let dy = 1; dy <= 4; dy++) window.noa.setBlock(air, cx + dx, y + dy, cz + dz)
-      }
-    }
-  }, [CX, CZ, PY, ID.stone, ID.air])
-  await waitTicks(page, 2)
-}
+const { pad, put } = blockPad({ x: CX, y: PY, z: CZ, radius: 5, clear: 4, lift: 4, untarget: true })
 
 // No crosshair target, so placement reads as a command: the top face, the player's facing.
-const put = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => { window.noa.targetedBlock = null; window.noa.setBlock(i, a, b, c) }, [id, x, y, z])
-const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await window.__src('blocks.js')
-  return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
-}, [x, y, z])
-const use = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { usePart3Block } = await window.__src('blocks.js')
-  return usePart3Block(window.noa, window.noa.getBlock(a, b, c), [a, b, c])
-}, [x, y, z])
-const boxes = (page, id) => page.evaluate((i) => window.game.shapes.shapeBoxesFor(i) ?? null, id)
 
 test('doors: two tall, facing from the player, open from either half, iron stays shut, double doors hinge right', async ({ page }) => {
   await pad(page)
@@ -62,14 +32,14 @@ test('doors: two tall, facing from the player, open from either half, iron stays
   expect(await keyAt(page, CX, y, CZ)).toBe('oak_door_south_left_lower')
   expect(await keyAt(page, CX, y + 1, CZ)).toBe('oak_door_south_left_upper')
   // Closed, facing south: the 3 px slab on the north edge, and it collides.
-  expect(await boxes(page, await getBlock(page, CX, y, CZ))).toEqual([[0, 0, 0, 1, 1, 3 / 16]])
+  expect(await shapeBoxes(page, await getBlock(page, CX, y, CZ))).toEqual([[0, 0, 0, 1, 1, 3 / 16]])
 
   // Open from the top half: both halves swing; left hinge lies along the east (-x) side.
-  expect(await use(page, CX, y + 1, CZ)).toBe(true)
+  expect(await useBlock(page, CX, y + 1, CZ)).toBe(true)
   expect(await keyAt(page, CX, y, CZ)).toBe('oak_door_south_left_open_lower')
   expect(await keyAt(page, CX, y + 1, CZ)).toBe('oak_door_south_left_open_upper')
-  expect(await boxes(page, await getBlock(page, CX, y, CZ))).toEqual([[0, 0, 0, 3 / 16, 1, 1]])
-  expect(await use(page, CX, y, CZ)).toBe(true)
+  expect(await shapeBoxes(page, await getBlock(page, CX, y, CZ))).toEqual([[0, 0, 0, 3 / 16, 1, 1]])
+  expect(await useBlock(page, CX, y, CZ)).toBe(true)
   expect(await keyAt(page, CX, y + 1, CZ)).toBe('oak_door_south_left_upper')
 
   // Second door to the west of it (+x): its left-hand neighbour (east) is a
@@ -85,7 +55,7 @@ test('doors: two tall, facing from the player, open from either half, iron stays
 
   await put(page, IRON_DOOR, CX + 3, y, CZ)
   expect(await keyAt(page, CX + 3, y + 1, CZ)).toBe('iron_door_south_left_upper')
-  expect(await use(page, CX + 3, y, CZ)).toBe(false)
+  expect(await useBlock(page, CX + 3, y, CZ)).toBe(false)
 
   const item = await page.evaluate(async () => {
     const items = await window.__src('items.js')
@@ -100,7 +70,7 @@ test('new trapdoor woods, lanterns, soul torches and levers place their states',
   const y = PY + 1
   await put(page, MANGROVE_TRAPDOOR, CX, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toMatch(/^mangrove_trapdoor/)
-  expect(await use(page, CX, y, CZ)).toBe(true)
+  expect(await useBlock(page, CX, y, CZ)).toBe(true)
   expect(await keyAt(page, CX, y, CZ)).toMatch(/_open$/)
 
   await put(page, LANTERN, CX + 1, y, CZ)
@@ -114,7 +84,7 @@ test('new trapdoor woods, lanterns, soul torches and levers place their states',
     return noa.getBlock(x, yy, z)
   }, [LANTERN + 2, CX + 2, y + 1, CZ])
   expect(hung).toBe(LANTERN + 3)
-  expect(await boxes(page, LANTERN)).toEqual([
+  expect(await shapeBoxes(page, LANTERN)).toEqual([
     [5 / 16, 0, 5 / 16, 11 / 16, 7 / 16, 11 / 16], [6 / 16, 7 / 16, 6 / 16, 10 / 16, 9 / 16, 10 / 16]])
   const light = await page.evaluate(() => [window.blockLight.EMISSION.lantern, window.blockLight.EMISSION.soul_lantern,
     window.blockLight.EMISSION.soul_torch])
@@ -127,9 +97,9 @@ test('new trapdoor woods, lanterns, soul torches and levers place their states',
   await look(page, { heading: HEADING.northMinusZ, pitch: 0 })
   await put(page, LEVER, CX - 1, y, CZ)
   expect(await keyAt(page, CX - 1, y, CZ)).toBe('lever')
-  expect(await use(page, CX - 1, y, CZ)).toBe(true)
+  expect(await useBlock(page, CX - 1, y, CZ)).toBe(true)
   expect(await keyAt(page, CX - 1, y, CZ)).toBe('lever_floor_north_on')
-  expect(await use(page, CX - 1, y, CZ)).toBe(true)
+  expect(await useBlock(page, CX - 1, y, CZ)).toBe(true)
   expect(await keyAt(page, CX - 1, y, CZ)).toBe('lever')
   // A wall lever hangs on its wall and drops with it.
   await put(page, ID.stone, CX - 3, y, CZ + 1)
@@ -179,7 +149,7 @@ test('part 4 blocks render', async ({ page }) => {
   await look(page, { heading: HEADING.southPlusZ, pitch: 0 })
   await put(page, OAK_DOOR, CX - 4, y, CZ - 1)
   await put(page, OAK_DOOR + 5 * 32, CX - 3, y, CZ - 1) // dark oak
-  await use(page, CX - 3, y, CZ - 1)
+  await useBlock(page, CX - 3, y, CZ - 1)
   await put(page, IRON_DOOR, CX - 2, y, CZ - 1)
   await put(page, LANTERN, CX - 1, y, CZ - 1)
   await put(page, LANTERN + 2, CX - 1, y + 1, CZ - 2)

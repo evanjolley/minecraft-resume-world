@@ -5630,9 +5630,6 @@
     }
   },
   "test/130-connected-blocks.spec.js": {
-    "max-params": {
-      "count": 1
-    },
     "unicorn/no-computed-property-existence-check": {
       "count": 1
     }
@@ -5925,9 +5922,6 @@
     }
   },
   "test/133-blocks-part3.spec.js": {
-    "max-params": {
-      "count": 1
-    },
     "playwright/expect-expect": {
       "count": 1
     },
@@ -5991,16 +5985,10 @@
     }
   },
   "test/134-blocks-part4.spec.js": {
-    "max-params": {
-      "count": 1
-    },
     "playwright/expect-expect": {
       "count": 1
     },
     "sonarjs/assertions-in-tests": {
-      "count": 1
-    },
-    "unicorn/no-unnecessary-parameters": {
       "count": 1
     }
   },
@@ -6011,13 +5999,13 @@
   },
   "test/135-blocks-part5.spec.js": {
     "max-params": {
-      "count": 2
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
     },
     "unicorn/no-unnecessary-parameters": {
-      "count": 3
+      "count": 2
     }
   },
   "test/135-mind-tour-lock.spec.js": {
@@ -6142,7 +6130,7 @@
   },
   "test/137-blocks-part6.spec.js": {
     "max-params": {
-      "count": 4
+      "count": 3
     },
     "playwright/no-conditional-expect": {
       "count": 1
@@ -8233,16 +8221,10 @@
     }
   },
   "test/33-death-cursor.spec.js": {
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "playwright/no-wait-for-timeout": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
       "count": 1
     }
   },
@@ -8304,19 +8286,10 @@
     }
   },
   "test/37-menu-cursor.spec.js": {
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "playwright/no-wait-for-timeout": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
-    "unicorn/no-unnecessary-parameters": {
       "count": 1
     }
   },
@@ -8418,15 +8391,6 @@
     "@typescript-eslint/no-empty-function": {
       "count": 1
     },
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener-options": {
-      "count": 1
-    },
     "unicorn/prefer-await": {
       "count": 1
     }
@@ -8523,9 +8487,6 @@
     }
   },
   "test/59-chat-lock-handoff.spec.js": {
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -8537,12 +8498,6 @@
     },
     "sonarjs/no-fixed-wait-in-tests": {
       "count": 2
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener-options": {
-      "count": 1
     },
     "unicorn/prefer-await": {
       "count": 2
@@ -9119,19 +9074,10 @@
     "@typescript-eslint/no-unsafe-never": {
       "count": 1
     },
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "unicorn/no-await-expression-member": {
       "count": 7
     },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
     "unicorn/no-unnecessary-parameters": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener-options": {
       "count": 1
     },
     "unicorn/prefer-await": {

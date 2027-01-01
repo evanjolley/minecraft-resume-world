@@ -1,7 +1,8 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, useGamemode, doubleTapFly, ID, look, HEADING,
+  waitTicks, teleport, ID, look, HEADING,
 } from './helpers/world.js'
+import { blockPad, keyAt } from './helpers/blockPad.js'
 import { shot } from './helpers/shots.js'
 
 // Blocks part 6 (docs/fidelity/CHECKLIST.md): signs in every wood, hanging signs, banners, beds, chests, rails. Ids duplicated so a renumber fails loudly.
@@ -18,34 +19,8 @@ const POWERED_RAIL = 5939
 const PY = 200
 const CX = 90
 const CZ = 40
+const { pad, put } = blockPad({ x: CX, y: PY, z: CZ, radius: 7, clear: 5, lift: 4, untarget: true })
 
-async function pad(page) {
-  await useGamemode(page, 'creative')
-  await doubleTapFly(page)
-  await teleport(page, CX + 0.5, PY + 4, CZ + 0.5)
-  await page.waitForFunction(([x, y, z]) => {
-    const w = window.noa.world
-    const CS = w._chunkSize
-    const c = w._storage.getChunkByIndexes(Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))
-    return !!c && !c.isDisposed
-  }, [CX, PY, CZ], { timeout: 20_000 })
-  await page.evaluate(([cx, cz, y, stone, air]) => {
-    for (let dx = -7; dx <= 7; dx++) {
-      for (let dz = -7; dz <= 7; dz++) {
-        window.noa.setBlock(stone, cx + dx, y, cz + dz)
-        for (let dy = 1; dy <= 5; dy++) window.noa.setBlock(air, cx + dx, y + dy, cz + dz)
-      }
-    }
-  }, [CX, CZ, PY, ID.stone, ID.air])
-  await waitTicks(page, 2)
-}
-
-const put = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => { window.noa.targetedBlock = null; window.noa.setBlock(i, a, b, c) }, [id, x, y, z])
-const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await window.__src('blocks.js')
-  return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
-}, [x, y, z])
 const variant = (page, base, facing, normal = null, heading = 0) => page.evaluate(async ([b, f, n, h]) => {
   const { placementVariant, BLOCK_BY_ID } = await window.__src('blocks.js')
   return BLOCK_BY_ID.get(placementVariant(b, f, n, h)).key
