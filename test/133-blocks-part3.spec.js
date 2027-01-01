@@ -2,6 +2,7 @@ import { test, expect } from './fixtures.js'
 import {
   waitTicks, teleport, useGamemode, doubleTapFly, getBlock, ID, look, HEADING,
 } from './helpers/world.js'
+import { blockPad, shapeBoxes } from './helpers/blockPad.js'
 import { shot } from './helpers/shots.js'
 
 // Blocks part 3 (docs/fidelity/CHECKLIST.md): ladders, snow, plates, buttons, gates, trapdoors, rails. Ids duplicated so a renumber fails loudly.
@@ -16,31 +17,8 @@ const RAIL = 4350
 const PY = 200
 const CX = 60
 const CZ = 40
+const { pad, put } = blockPad({ x: CX, y: PY, z: CZ, radius: 4, clear: 3, lift: 3 })
 
-async function pad(page) {
-  await useGamemode(page, 'creative')
-  await doubleTapFly(page)
-  await teleport(page, CX + 0.5, PY + 3, CZ + 0.5)
-  await page.waitForFunction(([x, y, z]) => {
-    const w = window.noa.world
-    const CS = w._chunkSize
-    const c = w._storage.getChunkByIndexes(Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))
-    return !!c && !c.isDisposed
-  }, [CX, PY, CZ], { timeout: 20_000 })
-  await page.evaluate(([cx, cz, y, stone, air]) => {
-    for (let dx = -4; dx <= 4; dx++) {
-      for (let dz = -4; dz <= 4; dz++) {
-        window.noa.setBlock(stone, cx + dx, y, cz + dz)
-        for (let dy = 1; dy <= 3; dy++) window.noa.setBlock(air, cx + dx, y + dy, cz + dz)
-      }
-    }
-  }, [CX, CZ, PY, ID.stone, ID.air])
-  await waitTicks(page, 2)
-}
-
-const put = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
-const boxes = (page, id) => page.evaluate((i) => window.game.shapes.shapeBoxesFor(i) ?? null, id)
 const feetY = (page) => page.evaluate(() => window.noa.ents.getPositionData(window.noa.playerEntity).position[1])
 
 test('ladder: the Ladder item places, hangs on its wall, is climbable and 3 px deep', async ({ page }) => {
@@ -64,7 +42,7 @@ test('ladder: the Ladder item places, hangs on its wall, is climbable and 3 px d
   await put(page, ID.stone, CX, y, CZ + 1)
   await put(page, LADDER, CX, y, CZ)
   expect(await getBlock(page, CX, y, CZ)).toBe(LADDER)
-  const b = await boxes(page, LADDER)
+  const b = await shapeBoxes(page, LADDER)
   expect(b).toEqual([[0, 0, 13 / 16, 1, 1, 1]])
   await put(page, ID.air, CX, y, CZ + 1)
   expect(await getBlock(page, CX, y, CZ)).toBe(ID.air)
@@ -75,9 +53,9 @@ test('ladder: the Ladder item places, hangs on its wall, is climbable and 3 px d
 test('snow layers: 2 px per layer, collision one layer lower, and snow on snow stacks', async ({ page }) => {
   await pad(page)
   const y = PY + 1
-  expect(await boxes(page, SNOW)).toEqual([])
-  expect(await boxes(page, SNOW + 3)).toEqual([[0, 0, 0, 1, 6 / 16, 1]])
-  expect(await boxes(page, SNOW + 7)).toEqual([[0, 0, 0, 1, 14 / 16, 1]])
+  expect(await shapeBoxes(page, SNOW)).toEqual([])
+  expect(await shapeBoxes(page, SNOW + 3)).toEqual([[0, 0, 0, 1, 6 / 16, 1]])
+  expect(await shapeBoxes(page, SNOW + 7)).toEqual([[0, 0, 0, 1, 14 / 16, 1]])
   await put(page, SNOW, CX, y, CZ)
   // A click on the top face of that layer, holding snow: the layer grows.
   const after = await page.evaluate(([id, x, yy, z]) => {
@@ -97,7 +75,7 @@ test('plates, buttons and rails need their support and do not collide', async ({
   await put(page, RAIL, CX + 2, y, CZ)
   for (const [id, x] of [[OAK_PLATE, CX], [OAK_BUTTON + 4, CX + 1], [RAIL, CX + 2]]) {
     expect(await getBlock(page, x, y, CZ)).toBe(id)
-    expect(await boxes(page, id)).toBeNull()
+    expect(await shapeBoxes(page, id)).toBeNull()
   }
   // A wall button (facing north) hangs on the block to its south.
   await put(page, ID.stone, CX + 3, y, CZ + 1)
@@ -114,8 +92,8 @@ test('fence gates and trapdoors open on right-click; a closed gate cannot be jum
   const y = PY + 1
   const GATE_SOUTH_CLOSED = OAK_GATE + 2
   await put(page, GATE_SOUTH_CLOSED, CX, y, CZ)
-  expect((await boxes(page, GATE_SOUTH_CLOSED))[0][4]).toBe(1.5)
-  expect(await boxes(page, GATE_SOUTH_CLOSED + 1)).toEqual([])
+  expect((await shapeBoxes(page, GATE_SOUTH_CLOSED))[0][4]).toBe(1.5)
+  expect(await shapeBoxes(page, GATE_SOUTH_CLOSED + 1)).toEqual([])
   const use = (x, yy, z) => page.evaluate(async ([a, b, c]) => {
     const { usePart3Block } = await window.__src('blocks.js')
     return usePart3Block(window.noa, window.noa.getBlock(a, b, c), [a, b, c])
@@ -135,10 +113,10 @@ test('fence gates and trapdoors open on right-click; a closed gate cannot be jum
 
   // Trapdoor: north, bottom, closed -> open is a 3 px slab against the south side.
   await put(page, OAK_TRAPDOOR, CX + 2, y, CZ)
-  expect(await boxes(page, OAK_TRAPDOOR)).toEqual([[0, 0, 0, 1, 3 / 16, 1]])
+  expect(await shapeBoxes(page, OAK_TRAPDOOR)).toEqual([[0, 0, 0, 1, 3 / 16, 1]])
   expect(await use(CX + 2, y, CZ)).toBe(true)
   expect(await getBlock(page, CX + 2, y, CZ)).toBe(OAK_TRAPDOOR + 1)
-  expect(await boxes(page, OAK_TRAPDOOR + 1)).toEqual([[0, 0, 13 / 16, 1, 1, 1]])
+  expect(await shapeBoxes(page, OAK_TRAPDOOR + 1)).toEqual([[0, 0, 13 / 16, 1, 1, 1]])
   // Iron does not open by hand.
   const IRON_TRAPDOOR = OAK_TRAPDOOR + 8 * 16
   await put(page, IRON_TRAPDOOR, CX + 3, y, CZ)

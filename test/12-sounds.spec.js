@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, aim, getBlock, setBlock, teleport, settleOnGround, waitTicks,
-  useGamemode, DROP_X, DROP_Z, standOnBedrock,
+  useGamemode, DROP_X, DROP_Z, standOnBedrock, waitForDeath,
 } from './helpers/world.js'
 import { armAudio } from './helpers/audio.js'
 
@@ -24,9 +24,6 @@ const damage = (page, amount, cause = 'generic') =>
   page.evaluate(([a, c]) => window.game.survival.damage(a, c), [amount, cause])
 
 const lastPlayed = (page) => page.evaluate(() => window.game.sounds.lastPlayed)
-
-const waitForDeath = (page) =>
-  page.waitForFunction(() => window.game.survival.dead, null, { timeout: 15_000, polling: 20 })
 
 test.describe('sounds', () => {
   let audio

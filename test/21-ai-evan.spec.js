@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { aim, teleport, waitTicks, settleOnGround, reloadWorld, SURFACE_Y } from './helpers/world.js'
+import { aim, teleport, waitTicks, settleOnGround, reloadWorld, SURFACE_Y, chatLineCount } from './helpers/world.js'
 import { HUB } from '../src/poi.js'
 import { shot } from './helpers/shots.js'
 
@@ -10,7 +10,7 @@ const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
 /** Chat through the real UI path (T, type, Enter). */
 async function chatSay(page, text) {
-  const before = await lineCount(page)
+  const before = await chatLineCount(page)
   await page.keyboard.press('KeyT')
   await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
   await page.keyboard.type(text)
@@ -21,9 +21,6 @@ async function chatSay(page, text) {
     (n) => document.querySelectorAll('#chat-lines .chat-line').length > n + 1,
     before, { timeout: 15000 })
 }
-
-const lineCount = (page) => page.evaluate(
-  () => document.querySelectorAll('#chat-lines .chat-line').length)
 
 const chatLines = (page) => page.evaluate(() =>
   [...document.querySelectorAll('#chat-lines .chat-line')].map((el) => el.textContent))
@@ -340,7 +337,7 @@ test('he waits a beat before answering, the way a real backend will',
     await settleOnGround(page)
     await waitTicks(page, 3)
 
-    const before = await lineCount(page)
+    const before = await chatLineCount(page)
     await page.keyboard.press('KeyT')
     await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
     await page.keyboard.type('my name is Sam')
@@ -353,7 +350,7 @@ test('he waits a beat before answering, the way a real backend will',
     const sent = Date.now()
 
     await page.waitForTimeout(300)
-    expect(await lineCount(page)).toBe(before + 1)
+    expect(await chatLineCount(page)).toBe(before + 1)
 
     await page.waitForFunction(
       (n) => document.querySelectorAll('#chat-lines .chat-line').length > n + 1,

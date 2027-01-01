@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { DatabaseSync } from 'node:sqlite'
 
-import { MemoryStore, nodeSql, LIMITS, redact, pendingToolUses } from '../worker/agent/memory.js'
+import { LIMITS, redact, pendingToolUses } from '../worker/agent/memory.js'
 import { consolidatePending, parseConsolidation } from '../worker/agent/consolidate.js'
 import { searchKnowledge, chapterNotes, tokens } from '../worker/agent/knowledge.js'
 import { handleEvan, STATIC_SYSTEM } from '../worker/agent/route.js'
@@ -10,17 +9,17 @@ import { chatBody, callChat, summariserFor } from '../worker/agent/upstream.js'
 import { mockUpstream, mockSummariser } from '../worker/agent/mock.js'
 import { createGate } from '../worker/allowlist.js'
 import { runTurn } from '../worker/agent/turn.js'
+import { memoryStore } from './helpers/do-harness.js'
 
 // AI Evan memory: per-visitor store, turn loop and knowledge retrieval, run over node:sqlite with no browser, key or Durable Object.
 
 const VID = 'visitor_abcdefghijklmnopqrstu'
 const T0 = Date.UTC(2026, 9, 25, 12)
 
-const store = () => new MemoryStore(nodeSql(new DatabaseSync(':memory:')))
 const FAKE_GATE = createGate({ WITHHELD_TERMS: ['Blorp'], COMP_PATTERNS: [String.raw`\bsalar\w*`], GATE_LINE: 'Not here.' })
 
 /** A small driver: posts like the browser does, advancing a fake clock. */
-function visitor({ memory = store(), upstream = mockUpstream, chunks = [], vid = VID } = {}) {
+function visitor({ memory = memoryStore(), upstream = mockUpstream, chunks = [], vid = VID } = {}) {
   let now = T0
   const post = async (body) => {
     now += 5000
@@ -45,11 +44,11 @@ const toolUse = (reply) => reply.content.find((b) => b.type === 'tool_use')
 const result = (id, data, is_error = false) => ({ type: 'tool_result', tool_use_id: id, content: JSON.stringify(data), is_error })
 
 test('a first-time visitor renders as someone he has not met', () => {
-  expect(store().render(T0)).toMatch(/not met this visitor before/)
+  expect(memoryStore().render(T0)).toMatch(/not met this visitor before/)
 })
 
 test('facts are deduplicated, clipped, redacted and capped', () => {
-  const m = store()
+  const m = memoryStore()
   m.remember({ text: 'Hires designers. Email me at sam@example.com or +1 415 555 0100', now: T0 })
   m.remember({ text: 'hires designers. email me at [email] or [phone]', now: T0 })
   m.remember({ text: 'x'.repeat(500), now: T0 })
@@ -392,7 +391,7 @@ test('turn N+1 starts with turn N request plus its reply, byte for byte', async 
     return new Response(JSON.stringify({ ...r, usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 })
   }
   const chunks = [{ id: 'videos', label: 'Videos', source: 'Evan', text: 'Videos. He built video tools for creators.' }]
-  const memory = store()
+  const memory = memoryStore()
   const env = { ANTHROPIC_API_KEY: 'k' }
   const base = { memory, clientTools: ['take_to_place'], upstream: (a) => callChat({ env, ...a }), staticSystem: STATIC_SYSTEM, chunks, gate: FAKE_GATE, env }
   try {

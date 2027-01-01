@@ -1,7 +1,8 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, useGamemode, doubleTapFly, getBlock, ID, look, HEADING,
+  teleport, getBlock, ID, look, HEADING,
 } from './helpers/world.js'
+import { blockPad, keyAt, useBlock, shapeBoxes } from './helpers/blockPad.js'
 
 // Blocks part 5 (docs/fidelity/CHECKLIST.md): farmland, crop and cane survival, door hinges, buttons and plates, gates, rails, glazed terracotta, cube face audit. Ids duplicated so a renumber fails.
 const FARMLAND = 4894
@@ -20,43 +21,12 @@ const WATER = 636
 const PY = 200
 const CX = 60
 const CZ = 40
+const { pad, put } = blockPad({ x: CX, y: PY, z: CZ, radius: 6, clear: 4, lift: 4, untarget: true })
 
-async function pad(page) {
-  await useGamemode(page, 'creative')
-  await doubleTapFly(page)
-  await teleport(page, CX + 0.5, PY + 4, CZ + 0.5)
-  await page.waitForFunction(([x, y, z]) => {
-    const w = window.noa.world
-    const CS = w._chunkSize
-    const c = w._storage.getChunkByIndexes(Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))
-    return !!c && !c.isDisposed
-  }, [CX, PY, CZ], { timeout: 20_000 })
-  await page.evaluate(([cx, cz, y, stone, air]) => {
-    for (let dx = -6; dx <= 6; dx++) {
-      for (let dz = -6; dz <= 6; dz++) {
-        window.noa.setBlock(stone, cx + dx, y, cz + dz)
-        for (let dy = 1; dy <= 4; dy++) window.noa.setBlock(air, cx + dx, y + dy, cz + dz)
-      }
-    }
-  }, [CX, CZ, PY, ID.stone, ID.air])
-  await waitTicks(page, 2)
-}
-
-const put = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => { window.noa.targetedBlock = null; window.noa.setBlock(i, a, b, c) }, [id, x, y, z])
-const keyAt = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { BLOCK_BY_ID } = await window.__src('blocks.js')
-  return BLOCK_BY_ID.get(window.noa.getBlock(a, b, c))?.key ?? 'air'
-}, [x, y, z])
-const use = (page, x, y, z) => page.evaluate(async ([a, b, c]) => {
-  const { usePart3Block } = await window.__src('blocks.js')
-  return usePart3Block(window.noa, window.noa.getBlock(a, b, c), [a, b, c])
-}, [x, y, z])
 const hoe = (page, x, y, z, held = 'wooden_hoe') => page.evaluate(async ([a, b, c, h]) => {
   const { useHoe } = await window.__src('blocks.js')
   return useHoe(window.noa, window.noa.getBlock(a, b, c), [a, b, c], h, [0, 1, 0])
 }, [x, y, z, held])
-const boxes = (page, id) => page.evaluate((i) => window.game.shapes.shapeBoxesFor(i) ?? null, id)
 const model = (page, id) => page.evaluate(async (i) => {
   const { BLOCK_BY_ID } = await window.__src('blocks.js')
   const { SHAPE_BOXES } = await window.__src('blockMeshes.js')
@@ -71,7 +41,7 @@ test('a hoe tills grass and dirt into farmland; crops need farmland; cane needs 
   expect(await hoe(page, CX, PY, CZ)).toBe(true)
   expect(await keyAt(page, CX, PY, CZ)).toBe('farmland')
   // farmland.json: 15 px tall, and the player stands on it at that height.
-  expect(await boxes(page, FARMLAND)).toEqual([[0, 0, 0, 1, 15 / 16, 1]])
+  expect(await shapeBoxes(page, FARMLAND)).toEqual([[0, 0, 0, 1, 15 / 16, 1]])
   await put(page, ID.dirt, CX + 1, PY, CZ)
   await put(page, ID.stone, CX + 1, y, CZ)
   expect(await hoe(page, CX + 1, PY, CZ)).toBe(false)
@@ -129,8 +99,8 @@ test('buttons spring back after 30 (wood) / 20 (stone) ticks; plates press under
   await put(page, OAK_BUTTON, CX, y, CZ)
   await put(page, STONE_BUTTON, CX + 1, y, CZ)
   expect(await keyAt(page, CX, y, CZ)).toBe('oak_button')
-  expect(await use(page, CX, y, CZ)).toBe(true)
-  expect(await use(page, CX + 1, y, CZ)).toBe(true)
+  expect(await useBlock(page, CX, y, CZ)).toBe(true)
+  expect(await useBlock(page, CX + 1, y, CZ)).toBe(true)
   expect(await keyAt(page, CX, y, CZ)).toBe('oak_button_floor_south_pressed')
   expect(await model(page, await getBlock(page, CX, y, CZ))).toEqual([[5 / 16, 0, 6 / 16, 11 / 16, 1 / 16, 10 / 16]])
   const t0 = Date.now()
@@ -168,7 +138,7 @@ test('fences join a gate square to them; a gate between walls drops 3 px (in_wal
   await put(page, OAK_GATE + 2, CX - 3, y, CZ)
   await put(page, COBBLE_WALL, CX - 2, y, CZ)
   expect(await keyAt(page, CX - 3, y, CZ)).toBe('oak_fence_gate_south_closed_in_wall')
-  expect(await use(page, CX - 3, y, CZ)).toBe(true)
+  expect(await useBlock(page, CX - 3, y, CZ)).toBe(true)
   expect(await keyAt(page, CX - 3, y, CZ)).toBe('oak_fence_gate_south_open_in_wall')
   const lowered = await model(page, await getBlock(page, CX - 3, y, CZ))
   expect(Math.max(...lowered.map(b => b[4]))).toBeCloseTo(13 / 16, 5)

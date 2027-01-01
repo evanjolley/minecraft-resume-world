@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  HEADING, ID, PAD_X0, PAD_Y, PAD_Z, look, settleOnGround, usePad, waitTicks,
+  HEADING, ID, PAD_X0, PAD_Y, PAD_Z, look, settleOnGround, usePad, waitTicks, tapKey,
 } from './helpers/world.js'
 
 // Water jump. Vanilla LivingEntity.aiStep (1.21.8) chooses: jumpFromGround iff onGround and fluidHeight <= 0.4, else jumpInLiquid (+0.04 b/tick^2).
@@ -87,9 +87,7 @@ test.describe('jumping in water', () => {
           () => window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0)).toBe(true)
 
         await armPeak(page)
-        await page.keyboard.down('Space')
-        await page.waitForTimeout(600)
-        await page.keyboard.up('Space')
+        await tapKey(page, 'Space', 600)
         const { rise, ticks } = await readPeak(page)
 
         expect(ticks, 'the peak sampler never ran').toBeGreaterThan(10)

@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test'
-import { DatabaseSync } from 'node:sqlite'
-import { MemoryStore, nodeSql } from '../worker/agent/memory.js'
 import { runTurn, unusable } from '../worker/agent/turn.js'
 import { filterText, createVoiceFilter } from '../worker/agent/declaude.js'
 import { FALLBACK_LINES, pickFallback, isFallbackLine } from '../worker/agent/fallbacks.js'
 import { mirrorNote, VOICE_REMINDER, DRIFT_FROM, DRIFT_EVERY } from '../worker/agent/mirror.js'
 import { createGate } from '../worker/allowlist.js'
+import { memoryStore } from './helpers/do-harness.js'
 
 /*
  * The human-voice work (docs/ai-evan/research-human-voice.md): fallbacks that
@@ -13,7 +12,6 @@ import { createGate } from '../worker/allowlist.js'
  * output filter's new tell repairs, and the mirroring and drift note. No key,
  * no corpus: every model is a stub.
  */
-const store = () => new MemoryStore(nodeSql(new DatabaseSync(':memory:')))
 const gate = createGate({ WITHHELD_TERMS: ['Zorblax'], COMP_PATTERNS: [], GATE_LINE: 'Not something I get into here.' })
 const chunks = [{ id: 'education', label: 'Education', source: 'Evan', text: 'Education. Studied things at a university.' }]
 const textOf = (reply) => (reply.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join(' ')
@@ -48,7 +46,7 @@ test('unusable() names a refusal and an empty reply, and lets a tool-only reply 
 })
 
 test('a fast-model refusal is retried once on the strong model, and streamed text is taken back', async () => {
-  const mem = store()
+  const mem = memoryStore()
   const models = []
   const upstream = async (a) => {
     models.push(a.model)
@@ -68,7 +66,7 @@ test('a fast-model refusal is retried once on the strong model, and streamed tex
 })
 
 test('a refusal on both models becomes a fallback line, stored, and the next one differs', async () => {
-  const mem = store()
+  const mem = memoryStore()
   const upstream = async () => ({ content: [], stop_reason: 'refusal', usage: {} })
   const lines = []
   for (let i = 0; i < 4; i++) {
@@ -80,7 +78,7 @@ test('a refusal on both models becomes a fallback line, stored, and the next one
 })
 
 test('API errors commit nothing but still never repeat a line in a visit', async () => {
-  const mem = store()
+  const mem = memoryStore()
   const upstream = async () => ({ error: 'x', status: 502, kind: 'error' })
   const lines = []
   for (let i = 0; i < FALLBACK_LINES.error.length; i++) {
@@ -125,7 +123,7 @@ test('the voice reminder rides in every few turns of a long chat', () => {
 })
 
 test('the turn note is stored with the reply, so the history stays append-only', async () => {
-  const mem = store()
+  const mem = memoryStore()
   const seen = []
   const upstream = async (a) => { seen.push(a.messages); return { content: [{ type: 'text', text: 'Yeah.' }], stop_reason: 'end_turn', usage: {} } }
   await runTurn({ ...base(mem, upstream), delta: { role: 'user', content: 'lol nice' }, now: 1_000_000 })

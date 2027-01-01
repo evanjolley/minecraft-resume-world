@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
+import { teleport, settleOnGround, SURFACE_Y, chatSay } from './helpers/world.js'
 import { createEvanMind } from '../src/evanMind/index.js'
 import { HUB } from '../src/poi.js'
 
@@ -76,14 +76,6 @@ test('hold: holds stack, and during() releases on a throw', async () => {
 
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
-async function chat(page, text) {
-  await page.keyboard.press('KeyT')
-  await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
-  await page.keyboard.type(text)
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => !window.game.chat.isOpen, null, { timeout: 5000 })
-}
-
 test('with the mind on, a tour holds it for the whole trip and walk, then hands back', async ({ page }) => {
   test.setTimeout(150_000)
   try {
@@ -98,7 +90,7 @@ test('with the mind on, a tour holds it for the whole trip and walk, then hands 
     await settleOnGround(page)
     await page.waitForFunction(() => window.game.aiEvan.session
       && [...document.querySelectorAll('#chat-lines .chat-line')].at(-1)?.textContent.includes('What should I call you'), null, { timeout: 15_000 })
-    await chat(page, 'my name is Tess')
+    await chatSay(page, 'my name is Tess')
     await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
     await page.waitForTimeout(1000)
 
@@ -126,7 +118,7 @@ test('with the mind on, a tour holds it for the whole trip and walk, then hands 
     const arrivals = () => [...document.querySelectorAll('#chat-lines .chat-line')]
       .filter((el) => /Here we are/.test(el.textContent)).length
     const before = await page.evaluate(arrivals)
-    await chat(page, 'give me a tour')
+    await chatSay(page, 'give me a tour')
     await page.waitForFunction((n) => [...document.querySelectorAll('#chat-lines .chat-line')]
       .filter((el) => /Here we are/.test(el.textContent)).length > n, before, { timeout: 90_000 })
 

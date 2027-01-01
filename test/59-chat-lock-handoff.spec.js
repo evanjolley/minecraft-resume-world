@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.js'
+import { installFakePointerLock } from './helpers/pointerLock.js'
 
 // Screens handing the cursor to each other. Closing one screen must not let menu.js's requestLockPersistently loop (re-asks every 150 ms for ~2.1 s) steal the lock from the next. Headless engines never grant pointer lock (docs/browsers.md 5), so the lock and the ~1.25 s post-Escape cooldown are faked; everything else is shipped code. The discriminating assertion is __fakePL.locked staying false.
 const ESC_COOLDOWN_MS = 1250
@@ -6,58 +7,7 @@ const ESC_COOLDOWN_MS = 1250
 // Past the cooldown plus two retries: the window where a leaked loop would win.
 const PAST_COOLDOWN_MS = ESC_COOLDOWN_MS + 450
 
-// deliverEscape models Firefox from a source comment only; see the third test.
-const installFakePointerLock = (page, { deliverEscape = false } = {}) =>
-  page.evaluate(([cooldown, deliverEscape]) => {
-  const el = window.noa.container.element
-  let held = null
-  let lastEscape = -Infinity
-
-  window.__fakePL = {
-    get locked() { return held === el },
-    asks: 0,
-    restore: null,
-  }
-
-  const change = () => document.dispatchEvent(new Event('pointerlockchange'))
-
-  const realExit = document.exitPointerLock
-  Object.defineProperty(document, 'pointerLockElement', {
-    configurable: true,
-    get: () => held,
-  })
-  el.requestPointerLock = () => {
-    window.__fakePL.asks++
-    if (performance.now() - lastEscape < cooldown) return
-    setTimeout(() => { held = el; change() }, 20)
-  }
-  document.exitPointerLock = () => { held = null; change() }
-
-  // Window capture phase, so it runs before every document listener.
-  const onEsc = (e) => {
-    if (e.code !== 'Escape') return
-    lastEscape = performance.now()
-    if (held !== el) return
-    held = null
-    if (!deliverEscape) {
-      change()
-      e.stopImmediatePropagation()
-      e.preventDefault()
-      return
-    }
-    // Firefox delivers the key: page handlers run first, then the lock change as its own task.
-    setTimeout(change, 0)
-  }
-  window.addEventListener('keydown', onEsc, true)
-
-  window.__fakePL.restore = () => {
-    window.removeEventListener('keydown', onEsc, true)
-    delete document.pointerLockElement
-    delete el.requestPointerLock
-    document.exitPointerLock = realExit
-    delete window.__fakePL
-  }
-}, [ESC_COOLDOWN_MS, deliverEscape])
+// escapeKey 'deliver' models Firefox from a source comment only; see the third test.
 
 const asks = (page) => page.evaluate(() => window.__fakePL.asks)
 
@@ -71,7 +21,7 @@ const lockGetsTaken = (page, ms) =>
 test.describe('one screen closing, the next one opening', () => {
   test('chat opened inside the inventory\'s re-lock window keeps the cursor',
     async ({ page }) => {
-      await installFakePointerLock(page)
+      await installFakePointerLock(page, { cooldownMs: ESC_COOLDOWN_MS, escapeKey: 'swallow' })
       try {
         await page.evaluate(() => window.noa.container.setPointerLock(true))
         await page.waitForFunction(() => window.__fakePL.locked, null, { timeout: 5000 })
@@ -120,7 +70,7 @@ test.describe('one screen closing, the next one opening', () => {
   // The guard must ask inputLock, not a list of known screens: a screen locked with an unknown reason keeps the pause menu shut, and unlocking it lets the same release open the menu.
   test('a screen inputLock has never heard of still keeps the pause menu shut',
     async ({ page }) => {
-      await installFakePointerLock(page)
+      await installFakePointerLock(page, { cooldownMs: ESC_COOLDOWN_MS, escapeKey: 'swallow' })
       try {
         const relock = async () => {
           await page.evaluate(() => window.noa.container.setPointerLock(true))
@@ -155,7 +105,7 @@ test.describe('one screen closing, the next one opening', () => {
   test('a delivered Escape does not land the pause menu on top of the close '
     + '[UNVERIFIED: models Firefox, which is not in the projects]',
     async ({ page }) => {
-      await installFakePointerLock(page, { deliverEscape: true })
+      await installFakePointerLock(page, { cooldownMs: ESC_COOLDOWN_MS, escapeKey: 'deliver' })
       try {
         await page.evaluate(() => window.noa.container.setPointerLock(true))
         await page.waitForFunction(() => window.__fakePL.locked, null, { timeout: 5000 })

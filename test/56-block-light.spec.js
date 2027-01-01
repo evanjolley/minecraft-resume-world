@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID, measureFps } from './helpers/world.js'
+import { waitTicks, teleport, look, settleOnGround, HEADING, SURFACE_Y, ID, measureFps, setBlock, stoneRoom } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 // Block light: does glowstone light anything but itself (docs/REPORTED.md 5).
@@ -13,6 +13,7 @@ const FLOOR = SURFACE_Y
 /** Inside radius. A 7x7 floor leaves room for a full 15-level falloff to die. */
 const R = 3
 const CEIL = FLOOR + 4
+const buildRoom = (page) => stoneRoom(page, { cx: CX, cz: CZ, floor: FLOOR, ceil: CEIL, r: R })
 
 async function brightness(page) {
   const buf = await page.screenshot()
@@ -35,24 +36,6 @@ async function brightness(page) {
 
 const lightAt = (page, x, y, z) =>
   page.evaluate(([a, b, c]) => window.blockLight.getBlockLight(a, b, c), [x, y, z])
-
-const setBlock = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
-
-async function buildRoom(page) {
-  await page.evaluate(([cx, cz, floor, ceil, r, stone, air]) => {
-    for (let dx = -r - 1; dx <= r + 1; dx++) {
-      for (let dz = -r - 1; dz <= r + 1; dz++) {
-        for (let y = floor; y <= ceil; y++) {
-          const wall = dx === -r - 1 || dx === r + 1 || dz === -r - 1 || dz === r + 1
-          const cap = y === floor || y === ceil
-          window.noa.setBlock(wall || cap ? stone : air, cx + dx, y, cz + dz)
-        }
-      }
-    }
-  }, [CX, CZ, FLOOR, CEIL, R, ID.stone, ID.air])
-  await waitTicks(page, 4)
-}
 
 async function standInside(page) {
   await teleport(page, CX + 0.5, FLOOR + 1, CZ + 0.5)

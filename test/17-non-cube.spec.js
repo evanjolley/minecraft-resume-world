@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  HEADING, look, teleport, position, settleOnGround, waitTicks, snapshotRegion, resetWorld,
+  HEADING, look, teleport, position, settleOnGround, waitSettled, waitTicks, snapshotRegion, resetWorld, tapKey,
 } from './helpers/world.js'
 
 // Slabs and stairs: ids, which half a click picks, and collision measured by walking a real player onto a built rig. Ids, collider and mesh are separate claims.
@@ -186,12 +186,10 @@ test.describe('walking on slabs and stairs', () => {
 
   async function walkEast(page, ms) {
     await look(page, { heading: HEADING.westPlusX })
-    await page.keyboard.down('KeyW')
-    await page.waitForTimeout(ms)
-    await page.keyboard.up('KeyW')
-    await page.waitForTimeout(500)
+    await tapKey(page, 'KeyW', ms)
     await settleOnGround(page)
-    return position(page)
+    // Coasted to a stop, rather than a fixed 500 ms after the key.
+    return waitSettled(page, position)
   }
 
   // 0.02 is the suite's physics tolerance; the failures caught are off by half a block.

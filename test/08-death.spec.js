@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  SURFACE_Y, SPAWN, teleport, position, waitTicks, settleOnGround, DROP_X, DROP_Z,
+  SURFACE_Y, SPAWN, teleport, position, waitTicks, settleOnGround, DROP_X, DROP_Z, tapKey, waitForDeath,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -12,9 +12,6 @@ const survival = (page) => page.evaluate(() => ({
   food: window.game.survival.food,
   dead: window.game.survival.dead,
 }))
-
-const waitForDeath = (page) =>
-  page.waitForFunction(() => window.game.survival.dead, null, { timeout: 15_000, polling: 20 })
 
 test.describe('death and respawn', () => {
   test('falling into the void kills you rather than teleporting you home',
@@ -40,9 +37,7 @@ test.describe('death and respawn', () => {
         .toBe(false)
 
       const [x0, , z0] = await position(page)
-      await page.keyboard.down('KeyW')
-      await page.waitForTimeout(600)
-      await page.keyboard.up('KeyW')
+      await tapKey(page, 'KeyW', 600)
       const [x1, , z1] = await position(page)
 
       expect(Math.hypot(x1 - x0, z1 - z0), `drifted ${Math.hypot(x1 - x0, z1 - z0)} blocks`)
@@ -76,9 +71,7 @@ test.describe('death and respawn', () => {
       expect(z).toBeCloseTo(SPAWN[2], 2)
 
       const [bx, , bz] = await position(page)
-      await page.keyboard.down('KeyW')
-      await page.waitForTimeout(600)
-      await page.keyboard.up('KeyW')
+      await tapKey(page, 'KeyW', 600)
       const [ax, , az] = await position(page)
       expect(Math.hypot(ax - bx, az - bz), 'still frozen after respawn')
         .toBeGreaterThan(1)

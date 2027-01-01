@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { test, expect } from './fixtures.js'
-import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
+import { teleport, settleOnGround, SURFACE_Y, chatSay, chatLineCount } from './helpers/world.js'
 
 import { findPath, waypoints, standable, createPlaceGuide } from '../src/tour.js'
 import { TOUR_PLACES, PLACE_IDS } from '../src/evanToolDefs.js'
@@ -159,16 +159,6 @@ test('the guide waits for a visitor who falls behind, and gives up on one who le
 // Evan stands at hub spawn + (2, -3) (main.js EVAN_XZ).
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 
-async function chat(page, text) {
-  await page.keyboard.press('KeyT')
-  await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
-  await page.keyboard.type(text)
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => !window.game.chat.isOpen, null, { timeout: 5000 })
-}
-
-const lineCount = (page) => page.evaluate(() => document.querySelectorAll('#chat-lines .chat-line').length)
-
 const waitForLine = (page, re, from, timeout) => page.waitForFunction(([src, n]) =>
   [...document.querySelectorAll('#chat-lines .chat-line')].slice(n).some((el) => new RegExp(src).test(el.textContent)),
 [re.source, from], { timeout })
@@ -215,7 +205,7 @@ async function meetEvan(page, name) {
   await settleOnGround(page)
   await page.waitForFunction(() => window.game.aiEvan.session && document.querySelector('#chat-lines')
     && [...document.querySelectorAll('#chat-lines .chat-line')].at(-1)?.textContent.includes('What should I call you'), null, { timeout: 10_000 })
-  await chat(page, `my name is ${name}`)
+  await chatSay(page, `my name is ${name}`)
   await page.waitForFunction((n) => window.game.roster.displayNameOf(window.game.LOCAL_ID) === n, name, { timeout: 15_000 })
   await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
   // The memory route refuses lines inside LIMITS.minTurnGapMs.
@@ -242,8 +232,8 @@ test('with the offline brain, "tour" takes the visitor to the first place and wa
   try {
     await meetEvan(page, 'Tess')
     await follow(page)
-    const from = await lineCount(page)
-    await chat(page, 'give me a tour')
+    const from = await chatLineCount(page)
+    await chatSay(page, 'give me a tour')
     await waitForLine(page, /Here we are/, from, 90_000)
     const trip = await lastTrip(page)
     expect(trip).toMatchObject({ arrived: true, place: 'omaha', chapter: 'ch1', travelled: true, walked: true, visitorWithYou: true })
@@ -278,8 +268,8 @@ test('end to end with memory: the server holds the conversation and records the 
     await page.evaluate(() => window.game.useBrain('evan'))
     await meetEvan(page, 'Remy')
     await follow(page)
-    const from = await lineCount(page)
-    await chat(page, 'give me a tour')
+    const from = await chatLineCount(page)
+    await chatSay(page, 'give me a tour')
     await waitForLine(page, /Here we are/, from, 90_000)
     expect(await page.evaluate(() => window.game.dimensions.active)).toBe('poi:omaha')
 

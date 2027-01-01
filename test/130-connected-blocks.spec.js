@@ -1,7 +1,8 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, useGamemode, doubleTapFly, getBlock, ID, look, HEADING,
+  waitTicks, teleport, useGamemode, getBlock, ID, look, HEADING,
 } from './helpers/world.js'
+import { blockPad } from './helpers/blockPad.js'
 import { shot } from './helpers/shots.js'
 
 // Fences, panes, bars, carpets (docs/fidelity/CHECKLIST.md). 16 ids per material, one per NSEW mask; mask 0 is the item. Ids duplicated so a renumber fails loudly.
@@ -17,31 +18,7 @@ const N = 1, S = 2, E = 4, W = 8
 const PY = 200
 const CX = 44
 const CZ = 24
-
-async function pad(page) {
-  await useGamemode(page, 'creative')
-  await doubleTapFly(page)
-  await teleport(page, CX + 0.5, PY + 3, CZ + 0.5)
-  await page.waitForFunction(([x, y, z]) => {
-    const w = window.noa.world
-    const CS = w._chunkSize
-    const c = w._storage.getChunkByIndexes(
-      Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))
-    return !!c && !c.isDisposed
-  }, [CX, PY, CZ], { timeout: 20_000 })
-  await page.evaluate(([cx, cz, y, stone, air]) => {
-    for (let dx = -4; dx <= 4; dx++) {
-      for (let dz = -4; dz <= 4; dz++) {
-        window.noa.setBlock(stone, cx + dx, y, cz + dz)
-        for (let dy = 1; dy <= 3; dy++) window.noa.setBlock(air, cx + dx, y + dy, cz + dz)
-      }
-    }
-  }, [CX, CZ, PY, ID.stone, ID.air])
-  await waitTicks(page, 2)
-}
-
-const put = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
+const { pad, put } = blockPad({ x: CX, y: PY, z: CZ, radius: 4, clear: 3, lift: 3 })
 
 test('a lone fence is a post, and a run connects both ways', async ({ page }) => {
   await pad(page)

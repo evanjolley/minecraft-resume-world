@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { bootWorld, waitTicks, OP_PASSPHRASE } from './helpers/world.js'
+import { bootWorld, waitTicks, OP_PASSPHRASE, doubleTapFly, tapKey } from './helpers/world.js'
 import { watchErrors } from './helpers/errors.js'
 import {
   installPlayWatch, readInvariants, expectNotStuckBlack, typeCommand, arrivedAt,
@@ -59,14 +59,6 @@ async function expectClean(page, label, since) {
   await expectNotStuckBlack(page, label)
 }
 
-const doubleTap = async (page) => {
-  for (let i = 0; i < 2; i++) {
-    await page.keyboard.down('Space'); await page.waitForTimeout(60); await page.keyboard.up('Space')
-    await page.waitForTimeout(40)
-  }
-  await waitTicks(page, 2)
-}
-
 test.describe('1. the first jump after spawn', () => {
   // A fresh page: the claim is about a new visitor's first jump.
   test('a fresh page: the first jump matches the next ones and the camera stays on the body', async ({ browser }) => {
@@ -80,7 +72,7 @@ test.describe('1. the first jump after spawn', () => {
       const jumps = []
       for (let i = 0; i < 3; i++) {
         await startFrames(page)
-        await page.keyboard.down('Space'); await page.waitForTimeout(80); await page.keyboard.up('Space')
+        await tapKey(page, 'Space', 80)
         // Falling is seen by the tick recorder; at 8 fps a whole descent can fit between frames.
         await page.waitForFunction(() => window.__frames.fell, null, { timeout: 5000, polling: 50 })
         await page.waitForFunction(() =>
@@ -130,7 +122,7 @@ test.describe('2. sign trips in motion', () => {
       if (how === 'flying') {
         await page.evaluate((pass) => window.game.authority.requestOp(pass), OP_PASSPHRASE)
         await page.evaluate(() => window.game.authority.requestGamemode('creative'))
-        await doubleTap(page)
+        await doubleTapFly(page)
       }
       if (how === 'sprinting') { await page.keyboard.down('ControlLeft'); await page.keyboard.down('KeyW') }
       if (how === 'jumping') { await page.keyboard.down('KeyW'); await page.keyboard.down('Space') }
@@ -172,7 +164,7 @@ test.describe('3. a flight ended with a double tap, landing from different heigh
       test.setTimeout(60_000)
       const mark = errors.mark()
       const since = await pageNow(page)
-      await doubleTap(page)
+      await doubleTapFly(page)
       expect(await page.evaluate(() => window.game.flight.flying)).toBe(true)
       const y0 = await page.evaluate(() => window.noa.ents.getPosition(window.noa.playerEntity)[1])
       await page.keyboard.down('Space')
@@ -182,7 +174,7 @@ test.describe('3. a flight ended with a double tap, landing from different heigh
       await page.keyboard.down('KeyW')
       await page.waitForTimeout(150)
       await startFrames(page)
-      await doubleTap(page)
+      await doubleTapFly(page)
       await page.waitForFunction(() => !window.game.flight.flying
         && window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0, null, { timeout: 30_000, polling: 20 })
       await page.keyboard.up('KeyW')

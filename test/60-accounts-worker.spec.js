@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-import { DatabaseSync } from 'node:sqlite'
 
 import { routeAccount } from '../worker/account/routes.js'
 import { getVisitor } from '../worker/account/session.js'
@@ -8,6 +7,7 @@ import { bytesToB64url, b64urlToBytes, utf8 } from '../worker/account/b64.js'
 import { Visitor } from '../worker/world/visitor.js'
 import { invalidSave } from '../worker/world/save.js'
 import { checkNickname } from '../src/nickname.js'
+import { fakeNamespace, sqlState } from './helpers/do-harness.js'
 
 // Worker accounts without a browser: the real Visitor class over node:sqlite and a WebCrypto software passkey.
 // The browser half of login is test/63-login-e2e.spec.js.
@@ -16,35 +16,7 @@ const SECRET = 'test-secret-that-is-at-least-32-characters-long'
 
 /* ---- a Durable Object namespace over node:sqlite ---- */
 
-function sqlAdapter() {
-  const db = new DatabaseSync(':memory:')
-  return {
-    exec(query, ...bindings) {
-      const stmt = db.prepare(query)
-      if (/^\s*select/i.test(query)) {
-        const rows = stmt.all(...bindings)
-        return { toArray: () => rows, one: () => rows[0] }
-      }
-      stmt.run(...bindings)
-      return { toArray: () => [], one: () => undefined }
-    },
-  }
-}
-
-function fakeNamespace() {
-  const objects = new Map()
-  return {
-    objects,
-    idFromName: (name) => name,
-    get(id) {
-      if (!objects.has(id)) objects.set(id, new Visitor({ storage: { sql: sqlAdapter() } }, {}))
-      const obj = objects.get(id)
-      return { fetch: (url, init) => obj.fetch(new Request(url, init)) }
-    },
-  }
-}
-
-const makeEnv = (extra = {}) => ({ SESSION_SECRET: SECRET, VISITOR: fakeNamespace(), ...extra })
+const makeEnv = (extra = {}) => ({ SESSION_SECRET: SECRET, VISITOR: fakeNamespace(() => new Visitor(sqlState(), {})), ...extra })
 
 /* ---- requests ---- */
 

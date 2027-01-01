@@ -1,14 +1,12 @@
 import { test, expect } from './fixtures.js'
-import { look, HEADING, position, waitTicks, measureClockRate } from './helpers/world.js'
+import { look, HEADING, position, waitTicks, measureClockRate, tapKey } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 // A menu detaches your input only; the world keeps running (Minecraft server behaviour). Opened via game.menu.open() because the browser eats Escape to exit pointer lock and headless has no lock to lose.
 
 const drift = async (page, keyMs = 800) => {
   const [x0, , z0] = await position(page)
-  await page.keyboard.down('KeyW')
-  await page.waitForTimeout(keyMs)
-  await page.keyboard.up('KeyW')
+  await tapKey(page, 'KeyW', keyMs)
   const [x1, , z1] = await position(page)
   return Math.hypot(x1 - x0, z1 - z0)
 }

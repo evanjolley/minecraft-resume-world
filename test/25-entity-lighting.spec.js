@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, teleport, settleOnGround, look, HEADING, SURFACE_Y, ID,
+  waitTicks, teleport, settleOnGround, look, HEADING, SURFACE_Y, ID, setBlock, stoneRoom,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 import { HUB } from '../src/poi.js'
@@ -136,24 +136,7 @@ const CZ = 20
 const FLOOR = SURFACE_Y
 const CEIL = FLOOR + 4
 const R = 3
-
-async function buildRoom(page) {
-  await page.evaluate(([cx, cz, floor, ceil, r, stone, air]) => {
-    for (let dx = -r - 1; dx <= r + 1; dx++) {
-      for (let dz = -r - 1; dz <= r + 1; dz++) {
-        for (let y = floor; y <= ceil; y++) {
-          const wall = dx === -r - 1 || dx === r + 1 || dz === -r - 1 || dz === r + 1
-          const cap = y === floor || y === ceil
-          window.noa.setBlock(wall || cap ? stone : air, cx + dx, y, cz + dz)
-        }
-      }
-    }
-  }, [CX, CZ, FLOOR, CEIL, R, ID.stone, ID.air])
-  await waitTicks(page, 4)
-}
-
-const setBlock = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
+const buildRoom = (page) => stoneRoom(page, { cx: CX, cz: CZ, floor: FLOOR, ceil: CEIL, r: R })
 
 // Read in one evaluate so the values are from the same tick. diffuse carries the face-shaded 0.6.
 const samplePlayer = (page) => page.evaluate(() => {

@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, HEADING, aim, holdMouse, targetedBlock, getBlock, setBlock,
-  waitTicks, useGamemode, gamemode, standOnBedrock, SPAWN,
+  waitTicks, useGamemode, gamemode, standOnBedrock, SPAWN, invCount,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -17,10 +17,6 @@ const grassUnderfoot = async (page, terrain) => {
   await terrain.keep([0, SURFACE_Y - 1, Z], [0, SURFACE_Y - 1, Z])
   await setBlock(page, ID.grass, 0, SURFACE_Y - 1, Z)
 }
-
-const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
-  .filter(s => s && s.id === want)
-  .reduce((n, s) => n + s.count, 0), id)
 
 // Adventure is the default, so every test asks for survival (10-gamemode covers adventure).
 test.describe('mining', () => {

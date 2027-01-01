@@ -2,7 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { test, expect } from './fixtures.js'
-import { grantOp, look, teleport, waitFrames, waitTicks } from './helpers/world.js'
+import { grantOp, look, teleport, waitFrames, waitTicks, pinPlayer as pin, unpinPlayer } from './helpers/world.js'
 
 // Animated water and lava. atlasIndex is baked per vertex at mesh time, so every numeric check is followed by a pixel check.
 // Control: the same crops with terrainAnim paused, compared against a measured noise floor. The ocean is found by scanning, not by fixed coordinates.
@@ -61,23 +61,9 @@ async function fluidRoom(page, terrain, kind) {
   await page.evaluate(async () => { await window.game.authority.requestDeop() })
 }
 
-// Under software GL the player can fall several blocks between teleport and screenshot.
-const pin = (page, x, y, z) => page.evaluate(([a, b, c]) => {
-  const noa = window.noa
-  if (window.__animPin) noa.off('tick', window.__animPin)
-  window.__animPin = () => {
-    noa.ents.setPosition(noa.playerEntity, [a, b, c])
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
-  }
-  noa.on('tick', window.__animPin)
-}, [x, y, z])
-
 test.afterEach(async ({ page }) => {
-  await page.evaluate(() => {
-    if (window.__animPin) { window.noa.off('tick', window.__animPin); window.__animPin = null }
-    window.game.terrainAnim.setPaused(false)
-  })
+  await unpinPlayer(page)
+  await page.evaluate(() => window.game.terrainAnim.setPaused(false))
 })
 
 test('the atlas carries every frame the animation table claims', async ({ page }) => {

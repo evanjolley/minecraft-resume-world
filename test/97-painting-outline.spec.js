@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, waitFrames, teleport, look, useGamemode, doubleTapFly,
-  getBlock, isFlying, targetedBlock, ID,
+  waitTicks, teleport, waitFrames, look, getBlock, targetedBlock, ID,
 } from './helpers/world.js'
+import { wallRoom } from './helpers/blockPad.js'
 
 // A multi-block painting is outlined as one rectangle (breaking any cell removes the whole painting). Vanilla paintings are entities, so there is nothing to transcribe.
 // Measured off the LinesMesh: vertex bounds for size, position for the anchor.
@@ -10,33 +10,9 @@ import {
 const PY = 200
 const CX = -40
 const CZ = 70
+const ROOM = { x: CX, y: PY, z: CZ }
 
 const PAINTING = { north: 680, south: 681, east: 682, west: 683 }
-
-async function room(page, r = 6) {
-  await useGamemode(page, 'creative')
-  if (!await isFlying(page)) await doubleTapFly(page)
-  await teleport(page, CX + 0.5, PY + 2, CZ + 0.5)
-  await page.waitForFunction(([x, y, z]) => {
-    const w = window.noa.world
-    const CS = w._chunkSize
-    const c = w._storage.getChunkByIndexes(
-      Math.floor(x / CS), Math.floor(y / CS), Math.floor(z / CS))
-    return !!c && !c.isDisposed
-  }, [CX, PY, CZ], { timeout: 20_000 })
-  await page.evaluate(([cx, cz, y, rr, stone, air]) => {
-    for (let dx = -rr; dx <= rr; dx++) {
-      for (let dz = -rr; dz <= rr; dz++) {
-        window.noa.setBlock(stone, cx + dx, y, cz + dz)
-        for (let dy = 1; dy <= 7; dy++) window.noa.setBlock(air, cx + dx, y + dy, cz + dz)
-      }
-    }
-    for (let i = -rr; i <= rr; i++) {
-      for (let dy = 1; dy <= 6; dy++) window.noa.setBlock(stone, cx + i, y + dy, cz - rr)
-    }
-  }, [CX, CZ, PY, r, ID.stone, ID.air])
-  await waitTicks(page, 4)
-}
 
 const outline = (page) => page.evaluate(() => {
   const mesh = window.noa.rendering.getScene().getMeshByName('block-highlight')
@@ -107,7 +83,7 @@ const hang = (page, [x, y, z], facing, name, id) => page.evaluate(
 test.describe('a painting is outlined as a painting', () => {
   test('the outline is the whole 3x2 rectangle, anchored at its bottom-left',
     async ({ page }) => {
-      await room(page)
+      await wallRoom(page, ROOM)
       // South-facing, so the rectangle grows toward -x and up. Aim at the far corner so a per-cell outline cannot pass by accident.
       const anchor = [CX + 1, PY + 2, CZ - 5]
       await hang(page, anchor, 'south', 'millard_north', PAINTING.south)
@@ -145,7 +121,7 @@ test.describe('a painting is outlined as a painting', () => {
 
   test('a 1x1 painting and a plain block are still outlined as one cell',
     async ({ page }) => {
-      await room(page)
+      await wallRoom(page, ROOM)
       // A 1x1 painting must not grow.
       const anchor = [CX - 3, PY + 2, CZ - 5]
       await hang(page, anchor, 'south', 'kebab', PAINTING.south)

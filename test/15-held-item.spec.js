@@ -1,8 +1,11 @@
 import { test, expect } from './fixtures.js'
 import {
-  aim, useGamemode, waitFrames, waitTicks,
+  aim, useGamemode, waitFrames, waitTicks, holdOnly,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
+
+// Every switch here waits out the equip dip too, so the viewmodel is at rest.
+const hold = (page, key) => holdOnly(page, key, { waitEquip: true })
 
 // Held item. The key tests recompute Minecraft's transform chain in plain right-handed maths and compare it with the engine's world matrix, since a half-turn error is invisible in a screenshot.
 
@@ -45,28 +48,6 @@ const GENERATED_FIRST = { rotation: [0, -90, 25], translation: [1.13, 3.2, 1.13]
 const HANDHELD_FIRST = GENERATED_FIRST
 const GENERATED_THIRD = { rotation: [0, 0, 0], translation: [0, 3, 1], scale: 0.55 }
 const HANDHELD_THIRD = { rotation: [0, -90, 55], translation: [0, 4, 0.5], scale: 0.85 }
-
-async function hold(page, key) {
-  await page.evaluate((k) => {
-    const g = window.game
-    g.inventory.slots.fill(null)
-    if (k) g.inventory.add(typeof k === 'number' ? k : g.itemId(k), 1)
-    g.inventory.select(0)
-    g.inventory.emitChange()
-  }, key)
-  // The equip dip (about seven ticks) lowers the viewmodel up to 0.6, so wait for it to finish.
-  await page.waitForFunction(() => {
-    const e = window.game.held.equip
-    const slot = window.game.inventory.slots[window.game.inventory.selected]
-    return e.shownId === (slot?.id ?? null) && e.progress <= 1e-6
-  }, null, { timeout: 10_000, polling: 20 })
-  await page.waitForFunction(() => {
-    const g = window.game
-    return g.held.mode !== 'item' || g.held.item.getTotalVertices() > 0
-  }, null, { timeout: 10_000, polling: 20 })
-  await waitTicks(page, 3)
-  await waitFrames(page, 3)
-}
 
 const drawn = (page) => page.evaluate(() => {
   const h = window.game.held

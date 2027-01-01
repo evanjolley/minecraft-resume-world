@@ -5256,10 +5256,10 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 3
+      "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 3
+      "count": 1
     },
     "unicorn/no-await-expression-member": {
       "count": 4
@@ -5270,10 +5270,10 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 5
+      "count": 4
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 5
+      "count": 4
     },
     "unicorn/consistent-function-scoping": {
       "count": 2
@@ -5285,12 +5285,6 @@
   "test/10-gamemode.spec.js": {
     "max-lines-per-function": {
       "count": 1
-    },
-    "playwright/no-wait-for-timeout": {
-      "count": 5
-    },
-    "sonarjs/no-fixed-wait-in-tests": {
-      "count": 5
     },
     "unicorn/prefer-query-selector": {
       "count": 1
@@ -5425,7 +5419,7 @@
   },
   "test/113-ai-evan-conduct.spec.js": {
     "@typescript-eslint/no-empty-function": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -5630,9 +5624,6 @@
     }
   },
   "test/130-connected-blocks.spec.js": {
-    "max-params": {
-      "count": 1
-    },
     "unicorn/no-computed-property-existence-check": {
       "count": 1
     }
@@ -5674,7 +5665,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 8
+      "count": 4
     },
     "max-lines-per-function": {
       "count": 3
@@ -5687,9 +5678,6 @@
     },
     "playwright/prefer-to-have-length": {
       "count": 9
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
     },
     "sonarjs/no-hardcoded-ip": {
       "count": 1
@@ -5715,9 +5703,6 @@
     "unicorn/no-array-reverse": {
       "count": 1
     },
-    "unicorn/no-array-sort": {
-      "count": 1
-    },
     "unicorn/no-await-expression-member": {
       "count": 27
     },
@@ -5725,9 +5710,6 @@
       "count": 1
     },
     "unicorn/no-nested-ternary": {
-      "count": 1
-    },
-    "unicorn/prefer-iterator-to-array": {
       "count": 1
     },
     "unicorn/prefer-options-parameter": {
@@ -5740,9 +5722,6 @@
       "count": 1
     },
     "unicorn/prefer-simple-condition-first": {
-      "count": 1
-    },
-    "unicorn/require-array-sort-compare": {
       "count": 1
     }
   },
@@ -5853,22 +5832,19 @@
       "count": 1
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 5
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 7
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 1
     },
     "playwright/prefer-to-have-length": {
       "count": 3
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
     },
     "sonarjs/prefer-specific-assertions": {
       "count": 3
@@ -5879,11 +5855,8 @@
     "unicorn/consistent-function-scoping": {
       "count": 2
     },
-    "unicorn/explicit-length-check": {
-      "count": 1
-    },
     "unicorn/no-array-sort": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-await-expression-member": {
       "count": 10
@@ -5891,14 +5864,11 @@
     "unicorn/no-unnecessary-parameters": {
       "count": 2
     },
-    "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     },
     "unicorn/require-array-sort-compare": {
-      "count": 2
+      "count": 1
     }
   },
   "test/133-ai-evan-stream.spec.js": {
@@ -5946,9 +5916,6 @@
     }
   },
   "test/133-blocks-part3.spec.js": {
-    "max-params": {
-      "count": 1
-    },
     "playwright/expect-expect": {
       "count": 1
     },
@@ -5999,47 +5966,23 @@
       "count": 1
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 5
+      "count": 1
     },
     "@typescript-eslint/prefer-includes": {
       "count": 1
     },
-    "@typescript-eslint/require-await": {
-      "count": 4
-    },
     "sonarjs/argument-type": {
       "count": 4
     },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
-    },
-    "unicorn/explicit-length-check": {
-      "count": 1
-    },
-    "unicorn/no-array-sort": {
-      "count": 1
-    },
     "unicorn/no-unreadable-for-of-expression": {
       "count": 2
-    },
-    "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
-    "unicorn/require-array-sort-compare": {
-      "count": 1
     }
   },
   "test/134-blocks-part4.spec.js": {
-    "max-params": {
-      "count": 1
-    },
     "playwright/expect-expect": {
       "count": 1
     },
     "sonarjs/assertions-in-tests": {
-      "count": 1
-    },
-    "unicorn/no-unnecessary-parameters": {
       "count": 1
     }
   },
@@ -6050,13 +5993,13 @@
   },
   "test/135-blocks-part5.spec.js": {
     "max-params": {
-      "count": 2
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
     },
     "unicorn/no-unnecessary-parameters": {
-      "count": 3
+      "count": 2
     }
   },
   "test/135-mind-tour-lock.spec.js": {
@@ -6158,10 +6101,10 @@
       "count": 3
     },
     "playwright/no-wait-for-timeout": {
-      "count": 4
+      "count": 2
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 4
+      "count": 2
     },
     "unicorn/consistent-function-scoping": {
       "count": 2
@@ -6181,7 +6124,7 @@
   },
   "test/137-blocks-part6.spec.js": {
     "max-params": {
-      "count": 4
+      "count": 3
     },
     "playwright/no-conditional-expect": {
       "count": 1
@@ -6893,7 +6836,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 7
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 2
@@ -6905,7 +6848,7 @@
       "count": 5
     },
     "sonarjs/no-alphabetical-sort": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-nested-conditional": {
       "count": 1
@@ -6920,7 +6863,7 @@
       "count": 5
     },
     "unicorn/no-array-sort": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-await-expression-member": {
       "count": 21
@@ -6934,9 +6877,6 @@
     "unicorn/no-return-array-push": {
       "count": 1
     },
-    "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
     "unicorn/prefer-options-parameter": {
       "count": 1
     },
@@ -6947,7 +6887,7 @@
       "count": 1
     },
     "unicorn/require-array-sort-compare": {
-      "count": 2
+      "count": 1
     }
   },
   "test/166-bug-command.spec.js": {
@@ -7055,14 +6995,8 @@
     "playwright/no-skipped-test": {
       "count": 1
     },
-    "playwright/no-wait-for-timeout": {
-      "count": 2
-    },
     "sonarjs/cognitive-complexity": {
       "count": 1
-    },
-    "sonarjs/no-fixed-wait-in-tests": {
-      "count": 2
     },
     "unicorn/consistent-function-scoping": {
       "count": 2
@@ -7222,7 +7156,7 @@
       "count": 6
     },
     "playwright/no-wait-for-timeout": {
-      "count": 13
+      "count": 9
     },
     "playwright/prefer-to-have-length": {
       "count": 1
@@ -7231,7 +7165,7 @@
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 13
+      "count": 9
     },
     "sonarjs/no-nested-template-literals": {
       "count": 1
@@ -7281,10 +7215,10 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 9
+      "count": 4
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 9
+      "count": 4
     },
     "sonarjs/no-nested-assignment": {
       "count": 1
@@ -7349,13 +7283,13 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 14
+      "count": 11
     },
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 14
+      "count": 11
     },
     "unicorn/no-global-object-property-assignment": {
       "count": 1
@@ -8059,9 +7993,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "max-params": {
-      "count": 1
-    },
     "playwright/consistent-spacing-between-blocks": {
       "count": 2
     },
@@ -8164,9 +8095,6 @@
     "unicorn/no-for-each": {
       "count": 1
     },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 2
-    },
     "unicorn/prefer-await": {
       "count": 1
     },
@@ -8268,32 +8196,26 @@
   },
   "test/32-slipperiness.spec.js": {
     "playwright/no-wait-for-timeout": {
-      "count": 3
+      "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 3
+      "count": 1
     }
   },
   "test/33-death-cursor.spec.js": {
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "playwright/no-wait-for-timeout": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
       "count": 1
     }
   },
   "test/33-flight-decay.spec.js": {
     "playwright/no-wait-for-timeout": {
-      "count": 3
+      "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 3
+      "count": 1
     }
   },
   "test/35-item-affordances.spec.js": {
@@ -8346,19 +8268,10 @@
     }
   },
   "test/37-menu-cursor.spec.js": {
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "playwright/no-wait-for-timeout": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
-    "unicorn/no-unnecessary-parameters": {
       "count": 1
     }
   },
@@ -8399,9 +8312,6 @@
   },
   "test/39-animated-textures.spec.js": {
     "unicorn/new-for-builtins": {
-      "count": 2
-    },
-    "unicorn/no-global-object-property-assignment": {
       "count": 2
     },
     "unicorn/prefer-array-from-range": {
@@ -8451,22 +8361,10 @@
     },
     "unicorn/no-array-callback-reference": {
       "count": 2
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 2
     }
   },
   "test/50-inventory-escape.spec.js": {
     "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener-options": {
       "count": 1
     },
     "unicorn/prefer-await": {
@@ -8513,9 +8411,6 @@
     }
   },
   "test/56-block-light.spec.js": {
-    "max-params": {
-      "count": 1
-    },
     "unicorn/no-await-expression-member": {
       "count": 1
     },
@@ -8565,9 +8460,6 @@
     }
   },
   "test/59-chat-lock-handoff.spec.js": {
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -8579,12 +8471,6 @@
     },
     "sonarjs/no-fixed-wait-in-tests": {
       "count": 2
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener-options": {
-      "count": 1
     },
     "unicorn/prefer-await": {
       "count": 2
@@ -8614,9 +8500,6 @@
     },
     "unicorn/no-unnecessary-parameters": {
       "count": 5
-    },
-    "unicorn/no-useless-undefined": {
-      "count": 1
     },
     "unicorn/prefer-await": {
       "count": 1
@@ -8717,9 +8600,6 @@
     "complexity": {
       "count": 1
     },
-    "max-params": {
-      "count": 1
-    },
     "playwright/prefer-to-have-length": {
       "count": 2
     },
@@ -8778,9 +8658,6 @@
     "max-lines-per-function": {
       "count": 1
     },
-    "max-params": {
-      "count": 1
-    },
     "playwright/expect-expect": {
       "count": 1
     },
@@ -8791,7 +8668,7 @@
       "count": 2
     },
     "unicorn/no-unnecessary-parameters": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-zero-fractions": {
       "count": 1
@@ -8836,9 +8713,6 @@
     "max-depth": {
       "count": 8
     },
-    "max-params": {
-      "count": 1
-    },
     "playwright/no-conditional-expect": {
       "count": 2
     },
@@ -8860,13 +8734,7 @@
     "unicorn/no-break-in-nested-loop": {
       "count": 1
     },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 2
-    },
     "unicorn/no-top-level-assignment-in-function": {
-      "count": 1
-    },
-    "unicorn/no-unnecessary-parameters": {
       "count": 1
     },
     "unicorn/no-zero-fractions": {
@@ -8906,10 +8774,10 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 2
+      "count": 1
     },
     "unicorn/no-global-object-property-assignment": {
       "count": 1
@@ -9164,19 +9032,10 @@
     "@typescript-eslint/no-unsafe-never": {
       "count": 1
     },
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    },
     "unicorn/no-await-expression-member": {
       "count": 7
     },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 1
-    },
     "unicorn/no-unnecessary-parameters": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener-options": {
       "count": 1
     },
     "unicorn/prefer-await": {
@@ -9212,9 +9071,6 @@
     },
     "sonarjs/cognitive-complexity": {
       "count": 1
-    },
-    "unicorn/no-global-object-property-assignment": {
-      "count": 2
     },
     "unicorn/prefer-split-limit": {
       "count": 1
@@ -9489,15 +9345,12 @@
       "count": 2
     },
     "unicorn/no-unnecessary-parameters": {
-      "count": 2
+      "count": 1
     }
   },
   "test/97-sign-reopen.spec.js": {
     "unicorn/no-await-expression-member": {
       "count": 3
-    },
-    "unicorn/no-unnecessary-parameters": {
-      "count": 1
     }
   },
   "test/99-night-shots.spec.js": {
@@ -9892,9 +9745,6 @@
       "count": 2
     },
     "unicorn/prefer-iterator-to-array": {
-      "count": 1
-    },
-    "unicorn/prefer-simple-condition-first": {
       "count": 1
     },
     "unicorn/require-array-sort-compare": {

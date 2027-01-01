@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, SPAWN, HEADING, aim, targetedBlock, getBlock, setBlock,
-  waitTicks, useGamemode, tapKey, measureFps, waitSettled,
+  waitTicks, useGamemode, tapKey, measureFps, waitSettled, invCount,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -12,10 +12,6 @@ const TARGET = [-3, SURFACE_Y + 1, Math.floor(SPAWN[2])]
 const RIG_MIN = [-4, SURFACE_Y - 1, TARGET[2] - 1]
 const RIG_MAX = [0, SURFACE_Y + 2, TARGET[2] + 1]
 
-
-const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
-  .filter(s => s && s.id === want)
-  .reduce((n, s) => n + s.count, 0), id)
 
 const floor = (page) => page.evaluate(() => window.game.drops.list.map(d => ({
   id: d.id, count: d.count, x: d.x, y: d.y, z: d.z, age: d.age,

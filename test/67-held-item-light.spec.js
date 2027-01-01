@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  waitTicks, waitFrames, teleport, settleOnGround, SURFACE_Y, ID,
+  waitTicks, waitFrames, teleport, settleOnGround, SURFACE_Y, ID, holdOnly, setBlock, stoneRoom,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -16,6 +16,7 @@ const CZ = 20
 const FLOOR = SURFACE_Y
 const CEIL = FLOOR + 4
 const R = 3
+const buildRoom = (page) => stoneRoom(page, { cx: CX, cz: CZ, floor: FLOOR, ceil: CEIL, r: R })
 
 // skin (player model and arm, the reference), block (held cube), item (tool sprite), read in one evaluate. diffuse matters too: entityLight.js splits emissive floor and diffuse.
 const sample = (page) => page.evaluate(() => {
@@ -36,38 +37,6 @@ const atTime = async (page, t) => {
   await page.evaluate((v) => window.game.sky.setTime(v), t)
   await waitTicks(page, 3)
   return sample(page)
-}
-
-async function hold(page, key) {
-  await page.evaluate((k) => {
-    const g = window.game
-    g.inventory.slots.fill(null)
-    if (k !== null) g.inventory.add(typeof k === 'number' ? k : g.itemId(k), 1)
-    g.inventory.select(0)
-    g.inventory.emitChange()
-  }, key)
-  // Sprite pixels load async the first time; wait on the mesh.
-  await page.waitForFunction(() => {
-    const g = window.game
-    return g.held.mode !== 'item' || g.held.item.getTotalVertices() > 0
-  }, null, { timeout: 10_000, polling: 20 })
-  await waitTicks(page, 3)
-  await waitFrames(page, 3)
-}
-
-async function buildRoom(page) {
-  await page.evaluate(([cx, cz, floor, ceil, r, stone, air]) => {
-    for (let dx = -r - 1; dx <= r + 1; dx++) {
-      for (let dz = -r - 1; dz <= r + 1; dz++) {
-        for (let y = floor; y <= ceil; y++) {
-          const wall = dx === -r - 1 || dx === r + 1 || dz === -r - 1 || dz === r + 1
-          const cap = y === floor || y === ceil
-          window.noa.setBlock(wall || cap ? stone : air, cx + dx, y, cz + dz)
-        }
-      }
-    }
-  }, [CX, CZ, FLOOR, CEIL, R, ID.stone, ID.air])
-  await waitTicks(page, 4)
 }
 
 // Read pixels in onAfterRenderObservable: no preserveDrawingBuffer. Fractions because drawingBuffer is DPR scaled; GL origin is bottom left.
@@ -92,9 +61,6 @@ const viewmodelPixels = (page) => page.evaluate(() => new Promise((resolve) => {
   })
 }))
 
-const setBlock = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
-
 // Three separate Color3 objects, so precision 3, not bit equality.
 function agree(s, where) {
   const all = `${where} -- skin ${s.skin.e.toFixed(4)},`
@@ -112,7 +78,7 @@ function agree(s, where) {
 test.describe('the held block responds to light like the held tool', () => {
   test('the block and the tool both dim from noon to midnight, together',
     async ({ page }) => {
-      await hold(page, ID.grass)
+      await holdOnly(page, ID.grass)
       const noon = await atTime(page, NOON)
       const midnight = await atTime(page, MIDNIGHT)
 
@@ -136,9 +102,9 @@ test.describe('the held block responds to light like the held tool', () => {
   test('a tool in the hand reads the same as a block in the hand',
     async ({ page }) => {
       // Dusk, where the daylight curve is steepest; the clock is re-set between holds since it ticks while a sprite loads. Samples compared to 2 decimals.
-      await hold(page, ID.grass)
+      await holdOnly(page, ID.grass)
       const withBlock = await atTime(page, 12000)
-      await hold(page, 'diamond_axe')
+      await holdOnly(page, 'diamond_axe')
       const withTool = await atTime(page, 12000)
 
       expect(withBlock.block.e, 'the sky moved between the two samples')
@@ -154,7 +120,7 @@ test.describe('the held block responds to light like the held tool', () => {
       await page.evaluate((v) => window.game.sky.setTime(v), MIDNIGHT)
       await teleport(page, CX + 0.5, FLOOR + 1, CZ + 0.5)
       await settleOnGround(page)
-      await hold(page, ID.grass)
+      await holdOnly(page, ID.grass)
       await waitTicks(page, 3)
 
       const dark = await sample(page)
@@ -193,7 +159,7 @@ test.describe('the held block responds to light like the held tool', () => {
       await page.evaluate((v) => window.game.sky.setTime(v), MIDNIGHT)
       await teleport(page, CX + 0.5, FLOOR + 1, CZ + 0.5)
       await settleOnGround(page)
-      await hold(page, ID.grass)
+      await holdOnly(page, ID.grass)
       await waitFrames(page, 3)
 
       const dark = await viewmodelPixels(page)
@@ -265,9 +231,9 @@ test.describe('the held block responds to light like the held tool', () => {
       await settleOnGround(page)
 
       const pair = async (tag) => {
-        await hold(page, ID.grass)
+        await holdOnly(page, ID.grass)
         await shot(page, `held-light-${tag}-block`)
-        await hold(page, 'diamond_axe')
+        await holdOnly(page, 'diamond_axe')
         await shot(page, `held-light-${tag}-tool`)
       }
 

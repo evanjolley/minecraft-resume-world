@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, OP_PASSPHRASE, chatCommand, visibleCommands, isOperator,
   gamemode, grantOp, getBlock, position, waitTicks, reloadWorld, playerName,
-  settleOnGround, PAD_X0, PAD_Y, PAD_Z,
+  settleOnGround, PAD_X0, PAD_Y, PAD_Z, invCount,
 } from './helpers/world.js'
 
 // Vanilla's rejection: a refused command looks like a typo.
@@ -19,10 +19,6 @@ const OP_COMMANDS = [
   '/weather rain',
   '/deop',
 ]
-
-const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
-  .filter(s => s && s.id === want)
-  .reduce((n, s) => n + s.count, 0), id)
 
 const skyBlue = (page) => page.evaluate(() =>
   window.noa.rendering.getScene().clearColor.asArray()[2])

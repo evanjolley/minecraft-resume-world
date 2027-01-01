@@ -2,17 +2,13 @@ import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, HEADING, aim, holdMouse, getBlock, setBlock, position,
   teleport, settleOnGround, waitTicks, useGamemode, gamemode, caps, isFlying,
-  isOperator, doubleTapFly, targetedBlock, measureSpeed, DROP_X, DROP_Z,
+  isOperator, doubleTapFly, targetedBlock, measureSpeed, DROP_X, DROP_Z, tapKey, invCount,
 } from './helpers/world.js'
 
 const FLY_SPEED = 10.89
 
 const DOWN = Math.PI / 2
 const GRASS_BREAK_MS = 900
-
-const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
-  .filter(s => s && s.id === want)
-  .reduce((n, s) => n + s.count, 0), id)
 
 // Spawn is the hub, so the block underfoot is paved; each break test makes it grass.
 const UNDER = [0, SURFACE_Y - 1, 11]
@@ -130,9 +126,7 @@ test.describe('flight', () => {
       expect(await isFlying(page), 'double-tap did not engage flight').toBe(true)
 
       // Clear the 1.25-block jump apex.
-      await page.keyboard.down('Space')
-      await page.waitForTimeout(1000)
-      await page.keyboard.up('Space')
+      await tapKey(page, 'Space', 1000)
 
       const [, y1] = await position(page)
       expect(y1 - y0, `climbed ${(y1 - y0).toFixed(2)} blocks`).toBeGreaterThan(4)
@@ -156,9 +150,7 @@ test.describe('flight', () => {
       await useGamemode(page, 'creative')
       await doubleTapFly(page)
       // Touching down cancels the flight.
-      await page.keyboard.down('Space')
-      await page.waitForTimeout(700)
-      await page.keyboard.up('Space')
+      await tapKey(page, 'Space', 700)
 
       // Up into open air, clear of trees. Teleport keeps flying true.
       await teleport(page, DROP_X, 210, DROP_Z)
@@ -189,9 +181,7 @@ test.describe('flight', () => {
     const [, y0] = await position(page)
     await doubleTapFly(page)
     expect(await isFlying(page)).toBe(false)
-    await page.keyboard.down('Space')
-    await page.waitForTimeout(600)
-    await page.keyboard.up('Space')
+    await tapKey(page, 'Space', 600)
     await settleOnGround(page)
     const [, y1] = await position(page)
     expect(Math.abs(y1 - y0)).toBeLessThan(0.2)
@@ -202,9 +192,7 @@ test.describe('flight', () => {
     await doubleTapFly(page)
     expect(await isFlying(page)).toBe(true)
 
-    await page.keyboard.down('ShiftLeft')
-    await page.waitForTimeout(900)
-    await page.keyboard.up('ShiftLeft')
+    await tapKey(page, 'ShiftLeft', 900)
     await waitTicks(page, 5)
 
     expect(await isFlying(page), 'still flying after touching down').toBe(false)
@@ -218,9 +206,7 @@ test.describe('spectator', () => {
 
     expect(await isFlying(page)).toBe(true)
 
-    await page.keyboard.down('ShiftLeft')
-    await page.waitForTimeout(1500)
-    await page.keyboard.up('ShiftLeft')
+    await tapKey(page, 'ShiftLeft', 1500)
     await waitTicks(page, 3)
 
     const [x, y, z] = await position(page)

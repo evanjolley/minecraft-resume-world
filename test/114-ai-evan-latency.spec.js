@@ -1,21 +1,19 @@
 import { test, expect } from '@playwright/test'
-import { DatabaseSync } from 'node:sqlite'
-import { MemoryStore, nodeSql } from '../worker/agent/memory.js'
 import { runTurn } from '../worker/agent/turn.js'
 import { routeTurn, readStream, toOpenAI, fromOpenAI, buildBody } from '../worker/agent/models.js'
 import { filterText, createVoiceFilter, lint } from '../worker/agent/declaude.js'
 import { createGate } from '../worker/allowlist.js'
+import { memoryStore } from './helpers/do-harness.js'
 
 /*
  * The latency and voice work in the brain (models.js, declaude.js, turn.js),
  * with no key and no corpus: every model is a stub.
  */
-const store = () => new MemoryStore(nodeSql(new DatabaseSync(':memory:')))
 const gate = createGate({ WITHHELD_TERMS: ['Zorblax'], COMP_PATTERNS: [], GATE_LINE: 'Not something I get into here.' })
 const chunks = [{ id: 'education', label: 'Education', source: 'Evan', text: 'Education. Studied things at a university.' }]
 
 test('a name turn that already spoke costs one model call, not two', async () => {
-  const mem = store()
+  const mem = memoryStore()
   let calls = 0
   const upstream = async () => {
     calls++
@@ -31,7 +29,7 @@ test('a name turn that already spoke costs one model call, not two', async () =>
 
 test('retrieval rides along as a stored system note, so a fact is one call', async () => {
   let seen = null
-  const mem = store()
+  const mem = memoryStore()
   const upstream = async (a) => { seen = { ...a, messages: [...a.messages] }; return { content: [{ type: "text", text: "Studied at a university." }], stop_reason: "end_turn" } }
   await runTurn({ memory: mem, clientTools: [], upstream, staticSystem: 'S', chunks, gate, delta: { role: 'user', content: 'where did you go to college' }, now: 5_000_000 })
   const note = seen.messages.at(-1)
