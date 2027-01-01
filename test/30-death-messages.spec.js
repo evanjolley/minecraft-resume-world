@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.js'
 import {
   PAD_X0, PAD_Y, PAD_Z, teleport, waitTicks, settleOnGround,
   chatCommand, playerName,
-  markChat, chatLinesSince,
+  markChat, chatLinesSince, waitForDeath,
 } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
@@ -14,9 +14,6 @@ const VOID_Y = -70
 // Read off the DOM since rendering is under test.
 const mark = markChat
 const linesSince = chatLinesSince
-
-const waitForDeath = (page) =>
-  page.waitForFunction(() => window.game.survival.dead, null, { timeout: 15_000, polling: 20 })
 
 const deathLine = async (page, from) =>
   (await linesSince(page, from)).find((l) => l.kind === 'system')

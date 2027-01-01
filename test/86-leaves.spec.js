@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import sharp from 'sharp'
-import { teleport, look, waitFrames, HEADING } from './helpers/world.js'
+import { teleport, look, waitFrames, HEADING, pinPlayer as pin, unpinPlayer as unpin } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 // How a leaf is drawn. Reported: cherry leaves see-through. Leaves shared an atlas page with water, and the water flag made the page blend, which in Babylon drops the alpha cutout and depth write. This guards the material; screenshots are evidence only.
@@ -42,24 +42,6 @@ async function buildTree(page) {
     return noa.getBlock(x0, y + 6, z0 + 3) === ids.cherry
   }, [Y, X0, Z0, ID], { timeout: 30_000, polling: 100 })
 }
-
-// Pin the camera in mid-air (from 46-water-look); unpinned in afterEach.
-const pin = (page, x, y, z) => page.evaluate(([a, b, c]) => {
-  const noa = window.noa
-  if (window.__pin) noa.off('tick', window.__pin)
-  window.__pin = () => {
-    noa.ents.setPosition(noa.playerEntity, [a, b, c])
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
-  }
-  noa.on('tick', window.__pin)
-}, [x, y, z])
-
-const unpin = (page) => page.evaluate(() => {
-  if (!window.__pin) return
-  window.noa.off('tick', window.__pin)
-  window.__pin = null
-})
 
 /** Terrain materials by atlas file. needAlphaBlending() can return undefined, so it is coerced. */
 const terrainMaterials = (page) => page.evaluate(() => {

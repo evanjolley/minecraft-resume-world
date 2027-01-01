@@ -1,27 +1,11 @@
 import { test, expect } from './fixtures.js'
-import { useGamemode, waitTicks, waitFrames } from './helpers/world.js'
+import { useGamemode, waitTicks, holdOnly } from './helpers/world.js'
 import { shot, shotRegion } from './helpers/shots.js'
 
 // The sign as an item (sign reports 1 and 2): without item/oak_sign.png, flatItem was off and all three renderers drew a plank cube.
 // Checks the sprite exists and is sign-shaped (transparent corners), the inventory icon is a sprite, and the viewmodel is in item mode.
 
 const SPRITE = '/textures/item/oak_sign.png'
-
-async function hold(page, key) {
-  await page.evaluate((k) => {
-    const g = window.game
-    g.inventory.slots.fill(null)
-    if (k) g.inventory.add(g.itemId(k), 1)
-    g.inventory.select(0)
-    g.inventory.emitChange()
-  }, key)
-  await page.waitForFunction(() => {
-    const g = window.game
-    return g.held.mode !== 'item' || g.held.item.getTotalVertices() > 0
-  }, null, { timeout: 10_000, polling: 20 })
-  await waitTicks(page, 3)
-  await waitFrames(page, 3)
-}
 
 // Decoded in the page so a 404 from the dev server fails.
 const alphaOf = (page, url) => page.evaluate(async (src) => {
@@ -106,7 +90,7 @@ test.describe('the sign item has art of its own', () => {
 
   test('the hand holds a sprite, not a block', async ({ page }) => {
     await useGamemode(page, 'creative')
-    await hold(page, 'oak_sign')
+    await holdOnly(page, 'oak_sign')
 
     const held = await page.evaluate(() => {
       const h = window.game.held

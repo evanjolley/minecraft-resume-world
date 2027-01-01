@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { GuardCounter, SpendLedger, AbuseLog } from '../../worker/guard/objects.js'
 import { Visitor } from '../../worker/world/visitor.js'
 import { VisitorMemory } from '../../worker/agent/visitorMemory.js'
+import { MemoryStore, nodeSql, LIMITS } from '../../worker/agent/memory.js'
 
 // Worker fakes for the specs that run Worker code in Node.
 // sqlAdapter, mapStorage, sqlState and fakeNamespace are the plain fakes: no gate, one instance per id.
@@ -107,6 +108,12 @@ export function fakeNamespace(make) {
     },
   }
 }
+
+/** AI Evan's memory over a fresh in-memory node:sqlite; limits default to the shipped LIMITS. */
+export const memoryStore = (limits) => new MemoryStore(nodeSql(new DatabaseSync(':memory:')), limits)
+
+/** memoryStore with the rate and budget limits lifted, for specs that are not about them. */
+export const unlimitedMemory = () => memoryStore({ ...LIMITS, minTurnGapMs: 0, dailyTokenBudget: 1e12, maxTurnsPerVisit: 1e6 })
 
 /** The guard's three KV objects, as plain fake namespaces. */
 export const guardBindings = () => ({

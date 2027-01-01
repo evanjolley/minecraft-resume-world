@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
+import { teleport, settleOnGround, SURFACE_Y, chatSay } from './helpers/world.js'
 import { HUB } from '../src/poi.js'
 
 // With pacing on, npc.js starts each agent tool only once earlier lines are on screen (whenQuiet), giving up after QUIET_MAX_MS (15 s).
@@ -7,14 +7,6 @@ import { HUB } from '../src/poi.js'
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 /* Inside LEAVE_RADIUS (7). */
 const FIVE_AWAY = [HUB.spawnX + 0.5 + 2, SURFACE_Y, HUB.spawnZ + 0.5 + 2]
-
-async function chat(page, text) {
-  await page.keyboard.press('KeyT')
-  await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
-  await page.keyboard.type(text)
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => !window.game.chat.isOpen, null, { timeout: 5000 })
-}
 
 const watch = (page, { onLookup = null } = {}) => page.evaluate((onLookup) => {
   const t0 = performance.now()
@@ -61,7 +53,7 @@ async function meetEvan(page) {
   await settleOnGround(page)
   await page.waitForFunction(() => window.game.aiEvan.session
     && [...document.querySelectorAll('#chat-lines .chat-line')].at(-1)?.textContent.includes('What should I call you'), null, { timeout: 15_000 })
-  await chat(page, 'my name is Tess')
+  await chatSay(page, 'my name is Tess')
   await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
   await teleport(page, ...FIVE_AWAY)
   await settleOnGround(page)
@@ -94,7 +86,7 @@ test('paced: walk_to starts only once every line queued before it is on screen',
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
     const LONG = 'Give me a second, I was just looking at how the roof on this build came together.'
     await watch(page, { onLookup: LONG })
-    await chat(page, 'come here')
+    await chatSay(page, 'come here')
     await page.waitForFunction(() => window.__w.walkAt !== null, null, { timeout: 30_000 })
     const w = await page.evaluate(() => window.__w)
     const said = (text) => w.lines.find((l) => l.text === text)?.at
@@ -118,7 +110,7 @@ test('paced: a wedged line queue releases the tool after the 15 s limit', async 
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
     await watch(page)
     await page.evaluate(() => window.game.aiEvan._speak({ type: 'delta', text: 'Hmm, let me think about' }))
-    await chat(page, 'come here')
+    await chatSay(page, 'come here')
     await page.waitForFunction(() => window.__w.walkAt !== null, null, { timeout: 60_000 })
     const w = await page.evaluate(() => window.__w)
     console.log(`wedged: walk_to called ${Math.round(w.toolAt)} ms, walk ${Math.round(w.walkAt)} ms`)
@@ -148,7 +140,7 @@ test('paced: walking out of the talk mid-turn stops it: nothing more said, no wa
       window.game.aiEvan._markHeard('come here')
       window.game.aiEvan._speak({ type: 'say', text: t })
     }, LONG)
-    await chat(page, 'come here')
+    await chatSay(page, 'come here')
     await page.waitForFunction(() => window.__w.toolAt !== null, null, { timeout: 15_000 })
     const before = await page.evaluate(() => window.__w.lines.map((l) => l.text))
     expect(before).not.toContain('On my way.')
@@ -163,7 +155,7 @@ test('paced: walking out of the talk mid-turn stops it: nothing more said, no wa
     expect(w.walkAt).toBeNull()
     expect(await page.evaluate(() => window.game.aiEvan.composing)).toBe(false)
     await page.evaluate(() => window.game.aiEvan._setPacing(false))
-    await chat(page, 'hello')
+    await chatSay(page, 'hello')
     await page.waitForFunction(() => window.__w.lines.length > 0, null, { timeout: 15_000 })
   } finally {
     await cleanUp(page)

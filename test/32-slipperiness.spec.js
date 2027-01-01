@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { look, HEADING, settleOnGround, measureSpeed, waitTicks } from './helpers/world.js'
+import { look, HEADING, settleOnGround, measureSpeed, waitTicks, tapKey } from './helpers/world.js'
 import { pave, rampUp, coast } from './helpers/surfaces.js'
 
 // Block friction and speed factor. Vanilla: friction 0.6 (ice 0.98, blue ice 0.989, slime 0.8); speedFactor 1 (soul sand, honey 0.4).
@@ -59,18 +59,14 @@ test.describe('slipperiness', () => {
     async ({ page, flatGround }) => {
       await standOn(page, flatGround, VANILLA.stone.id)
 
-      await page.keyboard.down('KeyW')
-      await page.waitForTimeout(1200)
-      await page.keyboard.up('KeyW')
+      await tapKey(page, 'KeyW', 1200)
       const stone = await coast(page)
 
       await settleOnGround(page)
       await pave(page, VANILLA.ice.id, PAD)
       await waitTicks(page, 2)
 
-      await page.keyboard.down('KeyW')
-      await page.waitForTimeout(3000)
-      await page.keyboard.up('KeyW')
+      await tapKey(page, 'KeyW', 3000)
       const ice = await coast(page)
 
       // Ice slide: 0.2079 * 0.8918 / 0.1082 = 1.71 blocks; stone about 0.25. Wide band since keyup lands mid-tick.

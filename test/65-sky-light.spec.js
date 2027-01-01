@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks, teleport, look, settleOnGround, useGamemode, HEADING, SURFACE_Y, ID, worldSettled } from './helpers/world.js'
+import { waitTicks, teleport, look, settleOnGround, useGamemode, HEADING, SURFACE_Y, ID, worldSettled, setBlock } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 // Sky light (docs/REPORTED.md 5b): 15 under open sky, no decay downward, one level per block sideways, and a roofed voxel is dark at noon.
@@ -17,9 +17,6 @@ const sky = (page, x, y, z) =>
 
 const block = (page, x, y, z) =>
   page.evaluate(([a, b, c]) => window.blockLight.getBlockLight(a, b, c), [x, y, z])
-
-const setBlock = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
 
 const drained = (page) => worldSettled(page, 20_000)
 

@@ -22,8 +22,6 @@ const CX = 60
 const CZ = 40
 const { pad, put } = blockPad({ x: CX, y: PY, z: CZ, radius: 5, clear: 4, lift: 4, untarget: true })
 
-// No crosshair target, so placement reads as a command: the top face, the player's facing.
-
 test('doors: two tall, facing from the player, open from either half, iron stays shut, double doors hinge right', async ({ page }) => {
   await pad(page)
   const y = PY + 1

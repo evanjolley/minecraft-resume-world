@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import sharp from 'sharp'
-import { teleport, look, waitFrames, HEADING } from './helpers/world.js'
+import { teleport, look, waitFrames, HEADING, pinPlayer as pin, unpinPlayer as unpin } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 // Water translucency, on a cliff rig in the sky (y 244) clear of other specs' scaffolding.
@@ -57,24 +57,6 @@ async function buildCliff(page) {
       .every(([a, b, c]) => noa.getBlock(a, b, c) === 3)
   }, [Y, X0, Z0, EDGE, DROP], { timeout: 30_000, polling: 100 })
 }
-
-// Pin the camera in mid-air; unpinned it falls before the screenshot. Torn down in afterEach.
-const pin = (page, x, y, z) => page.evaluate(([a, b, c]) => {
-  const noa = window.noa
-  if (window.__pin) noa.off('tick', window.__pin)
-  window.__pin = () => {
-    noa.ents.setPosition(noa.playerEntity, [a, b, c])
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
-  }
-  noa.on('tick', window.__pin)
-}, [x, y, z])
-
-const unpin = (page) => page.evaluate(() => {
-  if (!window.__pin) return
-  window.noa.off('tick', window.__pin)
-  window.__pin = null
-})
 
 async function patch(page, clip) {
   const png = await page.screenshot({ clip })

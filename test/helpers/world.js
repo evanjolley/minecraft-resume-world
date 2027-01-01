@@ -759,3 +759,86 @@ export async function leaveWorld(page) {
   if (await page.evaluate(() => window.game.dimensions.active) === 'overworld') return
   await enterWorld(page, 'overworld')
 }
+
+/**
+ * Empty the hotbar, put one `key` (item key or numeric id; null for bare hand) in slot 0 and select it,
+ * then wait until the held mesh is built. waitEquip also waits out the equip dip (about seven ticks).
+ */
+export async function holdOnly(page, key, { waitEquip = false } = {}) {
+  await page.evaluate((k) => {
+    const g = window.game
+    g.inventory.slots.fill(null)
+    if (k !== null && k !== undefined) g.inventory.add(typeof k === 'number' ? k : g.itemId(k), 1)
+    g.inventory.select(0)
+    g.inventory.emitChange()
+  }, key)
+  if (waitEquip) {
+    await page.waitForFunction(() => {
+      const e = window.game.held.equip
+      const slot = window.game.inventory.slots[window.game.inventory.selected]
+      return e.shownId === (slot?.id ?? null) && e.progress <= 1e-6
+    }, null, { timeout: 10_000, polling: 20 })
+  }
+  // Sprite pixels load async the first time; wait on the mesh.
+  await page.waitForFunction(() => {
+    const g = window.game
+    return g.held.mode !== 'item' || g.held.item.getTotalVertices() > 0
+  }, null, { timeout: 10_000, polling: 20 })
+  await waitTicks(page, 3)
+  await waitFrames(page, 3)
+}
+
+/** Say a line in chat (T, type, Enter) and wait for the box to close. */
+export async function chatSay(page, text) {
+  await page.keyboard.press('KeyT')
+  await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
+  await page.keyboard.type(text)
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => !window.game.chat.isOpen, null, { timeout: 5000 })
+}
+
+/** Chat line elements on screen (capped by scrollback; markChat for a robust mark). */
+export const chatLineCount = (page) => page.evaluate(() => document.querySelectorAll('#chat-lines .chat-line').length)
+
+/** How many of item `id` the inventory holds across all slots. */
+export const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
+  .filter(s => s && s.id === want)
+  .reduce((n, s) => n + s.count, 0), id)
+
+export const waitForDeath = (page) =>
+  page.waitForFunction(() => window.game.survival.dead, null, { timeout: 15_000, polling: 20 })
+
+/** A closed stone box of half-width r around (cx, cz), floor and ceiling included, air inside. */
+export async function stoneRoom(page, { cx, cz, floor, ceil, r }) {
+  await page.evaluate(([x0, z0, lo, hi, half, stone, air]) => {
+    for (let dx = -half - 1; dx <= half + 1; dx++) {
+      for (let dz = -half - 1; dz <= half + 1; dz++) {
+        for (let y = lo; y <= hi; y++) {
+          const wall = dx === -half - 1 || dx === half + 1 || dz === -half - 1 || dz === half + 1
+          const cap = y === lo || y === hi
+          window.noa.setBlock(wall || cap ? stone : air, x0 + dx, y, z0 + dz)
+        }
+      }
+    }
+  }, [cx, cz, floor, ceil, r, ID.stone, ID.air])
+  await waitTicks(page, 4)
+}
+
+/** Hold the player at (x, y, z) every tick, velocity zeroed, until unpinPlayer. The handler lives on noa. */
+export const pinPlayer = (page, x, y, z) => page.evaluate(([a, b, c]) => {
+  const noa = window.noa
+  if (noa.testPin) noa.off('tick', noa.testPin)
+  noa.testPin = () => {
+    noa.ents.setPosition(noa.playerEntity, [a, b, c])
+    const body = noa.ents.getPhysics(noa.playerEntity).body
+    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
+  }
+  noa.on('tick', noa.testPin)
+}, [x, y, z])
+
+export const unpinPlayer = (page) => page.evaluate(() => {
+  const noa = window.noa
+  if (!noa.testPin) return
+  noa.off('tick', noa.testPin)
+  noa.testPin = null
+})

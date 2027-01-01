@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   look, HEADING, waitTicks, teleport, settleOnGround, eyeHeight, position,
-  measureSpeed, grantOp, snapshotRegion, PAD_X0, PAD_Y, PAD_Z, ID,
+  measureSpeed, grantOp, snapshotRegion, PAD_X0, PAD_Y, PAD_Z, ID, tapKey,
 } from './helpers/world.js'
 
 /*
@@ -316,12 +316,10 @@ test.describe('view bobbing: GameRenderer.bobView', () => {
   test('standing still lets the bob die away (0.4 a tick)', async ({ page, flatGround }) => {
     await flatGround.build()
     await look(page, { heading: HEADING.westPlusX })
-    await page.keyboard.down('KeyW')
-    await page.waitForTimeout(700)
-    await page.keyboard.up('KeyW')
-    await page.waitForTimeout(1500)
-    const b = await page.evaluate(() => window.game.perspective.bob)
-    expect(b.g).toBeLessThan(0.001)
+    await tapKey(page, 'KeyW', 700)
+    // Same 1.5 s budget as before, polled: the decay is monotonic, so passing early is passing.
+    await page.waitForFunction(() => window.game.perspective.bob.g < 0.001, null, { timeout: 1500, polling: 50 })
+    expect(await page.evaluate(() => window.game.perspective.bob.g)).toBeLessThan(0.001)
   })
 
   test('Options > View Bobbing OFF stops the camera bob, and the choice persists', async ({ page, flatGround }) => {

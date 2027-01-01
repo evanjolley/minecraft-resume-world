@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { OP_PASSPHRASE, waitTicks, waitForChunksIdle } from './helpers/world.js'
+import { OP_PASSPHRASE, waitTicks, waitForChunksIdle, doubleTapFly, tapKey } from './helpers/world.js'
 import {
   installPlayWatch, readInvariants, typeCommand, arrivedAt, tripDone, clickSign,
   emulateHidden, restoreVisibility, pageNow,
@@ -99,9 +99,9 @@ async function session(page) {
 
   const mode = await page.evaluate(() => window.game.authority.gamemode)
   await page.evaluate(() => window.game.authority.requestGamemode('creative'))
-  for (const k of ['Space', 'Space']) { await page.keyboard.down(k); await page.waitForTimeout(60); await page.keyboard.up(k); await page.waitForTimeout(40) }
-  await page.keyboard.down('Space'); await page.waitForTimeout(600); await page.keyboard.up('Space')
-  for (const k of ['Space', 'Space']) { await page.keyboard.down(k); await page.waitForTimeout(60); await page.keyboard.up(k); await page.waitForTimeout(40) }
+  await doubleTapFly(page)
+  await tapKey(page, 'Space', 600)
+  await doubleTapFly(page)
   await page.waitForFunction(() => !window.game.flight.flying
     && window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0, null, { timeout: 15_000 })
   await page.evaluate((m) => window.game.authority.requestGamemode(m), mode)

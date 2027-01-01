@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, HEADING, aim, holdMouse, targetedBlock, getBlock, setBlock,
-  waitTicks, useGamemode, SPAWN,
+  waitTicks, useGamemode, SPAWN, invCount,
 } from './helpers/world.js'
 
 // Mining times are recovered from interact.js's published { frac, dt } (total = sum dt / frac), so a 300 ms chew measures a 7.5 s break.
@@ -21,10 +21,6 @@ const STONE = {
   netherite_pickaxe: 0.25,
   golden_pickaxe: 0.2,
 }
-
-const invCount = (page, id) => page.evaluate((want) => window.game.inventory.slots
-  .filter(s => s && s.id === want)
-  .reduce((n, s) => n + s.count, 0), id)
 
 const floorIds = (page) =>
   page.evaluate(() => window.game.drops.list.map(d => d.id))

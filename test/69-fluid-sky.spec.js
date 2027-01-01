@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import sharp from 'sharp'
-import { teleport, look, waitFrames, waitTicks, useGamemode, HEADING, SURFACE_Y, worldSettled } from './helpers/world.js'
+import { teleport, look, waitFrames, waitTicks, useGamemode, HEADING, SURFACE_Y, worldSettled, setBlock, pinPlayer as pin, unpinPlayer as unpin } from './helpers/world.js'
 import { shot } from './helpers/shots.js'
 
 // Fluid meshes must carry the noaSkyLight attribute through fluidGeometry's rebuild. Lava is the control: it emits at 15 regardless of sky.
@@ -122,22 +122,6 @@ const luma = ([r, g, b]) => (r + g + b) / 3 / 255
 const EYE_UP = 3.0
 const POOL_CROP = { x: 640 - 80, y: 360 - 80, width: 160, height: 160 }
 
-const pin = (page, x, y, z) => page.evaluate(([a, b, c]) => {
-  const noa = window.noa
-  if (window.__pin69) noa.off('tick', window.__pin69)
-  window.__pin69 = () => {
-    noa.ents.setPosition(noa.playerEntity, [a, b, c])
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
-  }
-  noa.on('tick', window.__pin69)
-}, [x, y, z])
-
-const unpin = (page) => page.evaluate(() => {
-  if (window.__pin69) window.noa.off('tick', window.__pin69)
-  window.__pin69 = null
-}).catch(() => {})
-
 async function photographPool(page, [cx, cz], name) {
   const eye = [cx + 0.5, Y + EYE_UP, cz + 0.5]
   await teleport(page, ...eye)
@@ -149,8 +133,6 @@ async function photographPool(page, [cx, cz], name) {
 }
 
 const setTime = (page, t) => page.evaluate((v) => window.game.sky.setTime(v), t)
-const setBlock = (page, id, x, y, z) =>
-  page.evaluate(([i, a, b, c]) => window.noa.setBlock(i, a, b, c), [id, x, y, z])
 
 async function prepare(page, spots) {
   await useGamemode(page, 'creative')
@@ -168,7 +150,7 @@ async function prepare(page, spots) {
 
 const box = ([cx, cz]) => [[cx - R - 3, Y - 2, cz - R - 3], [cx + R + 3, Y + 13, cz + R + 3]]
 
-test.afterEach(({ page }) => unpin(page))
+test.afterEach(({ page }) => unpin(page).catch(() => {}))
 
 test('a pool in a sealed room carries the sky lane through the fluid rebuild', async ({ page, terrain }) => {
   await prepare(page, [CAVE, OPEN])

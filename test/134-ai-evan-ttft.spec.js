@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test'
-import { DatabaseSync } from 'node:sqlite'
 
 import { routeGuard } from '../worker/guard/router.js'
 import { resetLocalCounters } from '../worker/guard/limits.js'
-import { MemoryStore, nodeSql, LIMITS } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
-import { visitorBindings, guardBindings } from './helpers/do-harness.js'
+import { visitorBindings, guardBindings, unlimitedMemory } from './helpers/do-harness.js'
 
 // First token under 2 s through the whole guard (docs/GOAL.md), no browser: routeGuard, DO fakes, spend ledger, brain.js filter, runTurnCore, and the SSE sentence writer.
 // Model is agent/mock.js slowed to a model's pace; the question path is worst case (two model calls before text).
@@ -24,8 +22,6 @@ const makeEnv = () => ({
   ...visitorBindings(),
   ...guardBindings(),
 })
-const memory = () => new MemoryStore(nodeSql(new DatabaseSync(':memory:')),
-  { ...LIMITS, minTurnGapMs: 0, dailyTokenBudget: 1e12, maxTurnsPerVisit: 1e6 })
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -57,7 +53,7 @@ async function timedTurn(message, model) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.77' },
     body: JSON.stringify({ visitorId: VISITOR_ID, message, stream: true }),
-  }), env, { waitUntil: () => {} }, { inner: model.inner, memory: memory() })
+  }), env, { waitUntil: () => {} }, { inner: model.inner, memory: unlimitedMemory() })
   expect(res.headers.get('content-type')).toBe('text/event-stream')
   const reader = res.body.getReader()
   const dec = new TextDecoder()

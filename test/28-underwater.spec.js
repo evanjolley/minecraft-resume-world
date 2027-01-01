@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { test, expect } from './fixtures.js'
 import { armAudio } from './helpers/audio.js'
 import {
-  SURFACE_Y, look, teleport, waitFrames, waitTicks,
+  SURFACE_Y, look, teleport, waitFrames, waitTicks, pinPlayer as pin, unpinPlayer as unpin,
 } from './helpers/world.js'
 
 // Underwater must look underwater. noa freezes terrain materials (checkReadyOnlyOnce), so the FOG define must be checked on the terrain materials and in pixels, not just scene.fogDensity. The spec digs its own pool so it does not depend on terrain.
@@ -49,24 +49,6 @@ async function buildPool(page, terrain) {
 
   return { x, z, surfaceY }
 }
-
-// Pin the player for shots: under software GL they can fall several blocks between teleport and screenshot. Unpinned in afterEach.
-const pin = (page, x, y, z) => page.evaluate(([a, b, c]) => {
-  const noa = window.noa
-  if (window.__pin) noa.off('tick', window.__pin)
-  window.__pin = () => {
-    noa.ents.setPosition(noa.playerEntity, [a, b, c])
-    const body = noa.ents.getPhysics(noa.playerEntity).body
-    body.velocity[0] = body.velocity[1] = body.velocity[2] = 0
-  }
-  noa.on('tick', window.__pin)
-}, [x, y, z])
-
-const unpin = (page) => page.evaluate(() => {
-  if (!window.__pin) return
-  window.noa.off('tick', window.__pin)
-  window.__pin = null
-})
 
 /** Eyes at `depth` below the surface. Use .5 coordinates: whole numbers land on a voxel boundary (docs/water.md). */
 async function submerge(page, ocean, depth = DEPTH) {

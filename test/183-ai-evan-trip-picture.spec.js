@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { test, expect } from './fixtures.js'
-import { teleport, settleOnGround, SURFACE_Y } from './helpers/world.js'
+import { teleport, settleOnGround, SURFACE_Y, chatSay } from './helpers/world.js'
 import { handleEvan } from '../worker/agent/route.js'
 import { MemoryStore, nodeSql } from '../worker/agent/memory.js'
 import { mockUpstream } from '../worker/agent/mock.js'
@@ -12,14 +12,6 @@ import { localPlan } from '../src/evanMind/planner.js'
 const NEAR_EVAN = [HUB.spawnX + 0.5 + 1, SURFACE_Y, HUB.spawnZ + 0.5 - 3]
 const REPLY = 'I can walk you around the places in my life. There is a tour through school, Harvard, a few jobs and a parkour spot.'
 const GREETING = /AI version of Evan/
-
-async function chat(page, text) {
-  await page.keyboard.press('KeyT')
-  await page.waitForFunction(() => window.game.chat.isOpen, null, { timeout: 5000 })
-  await page.keyboard.type(text)
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => !window.game.chat.isOpen, null, { timeout: 5000 })
-}
 
 const evanLines = (page) => page.evaluate(() => [...document.querySelectorAll('#chat-lines .chat-line')]
   .map((el) => el.textContent).filter((t) => /<Evan>/.test(t)).map((t) => t.replace(/^.*<Evan>\s*/, '')))
@@ -144,11 +136,11 @@ test('"what can you do?" at Omaha: the reply is shown, the trip to Harvard ends 
     await page.waitForTimeout(800)
     await besideEvan(page)
     await page.waitForFunction(() => [...document.querySelectorAll('#chat-lines .chat-line')].some((el) => /AI version of Evan/.test(el.textContent)), null, { timeout: 10_000 })
-    await chat(page, 'hey')
+    await chatSay(page, 'hey')
     await page.waitForFunction(() => !window.game.aiEvan.session.busy, null, { timeout: 15_000 })
     await page.waitForTimeout(1200)
     await page.evaluate(() => window.game.aiEvan._setPacing(true))
-    await chat(page, 'what can you do?')
+    await chatSay(page, 'what can you do?')
     await page.waitForFunction(() => window.game.dimensions.active === 'poi:harvard' && !window.game.travel.busy, null, { timeout: 60_000 })
     await page.waitForFunction(fadeLifted, null, { timeout: 600, polling: 50 })
     await page.waitForFunction(() => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing, null, { timeout: 60_000 })
@@ -177,7 +169,7 @@ test('trips and walking back to him never repeat the greeting, and a paced reply
   await teleport(page, ...NEAR_EVAN)
   await settleOnGround(page)
   await page.waitForFunction(() => [...document.querySelectorAll('#chat-lines .chat-line')].at(-1)?.textContent.includes('What should I call you'), null, { timeout: 10_000 })
-  await chat(page, 'my name is Tess')
+  await chatSay(page, 'my name is Tess')
   await page.waitForFunction(() => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing, null, { timeout: 15_000 })
 
   const LONG = 'Give me a second, I was just looking at how the roof on this build came together, it took a while.'

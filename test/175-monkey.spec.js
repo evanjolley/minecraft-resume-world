@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { OP_PASSPHRASE, waitTicks, look, holdMouse } from './helpers/world.js'
+import { OP_PASSPHRASE, waitTicks, look, holdMouse, doubleTapFly, tapKey } from './helpers/world.js'
 import {
   mulberry32, installPlayWatch, readInvariants, expectNotStuckBlack, resetFrameGap,
   typeCommand, tripDone, clickSign, emulateHidden, restoreVisibility, pageNow,
@@ -27,13 +27,6 @@ async function hold(page, keys, ms) {
   for (const k of keys) await page.keyboard.down(k)
   await page.waitForTimeout(ms)
   for (const k of [...keys].reverse()) await page.keyboard.up(k)
-}
-
-async function doubleTap(page) {
-  await page.keyboard.down('Space'); await page.waitForTimeout(60); await page.keyboard.up('Space')
-  await page.waitForTimeout(40)
-  await page.keyboard.down('Space'); await page.waitForTimeout(60); await page.keyboard.up('Space')
-  await waitTicks(page, 2)
 }
 
 async function closeAll(page) {
@@ -66,7 +59,7 @@ const ACTIONS = [
   [4, 'jump', async (page, r) => {
     const forward = r() < 0.6
     if (forward) await page.keyboard.down('KeyW')
-    await page.keyboard.down('Space'); await page.waitForTimeout(80 + Math.floor(r() * 300)); await page.keyboard.up('Space')
+    await tapKey(page, 'Space', 80 + Math.floor(r() * 300))
     await page.waitForTimeout(200 + Math.floor(r() * 400))
     if (forward) await page.keyboard.up('KeyW')
     return forward ? 'running jump' : 'standing jump'
@@ -86,11 +79,11 @@ const ACTIONS = [
   [3, 'fly', async (page, r) => {
     await page.evaluate(() => window.game.authority.requestGamemode('creative'))
     await waitTicks(page, 2)
-    await doubleTap(page)
+    await doubleTapFly(page)
     const up = 200 + Math.floor(r() * 1500)
     await hold(page, ['Space'], up)
     await hold(page, [['KeyW'], ['KeyA'], ['KeyD']][Math.floor(r() * 3)], 200 + Math.floor(r() * 600))
-    await doubleTap(page)
+    await doubleTapFly(page)
     await page.waitForFunction(() => {
       const n = window.noa
       return !window.game.flight.flying && n.ents.getPhysics(n.playerEntity).body.atRestY() < 0

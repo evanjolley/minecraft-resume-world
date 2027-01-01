@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   teleport, settleOnGround, useGamemode, doubleTapFly, waitTicks, look, HEADING,
-  DROP_X, DROP_Z, SURFACE_Y,
+  DROP_X, DROP_Z, SURFACE_Y, tapKey,
 } from './helpers/world.js'
 import { coast } from './helpers/surfaces.js'
 
@@ -28,9 +28,7 @@ async function takeOff(page) {
   await doubleTapFly(page)
   // Off the ground first: touching down clears flight, and a cleared flight
   // would be measured as a walk.
-  await page.keyboard.down('Space')
-  await page.waitForTimeout(700)
-  await page.keyboard.up('Space')
+  await tapKey(page, 'Space', 700)
   // teleport keeps flying true and zeroes velocity.
   await teleport(page, DROP_X, 205, DROP_Z)
   await look(page, { heading: HEADING.eastMinusX })
@@ -43,9 +41,7 @@ test.describe('creative flight slows down like Minecraft', () => {
       await takeOff(page)
 
       // 0.91 a tick ramps slowly too: 90% of cruise at 1.2 s.
-      await page.keyboard.down('KeyW')
-      await page.waitForTimeout(3000)
-      await page.keyboard.up('KeyW')
+      await tapKey(page, 'KeyW', 3000)
 
       const stop = await coast(page, 'h')
 
