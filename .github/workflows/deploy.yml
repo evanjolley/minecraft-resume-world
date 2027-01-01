@@ -42,7 +42,7 @@ name: deploy
 
 on:
   push:
-    branches: [main, ci-fast]
+    branches: [main]
     # A tag is the deliberate "this one matters" signal, and it gets the whole
     # pipeline. GitHub matches one filter or the other, never both, so a
     # branch push runs lint and smoke and a tag push runs the full set.
