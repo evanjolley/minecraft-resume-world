@@ -9,33 +9,34 @@
 # Adding the secret is the switch. docs/DEPLOYMENT.md says where it goes and
 # what scopes the token needs.
 #
-# WHY THIS IS FOUR JOBS AND NOT ONE, WHICH IS THE ONLY STRUCTURAL CHANGE HERE
-# --------------------------------------------------------------------------
-# The rationale above was written when a push to main was a rare event. It
-# stopped being one: a dozen agents push in a day, every push ran npm ci, a
-# forced texture build, a Playwright install, the WHOLE ~900-test suite across
-# two engines, a full build:deploy and a wrangler dry run -- and then
-# cancel-in-progress killed most of them part-way through, so the common
-# outcome of all that work was no answer at all. Two hours is also long enough
-# after a commit that nobody is still looking.
+# WHAT RUNS WHEN
+# --------------
+# A dozen agents push to main in a day, so the pipeline is split by what it is
+# worth paying for and when. docs/CI.md has the measured timings and the audit.
 #
-# So the pipeline is split by what it is worth paying for and when:
+#   lint         every push, tag and dispatch. oxlint, tsc, knip, eslint. No
+#                browser, no world. Runs beside smoke, so neither waits.
+#   smoke        every push to a branch. Build the site, then the 2-spec
+#                shader pair. Skipped (with a notice) when the push only
+#                touches docs/ or root-level *.md, decided per job from the
+#                real diff, never by a workflow-wide paths filter.
+#   package      dispatch and tags. Everything that turns a checkout into a
+#                deployable dist/, and the redistribution check over it.
+#   suite        dispatch and tags. The WHOLE suite, both engines, split into
+#                Playwright shards that run side by side.
+#   suite-report dispatch and tags. Merges the shard reports and fails unless
+#                every shard reported and every listed test ran.
+#   publish      dispatch and tags, and only if package, suite and
+#                suite-report are green.
 #
-#   smoke    every push to main. Build the site, then run the 8-second spec
-#            pair. Fast enough to be read.
-#   package  dispatch and tags. Everything that turns a checkout into a
-#            deployable dist/, and the redistribution check over it.
-#   suite    dispatch and tags. The whole ~900-test suite, both engines.
-#   publish  dispatch and tags, and only if package AND suite are green.
+# package and suite run in PARALLEL and neither needs the other:
+# build:deploy breakage is known in about three minutes instead of behind the
+# tests. Nothing publishes until both halves have run, so going live is still
+# not the first time any of it ran.
 #
-# package and suite run in PARALLEL and neither needs the other, which is new
-# and matters: build:deploy breakage is now known in about three minutes
-# instead of behind two hours of tests. It was broken for hours today, and the
-# reason nobody knew is that nothing ever got far enough to say so.
-#
-# The intent above is intact. Nothing publishes until both halves have run, so
-# going live is still not the first time any of it ran. What changed is that
-# the repo stops paying for the full rehearsal on every commit.
+# This repository is public, so GitHub-hosted runners cost nothing. Sharding
+# spends more runner minutes in total (each shard pays its own setup) and no
+# money; what it buys is wall time.
 
 name: deploy
 
@@ -44,62 +45,135 @@ on:
     branches: [main]
     # A tag is the deliberate "this one matters" signal, and it gets the whole
     # pipeline. GitHub matches one filter or the other, never both, so a
-    # branch push runs smoke and a tag push runs the full three.
+    # branch push runs lint and smoke and a tag push runs the full set.
     tags: ['v*']
-  # So Evan can run the whole thing on demand -- to prove a change to this
-  # file, or to trigger the first real deploy the moment he adds the secret,
+  # So Evan can run the whole thing on demand, to prove a change to this
+  # file or to trigger the first real deploy the moment he adds the secret,
   # without having to invent a commit.
   workflow_dispatch:
 
+# One run per event and ref at a time; a newer one cancels the older.
+#
+# This used to be per commit, on the argument that cancelling meant only the
+# last push of the day got an answer. That argument is weaker than it looks:
+# each run tests the whole tree at its commit, so the newest run still
+# contains every older commit's change and still fails if any of them broke
+# something. What cancelling loses is attribution (which of the last few
+# commits did it), and `git bisect` with `npm run smoke` gets that back in a
+# minute. What it saves is runner queue: at a dozen pushes a day the
+# superseded runs were the ones holding the queue.
+#
+# event_name is in the group so a push to main never cancels a dispatched
+# full suite on main, and the reverse. publish keeps its own `deploy` group
+# below, which is the rule that matters for a live site.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Nothing here writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   # ------------------------------------------------------------------ #
-  # Every push. The fast half.
+  # Every event. Static checks, no browser.
+  # ------------------------------------------------------------------ #
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # --ignore-scripts skips the texture and sound builds in postinstall.
+      # Nothing below loads the world, and no linter reads public/.
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          ignore-scripts: 'true'
+
+      # worker/prompt.generated.js and src/splashes.generated.js are
+      # gitignored. Without them knip reports unresolved imports and the type
+      # aware eslint rules see `any`. The stub is fine: nothing is published.
+      - id: generated
+        run: npm run prompt:ci
+
+      # Each check runs even when an earlier one failed, so one push shows
+      # every broken check at once. Nothing is softened: any of them failing
+      # fails the job.
+      - name: oxlint
+        if: ${{ !cancelled() && steps.generated.outcome == 'success' }}
+        run: npm run lint:fast
+      - name: typecheck
+        if: ${{ !cancelled() && steps.generated.outcome == 'success' }}
+        run: npm run typecheck
+      - name: knip
+        if: ${{ !cancelled() && steps.generated.outcome == 'success' }}
+        run: npm run knip
+      # The slow one, about 50 s single threaded. `npm run lint` passes
+      # --concurrency auto, which uses every core the runner has.
+      - name: eslint
+        if: ${{ !cancelled() && steps.generated.outcome == 'success' }}
+        run: npm run lint
+
+  # ------------------------------------------------------------------ #
+  # Every push to a branch. The fast half.
   # ------------------------------------------------------------------ #
   smoke:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
-
-    # Keyed on the COMMIT, not on a shared name. The old workflow-wide
-    # `group: deploy` with cancel-in-progress was right for a deploy -- two
-    # mutating one live site is never what anyone wanted -- and wrong here,
-    # where it meant the twelfth push of the day was the only one that ever
-    # got an answer. A per-sha group cancels nothing except a re-run of the
-    # same commit, so every commit gets its own result.
-    concurrency:
-      group: smoke-${{ github.sha }}
-      cancel-in-progress: true
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
-        with:
-          # Matches what this is developed on. noa pins Babylon ^6 against a
-          # Babylon that ships 9.x, so the toolchain is worth pinning too.
-          node-version: '24'
-          cache: npm
+      # Docs-only pushes skip the build and the specs. This is decided here,
+      # from the real diff of the push, and not with `paths-ignore` on the
+      # workflow: a workflow-wide filter also silences lint and hides the run
+      # entirely, and a wrong pattern there fails open with no trace.
+      #
+      # Docs-only means every changed path is under docs/ or is a *.md file
+      # at the repository root. Nothing the build or a spec reads lives there
+      # (some specs WRITE screenshots into docs/, none read it). Anything the
+      # diff cannot prove, a new branch, a force push whose old head is gone,
+      # an empty diff, counts as code and runs everything.
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          code=true
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git fetch --quiet --depth=1 origin "$BEFORE"; then
+            changed="$(git diff --name-only "$BEFORE" "$AFTER")"
+            if [ -n "$changed" ] && ! grep -qvE '^(docs/|[^/]+\.md$)' <<< "$changed"; then
+              code=false
+              echo "::notice::Docs-only push, smoke skipped. Changed: $(tr '\n' ' ' <<< "$changed")"
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
-      # A clean checkout has almost no public/ at all -- textures, UI sprites
-      # and skins are generated and gitignored. npm ci's postinstall hook runs
-      # build-textures.mjs --ensure, so they exist before anything else needs
-      # them. That is load-bearing, not incidental.
-      - run: npm ci
+      - if: steps.scope.outputs.code == 'true'
+        uses: ./.github/actions/setup
+        with:
+          browsers: chromium
 
       # Cheap, and it proves the thing that broke CI in the first place: that a
       # checkout WITHOUT corpus/ can still produce a Worker that loads. See the
       # long note on the same step in `suite` below.
-      - run: npm run prompt:ci
+      - if: steps.scope.outputs.code == 'true'
+        run: npm run prompt:ci
 
-      - run: npx playwright install --with-deps chromium
-
-      - run: npm run build
+      - if: steps.scope.outputs.code == 'true'
+        run: npm run build
 
       # test/01-world.spec.js and test/43-browsers.spec.js, chromium only.
       # This pair exists because a shader that failed to compile once shipped
-      # an invisible world past three agents reporting green -- it is the one
+      # an invisible world past three agents reporting green. It is the one
       # class of failure that is both catastrophic and invisible to a diff,
-      # and it costs eight seconds to rule out.
-      - run: npm run smoke
+      # and it costs seconds to rule out.
+      - if: steps.scope.outputs.code == 'true'
+        run: npm run smoke
         env:
           CI: 'true'
 
@@ -109,20 +183,12 @@ jobs:
   package:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-
-    concurrency:
-      group: package-${{ github.ref }}
-      cancel-in-progress: true
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-          cache: npm
-
-      - run: npm ci
+      - uses: ./.github/actions/setup
 
       # `wrangler deploy --dry-run` BUNDLES worker/main.js, which imports
       # worker/prompt.generated.js, which is gitignored. Without this step the
@@ -141,11 +207,11 @@ jobs:
       # The real check that dist/ is whole, running on the machine that would
       # publish it. A deploy of a dist/ missing its atlases is the exact
       # failure this whole pipeline exists to prevent, and it is silent from
-      # the outside -- the site loads, the world is checkerboard.
+      # the outside: the site loads, the world is checkerboard.
       #
       # The font here is `.woff2`, NOT `.ttf`, and the difference is the second
       # bug this pipeline had. 6b374d1 subsetted Monocraft from 1,475
-      # codepoints to 177 -- 210 KB of .ttf became 2.6 KB of .woff2, the .ttf
+      # codepoints to 177 (210 KB of .ttf became 2.6 KB of .woff2), the .ttf
       # moved to fonts-src/ as build input, and this assertion went on naming
       # a file that no longer ships. Nobody found out, because no CI run had
       # ever got this far to fail on it.
@@ -169,7 +235,7 @@ jobs:
           done
           test -n "$(ls dist/assets/*.js 2>/dev/null)" || { echo "no JS bundle"; exit 1; }
           # Which sounds and which textures, not whether any, is asserted by
-          # scripts/check-deploy-assets.mjs -- which build:deploy above already
+          # scripts/check-deploy-assets.mjs, which build:deploy above already
           # ran and failed on. Duplicating it here would be a second copy of
           # the rule to keep in step with the first.
           echo "dist: $(find dist -type f | wc -l) files, $(du -sh dist | cut -f1)"
@@ -179,35 +245,39 @@ jobs:
         run: npx --yes wrangler@4 deploy --dry-run
 
   # ------------------------------------------------------------------ #
-  # Dispatch and tags. The whole suite, both engines.
+  # Dispatch and tags. The whole suite, both engines, sharded.
   # ------------------------------------------------------------------ #
   suite:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    # The suite is ~900 tests across two engines under software GL. The
-    # default is six hours; this is a bound that means something.
-    timeout-minutes: 180
+    # A bound that means something for one shard, not a cushion. If a shard
+    # needs longer, the fix is more shards, not a wider timeout.
+    timeout-minutes: 45
 
-    concurrency:
-      group: suite-${{ github.ref }}
-      cancel-in-progress: true
+    strategy:
+      # Every shard finishes even when one fails: a tag run should say
+      # everything that is wrong, not the first thing.
+      fail-fast: false
+      matrix:
+        project: [chromium, webkit]
+        # Sized from the one measured run (docs/CI.md) for roughly 10 to 15
+        # minutes a shard. SHARDS in suite-report must equal this length.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
 
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
+      # One engine per job, so each shard downloads only its own browser.
+      - uses: ./.github/actions/setup
         with:
-          node-version: '24'
-          cache: npm
-
-      - run: npm ci
+          browsers: ${{ matrix.project }}
 
       # THE STEP THAT WAS MISSING, AND THE WHOLE REASON CI HAD NEVER PASSED.
       #
       # The Worker specs import worker/agent/, which imports
       # worker/prompt.generated.js AT MODULE LOAD. That file is built from
       # corpus/ and both are gitignored, because the corpus is Evan's personal
-      # data and this repo is public -- so a runner has neither and Playwright
+      # data and this repo is public, so a runner has neither and Playwright
       # could not even collect the spec. Every run since the Worker landed
       # died four seconds in, on every commit, structurally.
       #
@@ -215,9 +285,8 @@ jobs:
       # builds the real prompt, and without it writes an obviously-fake one so
       # the Worker loads and the spec can exercise the caps, the loop and the
       # output gate for real. The tests that assert things ABOUT the corpus
-      # skip, by name, with a stated reason. Same argument as the sound set
-      # below: a green CI explicit about what it skipped beats a red one
-      # everybody learns to ignore.
+      # skip, by name, with a stated reason. A green CI explicit about what it
+      # skipped beats a red one everybody learns to ignore.
       - run: npm run prompt:ci
 
       # Belt and braces over npm ci's postinstall. --ensure is a no-op when a
@@ -236,29 +305,95 @@ jobs:
       # before the suite would quietly pull it out from under that spec.
       - run: npm run textures:ce
 
-      # --with-deps installs the system libraries the browsers need on a bare
-      # ubuntu runner. Both engines, because the suite runs both.
-      - run: npx playwright install --with-deps chromium webkit
-
-      # The WHOLE suite, including test/12-sounds.spec.js. That spec used to be
-      # excluded because it arms an audio harness against a manifest only a
-      # local Minecraft install could produce. The committed CC0/CC-BY set is
-      # what a runner builds, so it gets real audio and the exclusion is gone
-      # along with its reason.
+      # The WHOLE suite for this engine, one shard of it. Playwright splits by
+      # file here (fullyParallel is false), so a shard runs whole spec files
+      # in their usual order, one worker, against its own dev server.
       #
-      # CI is what tells playwright.config.js not to reuse an existing dev
-      # server. The runner has none, but a config that behaves differently in
-      # CI should be given the flag it is looking for.
-      - run: npm run test
+      # The blob reporter writes this shard's results for suite-report to
+      # merge; list keeps the log readable. CI tells playwright.config.js not
+      # to reuse an existing dev server.
+      - name: Test ${{ matrix.project }} shard ${{ matrix.shard }} of 8
+        run: >-
+          npx playwright test -c test/playwright.config.js
+          --project=${{ matrix.project }}
+          --shard=${{ matrix.shard }}/8
+          --reporter=list,blob
         env:
           CI: 'true'
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.project }}-${{ matrix.shard }}.zip
+
+      # Uploaded for failing shards too, which are the ones that matter. A
+      # shard that wrote no blob (it crashed, or timed out) fails the upload,
+      # and suite-report counts blobs as well.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: blob-${{ matrix.project }}-${{ matrix.shard }}
+          path: blob-report
+          if-no-files-found: error
+          retention-days: 7
+
+  # ------------------------------------------------------------------ #
+  # Dispatch and tags. Was the sharded run whole, and was it green?
+  # ------------------------------------------------------------------ #
+  suite-report:
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) }}
+    needs: [suite]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # 2 engines times the 8 shards in suite's matrix.
+      SHARDS: 16
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup
+
+      # `--list` below loads every spec, and the Worker specs import the
+      # generated prompt at module load.
+      - run: npm run prompt:ci
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blob-*
+          path: all-blob-reports
+          merge-multiple: true
+
+      # One HTML report for the whole run, plus a JSON one for the check.
+      - name: Merge shard reports
+        run: npx playwright merge-reports --reporter=html,json all-blob-reports
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: merged.json
+
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-report-html
+          path: playwright-report
+          retention-days: 14
+
+      # The gate. Fails if a shard is missing, if the merged count differs
+      # from what --list says exists, or if anything failed. `needs.suite`
+      # alone is not enough: a shard matrix can be green while a shard that
+      # never wrote a report is missing from it.
+      - name: Every shard reported and every test ran
+        run: |
+          npx playwright test -c test/playwright.config.js --list --reporter=json > list.json
+          node scripts/ci-suite-check.mjs all-blob-reports "$SHARDS" merged.json list.json
+
+      - name: Every shard job succeeded
+        if: needs.suite.result != 'success'
+        run: |
+          echo "::error::suite matrix result was ${{ needs.suite.result }}"
+          exit 1
 
   # ------------------------------------------------------------------ #
   # The switch. Skipped, loudly, until the secret exists.
   # ------------------------------------------------------------------ #
   publish:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
-    needs: [package, suite]
+    needs: [package, suite, suite-report]
     runs-on: ubuntu-latest
 
     # A deploy is a mutation of one live site, so two of them racing is never
@@ -279,13 +414,7 @@ jobs:
       - uses: actions/checkout@v5
         if: env.CLOUDFLARE_API_TOKEN != ''
 
-      - uses: actions/setup-node@v5
-        if: env.CLOUDFLARE_API_TOKEN != ''
-        with:
-          node-version: '24'
-          cache: npm
-
-      - run: npm ci
+      - uses: ./.github/actions/setup
         if: env.CLOUDFLARE_API_TOKEN != ''
 
       # `prompt`, NOT `prompt:ci`. THE DIFFERENCE IS THE POINT.

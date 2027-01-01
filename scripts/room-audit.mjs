@@ -24,6 +24,7 @@ const DECOR_KEY = new Set(['crafting_table', 'furnace', 'blast_furnace', 'smoker
   'carved_pumpkin', 'jack_o_lantern', 'melon', 'hay_block', 'redstone_lamp'])
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
+/** @param {(p: string) => Promise<any>} src */
 async function cellTable(src) {
   const { BLOCK_TYPES } = await src('blocks.js')
   const { EMISSION } = await src('blockLight.js')
@@ -39,7 +40,7 @@ async function cellTable(src) {
       : def.climbable ? { kind: 'climb' }
       : /^(door|fence_gate|trapdoor)/.test(shape) ? { kind: 'door' }
       : !shape ? { kind: 'block', lo: 0, hi: 1 }
-      : boxes.length ? { kind: 'block', lo: Math.min(...boxes.map(b => b[1])), hi: Math.max(...boxes.map(b => b[4])) }
+      : boxes.length ? { kind: 'block', lo: Math.min(...boxes.map((/** @type {number[]} */ b) => b[1])), hi: Math.max(...boxes.map((/** @type {number[]} */ b) => b[4])) }
       : { kind: 'open' }
     const leaf = /_leaves$/.test(base)
     const tall = body.kind === 'block' && body.lo <= 0 && body.hi >= 1
@@ -51,6 +52,7 @@ async function cellTable(src) {
   return table
 }
 
+/** @param {(p: string) => Promise<any>} src @param {string} id */
 async function generate(src, id) {
   const { POIS, HUB, POI_GROUND_Y } = await src('poi.js')
   if (id === 'hub') {
@@ -58,7 +60,7 @@ async function generate(src, id) {
     return { world: hubPatch(), off: { x: HUB.originX, y: POI_GROUND_Y, z: HUB.originZ }, area: { x0: 0, z0: 0, x1: HUB.sizeX - 1, z1: HUB.sizeZ - 1 },
       spawn: { x: HUB.spawnX, y: 0, z: HUB.spawnZ }, places: {}, links: [] }
   }
-  const poi = POIS.find(p => p.id === id)
+  const poi = POIS.find((/** @type {{ id: string }} */ p) => p.id === id)
   if (!poi) throw new Error(`no POI ${id}`)
   const { poiPatch } = await src('builds/poiWorld.js')
   const { poiGeometry } = await src('poi.js')
@@ -84,11 +86,14 @@ export async function audit(id, { root = process.cwd() } = {}) {
   const pal = palette.map((/** @type {string} */ k) => table.get(k) ?? table.get('air'))
   const EDGE = /** @type {Cell} */ ({ kind: 'block', lo: 0, hi: 2, fill: true, wall: true, roof: true, opaque: true, emit: 0, decor: false })
   const SKY = /** @type {Cell} */ (table.get('air'))
-  /** @returns {Cell} */
+  /** @param {number} x @param {number} y @param {number} z @returns {Cell} */
   const at = (x, y, z) => x < 0 || z < 0 || x >= W || z >= D || y < yMin ? EDGE : y > yTop ? SKY : pal[cols[z * W + x][y - yMin]]
+  /** @param {number} x @param {number} y @param {number} z */
   const ix = (x, y, z) => ((y - yMin) * D + z) * W + x
+  /** @param {number} x @param {number} y @param {number} z */
   const local = (x, y, z) => ({ x: x - g.off.x, y: y - g.off.y, z: z - g.off.z })
 
+  /** @param {number} x @param {number} z @param {number} lo @param {number} hi */
   const clear = (x, z, lo, hi) => {
     for (let y = Math.floor(lo) - 1; y <= Math.floor(hi); y++) {
       const c = at(x, y, z)
@@ -96,14 +101,16 @@ export async function audit(id, { root = process.cwd() } = {}) {
     }
     return true
   }
+  /** @param {number} x @param {number} y @param {number} z */
   const feet = (x, y, z) => {
     const c = at(x, y, z), b = at(x, y - 1, z)
     const f = c.kind === 'water' || c.kind === 'climb' ? y
       : Math.max(c.kind === 'block' && c.lo <= 0 ? y + c.hi : -1e9, b.kind === 'block' ? y - 1 + b.hi : -1e9)
     return f >= y && f < y + 1 && clear(x, z, f, f + LIMITS.head) ? f : NaN
   }
+  /** @param {number} x @param {number} y @param {number} z */
   const landing = (x, y, z) => { for (let ny = y + 2; ny >= y - 4; ny--) if (!Number.isNaN(feet(x, ny, z))) return ny; return NaN }
-  const links = g.links.map(l => ({ min: l.from.min, max: l.from.max, to: l.to }))
+  const links = g.links.map((/** @type {any} */ l) => ({ min: l.from.min, max: l.from.max, to: l.to }))
 
   /** @param {boolean} swim */
   const walk = (swim) => {
@@ -113,6 +120,7 @@ export async function audit(id, { root = process.cwd() } = {}) {
     if (Number.isNaN(sy)) return seen
     const q = [[s.x, sy, s.z]]
     seen[ix(s.x, sy, s.z)] = 1
+    /** @param {number} x @param {number} y @param {number} z */
     const push = (x, y, z) => {
       const i = ix(x, y, z)
       if (seen[i] || (!swim && at(x, y, z).kind === 'water')) return
@@ -162,10 +170,14 @@ export async function audit(id, { root = process.cwd() } = {}) {
   }
 
   const { x0, z0, x1, z1 } = g.area
+  /** @param {number} x @param {number} y @param {number} z */
   const roofed = (x, y, z) => { for (let yy = y + 2; yy <= y + LIMITS.ceiling; yy++) if (at(x, yy, z).roof) return true; return false }
   const solid = (/** @type {Cell} */ c) => c.fill && !c.decor
+  /** @param {number} x @param {number} y @param {number} z */
   const shut = (x, y, z) => [y, y + 1].some(yy => !at(x, yy, z).decor && (at(x, yy, z).wall || at(x, yy, z).kind === 'door'))
+  /** @param {number} x @param {number} y @param {number} z */
   const doorway = (x, y, z) => (shut(x - 1, y, z) && shut(x + 1, y, z)) || (shut(x, y, z - 1) && shut(x, y, z + 1))
+  /** @param {number} x @param {number} y @param {number} z */
   const covered = (x, y, z) => {
     const c = at(x, y, z), b = at(x, y - 1, z)
     return !solid(c) && (c.kind !== 'door' || c.decor) && c.kind !== 'water' && !solid(at(x, y + 1, z)) && b.kind === 'block' && b.hi >= 1
@@ -209,6 +221,7 @@ export async function audit(id, { root = process.cwd() } = {}) {
         ...(darkPct > LIMITS.darkPct ? /** @type {const} */ (['dark']) : [])] })
   }
 
+  /** @param {number[][]} cells @param {number} y */
   function nearestReached(cells, y) {
     let best = null, bd = Infinity
     for (let r = 1; r <= 12 && !best; r++) for (const [cx, cz] of cells) for (let dy = -r; dy <= r; dy++) for (const [dx, dz] of DIRS) {
@@ -220,6 +233,7 @@ export async function audit(id, { root = process.cwd() } = {}) {
     return best
   }
 
+  /** @param {number} x @param {number} z */
   const solidCol = (x, z) => { let h = 0; while (h < 64 && at(x, g.off.y + h, z).fill) h++; return h }
   const heights = new Int16Array(W * D)
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) heights[z * W + x] = solidCol(x, z)

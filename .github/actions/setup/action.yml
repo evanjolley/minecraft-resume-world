@@ -1,0 +1,74 @@
+# Node, npm ci and (optionally) Playwright browsers, with caches that only main writes.
+#
+# Why restore and save are separate steps instead of actions/cache or
+# setup-node's `cache: npm`: those save from whatever branch ran them. Only
+# main writes here, so a branch can read main's cache but never fill the
+# repository's 10 GB with its own copies. A branch that misses just installs
+# from the network, which is what every run did before caching.
+name: setup
+description: Node 24, npm ci, optional Playwright browsers
+inputs:
+  browsers:
+    description: Space separated Playwright browsers to install, or empty for none
+    default: ''
+  ignore-scripts:
+    description: "'true' skips postinstall (the texture and sound builds). Only for jobs that never load the world."
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        # Matches what this is developed on. noa pins Babylon ^6 against a
+        # Babylon that ships 9.x, so the toolchain is worth pinning too.
+        node-version: '24'
+
+    - id: npm-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+        restore-keys: npm-${{ runner.os }}-node24-
+
+    # A clean checkout has almost no public/ at all. Textures, UI sprites and
+    # skins are generated and gitignored, and npm ci's postinstall hook runs
+    # build-textures.mjs --ensure so they exist before anything needs them.
+    # That is load-bearing, which is why skipping it is an explicit input.
+    - shell: bash
+      run: npm ci ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}
+
+    - if: github.ref == 'refs/heads/main' && steps.npm-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.npm
+        key: ${{ steps.npm-cache.outputs.cache-primary-key }}
+
+    # Browsers are keyed on the Playwright version actually installed, which
+    # is what pins the browser builds; the lockfile pins that version.
+    - id: pw-version
+      if: inputs.browsers != ''
+      shell: bash
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    - id: pw-cache
+      if: inputs.browsers != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: pw-${{ runner.os }}-${{ steps.pw-version.outputs.version }}-${{ inputs.browsers }}
+
+    # --with-deps installs the system libraries the browsers need on a bare
+    # ubuntu runner. Those live in apt, not in the cache, so a cache hit still
+    # runs install-deps.
+    - if: inputs.browsers != '' && steps.pw-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install --with-deps ${{ inputs.browsers }}
+    - if: inputs.browsers != '' && steps.pw-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: npx playwright install-deps ${{ inputs.browsers }}
+
+    - if: inputs.browsers != '' && github.ref == 'refs/heads/main' && steps.pw-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.pw-cache.outputs.cache-primary-key }}
