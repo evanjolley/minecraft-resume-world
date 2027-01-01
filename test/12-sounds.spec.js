@@ -234,8 +234,10 @@ test.describe('sounds', () => {
     await setBlock(page, leaves, ...ground)
 
     try {
-      await teleport(page, DROP_X, SURFACE_Y + 2, DROP_Z)
+      // Cleared before the teleport, not after: teleport waits two ticks, and a slow runner's
+      // catch-up ticks could finish the two block fall inside them, so clearing then lost the landing.
       await audio.clear()
+      await teleport(page, DROP_X, SURFACE_Y + 2, DROP_Z)
       await settleOnGround(page)
       await waitTicks(page, 2)
 
