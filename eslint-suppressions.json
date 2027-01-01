@@ -5470,10 +5470,10 @@
       "count": 2
     },
     "playwright/no-wait-for-timeout": {
-      "count": 2
+      "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 2
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
       "count": 1

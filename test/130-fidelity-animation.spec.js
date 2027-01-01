@@ -20,12 +20,23 @@ const persp = (page) => page.evaluate(() => {
 
 const strideAmount = async (page) => (await persp(page)).stride.amount
 
-async function strideRate(page, ms) {
-  const a = await persp(page)
-  const t0 = Date.now()
-  await page.waitForTimeout(ms)
-  const b = await persp(page)
-  return { rate: (b.stride.swing - a.stride.swing) / ((Date.now() - t0) / 1000), amount: b.stride.amount }
+/* Phase per simulated second. Both reads happen inside noa ticks and the time is the sum of their dt,
+ * because the stride advances per tick: under software GL the game shell drops backlog ticks, and a
+ * wall-clock denominator read that as a slow (18.5) or, with round-trip jitter, a fast (21.6) cycle. */
+function strideRate(page, ms) {
+  return page.evaluate((span) => new Promise((resolve) => {
+    const noa = window.noa
+    const swing = () => window.game.perspective.stride.swing
+    let a = null, simMs = 0, t0 = 0
+    const onTick = (dt) => {
+      if (a === null) { a = swing(); t0 = performance.now(); return }
+      simMs += dt
+      if (performance.now() - t0 < span) return
+      noa.off('tick', onTick)
+      resolve({ rate: (swing() - a) / (simMs / 1000), amount: window.game.perspective.stride.amount })
+    }
+    noa.on('tick', onTick)
+  }), ms)
 }
 
 async function holdNothing(page) {
