@@ -70,10 +70,13 @@ function pixelCause(sample, clearColor) {
   return Math.max(p0[0], p0[1], p0[2]) < 6 ? 'black' : null
 }
 
+// tickProfile.js: the slowest tick parts in the last 10 s, first so the 1000 character report keeps them.
+const slowTicks = (st) => st.slowTicks?.slice(0, 3) ?? null
+
 function summary(cause, st, { sample, scene, off }) {
   const f = st.fade
   return {
-    cause, layer: NAMES[cause], feet: st.feet, renderFeet: st.renderFeet, originOffset: off,
+    cause, slowTicks: slowTicks(st), layer: NAMES[cause], feet: st.feet, renderFeet: st.renderFeet, originOffset: off,
     drift: +drift(st, off).toFixed(2),
     camera: st.camera?.pos, zoom: st.camera?.zoom, paused: st.paused, framePart: st.framePart,
     msSinceRender: st.msSinceRender, fade: f ? `${f.opacity}/${f.computed}/${f.visibility}` : null,

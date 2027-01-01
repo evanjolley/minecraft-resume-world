@@ -70,6 +70,7 @@ import { HUB, poiOfDimension } from './poi.js'
 import { installBugReport, installAutoReport } from './bugReport.js'
 import { installBlackScreen } from './blackScreen.js'
 import { installFreezeLog } from './freezeLog.js'
+import { installTickProfile } from './tickProfile.js'
 import { installTitles, installTitleCommand } from './titles.js'
 import { installDimensions, prepare as prepareDimension } from './dimensions.js'
 import { installVista } from './vista.ts'
@@ -345,7 +346,8 @@ setPart6Sounds(sounds)
 
 const travel = installTravel({ noa, dimensions, teleport: movePlayer, sounds,
   floorHold, flying: () => movement.flight.flying })
-const renderWatchdog = installRenderWatchdog(noa, { travel })
+const tickProfile = installTickProfile(noa)
+const renderWatchdog = installRenderWatchdog(noa, { travel, tickProfile })
 const particles = installParticles(noa, { interaction, movement })
 // After sounds (rain uses its AudioContext), before installCommands (registers doWeatherCycle).
 const weather = installWeather(noa, { sky, authority, sounds })
@@ -444,7 +446,7 @@ renderWatchdog.onRepair((kind, what) => autoReport.repair(kind, what))
 const blackScreen = installBlackScreen(noa, { watchdog: renderWatchdog, bug: bugReport })
 const freezeLog = installFreezeLog({
   send: bugReport.send,
-  probe: () => ({ world: noa.worldName, backlog: chunkBudget.backlog() }),
+  probe: () => ({ world: noa.worldName, backlog: chunkBudget.backlog(), slowTicks: tickProfile.slowest(3) }),
   enabled: !navigator.webdriver || new URLSearchParams(location.search).get('freeze') === '1',
 })
 
@@ -692,6 +694,7 @@ window.game = {
   travel,
   renderState: () => renderWatchdog.state(),
   renderWatchdog,
+  tickProfile,
   autoReport,
   blackScreen,
   freezeLog,

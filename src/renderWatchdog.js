@@ -17,7 +17,7 @@ const LAYER_RESET_MS = 2500
 const CHECK_MS = 250
 const HISTORY_S = 15
 
-export function installRenderWatchdog(noa, { travel = null } = {}) {
+export function installRenderWatchdog(noa, { travel = null, tickProfile = null } = {}) {
   const scene = noa.rendering.getScene()
   const camera = noa.rendering.camera
   const engine = scene.getEngine()
@@ -304,6 +304,7 @@ export function installRenderWatchdog(noa, { travel = null } = {}) {
         totals: { ...raw, tickMs: Math.round(raw.tickMs), longMs: Math.round(raw.longMs) },
         perSecond: history.slice(),
       },
+      slowTicks: tickProfile?.slowest() ?? null,
       stall: stall ? { ms: Math.round(performance.now() - stall.since), timerRenders: stall.timerRenders,
         rafRestarted: stall.rafRestarted, layerReset: stall.layerReset } : null,
     }
