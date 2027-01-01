@@ -3,6 +3,7 @@
 //   node scripts/affected-specs.mjs [--base <ref>] [--list] [--why] [-- <playwright args>]
 //   npm run test:affected                     # base origin/main, runs the picked specs
 //   npm run test:affected -- --list --why     # print the picks and the reason for each file
+//   npm run test:affected -- --strict         # boot-loaded src files run the full suite
 // Changed files are the diff from merge-base(base, HEAD) plus uncommitted and untracked files.
 // A spec is picked when its import closure reaches a changed file. The closure starts at the spec and at every repo
 // path it names as a string (a script it spawns, a file it reads), and follows static imports plus literal
@@ -108,17 +109,30 @@ function closure(spec) {
 
 const specs = readdirSync(path.join(ROOT, 'test')).filter((n) => n.endsWith('.spec.js')).map((n) => `test/${n}`).toSorted(byName)
 const closures = new Map(specs.map((s) => [s, closure(s)]))
+const strict = own.includes('--strict')
+const bootGraph = closure('src/main.js')
 const texts = new Map(specs.map((s) => [s, readFileSync(path.join(ROOT, s), 'utf8')]))
+
+/** The file's stem as spec file names spell it: src/commands.js gives `command`, which picks 11-commands and
+ * 171-command-usage, specs that drive commands through the page and never import the module. @param {string} file */
+function stemOf(file) {
+  const stem = path.basename(file).replace(/\.\w+$/, '').replaceAll(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()
+  return stem.length > 4 && stem.endsWith('s') ? stem.slice(0, -1) : stem
+}
 
 /** @param {string} file @returns {string[] | 'full' | 'inert'} */
 function mapFile(file) {
   if (ROOT_INPUTS.some((r) => r.test(file))) return 'full'
+  // --strict: a src file the page loads at boot is exercised by every world spec, so it runs everything.
+  if (strict && bootGraph.has(file)) return 'full'
   if (INERT.some((r) => r.test(file))) return 'inert'
   if (/^test\/[^/]+\.spec\.js$/.test(file)) return isFile(file) ? [file] : 'inert'
   // A path tail like `builds/hub.js` is specific enough to trust; a bare `hub.js` is not.
   const tail = file.replace(/^(src|worker|scripts|test)\//, '')
   const needle = tail.includes('/') ? tail : file
-  const picks = specs.filter((s) => (closures.get(s)?.has(file) ?? false) || (texts.get(s)?.includes(needle) ?? false))
+  const root = stemOf(file)
+  const picks = specs.filter((s) => (closures.get(s)?.has(file) ?? false) || (texts.get(s)?.includes(needle) ?? false)
+    || (root.length > 3 && path.basename(s).includes(root)))
   return picks.length > 0 ? picks : 'full'
 }
 
@@ -134,6 +148,7 @@ for (const f of files) {
   let reason = 'inert'
   if (r === 'full') reason = 'root input or unmapped: FULL SUITE'
   else if (r !== 'inert') reason = r.join(' ')
+  if (r !== 'full' && r !== 'inert' && bootGraph.has(f)) reason += '\n    (loaded at every boot: these are the specs that target it, not every spec that runs it; --strict runs all)'
   why.push(`  ${f}\n    ${reason}`)
 }
 if (fullBecause === null && picked.size > 0) for (const s of SMOKE) picked.add(s)
