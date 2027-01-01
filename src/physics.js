@@ -206,7 +206,7 @@ const DOUBLE_TAP_MS = 350
 
 // When the key went down, not when the handler ran: a long frame queues the second keydown, and
 // timing the handler would read a quick double tap as two slow taps. Touch presses are synthetic
-// KeyboardEvents built in the touchstart handler, so theirs is the touch time too.
+// KeyboardEvents that src/touch stamps with the touch event's own timeStamp.
 const pressTime = (ev) => (typeof ev?.timeStamp === 'number' && ev.timeStamp > 0 ? ev.timeStamp : performance.now())
 
 // Takeover for non-default surfaces (ice, slime, soul sand) and flight; ordinary 0.6 ground is untouched.

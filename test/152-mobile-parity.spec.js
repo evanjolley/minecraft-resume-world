@@ -27,6 +27,18 @@ const up = (id, x, y) => send('touchend', [{ id, x, y }])
 /* Pipelined: under software GL a CDP round trip can exceed HOLD_MS and read as a hold. */
 async function tapAt(x, y) { await Promise.all([down(9, x, y), up(9, x, y)]) }
 
+/**
+ * Touches sent at planned times, each without waiting for the page to handle the one before, as a
+ * finger does. Chromium stamps a CDP touch when it arrives, so a slow frame delays only its handler.
+ * steps: [[fn, ms after the first], ...]
+ */
+async function timeline(steps) {
+  await Promise.all(steps.map(async ([fn, at]) => {
+    await new Promise((r) => setTimeout(r, at))
+    await fn()
+  }))
+}
+
 async function tapEl(sel) {
   await waitFrames(page, 2)
   const box = await page.locator(sel).first().boundingBox()
@@ -184,9 +196,7 @@ test.describe('desktop parity on a phone', () => {
     try {
       await stand(PAD_X0 + 1.5, PAD_Y + 0.5, PAD_Z + 0.5, Math.PI / 2, 0)
       const u = await centre(DPAD_UP)
-      await down(1, u.x, u.y); await page.waitForTimeout(60); await up(1, u.x, u.y)
-      await page.waitForTimeout(60)
-      await down(1, u.x, u.y)
+      await timeline([[() => down(1, u.x, u.y), 0], [() => up(1, u.x, u.y), 60], [() => down(1, u.x, u.y), 120]])
       await waitTicks(page, 20)
       const p = await page.evaluate(() => ({ ...window.game.perspective.posture }))
       await up(1, u.x, u.y)

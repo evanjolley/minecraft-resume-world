@@ -6247,7 +6247,7 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 10
+      "count": 8
     },
     "playwright/prefer-hooks-in-order": {
       "count": 1
@@ -6256,7 +6256,7 @@
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 10
+      "count": 8
     },
     "unicorn/consistent-function-scoping": {
       "count": 1
@@ -6385,13 +6385,13 @@
       "count": 1
     },
     "playwright/no-wait-for-timeout": {
-      "count": 7
+      "count": 5
     },
     "playwright/prefer-hooks-in-order": {
       "count": 1
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 7
+      "count": 5
     },
     "unicorn/consistent-function-scoping": {
       "count": 5

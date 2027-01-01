@@ -39,13 +39,23 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
   noa.camera.sensitivityMultOutsidePointerlock = 1
 
   const held = new Set()
+  // The touch's own time while a touch handler runs. physics.js times double taps (flight, sprint) by
+  // the key event's timeStamp, and a KeyboardEvent built here would otherwise carry the time this
+  // handler ran, which a long frame pushes late: a quick double tap would read as two slow taps.
+  let touchTime = null
+  const timed = (fn) => (e) => {
+    touchTime = e.timeStamp
+    try { fn(e) } finally { touchTime = null }
+  }
   function press(action, down) {
     const code = VIRTUAL[action]
     // Re-bind each press: inventory.js and Key Binds call unbind(), which strips our codes too.
     if (!noa.inputs._keyBindmap[code]?.includes(action)) noa.inputs.bind(action, code)
     if (held.has(action) === down) return
     if (down) held.add(action); else held.delete(action)
-    window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
+    const ev = new KeyboardEvent(down ? 'keydown' : 'keyup', { code })
+    if (touchTime !== null) Object.defineProperty(ev, 'timeStamp', { value: touchTime })
+    window.dispatchEvent(ev)
   }
   const releaseAll = () => { for (const a of [...held]) press(a, false) }
   /** A real key's press for listeners that are not noa bindings (Q, E, Escape). */
@@ -411,10 +421,10 @@ export function installTouch(noa, { inputLock, chat, aiEvan, flight, haptic = ()
     if (sneakToggled) press('sneak', true)
   }
 
-  layer.addEventListener('touchstart', onStart, { passive: false })
-  layer.addEventListener('touchmove', onMove, { passive: false })
-  layer.addEventListener('touchend', onEnd, { passive: false })
-  layer.addEventListener('touchcancel', onEnd, { passive: false })
+  layer.addEventListener('touchstart', timed(onStart), { passive: false })
+  layer.addEventListener('touchmove', timed(onMove), { passive: false })
+  layer.addEventListener('touchend', timed(onEnd), { passive: false })
+  layer.addEventListener('touchcancel', timed(onEnd), { passive: false })
   layer.addEventListener('contextmenu', (e) => e.preventDefault())
   // iOS Safari pinch ignores touch-action.
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false })

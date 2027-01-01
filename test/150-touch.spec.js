@@ -40,6 +40,38 @@ async function drag(id, x0, y0, x1, y1, steps = 8) {
 }
 async function tapAt(x, y) { await down(9, x, y); await page.waitForTimeout(60); await up(9, x, y) }
 
+/**
+ * A release and the next press, the press queued while the release's handler still runs. Chromium:
+ * both CDP touches sent at once. WebKit has no input protocol, so both events are built before the
+ * first is dispatched, which stamps the press before a long release handler, as a device would.
+ */
+async function upThenDown(id, x, y) {
+  if (cdp) { await Promise.all([up(id, x, y), down(id, x, y)]); return }
+  await page.evaluate(([i, px, py]) => {
+    const touch = (t) => {
+      const ev = new Event(t, { bubbles: true, cancelable: true })
+      Object.defineProperty(ev, 'changedTouches', { value: [{ identifier: i, clientX: px, clientY: py }] })
+      return ev
+    }
+    const layer = document.querySelector('#touch-ui')
+    const evs = [touch('touchend'), touch('touchstart')]
+    for (const ev of evs) layer.dispatchEvent(ev)
+  }, [id, x, y])
+  active.set(id, { x, y })
+}
+
+/**
+ * Touches sent at planned times, each without waiting for the page to handle the one before, as a
+ * finger does. Chromium stamps a CDP touch when it arrives, so a slow frame delays only its handler.
+ * steps: [[fn, ms after the first], ...]
+ */
+async function timeline(steps) {
+  await Promise.all(steps.map(async ([fn, at]) => {
+    await new Promise((r) => setTimeout(r, at))
+    await fn()
+  }))
+}
+
 const centre = (sel) => page.evaluate((s) => {
   const r = document.querySelector(s).getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
@@ -297,12 +329,38 @@ test.describe('touch controls', () => {
     await expect.poll(count, { timeout: 3000 }).toBe(before - 1)
   })
 
+  test('a long frame between the two jump taps still takes off', async () => {
+    // physics.js times the double tap by the key event's timeStamp; the touch layer stamps its
+    // synthetic key with the touch's own time, not the time its handler ran. The first release
+    // blocks the page for 700 ms, the way a long frame does, and the second tap is sent right
+    // behind it, so it goes down at once and waits for the page to be free.
+    await useGamemode(page, 'creative')
+    try {
+      await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
+      await expect.poll(() => page.evaluate(() => window.game.flight.flying)).toBe(false)
+      const j = await centre('.tc-right .tc-btn')
+      await page.evaluate(() => {
+        addEventListener('touchend', () => {
+          const t0 = performance.now()
+          while (performance.now() - t0 < 700) { /* a long frame */ }
+        }, { capture: true, once: true })
+      })
+      await down(12, j.x, j.y)
+      await upThenDown(12, j.x, j.y)
+      await up(12, j.x, j.y)
+      await expect.poll(() => page.evaluate(() => window.game.flight.flying)).toBe(true)
+    } finally {
+      await useGamemode(page, 'survival')
+    }
+  })
+
   test('creative flight: double-tap jump takes off, the fly buttons climb and sink', async () => {
     await useGamemode(page, 'creative')
     try {
       await stand(PAD_X0 + 1.5, PAD_Y, PAD_Z + 0.5)
       const j = await centre('.tc-right .tc-btn')
-      for (let i = 0; i < 2; i++) { await down(12, j.x, j.y); await page.waitForTimeout(50); await up(12, j.x, j.y); await page.waitForTimeout(80) }
+      await timeline([[() => down(12, j.x, j.y), 0], [() => up(12, j.x, j.y), 50],
+        [() => down(12, j.x, j.y), 130], [() => up(12, j.x, j.y), 180]])
       await expect.poll(() => page.evaluate(() => window.game.flight.flying)).toBe(true)
       await expect(page.locator('.tc-right .tc-btn:not(.hidden)')).toHaveCount(2)
       const upB = await page.locator('.tc-right .tc-btn').nth(1).boundingBox()
