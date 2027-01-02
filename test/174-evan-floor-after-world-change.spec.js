@@ -41,7 +41,7 @@ async function comeHome(page, { died }) {
     await typeCommand(page, '/hub')
     await arrivedAt(page, 'hub')
   }
-  await waitForChunksIdle(page, 30_000).catch(() => {})
+  await waitForChunksIdle(page, 30_000, 'hub before the check')
 }
 
 const expectSane = (f, label) => {
@@ -108,7 +108,7 @@ test.describe('AI Evan after a world change and an evicted chunk', () => {
     })
     await page.waitForFunction(() => window.game.survival.dead, null, { timeout: 15_000 })
     await resetWorld(page)
-    await waitForChunksIdle(page, 30_000).catch(() => {})
+    await waitForChunksIdle(page, 30_000, 'after respawn and reset')
 
     const after = await evanSettled(page)
     expectSane(after, 'after his chunk came back')
@@ -148,7 +148,7 @@ test.describe('AI Evan after a world change and an evicted chunk', () => {
       return { removed, visitor, evan: [i, j, k] }
     })
     expect(trace.removed, JSON.stringify(trace)).toBe(true)
-    await waitForChunksIdle(page, 30_000).catch(() => {})
+    await waitForChunksIdle(page, 30_000, 'after Evan\'s chunk was removed')
     await page.waitForTimeout(1000)
 
     const after = await evanSettled(page)

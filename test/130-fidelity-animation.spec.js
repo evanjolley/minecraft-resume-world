@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   look, HEADING, waitTicks, fovDegrees, teleport, settleOnGround, useGamemode,
-  doubleTapFly, DROP_X, DROP_Z, SURFACE_Y, waitSettled,
+  doubleTapFly, DROP_X, DROP_Z, SURFACE_Y, waitSettled, waitOrFail,
 } from './helpers/world.js'
 
 // Player animation and camera against Minecraft 1.21's numbers; each expectation is a row in docs/fidelity/CHECKLIST.md. Read off the live nodes and perspective.pose / perspective.stride.
@@ -100,8 +100,8 @@ test('holding an item raises the arm 18 degrees: ArmPose.ITEM', async ({ page })
     g.inventory.select(0)
     g.inventory.emitChange()
   })
-  await page.waitForFunction(() => window.game.perspective.pose.holding,
-    null, { timeout: 5_000, polling: 50 }).catch(() => {})
+  await waitOrFail(page, 'the player model never took the holding pose', () => window.game.perspective.pose.holding,
+    { timeout: 5_000 })
   await waitTicks(page, 2)
   const s = await persp(page)
   expect(s.pose.holding).toBe(true)

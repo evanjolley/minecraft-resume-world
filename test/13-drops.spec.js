@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   ID, SURFACE_Y, SPAWN, HEADING, aim, targetedBlock, getBlock, setBlock,
-  waitTicks, useGamemode, tapKey, measureFps, waitSettled, invCount,
+  waitTicks, useGamemode, tapKey, measureFps, waitSettled, invCount, waitOrFail,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -122,8 +122,8 @@ test.describe('dropped items', () => {
       await waitTicks(page, 2)
       expect(await invCount(page, ID.dirt), 'picked up inside the delay').toBe(0)
 
-      await page.waitForFunction((want) => window.game.inventory.slots
-        .some(s => s?.id === want), ID.dirt, { timeout: 5_000, polling: 50 }).catch(() => {})
+      await waitOrFail(page, 'the dirt drop was never picked up after its delay', (want) => window.game.inventory.slots
+        .some(s => s?.id === want), { arg: ID.dirt, timeout: 5_000, state: () => ({ drops: window.game.drops.list.length }) })
       expect(await invCount(page, ID.dirt)).toBe(1)
     })
 
@@ -155,8 +155,8 @@ test.describe('dropped items', () => {
     expect(mid.count, 'a collected drop is still carrying items').toBe(0)
     expect(mid.inv).toBe(1)
 
-    await page.waitForFunction(() => window.game.drops.list.length === 0, null,
-      { timeout: 5_000, polling: 50 }).catch(() => {})
+    await waitOrFail(page, 'the collect animation never finished', () => window.game.drops.list.length === 0,
+      { timeout: 5_000, state: () => ({ drops: window.game.drops.list.length }) })
     expect(await floor(page), 'the collect animation never finished').toHaveLength(0)
   })
 

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.js'
 import {
-  HEADING, ID, PAD_X0, PAD_Y, PAD_Z, look, usePad, waitTicks, tapKey,
+  HEADING, ID, PAD_X0, PAD_Y, PAD_Z, look, usePad, waitTicks, tapKey, waitOrFail,
 } from './helpers/world.js'
 
 // Water jump. Vanilla LivingEntity.aiStep (1.21.8) chooses: jumpFromGround iff onGround and fluidHeight <= 0.4, else jumpInLiquid (+0.04 b/tick^2).
@@ -40,9 +40,9 @@ async function usePond(page) {
 
   await waitTicks(page, 12)
   // Wait for the landing too: right after boot the pond chunk can lag the writes.
-  await page.waitForFunction(() =>
+  await waitOrFail(page, 'the player never landed on the tray', () =>
     window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY() < 0,
-  null, { timeout: 5_000 }).catch(() => {})
+  { timeout: 5_000, state: () => window.noa.ents.getPosition(window.noa.playerEntity).map((v) => +v.toFixed(2)) })
 
   // Taking the tray and pad away drops the player 64 blocks to a fall death; the next test's reset
   // respawns them. Specs used to call settleOnGround after this, which only passed when it read the

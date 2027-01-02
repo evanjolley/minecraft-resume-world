@@ -235,13 +235,67 @@ export async function waitSettled(page, read, {
   throw new Error(`waitSettled: still moving after ${timeout}ms (last ${JSON.stringify(last)})`)
 }
 
-export async function waitForChunksIdle(page, timeout = 20_000) {
-  await page.waitForFunction(() => {
-    const w = window.noa.world
-    return ['_chunksToRequest', '_chunksPending', '_chunksToMesh', '_chunksToMeshFirst']
-      .every((q) => (w[q]?.count?.() ?? 0) === 0)
-  }, null, { timeout, polling: 50 })
+const CHUNK_QUEUES = ['_chunksToRequest', '_chunksPending', '_chunksToMesh', '_chunksToMeshFirst']
+
+/**
+ * Wait until noa's chunk queues are empty. On timeout this throws, naming `where`, every non-empty
+ * queue with its size and a few of its chunk ids, and where the player stands. Never swallow it:
+ * a stuck queue is the finding.
+ */
+export async function waitForChunksIdle(page, timeout = 20_000, where = '') {
+  try {
+    await page.waitForFunction((qs) => {
+      const w = window.noa.world
+      return qs.every((q) => (w[q]?.count?.() ?? 0) === 0)
+    }, CHUNK_QUEUES, { timeout, polling: 50 })
+  } catch (error) {
+    const at = where ? ` at ${where}` : ''
+    throw new Error(`chunks not idle after ${timeout} ms${at}: ${await readState(page, chunkQueueState)}`, { cause: error })
+  }
   await waitFrames(page, 2)
+}
+
+/** JSON of a state read for a failure message; a failed read is reported, not thrown, so the real failure stays on top. */
+async function readState(page, read, arg) {
+  try {
+    return JSON.stringify(await read(page, arg))
+  } catch (error) {
+    return `state unreadable: ${error}`
+  }
+}
+
+/** Read-only snapshot of noa's chunk queues for failure messages: every non-empty queue with its size and first chunk ids. */
+export function chunkQueueState(page) {
+  return page.evaluate((qs) => {
+    const { noa, game } = window
+    const w = noa.world
+    const queues = {}
+    for (const q of qs) {
+      const arr = w[q].arr
+      if (arr.length > 0) queues[q] = { n: arr.length, first: arr.slice(0, 4).map((c) => c.slice(0, 3).join(',')) }
+    }
+    return {
+      queues,
+      invalidated: w._chunksInvalidated.arr.length,
+      world: game.dimensions.active,
+      place: game.travel.currentPlace(),
+      player: noa.ents.getPosition(noa.playerEntity).map((v) => Math.round(v)),
+      hidden: document.hidden,
+    }
+  }, CHUNK_QUEUES)
+}
+
+/**
+ * page.waitForFunction that fails saying `what` did not happen, with an optional page-side `state` read in the message.
+ * Use it instead of swallowing a wait: if the wait is needed, its timeout is a failure.
+ */
+export async function waitOrFail(page, what, fn, { arg = null, timeout, polling = 50, state } = {}) {
+  try {
+    await page.waitForFunction(fn, arg, { timeout, polling })
+  } catch (error) {
+    const s = state ? `: ${await readState(page, (p, a) => p.evaluate(state, a), arg)}` : ''
+    throw new Error(`${what} within ${timeout} ms${s}`, { cause: error })
+  }
 }
 
 export function waitFrames(page, n = 1) {
@@ -757,8 +811,8 @@ async function enterWorld(page, name) {
   if (!res.ok) throw new Error(`enterWorld(${name}): ${res.error}`)
   await waitTicks(page, 20)
   await waitFrames(page, 10)
-  // Soft wait for the refill so a later setBlock is not overwritten.
-  await waitForChunksIdle(page, 15_000).catch(() => {})
+  // Wait for the refill so a later setBlock is not overwritten.
+  await waitForChunksIdle(page, 15_000, `enterWorld(${name})`)
   return res
 }
 

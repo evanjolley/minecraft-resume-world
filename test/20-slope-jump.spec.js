@@ -24,7 +24,7 @@ async function buildStaircase(page) {
   }, [PAD_X0, PAD_Y, PAD_Z])
 
   // A pending chunk fill can overwrite our writes.
-  await waitForChunksIdle(page, 20_000).catch(() => {})
+  await waitForChunksIdle(page, 20_000, 'slope pad')
 
   await page.waitForFunction(([x0, y, z, stone]) => {
     window.noa.setBlock(stone, x0, y - 1, z)

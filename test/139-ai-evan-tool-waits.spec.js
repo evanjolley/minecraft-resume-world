@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { teleport, settleOnGround, SURFACE_Y, chatSay } from './helpers/world.js'
+import { teleport, settleOnGround, SURFACE_Y, chatSay, waitOrFail } from './helpers/world.js'
 import { HUB } from '../src/poi.js'
 
 // With pacing on, npc.js starts each agent tool only once earlier lines are on screen (whenQuiet), giving up after QUIET_MAX_MS (15 s).
@@ -68,8 +68,8 @@ async function cleanUp(page) {
     e._setPacing(false)
     e._reset()
   })
-  await page.waitForFunction(() => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing,
-    null, { timeout: 20_000 }).catch(() => {})
+  await waitOrFail(page, 'AI Evan stayed busy after _reset', () => !window.game.aiEvan.session.busy && !window.game.aiEvan.composing,
+    { timeout: 20_000, state: () => ({ busy: window.game.aiEvan.session.busy, composing: window.game.aiEvan.composing }) })
   await page.evaluate(() => {
     const e = window.game.aiEvan
     e._setTalking(false)

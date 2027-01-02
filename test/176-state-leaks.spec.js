@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { OP_PASSPHRASE, waitTicks, waitForChunksIdle, doubleTapFly, tapKey } from './helpers/world.js'
+import { OP_PASSPHRASE, waitTicks, waitForChunksIdle, waitOrFail, doubleTapFly, tapKey } from './helpers/world.js'
 import {
   installPlayWatch, readInvariants, typeCommand, arrivedAt, tripDone, clickSign,
   emulateHidden, restoreVisibility, pageNow,
@@ -91,7 +91,7 @@ async function session(page) {
   for (const p of POIS) {
     await typeCommand(page, `/tp ${p.id}`)
     await arrivedAt(page, p.id)
-    await waitForChunksIdle(page, 30_000).catch(() => {})
+    await waitForChunksIdle(page, 30_000, `/tp ${p.id}`)
   }
   await typeCommand(page, '/hub'); await arrivedAt(page, 'hub')
   await clickSign(page, 'bilibili'); await arrivedAt(page, 'bilibili')
@@ -129,11 +129,12 @@ async function session(page) {
     await typeCommand(page, '/hub'); await arrivedAt(page, 'hub')
   }
   await tripDone(page)
-  await waitForChunksIdle(page, 30_000).catch(() => {})
+  await waitForChunksIdle(page, 30_000, 'hub after respawn')
   /* menu.js's lock retry runs 15 tries 150 ms apart in headless, the longest-lived transient. */
   await page.waitForTimeout(2500)
   /* src/particles.js disables a pooled mesh when its last particle dies. */
-  await page.waitForFunction(() => window.game.particles.live === 0, null, { timeout: 10_000 }).catch(() => {})
+  await waitOrFail(page, 'particles did not all die', () => window.game.particles.live === 0,
+    { timeout: 10_000, state: () => ({ live: window.game.particles.live }) })
 }
 
 test.describe('a session leaves no state behind', () => {

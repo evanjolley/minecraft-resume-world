@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   waitTicks, waitFrames, teleport, look, useGamemode, doubleTapFly, setBlock,
-  getBlock, isFlying, ID,
+  getBlock, isFlying, ID, waitOrFail,
 } from './helpers/world.js'
 import { shot, shotRegion } from './helpers/shots.js'
 import { installFakePointerLock, fakeLocked } from './helpers/pointerLock.js'
@@ -217,8 +217,7 @@ test.describe('Escape out of the sign screen', () => {
           .toBe(false)
 
         // Past the cooldown, with room for the 150 ms retry loop.
-        await page.waitForFunction(() => window.__fakePL.locked, null, { timeout: 4000 })
-          .catch(() => {})
+        await waitOrFail(page, 'the pointer never re-locked after the sign screen closed', () => window.__fakePL.locked, { timeout: 4000 })
         await waitTicks(page, 2)
         expect(await menuOpen(page), 'the pause menu opened while re-locking').toBe(false)
         expect(await fakeLocked(page),

@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js'
 import {
   look, HEADING, tapKey, waitTicks, eyeHeight, fovDegrees, gearSpeed, teleport, position,
-  settleOnGround, snapshotRegion, PAD_X0, PAD_Y, PAD_Z, padEdgeX, waitSettled,
+  settleOnGround, snapshotRegion, PAD_X0, PAD_Y, PAD_Z, padEdgeX, waitSettled, waitOrFail,
 } from './helpers/world.js'
 import { shotRegion } from './helpers/shots.js'
 
@@ -182,9 +182,9 @@ test.describe('sneak', () => {
       await look(page, { heading: HEADING.westPlusX })
 
       await page.keyboard.down('KeyW')
-      await page.waitForFunction((floor) => window.noa.ents
+      await waitOrFail(page, 'without shift the player did not walk off the rim', (floor) => window.noa.ents
         .getPositionData(window.noa.playerEntity).position[1] < floor,
-      PAD_Y - 5, { timeout: 5_000, polling: 50 }).catch(() => {})
+      { arg: PAD_Y - 5, timeout: 5_000, state: () => window.noa.ents.getPosition(window.noa.playerEntity).map((v) => +v.toFixed(3)) })
       const [x, y] = await position(page)
       await page.keyboard.up('KeyW')
 

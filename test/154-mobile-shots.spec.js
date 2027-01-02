@@ -5,7 +5,7 @@ import { test, devices } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BOOT_URL, OP_PASSPHRASE, waitForWorld, waitTicks, waitFrames } from './helpers/world.js'
+import { BOOT_URL, OP_PASSPHRASE, waitForWorld, waitTicks, waitFrames, waitOrFail } from './helpers/world.js'
 import { POIS } from '../src/poi.js'
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'mobile')
@@ -103,7 +103,8 @@ test('phone screenshots', async ({ browser, browserName }) => {
   await waitTicks(page, 3)
   const vp = page.viewportSize()
   await page.touchscreen.tap(vp.width / 2, vp.height / 2)
-  await page.waitForFunction(() => window.game.inventoryScreen.current() === 'chest', null, { timeout: 5000 }).catch(() => {})
+  await waitOrFail(page, 'tapping the chest did not open it', () => window.game.inventoryScreen.current() === 'chest',
+    { timeout: 5000, state: () => window.game.inventoryScreen.current() })
   await shot('chest')
   await reset()
   await page.evaluate(([x, y, z]) => window.noa.setBlock(0, x, y, z), at)

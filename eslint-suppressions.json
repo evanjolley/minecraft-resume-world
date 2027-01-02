@@ -4980,9 +4980,6 @@
     }
   },
   "test/03-sprint-sneak.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 2
     },
@@ -4997,9 +4994,6 @@
     },
     "unicorn/no-await-expression-member": {
       "count": 4
-    },
-    "unicorn/prefer-await": {
-      "count": 1
     },
     "unicorn/prefer-early-return": {
       "count": 1
@@ -5414,9 +5408,6 @@
     }
   },
   "test/13-drops.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 2
-    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -5450,9 +5441,6 @@
     "unicorn/no-zero-fractions": {
       "count": 1
     },
-    "unicorn/prefer-await": {
-      "count": 2
-    },
     "unicorn/prefer-early-return": {
       "count": 2
     }
@@ -5463,9 +5451,6 @@
     }
   },
   "test/130-fidelity-animation.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
     "playwright/no-conditional-in-test": {
       "count": 2
     },
@@ -5479,9 +5464,6 @@
       "count": 1
     },
     "unicorn/no-await-expression-member": {
-      "count": 1
-    },
-    "unicorn/prefer-await": {
       "count": 1
     }
   },
@@ -5995,7 +5977,7 @@
       "count": 3
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 4
@@ -6043,7 +6025,7 @@
       "count": 2
     },
     "unicorn/prefer-await": {
-      "count": 5
+      "count": 4
     },
     "unicorn/prefer-minimal-ternary": {
       "count": 1
@@ -6535,7 +6517,7 @@
   },
   "test/154-mobile-shots.spec.js": {
     "@typescript-eslint/no-empty-function": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -6550,9 +6532,6 @@
       "count": 1
     },
     "unicorn/import-style": {
-      "count": 1
-    },
-    "unicorn/prefer-await": {
       "count": 1
     },
     "unicorn/prefer-dom-node-append": {
@@ -6834,9 +6813,6 @@
     }
   },
   "test/172-prod-never-black.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -6910,9 +6886,6 @@
     }
   },
   "test/174-evan-floor-after-world-change.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 3
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
@@ -6923,9 +6896,6 @@
       "count": 3
     },
     "sonarjs/no-fixed-wait-in-tests": {
-      "count": 3
-    },
-    "unicorn/prefer-await": {
       "count": 3
     },
     "unicorn/prefer-early-return": {
@@ -6990,7 +6960,7 @@
       "count": 2
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
@@ -7047,7 +7017,7 @@
       "count": 7
     },
     "unicorn/prefer-await": {
-      "count": 4
+      "count": 1
     },
     "unicorn/prefer-query-selector": {
       "count": 1
@@ -7613,9 +7583,6 @@
     }
   },
   "test/20-slope-jump.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
     "unicorn/no-global-object-property-assignment": {
       "count": 1
     },
@@ -7623,9 +7590,6 @@
       "count": 1
     },
     "unicorn/prefer-at": {
-      "count": 1
-    },
-    "unicorn/prefer-await": {
       "count": 1
     },
     "unicorn/prefer-early-return": {
@@ -7655,9 +7619,6 @@
     }
   },
   "test/21-ai-evan.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
     "playwright/consistent-spacing-between-blocks": {
       "count": 1
     },
@@ -7687,9 +7648,6 @@
     },
     "unicorn/prefer-at": {
       "count": 6
-    },
-    "unicorn/prefer-await": {
-      "count": 1
     },
     "unicorn/require-array-sort-compare": {
       "count": 1
@@ -7864,9 +7822,6 @@
     }
   },
   "test/28-underwater.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -7886,9 +7841,6 @@
       "count": 5
     },
     "unicorn/no-for-each": {
-      "count": 1
-    },
-    "unicorn/prefer-await": {
       "count": 1
     },
     "unicorn/prefer-split-limit": {
@@ -8154,14 +8106,6 @@
     },
     "unicorn/no-array-callback-reference": {
       "count": 2
-    }
-  },
-  "test/50-inventory-escape.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
-    "unicorn/prefer-await": {
-      "count": 1
     }
   },
   "test/51-worlds.spec.js": {
@@ -8523,7 +8467,7 @@
   },
   "test/75-water-jump.spec.js": {
     "@typescript-eslint/no-empty-function": {
-      "count": 4
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 1
@@ -8532,7 +8476,7 @@
       "count": 1
     },
     "unicorn/prefer-await": {
-      "count": 4
+      "count": 3
     },
     "unicorn/prefer-early-return": {
       "count": 1
@@ -8772,9 +8716,6 @@
     }
   },
   "test/83-sign-edit.spec.js": {
-    "@typescript-eslint/no-empty-function": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     },
@@ -8785,9 +8726,6 @@
       "count": 7
     },
     "unicorn/no-unnecessary-parameters": {
-      "count": 1
-    },
-    "unicorn/prefer-await": {
       "count": 1
     }
   },
@@ -9649,7 +9587,7 @@
       "count": 4
     },
     "@typescript-eslint/no-empty-function": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -9703,7 +9641,7 @@
       "count": 1
     },
     "unicorn/prefer-await": {
-      "count": 6
+      "count": 5
     },
     "unicorn/prefer-early-return": {
       "count": 4

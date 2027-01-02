@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { waitTicks } from './helpers/world.js'
+import { waitTicks, waitOrFail } from './helpers/world.js'
 import { installFakePointerLock, fakeLocked } from './helpers/pointerLock.js'
 
 // One Escape out of the inventory behaves like E: screen closed, pointer relocked, no pause menu. The browser drops lock requests for about 1.25 s after a user Escape, so inventory.js retries.
@@ -27,8 +27,7 @@ test.describe('Escape out of the inventory', () => {
           'Escape closed the inventory AND opened the pause menu behind it')
           .toBe(false)
 
-        await page.waitForFunction(() => window.__fakePL.locked, null, { timeout: 4000 })
-          .catch(() => {})
+        await waitOrFail(page, 'inventory closed but the pointer never re-locked', () => window.__fakePL.locked, { timeout: 4000 })
         await waitTicks(page, 2)
         expect(await menuOpen(page), 'the pause menu opened while re-locking')
           .toBe(false)

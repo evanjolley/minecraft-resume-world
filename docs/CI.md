@@ -2,6 +2,14 @@
 
 `.github/workflows/deploy.yml`. The repo is public, so GitHub-hosted runners cost nothing; every choice here trades free runner minutes for wall time and never for money.
 
+## Policy
+
+The full suite on Evan's Mac is the gate. `npm test` must be green before a tag or a deploy.
+
+The sharded suite on GitHub is informational. Its runners draw with software GL, so frame timing and pixel checks behave differently there than on a real GPU. A failure that shows up only on GitHub is chased when it points to a real bug in the game or the spec, and otherwise noted in Known CI failures below.
+
+No retries, no swallowed waits and no widened timeouts, here or on the Mac. A wait a test needs fails loudly and says what did not settle (`waitForChunksIdle` names the stuck queue and the place, `waitOrFail` in `test/helpers/world.js` names the condition). A wait a test does not need is removed.
+
 ## What runs when
 
 | Job | When | What |
@@ -80,7 +88,7 @@ Still failing in that run, with what is known:
 | 14-tools:96, 14-tools:110 | chromium | test timeout 60 s, then 14-tools:169 sees 16 drops left over | shard 3 ran 38 min; not investigated |
 | 183-ai-evan-trip-picture:234 | chromium | black between places 1574 ms, bar 1500 | not investigated |
 | 193-ai-evan-talks-still:36 | chromium | not busyTalking the whole time | not investigated |
-| 175-monkey:218, 176-state-leaks:152 | chromium | whole-test timeouts (300 s and 240 s) | each POI does `waitForChunksIdle(page, 30_000).catch(() => {})`, which burns up to 30 s silently. Locally (real GPU) every POI went idle in 0.6 to 8.5 s, so on CI some queue drains far slower or never; which one is unknown. The swallowed timeout should become a failure that names the queue |
+| 175-monkey:218, 176-state-leaks:152 | chromium | whole-test timeouts (300 s and 240 s) | each POI did `waitForChunksIdle(page, 30_000).catch(() => {})`, which burned up to 30 s silently. Locally (real GPU) every POI went idle in 0.6 to 8.5 s. On branch honest-idle the wait fails and names the stuck queue, the POI and where the player stands, so the next CI run says which queue |
 
 Passed in that run after failing before: 200-black-screen (both, including renderDrift), 37-menu-cursor (both), 177-reported-sequences (both), 26-heart-animation (both, old spec). Passing once is not a fix: 200, 37 and 177 were not changed on this branch, so treat them as intermittent until a cause is found.
 

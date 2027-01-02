@@ -39,7 +39,10 @@ async function expectShown(page, label) {
   await page.waitForFunction(() => {
     const el = document.getElementById('travel-fade')
     return !el || getComputedStyle(el).opacity === '0'
-  }, null, { timeout: 1000, polling: 50 }).catch(() => {})
+  }, null, { timeout: 1000, polling: 50 }).catch(async (error) => {
+    const fade = JSON.stringify(await page.evaluate(() => window.game.renderState().fade ?? null))
+    throw new Error(`${label}: fade overlay still up 1000 ms after the picture showed: ${fade}`, { cause: error })
+  })
   expect(await page.evaluate(() => window.game.renderState().fade?.computed ?? '0'),
     `${label}: fade overlay still up`).toBe('0')
   const lifecycle = await page.evaluate(() => window.__lifecycle.splice(0))
@@ -178,9 +181,17 @@ test.describe('the production build never leaves the screen black', () => {
       await page.keyboard.press('Space'); await page.waitForTimeout(80); await page.keyboard.press('Space')
       await page.waitForFunction(() => {
         const n = window.noa
-        const f = window.game.movement?.flight ?? window.game.move?.flight
+        const f = window.game.flight
         return !f?.flying && n.ents.getPhysics(n.playerEntity).body.atRestY() < 0
-      }, null, { timeout: 30_000, polling: 50 }).catch(() => {})
+      }, null, { timeout: 30_000, polling: 50 }).catch(async (error) => {
+        const s = await page.evaluate(() => {
+          const n = window.noa
+          const f = window.game.flight
+          return { flying: f?.flying ?? null, atRestY: n.ents.getPhysics(n.playerEntity).body.atRestY(),
+            at: n.ents.getPosition(n.playerEntity).map((v) => +v.toFixed(2)) }
+        })
+        throw new Error(`the flight from ${rise} blocks up did not end on the ground: ${JSON.stringify(s)}`, { cause: error })
+      })
       await page.keyboard.up('KeyW')
       expect(await page.evaluate(() => window.noa.ents.getPhysics(window.noa.playerEntity).body.atRestY()),
         'the flight did not end on the ground').toBeLessThan(0)

@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { test, expect } from './fixtures.js'
 import { armAudio } from './helpers/audio.js'
 import {
-  SURFACE_Y, look, teleport, waitFrames, waitTicks, pinPlayer as pin, unpinPlayer as unpin,
+  SURFACE_Y, look, teleport, waitFrames, waitTicks, pinPlayer as pin, unpinPlayer as unpin, waitOrFail,
 } from './helpers/world.js'
 
 // Underwater must look underwater. noa freezes terrain materials (checkReadyOnlyOnce), so the FOG define must be checked on the terrain materials and in pixels, not just scene.fogDensity. The spec digs its own pool so it does not depend on terrain.
@@ -101,9 +101,10 @@ async function showEveryAtlasPage(page, terrain) {
 
   await look(page, { heading: 0, pitch: Math.PI / 2 - 0.05 })
   await waitFrames(page, 8)
-  await page.waitForFunction(() => window.noa.rendering.getScene().materials
+  await waitOrFail(page, 'terrain materials never compiled', () => window.noa.rendering.getScene().materials
     .filter((m) => m.name.startsWith('terrain-textured-')).every((m) => m.getEffect()),
-  null, { timeout: 15_000, polling: 100 }).catch(() => {})
+  { timeout: 15_000, polling: 100, state: () => window.noa.rendering.getScene().materials
+    .filter((m) => m.name.startsWith('terrain-textured-') && !m.getEffect()).map((m) => m.name) })
 }
 
 const fogState = (page) => page.evaluate(() => {

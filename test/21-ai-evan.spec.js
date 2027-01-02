@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { aim, teleport, waitTicks, settleOnGround, reloadWorld, SURFACE_Y, chatLineCount } from './helpers/world.js'
+import { aim, teleport, waitTicks, settleOnGround, reloadWorld, SURFACE_Y, chatLineCount, waitOrFail } from './helpers/world.js'
 import { HUB } from '../src/poi.js'
 import { shot } from './helpers/shots.js'
 
@@ -53,8 +53,8 @@ test('a visitor arrives as Guest, and the name is a roster entry not a string',
 test('Evan stands under a plain nameplate and talks with an [Admin] tag',
   async ({ page }) => {
     // An earlier spec may have just released him 2.5 blocks up; wait until he lands.
-    await page.waitForFunction(() => window.game.aiEvan.grounded, null, { timeout: 10_000 })
-      .catch(() => {})
+    await waitOrFail(page, 'AI Evan never landed', () => window.game.aiEvan.grounded,
+      { timeout: 10_000, state: () => window.game.aiEvan.position })
     const evan = await page.evaluate(async () => {
       const { BLOCK_BY_ID } = await window.__src('blocks.js')
       const { roster, aiEvan, EVAN_ID, EVAN_POS } = window.game
