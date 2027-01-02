@@ -10,7 +10,7 @@ import { audit, markdown } from '../scripts/room-audit.mjs'
 
 const IDS = ['hub', ...POIS.map(p => p.id)]
 /* POIs whose room pass has landed. */
-const DONE = new Set(['hub', 'harvard', 'omaha', 'nologo-ny', 'patronus-sf', 'bilibili'])
+const DONE = new Set(['hub', 'harvard', 'omaha', 'nologo-ny', 'patronus-sf', 'bilibili', 'the-climb'])
 
 test.describe('rooms', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'node only, once')
@@ -36,7 +36,6 @@ test.describe('rooms', () => {
   })
 
   for (const id of IDS) {
-    // TODO(room pass): add each POI to DONE as its fix pass lands.
     const run = DONE.has(id) ? test : test.fixme
     run(`${id}: every room reachable, furnished and lit`, async () => {
       const r = await audit(id)

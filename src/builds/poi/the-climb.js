@@ -185,8 +185,8 @@ export function checkJumps(jumps = JUMPS) {
 export function build(s) {
   const bad = checkJumps()
   if (bad.length) throw new Error(`[the-climb] route breaks the jump table:\n${bad.join('\n')}`)
-  moat(s)
   stage1Ground(s)
+  moat(s)
   for (const st of STAGES.slice(1)) island(s, st)
   mast(s)
   summit(s)

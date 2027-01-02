@@ -7551,9 +7551,6 @@
     },
     "playwright/prefer-to-have-length": {
       "count": 1
-    },
-    "sonarjs/todo-tag": {
-      "count": 1
     }
   },
   "test/199-nologo-ny-plus.spec.js": {
