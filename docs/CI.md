@@ -54,6 +54,36 @@ Honest reading: the browser cache saves about 10 s (cold `install --with-deps` 2
 - **The first sharded run found 36 real failures** (run 53157782751), none hidden before, because the suite had never run in CI. Examples: `12-sounds:55` expects vanilla's snow and cloth collisions, which the free sound set a runner builds does not have, so it can only pass on a machine with a Minecraft install; `131-evan-mind:384` (both engines); pixel and timing checks under software GL (36, 39, 69, 77, 86, 90, 99-perf-budget, 175, 176, 177 on webkit). Each needs fixing in the spec or the code, not a retry.
 - **Shards are balanced by test count, not time.** Playwright splits by file when `fullyParallel` is false, so one shard of 104 tests took 1.6 min while others take far longer. Rebalance with more shards if one grows past 15 min, never by widening its 45 min timeout.
 
+## Known CI failures
+
+From run 53218574287 (branch ci-fix-c at ab61bf8, 2027-01-01): 16 of 16 shards reported, 2514 listed = 2427 passed + 70 skipped + 17 failed. Shards green: chromium 1, 2, 7; webkit 1 to 4, 7, 8. Each needs a fix in the spec or the code, never a retry or a wider bar.
+
+Fixed on ci-fix-c:
+
+- **REFI bamboo cane drew black** (live bug). The cane read columns 6.5 to 9.5 of `bamboo_stalk.png`, which suits the CE recolour (opaque everywhere) but not REFI, which follows vanilla's layout and is transparent there; bare canes sit on the opaque page, so clear texels drew black. The cane now uses vanilla's `bamboo1_age1.json` face uvs, build-textures moves REFI's cap into vanilla's places, and `94-bamboo` checks every texel the cane faces read on the served set. Green in both engines.
+- **Touch double taps** (150:300, 152:179). The touch layer built its KeyboardEvent inside the handler, so physics read the handler's time. The key now carries the touch's timeStamp, and the specs send their touches on a timeline instead of awaiting each CDP ack. A new 150 test blocks the page 700 ms between taps and fails on the old code in both engines. 150, 151, 152 all green in both engines.
+- **26-heart-animation:53** (first flash at 641 ms). A low frame rate skipped the early pulses. The spec now reads every rendered frame right after the HUD paints it and checks it against `heartFlashOn` in game time (commit c4b0f52, not in this run; the old spec happened to pass in it).
+
+Still failing in that run, with what is known:
+
+| Spec | Engine | What fails | Lead |
+| --- | --- | --- | --- |
+| 86-motion-smoothness:28 | chromium | walk jump: drawn position vs tick lerp 0.017, bar 0.001 | not investigated on this branch |
+| 33-flight-decay:39 | webkit | cruise 10.22 b/s, bar 10.34 | not investigated |
+| 77-torch-flame:278 | both | webkit 0.22 vs 0.16; chromium page closed mid-test (whole-test timeout) | not investigated |
+| 172-prod-never-black:162 | chromium | double-tap flight end: player not at rest on the ground | keyboard double tap in the production build; not the touch change |
+| 201-hidden-tick:13 | chromium | longest task 350 ms, bar 300 | not investigated |
+| 206-visits-client:88 | chromium | entering poi:omaha took over 5000 ms | slow chunk load under software GL |
+| 25-orientation:61 | chromium | ch2 behind the camera | new in this run |
+| 36-face-shading:150 | chromium | the shading table does not rotate with the sun | not investigated |
+| 68-entity-shading:142 | chromium | +X 0.097 vs -X 0.091, bar 0.06 | not investigated |
+| 14-tools:96, 14-tools:110 | chromium | test timeout 60 s, then 14-tools:169 sees 16 drops left over | shard 3 ran 38 min; not investigated |
+| 183-ai-evan-trip-picture:234 | chromium | black between places 1574 ms, bar 1500 | not investigated |
+| 193-ai-evan-talks-still:36 | chromium | not busyTalking the whole time | not investigated |
+| 175-monkey:218, 176-state-leaks:152 | chromium | whole-test timeouts (300 s and 240 s) | each POI does `waitForChunksIdle(page, 30_000).catch(() => {})`, which burns up to 30 s silently. Locally (real GPU) every POI went idle in 0.6 to 8.5 s, so on CI some queue drains far slower or never; which one is unknown. The swallowed timeout should become a failure that names the queue |
+
+Passed in that run after failing before: 200-black-screen (both, including renderDrift), 37-menu-cursor (both), 177-reported-sequences (both), 26-heart-animation (both, old spec). Passing once is not a fix: 200, 37 and 177 were not changed on this branch, so treat them as intermittent until a cause is found.
+
 ## Caches
 
 npm (`~/.npm`, keyed on the lockfile) and Playwright browsers (keyed on the installed Playwright version and browser list). Restored everywhere, saved only from main, so a branch reads main's cache and never fills the repository quota. ESLint's own cache is NOT used: the type-aware rules read other files, and a content cache keyed per file would not notice a change elsewhere that breaks this file. That would be checking less.
